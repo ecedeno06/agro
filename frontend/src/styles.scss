@@ -1,28 +1,35 @@
 @import 'leaflet/dist/leaflet.css';
 
+/* =========================================================
+   Sistema de diseño migrado desde Servicio-Horas (slate + teal).
+   Los NOMBRES de variable se mantienen (los 28 componentes de la
+   app ya las consumen); lo que cambia son los VALORES, para que
+   toda la app herede la nueva paleta sin tocar cada pantalla.
+   Pase 1 de varios -- ver detalle en el commit.
+   ========================================================= */
 :root {
   /* Dark Theme (Default) */
-  --primary-color: #06b6d4; /* Verde Agua / Cyan */
-  --primary-rgb: 6, 182, 212;
-  --sidebar-bg: #292323; /* Sidebar background for dark mode */
-  --accent-color: #10b981; /* Verde esmeralda (agrícola/ganadero) */
-  --secondary-color: #0891b2; /* Cyan/Teal for gradients */
-  --bg-color: #020a0d; /* Fondo azul oscuro verdoso */
-  --surface-color: #06151a;
-  --surface-raised: #0a232b;
-  --border-color: rgba(138, 186, 194, 0.2);
-  --border-strong: rgba(138, 186, 194, 0.35);
-  --text-main: #e2f3f5;
-  --text-muted: #8abac2;
+  --primary-color: #14b8a6; /* teal-500 */
+  --primary-rgb: 20, 184, 166;
+  --sidebar-bg: #0f172a; /* slate-950 */
+  --accent-color: #16a34a; /* verde (identidad agro, secundario) */
+  --secondary-color: #0d9488; /* teal-600 */
+  --bg-color: #0f1420;
+  --surface-color: #161d2b;
+  --surface-raised: #1e2636;
+  --border-color: #33405a;
+  --border-strong: #3f4d6b;
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
 
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(6, 182, 212, 0.06);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(6, 182, 212, 0.08);
-  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(6, 182, 212, 0.1);
-  --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(6, 182, 212, 0.1);
-  --shadow-glow: 0 0 25px rgba(6, 182, 212, 0.2);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(20, 184, 166, 0.06);
+  --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(20, 184, 166, 0.08);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(20, 184, 166, 0.1);
+  --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(20, 184, 166, 0.1);
+  --shadow-glow: 0 0 25px rgba(20, 184, 166, 0.2);
 
-  --glass-bg: rgba(6, 21, 26, 0.85);
-  --glass-border: rgba(6, 182, 212, 0.2);
+  --glass-bg: rgba(15, 20, 32, 0.85);
+  --glass-border: rgba(20, 184, 166, 0.2);
 
   /* Cancel/Danger Button Variables */
   --cancel-color: #f87171;
@@ -41,33 +48,33 @@
   --danger-border: rgba(239, 68, 68, 0.3);
 
   /* Input & Dropdown Background variables */
-  --input-bg: rgba(100, 137, 143, 0.2);
-  --dropdown-bg: #0a232b;
-  --dropdown-text: #e2f3f5;
+  --input-bg: rgba(148, 163, 184, 0.12);
+  --dropdown-bg: #161d2b;
+  --dropdown-text: #f1f5f9;
 }
 
 :root.light-theme {
   /* Light Theme variables */
-  --primary-color: #0891b2; /* Verde Agua un poco más oscuro para lectura */
-  --primary-rgb: 8, 145, 178;
-  --secondary-color: #4a6c75;
-  --sidebar-bg: #f5f5f5; /* Light mode sidebar background */
-  --bg-color: #c7ebf1; /* Fondo claro verdoso sin gradiente */
+  --primary-color: #0d9488; /* teal-600 */
+  --primary-rgb: 13, 148, 136;
+  --secondary-color: #14b8a6;
+  --sidebar-bg: #f6f8fb;
+  --bg-color: #f6f8fb;
   --surface-color: #ffffff;
-  --surface-raised: #e8f5f7;
-  --border-color: rgba(10, 35, 43, 0.12);
-  --border-strong: rgba(10, 35, 43, 0.22);
-  --text-main: #020a0d;
-  --text-muted: #4a6c75;
+  --surface-raised: #eef1f6;
+  --border-color: #cbd5e1;
+  --border-strong: #94a3b8;
+  --text-main: #0f172a;
+  --text-muted: #64748b;
 
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(8, 145, 178, 0.06);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(8, 145, 178, 0.08);
-  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(8, 145, 178, 0.08);
-  --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(8, 145, 178, 0.1);
-  --shadow-glow: 0 0 20px rgba(8, 145, 178, 0.12);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(13, 148, 136, 0.06);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(13, 148, 136, 0.08);
+  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(13, 148, 136, 0.08);
+  --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(13, 148, 136, 0.1);
+  --shadow-glow: 0 0 20px rgba(13, 148, 136, 0.12);
 
   --glass-bg: rgba(255, 255, 255, 0.88);
-  --glass-border: rgba(8, 145, 178, 0.15);
+  --glass-border: rgba(13, 148, 136, 0.15);
 
   /* Cancel/Danger Button Variables */
   --cancel-color: #dc2626;
@@ -86,9 +93,9 @@
   --danger-border: rgba(220, 38, 38, 0.35);
 
   /* Input & Dropdown Background variables */
-  --input-bg: rgba(100, 137, 143, 0.2);
+  --input-bg: rgba(100, 116, 139, 0.12);
   --dropdown-bg: #ffffff;
-  --dropdown-text: #020a0d;
+  --dropdown-text: #0f172a;
 }
 
 * {
@@ -186,7 +193,58 @@ select option {
   &.tab-active, &.active {
     background: var(--primary-color) !important;
     color: #ffffff !important;
-    box-shadow: 0 4px 10px rgba(8, 145, 178, 0.25);
+    box-shadow: 0 4px 10px rgba(13, 148, 136, 0.25);
   }
+}
+
+/* =========================================================
+   Clases compartidas migradas desde Servicio-Horas (pase 1).
+   Disponibles globalmente para usar en las proximas pantallas
+   que se vayan migrando; no reemplazan los estilos propios de
+   cada pagina (.primary-btn, .glass-card, etc.), que siguen
+   funcionando igual.
+   ========================================================= */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: var(--text-main); color: var(--bg-color); }
+.btn-primary:hover { opacity: 0.88; }
+.btn-accent { background: var(--primary-color); color: #ffffff; }
+.btn-accent:hover { background: var(--secondary-color); }
+.btn-outline { background: transparent; color: var(--text-main); border-color: var(--border-color); }
+.btn-outline:hover { background: var(--surface-raised); }
+.btn-danger { background: var(--cancel-hover-border); color: #ffffff; }
+.btn-danger:hover { opacity: 0.88; }
+
+.form-group { display: flex; flex-direction: column; gap: 5px; }
+.form-group label { font-size: 12.5px; font-weight: 600; color: var(--text-main); }
+
+.input, select.input, textarea.input {
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  color: var(--text-main);
+  width: 100%;
+}
+.input:focus { border-color: var(--primary-color); outline: none; }
+
+.stat-card {
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: var(--shadow-sm);
 }
 

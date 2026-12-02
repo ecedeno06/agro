@@ -6,6 +6,75 @@
     <div class="shape shape-3"></div>
   </div>
 
+  <header class="auth-topbar">
+    <div class="auth-topbar-inner">
+      <div class="auth-topbar-brand">
+        <span class="auth-logo">🚜</span>
+        <div>
+          <div class="auth-brand-name">AgroAzuero</div>
+          <p class="auth-brand-tag">Portal agropecuario</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="auth-main">
+  <div class="auth-main-inner">
+    <section class="auth-hero">
+      <span class="auth-pill"><span class="auth-pill-dot"></span>Gestion agropecuaria multi-finca</span>
+      <h1 class="auth-hero-title">Gestion de fincas, produccion y clima</h1>
+      <p class="auth-hero-desc">Monitoreo de fincas, fenomenos climaticos, mapa geografico y produccion agricola/ganadera en un solo lugar.</p>
+
+      <div class="auth-showcase">
+        <svg class="auth-showcase-art" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M100 170c-30-10-50-40-50-70 0-25 20-55 50-80 30 25 50 55 50 80 0 30-20 60-50 70Z" opacity="0.35"></path>
+          <path d="M100 150V70" stroke-width="1.6"></path>
+          <path d="M100 100c-18 0-30-12-30-12s12-18 30-18 30 18 30 18-12 12-30 12Z" stroke-width="1.6"></path>
+        </svg>
+
+        <div class="auth-float auth-float-tl">
+          <span class="auth-float-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18"/><path d="M5 11V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+          </span>
+          <div>
+            <div class="auth-float-title">Mis fincas</div>
+            <div class="auth-float-sub">Registro y produccion</div>
+          </div>
+        </div>
+
+        <div class="auth-float auth-float-br">
+          <span class="auth-float-icon auth-float-icon-alt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M2 12h2"/><path d="m4.93 19.07 1.41-1.41"/><path d="M12 20v2"/><path d="m17.66 17.66 1.41 1.41"/><path d="M20 12h2"/><path d="m17.66 6.34 1.41-1.41"/><circle cx="12" cy="12" r="4"/></svg>
+          </span>
+          <div>
+            <div class="auth-float-title">Fenomenos climaticos</div>
+            <div class="auth-float-sub">Monitoreo en tiempo real</div>
+          </div>
+        </div>
+
+        <div class="auth-float auth-float-bl">
+          <span class="auth-float-dot"></span>
+          Mapa geografico de fincas
+        </div>
+      </div>
+
+      <div class="auth-trust">
+        <span class="auth-trust-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+          Autenticacion en dos pasos
+        </span>
+        <span class="auth-trust-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+          Perfiles por rol
+        </span>
+        <span class="auth-trust-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+          Sesiones auditables
+        </span>
+      </div>
+    </section>
+
+  <section class="auth-panel">
   <div class="login-container animate-in">
     <button class="theme-toggle" type="button" (click)="toggleTheme()" title="Cambiar tema">
       {{ isDark() ? '☀️' : '🌙' }}
@@ -545,4 +614,11 @@
       }
     </section>
   </div>
+  </section>
+  </div>
+  </div>
+
+  <footer class="auth-footer">
+    AgroAzuero &copy; 2026. Todos los derechos reservados.
+  </footer>
 </main>
