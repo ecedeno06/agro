@@ -15,7 +15,7 @@
 
   h2 {
     font-size: 1.5rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-main, #f8fafc);
     margin: 0 0 0.25rem 0;
   }
@@ -112,7 +112,7 @@
   }
 
   th {
-    font-weight: 700;
+    font-weight: 600;
     color: var(--primary-color, #38bdf8);
     text-transform: uppercase;
     font-size: 0.78rem;
@@ -148,7 +148,7 @@
 }
 
 .fenomeno-name {
-  font-weight: 700;
+  font-weight: 500;
   font-size: 0.95rem;
   color: var(--text-main, #f8fafc);
   display: block;
@@ -198,7 +198,7 @@
   display: inline-block;
   padding: 0.35rem 0.75rem;
   border-radius: 20px;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.82rem;
   white-space: nowrap;
 

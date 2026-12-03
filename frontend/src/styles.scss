@@ -8,6 +8,17 @@
    Pase 1 de varios -- ver detalle en el commit.
    ========================================================= */
 :root {
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  /* Tokens de marca (mockup AgroAzuero) -- version oscura */
+  --brand-50: rgba(20, 184, 166, 0.12);
+  --brand-100: rgba(20, 184, 166, 0.28);
+  --brand-600: #14b8a6;
+  --brand-700: #5eead4;
+  --row-hover: rgba(148, 163, 184, 0.06);
+  --thead-bg: rgba(148, 163, 184, 0.06);
+
   /* Dark Theme (Default) */
   --primary-color: #14b8a6; /* teal-500 */
   --primary-rgb: 20, 184, 166;
@@ -54,46 +65,51 @@
 }
 
 :root.light-theme {
-  /* Light Theme variables */
-  --primary-color: #0d9488; /* teal-600 */
+  /* Light Theme (default) -- paleta del mockup AgroAzuero (slate + teal) */
+  --brand-50: #f0fdfa;
+  --brand-100: #ccfbf1;
+  --brand-600: #0d9488;
+  --brand-700: #0f766e;
+  --row-hover: rgba(248, 250, 252, 0.8);
+  --thead-bg: rgba(248, 250, 252, 0.8);
+
+  --primary-color: #0d9488;
   --primary-rgb: 13, 148, 136;
-  --secondary-color: #14b8a6;
-  --sidebar-bg: #f6f8fb;
-  --bg-color: #f6f8fb;
+  --secondary-color: #0f766e;
+  --accent-color: #059669;
+  --sidebar-bg: #ffffff;
+  --bg-color: #f6fafe;
   --surface-color: #ffffff;
-  --surface-raised: #eef1f6;
-  --border-color: #cbd5e1;
-  --border-strong: #94a3b8;
+  --surface-raised: #f8fafc;
+  --border-color: #e2e8f0;
+  --border-strong: #cbd5e1;
   --text-main: #0f172a;
   --text-muted: #64748b;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(13, 148, 136, 0.06);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(13, 148, 136, 0.08);
-  --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(13, 148, 136, 0.08);
-  --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(13, 148, 136, 0.1);
-  --shadow-glow: 0 0 20px rgba(13, 148, 136, 0.12);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 10px 24px rgba(15, 23, 42, 0.08);
+  --shadow-xl: 0 20px 50px rgba(15, 23, 42, 0.14);
+  --shadow-glow: 0 0 0 3px rgba(13, 148, 136, 0.15);
 
-  --glass-bg: rgba(255, 255, 255, 0.88);
-  --glass-border: rgba(13, 148, 136, 0.15);
+  --glass-bg: #ffffff;
+  --glass-border: #e2e8f0;
 
-  /* Cancel/Danger Button Variables */
-  --cancel-color: #dc2626;
-  --cancel-bg: rgba(220, 38, 38, 0.05);
-  --cancel-border: rgba(220, 38, 38, 0.35);
-  --cancel-hover-bg: #dc2626;
-  --cancel-hover-border: #dc2626;
-  --cancel-hover-glow: rgba(220, 38, 38, 0.25);
+  --cancel-color: #e11d48;
+  --cancel-bg: #fff1f2;
+  --cancel-border: #fecdd3;
+  --cancel-hover-bg: #ffe4e6;
+  --cancel-hover-border: #e11d48;
+  --cancel-hover-glow: rgba(225, 29, 72, 0.15);
 
-  /* Alert Colors */
-  --success-color: #15803d;
-  --success-bg: rgba(22, 163, 74, 0.06);
-  --success-border: rgba(22, 163, 74, 0.3);
-  --danger-color: #b91c1c;
-  --danger-bg: rgba(220, 38, 38, 0.06);
-  --danger-border: rgba(220, 38, 38, 0.35);
+  --success-color: #047857;
+  --success-bg: #ecfdf5;
+  --success-border: #a7f3d0;
+  --danger-color: #be123c;
+  --danger-bg: #fff1f2;
+  --danger-border: #fecdd3;
 
-  /* Input & Dropdown Background variables */
-  --input-bg: rgba(100, 116, 139, 0.12);
+  --input-bg: #f8fafc;
   --dropdown-bg: #ffffff;
   --dropdown-text: #0f172a;
 }
@@ -106,7 +122,10 @@ html,
 body {
   height: 100%;
   margin: 0;
-  font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-body);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
@@ -152,7 +171,7 @@ select option {
   background: transparent;
   border: none;
   border-radius: 10px;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.9rem;
   color: var(--text-muted);
   cursor: pointer;
@@ -266,7 +285,7 @@ select option {
   box-shadow: var(--shadow-sm);
 }
 .stat-card .label { font-size: 12px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-.stat-card .value { font-size: 26px; font-weight: 700; color: var(--text-main); margin-top: 4px; }
+.stat-card .value { font-size: 26px; font-weight: 600; color: var(--text-main); margin-top: 4px; }
 
 .alert {
   padding: 0.9rem 1.25rem;
@@ -357,3 +376,154 @@ select option {
   from { transform: translateX(40px); opacity: 0; }
   to   { transform: translateX(0); opacity: 1; }
 }
+
+/* =========================================================
+   TIPOGRAFÍA (Servicio-Horas): Inter para texto, Space Grotesk
+   para títulos, pesos más finos.
+   ========================================================= */
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+strong, b { font-weight: 600; }
+th { font-weight: 600; }
+td strong, td b { font-weight: 500; }
+
+/* =========================================================
+   UI KIT (mockup AgroAzuero) -- clases "ui-*" reutilizables
+   para encabezado de pagina, KPIs, tarjeta de tabla, filtros
+   en pildora, badges y botones de icono.
+   ========================================================= */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+::selection { background: var(--brand-100); color: var(--brand-700); }
+
+.ui-page { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+
+/* Encabezado de pagina */
+.ui-page-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
+}
+.ui-page-head h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.025em; margin: 0; color: var(--text-main); }
+.ui-page-head p { font-size: 0.875rem; color: var(--text-muted); margin: 0.125rem 0 0; }
+
+/* Boton principal */
+.ui-btn-brand {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  padding: 0.625rem 1rem; border-radius: 0.75rem; border: none; cursor: pointer;
+  background: var(--brand-600); color: #fff; font-size: 0.875rem; font-weight: 600;
+  box-shadow: 0 1px 2px rgba(13, 148, 136, 0.2); transition: background 0.15s ease;
+  white-space: nowrap;
+}
+.ui-btn-brand:hover { background: #0f766e; }
+.ui-btn-brand svg { width: 1rem; height: 1rem; }
+
+/* KPIs */
+.ui-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 1024px) { .ui-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ui-kpi {
+  background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 1rem;
+  padding: 1rem; box-shadow: var(--shadow-sm);
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-width: 0;
+}
+.ui-kpi-label { font-size: 0.75rem; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin: 0; }
+.ui-kpi-value { font-size: 1.5rem; font-weight: 700; color: var(--text-main); margin: 0.25rem 0 0; font-variant-numeric: tabular-nums; }
+.ui-kpi-value small { font-size: 0.875rem; font-weight: 500; color: var(--text-muted); }
+.ui-kpi-icon { width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ui-kpi-icon svg { width: 1.25rem; height: 1.25rem; }
+.tone-brand   { background: var(--brand-50); color: var(--brand-600); }
+.tone-sky     { background: rgba(14, 165, 233, 0.1); color: #0284c7; }
+.tone-emerald { background: rgba(16, 185, 129, 0.1); color: #059669; }
+.tone-amber   { background: rgba(245, 158, 11, 0.12); color: #d97706; }
+.text-emerald { color: #059669 !important; }
+.text-amber   { color: #d97706 !important; }
+
+/* Tarjeta con tabla */
+.ui-card {
+  background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 1rem;
+  box-shadow: var(--shadow-sm); overflow: hidden; min-width: 0;
+}
+.ui-toolbar {
+  padding: 1rem; border-bottom: 1px solid var(--border-color);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+}
+.ui-search { position: relative; flex: 1 1 260px; max-width: 28rem; }
+.ui-search svg { position: absolute; left: 0.875rem; top: 50%; transform: translateY(-50%); width: 1rem; height: 1rem; color: #94a3b8; pointer-events: none; }
+.ui-search input {
+  width: 100%; padding: 0.5rem 1rem 0.5rem 2.5rem; font-size: 0.875rem;
+  background: var(--surface-raised); border: 1px solid var(--border-color); border-radius: 0.75rem;
+  color: var(--text-main); outline: none; transition: all 0.15s ease;
+}
+.ui-search input:focus { background: var(--surface-color); border-color: var(--brand-600); box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.15); }
+
+.ui-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.ui-pill {
+  padding: 0.375rem 0.75rem; border-radius: 9999px; border: none; cursor: pointer;
+  font-size: 0.75rem; font-weight: 500; background: var(--surface-raised); color: var(--text-muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.ui-pill:hover { background: var(--border-color); color: var(--text-main); }
+.ui-pill.active { background: var(--brand-600); color: #fff; font-weight: 600; }
+
+/* Tabla: scroll horizontal dentro de la tarjeta + columna de acciones fija
+   a la derecha, para que los botones nunca se salgan de la pantalla. */
+.ui-table-wrap { overflow-x: auto; max-width: 100%; }
+.ui-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.875rem; }
+.ui-table thead tr { background: var(--thead-bg); border-bottom: 1px solid var(--border-color); }
+.ui-table th {
+  padding: 0.75rem 1rem; font-size: 11px; font-weight: 700; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; user-select: none;
+}
+.ui-table th.sortable { cursor: pointer; }
+.ui-table th.sortable:hover { color: var(--text-main); }
+.ui-table td { padding: 0.75rem 1rem; color: var(--text-main); vertical-align: middle; }
+.ui-table tbody tr { border-top: 1px solid var(--border-color); transition: background 0.15s ease; }
+.ui-table tbody tr:first-child { border-top: none; }
+.ui-table tbody tr:hover { background: var(--row-hover); }
+.ui-table tbody tr.clickable { cursor: pointer; }
+.ui-table tbody tr.selected { background: var(--brand-50); }
+.ui-table .cell-strong { font-weight: 600; color: var(--text-main); }
+.ui-table .cell-brand { font-weight: 500; color: var(--brand-700); }
+.ui-table .cell-num { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ui-table .col-actions {
+  text-align: right; white-space: nowrap; width: 1%;
+  position: sticky; right: 0; background: var(--surface-color);
+  box-shadow: -8px 0 8px -8px rgba(15, 23, 42, 0.08);
+}
+.ui-table thead .col-actions { background: var(--surface-raised); }
+.ui-table .empty { padding: 2.5rem 1rem; text-align: center; color: var(--text-muted); }
+
+/* Badges */
+.ui-badge {
+  display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap;
+  padding: 0.25rem 0.625rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600;
+  border: 1px solid transparent;
+}
+.ui-badge .dot { width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: currentColor; opacity: 0.8; }
+.ui-badge.b-emerald { background: rgba(16, 185, 129, 0.1); color: #047857; border-color: rgba(16, 185, 129, 0.25); }
+.ui-badge.b-sky     { background: rgba(14, 165, 233, 0.1); color: #0369a1; border-color: rgba(14, 165, 233, 0.25); }
+.ui-badge.b-amber   { background: rgba(245, 158, 11, 0.1); color: #b45309; border-color: rgba(245, 158, 11, 0.3); }
+.ui-badge.b-indigo  { background: rgba(99, 102, 241, 0.1); color: #4338ca; border-color: rgba(99, 102, 241, 0.25); }
+.ui-badge.b-purple  { background: rgba(168, 85, 247, 0.1); color: #7e22ce; border-color: rgba(168, 85, 247, 0.25); }
+.ui-badge.b-slate   { background: var(--surface-raised); color: var(--text-muted); border-color: var(--border-color); font-weight: 500; }
+:root:not(.light-theme) .ui-badge.b-emerald { color: #6ee7b7; }
+:root:not(.light-theme) .ui-badge.b-sky { color: #7dd3fc; }
+:root:not(.light-theme) .ui-badge.b-amber { color: #fcd34d; }
+:root:not(.light-theme) .ui-badge.b-indigo { color: #a5b4fc; }
+:root:not(.light-theme) .ui-badge.b-purple { color: #d8b4fe; }
+
+/* Botones de icono (acciones de fila) */
+.ui-actions { display: inline-flex; align-items: center; gap: 0.25rem; }
+.ui-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0.375rem; border-radius: 0.5rem; border: none; background: transparent; cursor: pointer;
+  color: #94a3b8; transition: color 0.15s ease, background 0.15s ease;
+}
+.ui-icon-btn svg { width: 1rem; height: 1rem; }
+.ui-icon-btn:hover { color: var(--text-main); background: var(--surface-raised); }
+.ui-icon-btn.h-brand:hover { color: var(--brand-600); background: var(--brand-50); }
+.ui-icon-btn.h-sky:hover { color: #0284c7; background: rgba(14, 165, 233, 0.1); }
+.ui-icon-btn.h-rose:hover { color: #e11d48; background: rgba(244, 63, 94, 0.1); }

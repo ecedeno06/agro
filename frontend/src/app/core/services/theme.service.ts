@@ -4,12 +4,12 @@ import { Injectable, signal } from '@angular/core';
 export class ThemeService {
   private readonly STORAGE_KEY = 'agro_theme';
 
-  /** true = dark mode (default), false = light mode */
-  readonly isDark = signal(true);
+  /** true = dark mode, false = light mode (default) */
+  readonly isDark = signal(false);
 
   constructor() {
     const saved = localStorage.getItem(this.STORAGE_KEY);
-    const useDark = saved ? saved === 'dark' : true;
+    const useDark = saved ? saved === 'dark' : false;
     this.isDark.set(useDark);
     this.applyTheme(useDark);
   }

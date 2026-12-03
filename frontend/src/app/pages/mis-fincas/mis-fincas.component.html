@@ -1,139 +1,163 @@
-<div class="fincas-container">
+<div class="fincas-container ui-page">
 
-  <!-- CARD 1: LISTA DE FINCAS -->
-  <section class="mis-fincas-card glass-card">
-    <div class="card-header flex-header">
+  <!-- ENCABEZADO DE PÁGINA -->
+  <section class="ui-page-head">
+    <div>
+      <h1>Mis Fincas</h1>
+      <p>Gestiona y consulta las fincas registradas en tu perfil.</p>
+    </div>
+    <button *ngIf="puedeCrearFinca()" type="button" class="ui-btn-brand" (click)="abrirFormularioCreacion()">
+      <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 4.5v15m7.5-7.5h-15" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      <span>Registrar Finca</span>
+    </button>
+  </section>
+
+  <!-- Alertas de estado (con el panel abierto se muestran dentro del panel) -->
+  <ng-container *ngIf="!modoFormulario()">
+    <div *ngIf="mensajeError()" class="alert danger">{{ mensajeError() }}</div>
+    <div *ngIf="mensajeExito()" class="alert success">{{ mensajeExito() }}</div>
+  </ng-container>
+
+  <!-- KPIs -->
+  <section class="ui-kpi-grid">
+    <div class="ui-kpi">
       <div>
-        <h2>Mis Fincas</h2>
-        <p class="subtitle">Gestiona y consulta las fincas registradas en tu perfil.</p>
+        <p class="ui-kpi-label">Total Fincas</p>
+        <p class="ui-kpi-value">{{ kpiTotal() }}</p>
       </div>
-      <button 
-        *ngIf="puedeCrearFinca()"
-        type="button" 
-        class="action-btn register-finca-btn"
-        (click)="abrirFormularioCreacion()"
-      >
-        ➕ Registrar Finca
-      </button>
-    </div>
-
-    <!-- Alertas de estado (con el panel abierto se muestran dentro del panel) -->
-    <ng-container *ngIf="!modoFormulario()">
-      <div *ngIf="mensajeError()" class="alert danger">
-        {{ mensajeError() }}
-      </div>
-      <div *ngIf="mensajeExito()" class="alert success">
-        {{ mensajeExito() }}
-      </div>
-    </ng-container>
-
-    <!-- BÚSQUEDA GLOBAL DE FINCAS -->
-    <div class="search-container" *ngIf="fincas().length > 0">
-      <div class="search-field">
-        <label for="globalFincaSearch">🔎 Buscar Finca</label>
-        <input 
-          id="globalFincaSearch"
-          type="text" 
-          [ngModel]="filterText()" 
-          (ngModelChange)="filterText.set($event)" 
-          placeholder="Buscar por nombre de finca, propietario, estado..." 
-        />
+      <div class="ui-kpi-icon tone-brand">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>
       </div>
     </div>
-
-    <!-- LIST SECTION -->
-    <div class="list-section">
-      <div *ngIf="loading() && fincas().length === 0" class="loading-state">
-        Cargando fincas registradas...
+    <div class="ui-kpi">
+      <div>
+        <p class="ui-kpi-label">Superficie Total</p>
+        <p class="ui-kpi-value">{{ kpiSuperficie() }} <small>ha</small></p>
       </div>
-
-      <div *ngIf="!loading() && fincas().length === 0" class="empty-state">
-        No se encontraron fincas registradas en el sistema.
+      <div class="ui-kpi-icon tone-sky">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 6.75V15m6-6v8.25m.503 3.498l4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 00-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
       </div>
-
-      <div *ngIf="!loading() && fincas().length > 0 && filteredFincas().length === 0" class="empty-state">
-        No se encontraron fincas con ese criterio de búsqueda.
+    </div>
+    <div class="ui-kpi">
+      <div>
+        <p class="ui-kpi-label">En Producción</p>
+        <p class="ui-kpi-value text-emerald">{{ kpiEnProduccion() }}</p>
       </div>
-
-      <div class="table-scroll-container" *ngIf="filteredFincas().length > 0">
-        <table class="fincas-table">
-          <thead>
-            <tr>
-              <th (click)="toggleSort('nombre_finca')" class="sortable-header">
-                Nombre Finca
-                <span class="sort-icon" *ngIf="sortColumn() === 'nombre_finca'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
-              </th>
-              <th (click)="toggleSort('nombre_propietario')" class="sortable-header">
-                Propietario
-                <span class="sort-icon" *ngIf="sortColumn() === 'nombre_propietario'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
-              </th>
-              <th (click)="toggleSort('tamano')" class="sortable-header">
-                Tamaño (ha)
-                <span class="sort-icon" *ngIf="sortColumn() === 'tamano'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
-              </th>
-              <th (click)="toggleSort('estado')" class="sortable-header">
-                Estado Finca
-                <span class="sort-icon" *ngIf="sortColumn() === 'estado'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
-              </th>
-              <th (click)="toggleSort('nombre_estado_legal')" class="sortable-header">
-                Estado Legal
-                <span class="sort-icon" *ngIf="sortColumn() === 'nombre_estado_legal'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
-              </th>
-              <th (click)="toggleSort('nombre_tipo_terreno')" class="sortable-header">
-                Tipo Terreno
-                <span class="sort-icon" *ngIf="sortColumn() === 'nombre_tipo_terreno'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
-              </th>
-              <th (click)="toggleSort('nombre_tipo_suelo')" class="sortable-header">
-                Tipo Suelo
-                <span class="sort-icon" *ngIf="sortColumn() === 'nombre_tipo_suelo'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
-              </th>
-              <th (click)="toggleSort('nombre_tipo_geografia')" class="sortable-header">
-                Tipo Geografía
-                <span class="sort-icon" *ngIf="sortColumn() === 'nombre_tipo_geografia'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr 
-              *ngFor="let finca of filteredFincas()" 
-              (click)="seleccionarFinca(finca)" 
-              class="clickable-row"
-              [class.row-selected]="modoFormulario() === 'editar' && selectedFinca()?.id_finca === finca.id_finca"
-            >
-              <td><strong class="finca-name-cell">{{ finca.nombre_finca }}</strong></td>
-              <td class="propietario-cell">
-                <span class="propietario-name">{{ finca.nombre_propietario || 'Sin Propietario' }}</span>
-              </td>
-              <td><strong>{{ finca.tamano }}</strong> ha</td>
-              <td>
-                <span 
-                  class="status-badge" 
-                  [class.prod]="finca.estado === 'En producción'"
-                  [class.alquiler]="finca.estado === 'En alquiler'"
-                  [class.descanso]="finca.estado === 'En descanso'"
-                >
-                  {{ finca.estado || 'En producción' }}
-                </span>
-              </td>
-              <td>
-                <div [class.custom-tooltip-wrapper]="finca.notas && finca.notas.trim()">
-                  <span class="legal-badge">
-                    {{ finca.nombre_estado_legal || 'Sin definir' }}
-                  </span>
-                  <div class="custom-tooltip-box" *ngIf="finca.notas && finca.notas.trim()">
-                    {{ getTooltipNotas(finca) }}
-                  </div>
-                </div>
-              </td>
-              <td><span class="cat-tag">{{ finca.nombre_tipo_terreno || '-' }}</span></td>
-              <td><span class="cat-tag">{{ finca.nombre_tipo_suelo || '-' }}</span></td>
-              <td><span class="cat-tag">{{ finca.nombre_tipo_geografia || '-' }}</span></td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="ui-kpi-icon tone-emerald">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </div>
+    </div>
+    <div class="ui-kpi">
+      <div>
+        <p class="ui-kpi-label">En Litigio / Atención</p>
+        <p class="ui-kpi-value text-amber">{{ kpiEnAtencion() }}</p>
+      </div>
+      <div class="ui-kpi-icon tone-amber">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
       </div>
     </div>
   </section>
+
+  <!-- TARJETA: BÚSQUEDA + FILTROS + TABLA -->
+  <section class="ui-card">
+    <div class="ui-toolbar">
+      <div class="ui-search">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        <input
+          type="text"
+          [ngModel]="filterText()"
+          (ngModelChange)="filterText.set($event)"
+          placeholder="Buscar por nombre de finca, propietario, estado..."
+        />
+      </div>
+      <div class="ui-pills" *ngIf="estadosDisponibles().length > 1">
+        <button type="button" class="ui-pill" [class.active]="filtroEstado() === ''" (click)="filtroEstado.set('')">Todos</button>
+        <button
+          *ngFor="let e of estadosDisponibles()"
+          type="button"
+          class="ui-pill"
+          [class.active]="filtroEstado() === e.clave"
+          (click)="filtroEstado.set(e.clave)"
+        >{{ e.etiqueta }}</button>
+      </div>
+    </div>
+
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr>
+            <th class="sortable" (click)="toggleSort('nombre_finca')">
+              Nombre Finca <span *ngIf="sortColumn() === 'nombre_finca'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
+            </th>
+            <th class="sortable" (click)="toggleSort('nombre_propietario')">
+              Propietario <span *ngIf="sortColumn() === 'nombre_propietario'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
+            </th>
+            <th class="sortable" (click)="toggleSort('tamano')">
+              Tamaño (ha) <span *ngIf="sortColumn() === 'tamano'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
+            </th>
+            <th class="sortable" (click)="toggleSort('estado')">
+              Estado Finca <span *ngIf="sortColumn() === 'estado'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
+            </th>
+            <th class="sortable" (click)="toggleSort('nombre_estado_legal')">
+              Estado Legal <span *ngIf="sortColumn() === 'nombre_estado_legal'">{{ sortDirection() === 'asc' ? '▲' : '▼' }}</span>
+            </th>
+            <th class="col-actions">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="loading() && fincas().length === 0">
+            <td colspan="6" class="empty">Cargando fincas registradas...</td>
+          </tr>
+          <tr *ngIf="!loading() && fincas().length === 0">
+            <td colspan="6" class="empty">No se encontraron fincas registradas en el sistema.</td>
+          </tr>
+          <tr *ngIf="!loading() && fincas().length > 0 && filteredFincas().length === 0">
+            <td colspan="6" class="empty">No se encontraron fincas con ese criterio de búsqueda.</td>
+          </tr>
+
+          <tr
+            *ngFor="let finca of filteredFincas()"
+            class="clickable"
+            [class.selected]="modoFormulario() === 'editar' && selectedFinca()?.id_finca === finca.id_finca"
+            (click)="seleccionarFinca(finca)"
+          >
+            <td class="cell-strong">{{ finca.nombre_finca }}</td>
+            <td class="cell-brand">{{ finca.nombre_propietario || 'Sin Propietario' }}</td>
+            <td class="cell-num">{{ finca.tamano }} ha</td>
+            <td>
+              <span class="ui-badge" [ngClass]="claseEstado(finca.estado)">
+                <span class="dot"></span>{{ etiquetaEstado(finca.estado) }}
+              </span>
+            </td>
+            <td>
+              <div [class.custom-tooltip-wrapper]="finca.notas && finca.notas.trim()">
+                <span class="ui-badge" [ngClass]="claseEstadoLegal(finca.nombre_estado_legal)">
+                  {{ finca.nombre_estado_legal || 'Sin definir' }}
+                </span>
+                <div class="custom-tooltip-box" *ngIf="finca.notas && finca.notas.trim()">
+                  {{ getTooltipNotas(finca) }}
+                </div>
+              </div>
+            </td>
+            <td class="col-actions" (click)="$event.stopPropagation()">
+              <div class="ui-actions">
+                <button type="button" class="ui-icon-btn h-brand" title="Ver detalle" (click)="seleccionarFinca(finca)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" stroke-linecap="round" stroke-linejoin="round"></path><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+                <button type="button" class="ui-icon-btn" title="Editar" (click)="seleccionarFinca(finca)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+                <button type="button" class="ui-icon-btn h-sky" title="Ver en mapa" (click)="verEnMapa(finca)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round"></path><path d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
 
   <!-- PANEL LATERAL (DRAWER): DETALLE, EDICIÓN Y CREACIÓN DE FINCA -->
   <div class="drawer-overlay" *ngIf="modoFormulario() && selectedFinca() as finca" (click)="cerrarPanel()">
@@ -564,7 +588,7 @@
                 class="action-btn gps-header-btn" 
                 (click)="obtenerUbicacionGPS()"
                 title="Actualizar coordenadas con la ubicación GPS del navegador"
-                style="background: rgba(16, 185, 129, 0.15); color: var(--accent-color); border: 1px solid rgba(16, 185, 129, 0.3); padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.85rem;"
+                style="background: rgba(16, 185, 129, 0.15); color: var(--accent-color); border: 1px solid rgba(16, 185, 129, 0.3); padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem;"
               >
                 🎯 Usar mi GPS
               </button>
@@ -574,7 +598,7 @@
                 class="action-btn save-coords-btn" 
                 (click)="guardarCambios()"
                 [disabled]="loading()"
-                style="background: var(--primary-color); color: #020a0d; border: none; padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.85rem;"
+                style="background: var(--primary-color); color: #020a0d; border: none; padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem;"
               >
                 {{ loading() ? 'Guardando...' : '💾 Guardar Coordenadas' }}
               </button>
@@ -583,7 +607,7 @@
                 target="_blank" 
                 class="whatsapp-share-btn"
                 title="Compartir ubicación de la finca por WhatsApp"
-                style="background: #25D366; color: #ffffff !important; font-weight: 700; font-size: 0.85rem; padding: 0.45rem 0.85rem; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; transition: all 0.2s ease;"
+                style="background: #25D366; color: #ffffff !important; font-weight: 600; font-size: 0.85rem; padding: 0.45rem 0.85rem; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; transition: all 0.2s ease;"
               >
                 💬 WhatsApp
               </a>
@@ -613,7 +637,7 @@
               class="action-btn search-btn" 
               (click)="buscarLugarEnMapa()"
               [disabled]="loading()"
-              style="background: var(--primary-color); color: #020a0d; border: none; padding: 0.6rem 1.1rem; border-radius: 8px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 0.4rem; white-space: nowrap;"
+              style="background: var(--primary-color); color: #020a0d; border: none; padding: 0.6rem 1.1rem; border-radius: 8px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.4rem; white-space: nowrap;"
             >
               {{ loading() ? 'Buscando...' : '🔍 Buscar Lugar' }}
             </button>

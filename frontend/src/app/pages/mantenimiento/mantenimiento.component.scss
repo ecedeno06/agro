@@ -15,7 +15,7 @@
     border: none;
     color: var(--text-muted);
     font-size: 0.95rem;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
     padding: 0.5rem 1rem;
     position: relative;
@@ -65,7 +65,7 @@
 
   label {
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
     color: var(--text-muted);
     letter-spacing: 0.05em;
@@ -95,7 +95,7 @@
 
   .field-label {
     font-size: 0.72rem;
-    font-weight: 800;
+    font-weight: 600;
     color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -139,7 +139,7 @@
   th {
     background: var(--surface-raised);
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-muted);
     text-transform: uppercase;
   }
@@ -174,7 +174,7 @@
 }
 
 .menu-name {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .menu-route {
@@ -261,7 +261,7 @@
   h3 {
     margin: 0;
     font-size: 1.1rem;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   p {
@@ -304,7 +304,7 @@
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 600;
   font-family: monospace;
 
   &.secondary-code {
@@ -317,7 +317,7 @@
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
   display: inline-block;
 }
 
@@ -356,7 +356,7 @@
   border: none;
   background: var(--primary-color);
   color: #020a0d;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.9rem;
   cursor: pointer;
   transition: all 0.25s ease;
@@ -385,7 +385,7 @@
   border: 1px solid var(--cancel-border);
   background: var(--cancel-bg);
   color: var(--cancel-color);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.9rem;
   cursor: pointer;
   transition: all 0.25s ease;
@@ -412,7 +412,7 @@
   border: 1px solid var(--cancel-border);
   background: var(--cancel-bg);
   color: var(--cancel-color);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.9rem;
   cursor: pointer;
   transition: all 0.25s ease;

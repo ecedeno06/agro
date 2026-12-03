@@ -16,32 +16,50 @@
   <div class="main-wrapper">
     <!-- BARRA SUPERIOR -->
     <header class="topbar">
-      <div class="topbar-left">
-        <h2 class="topbar-title" style="display: flex; align-items: center; gap: 0.6rem; margin: 0;">
-          @if (seccionActivaInfo(); as info) {
-            <img *ngIf="isUrlIcon(info.icono)" [src]="getIconUrl(info.icono)" style="width: 1.4rem; height: 1.4rem; object-fit: contain; vertical-align: middle;" alt="icon" />
-            <span *ngIf="!isUrlIcon(info.icono)" style="font-size: 1.4rem; display: inline-flex; align-items: center; vertical-align: middle;">{{ info.icono }}</span>
-            <span>{{ info.nombre }}</span>
-          } @else {
-            <span>🌾 AgroAzuero</span>
-          }
-        </h2>
-      </div>
+      <!-- Breadcrumb / sección actual -->
+      <nav class="topbar-breadcrumb" aria-label="Ruta">
+        <span class="crumb-root">AgroAzuero</span>
+        @if (seccionActivaInfo(); as info) {
+          <svg class="crumb-sep" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span class="crumb-current">{{ info.nombre }}</span>
+        }
+      </nav>
 
       <div class="topbar-actions">
-        <button class="topbar-btn" type="button" (click)="toggleTheme()" title="Cambiar tema">
-          {{ isDark() ? '☀️' : '🌙' }}
+        @if (user()) {
+          <!-- Timer de sesión -->
+          <div class="session-timer" [class.warning]="sessionService.showExpiryWarning()" title="Tiempo de sesión activa">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+            <span>{{ sessionDurationText() }}</span>
+          </div>
+        }
+
+        <button class="topbar-btn" type="button" (click)="toggleTheme()" title="Cambiar tema" aria-label="Cambiar tema">
+          @if (isDark()) {
+            <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          } @else {
+            <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          }
         </button>
-        <button class="topbar-btn" type="button" title="Notificaciones">
-          🔔
+        <button class="topbar-btn notif-btn" type="button" title="Notificaciones" aria-label="Notificaciones">
+          <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span class="notif-dot"></span>
         </button>
         @if (user()) {
+          <div class="topbar-divider"></div>
           <div class="topbar-user">
             <div class="user-info">
-              <div class="user-name-wrapper">
-                <span class="user-name">{{ user().nombre }}</span>
-                <span class="session-timer" [class.warning]="sessionService.showExpiryWarning()" title="Tiempo de sesión activa">⏱️ {{ sessionDurationText() }}</span>
-              </div>
+              <span class="user-name">{{ user().nombre }}</span>
               <span class="user-email">{{ user().email }}</span>
             </div>
             <div class="user-avatar-dropdown">

@@ -46,7 +46,7 @@
 
   .initials-large {
     font-size: 2.2rem;
-    font-weight: 800;
+    font-weight: 600;
     color: #fff;
   }
 
@@ -105,7 +105,7 @@
   display: inline-block;
   padding: 0.25rem 0.75rem;
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 600;
   text-transform: uppercase;
   border-radius: 8px;
   background: rgba(var(--primary-rgb), 0.1);
@@ -141,7 +141,7 @@
 
   .label {
     font-size: 0.8rem;
-    font-weight: 800;
+    font-weight: 600;
     color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -174,7 +174,7 @@
   align-items: center;
   gap: 0.75rem;
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 600;
 
   .status-label {
     color: var(--text-muted);
@@ -182,7 +182,7 @@
 
   .value {
     font-size: 0.9rem;
-    font-weight: 800;
+    font-weight: 600;
     padding: 0.25rem 0.75rem;
     border-radius: 8px;
 
@@ -243,7 +243,7 @@
 
   .manual-label {
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -252,7 +252,7 @@
   .manual-key {
     font-family: monospace;
     font-size: 1.15rem;
-    font-weight: 800;
+    font-weight: 600;
     color: var(--primary-color);
     letter-spacing: 0.05em;
     background: rgba(var(--primary-rgb), 0.05);
@@ -269,7 +269,7 @@
   letter-spacing: 0.25em;
   font-family: monospace;
   font-size: 1.3rem;
-  font-weight: 800;
+  font-weight: 600;
   padding: 0.6rem;
   border-radius: 10px;
   border: 1px solid var(--border-color);
@@ -298,7 +298,7 @@
   padding: 0.75rem 1.5rem;
   border-radius: 10px;
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   border: none;
   transition: all 0.2s ease;
@@ -320,7 +320,7 @@
   padding: 0.75rem 1.5rem;
   border-radius: 10px;
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   border: none;
   transition: all 0.2s ease;
@@ -343,7 +343,7 @@
   padding: 0.75rem 1.5rem;
   border-radius: 10px;
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
 
@@ -424,7 +424,7 @@
   color: var(--text-muted);
   font-family: 'Inter', sans-serif;
   font-size: 0.95rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   position: relative;
   transition: color 0.3s ease;
@@ -466,7 +466,7 @@
 .register-pago-btn {
   background: var(--primary-color);
   color: #020a0d;
-  font-weight: 700;
+  font-weight: 600;
   padding: 0.5rem 1rem;
   border: none;
   border-radius: 8px;
@@ -496,7 +496,7 @@
 
   label {
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
     color: var(--text-muted);
   }
@@ -553,14 +553,14 @@
   h3 {
     margin: 0;
     font-size: 0.95rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--primary-text);
   }
 }
 
 .status-pill {
   font-size: 0.7rem;
-  font-weight: 800;
+  font-weight: 600;
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
   background: rgba(248, 113, 113, 0.15);
@@ -613,7 +613,7 @@
 
     label {
       font-size: 0.78rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--text-muted);
     }
 
@@ -686,7 +686,7 @@
 
   h2 {
     font-size: 1.25rem;
-    font-weight: 700;
+    font-weight: 600;
     margin: 0;
     color: var(--text-main);
   }
@@ -722,7 +722,7 @@
 
     span {
       font-size: 0.78rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--text-muted);
       text-transform: uppercase;
       letter-spacing: 0.04em;

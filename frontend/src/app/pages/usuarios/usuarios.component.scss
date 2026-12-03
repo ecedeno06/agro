@@ -54,7 +54,7 @@
 .register-user-btn {
   background: var(--primary-color);
   color: #020a0d;
-  font-weight: 700;
+  font-weight: 600;
   padding: 0.6rem 1.25rem;
   border: none;
   border-radius: 10px;
@@ -83,7 +83,7 @@
 
   label {
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
     color: var(--text-muted);
     letter-spacing: 0.05em;
@@ -146,7 +146,7 @@
   z-index: 5;
   background: var(--surface-color) !important;
   color: var(--primary-text);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   font-size: 0.8rem;
   letter-spacing: 0.05em;
@@ -173,7 +173,7 @@
 /* BADGES */
 .type-badge {
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
   background: rgba(6, 182, 212, 0.15);
@@ -187,7 +187,7 @@
 
 .role-badge {
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 600;
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.1);
@@ -196,7 +196,7 @@
 
 .status-badge {
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
   background: rgba(248, 113, 113, 0.15);
@@ -297,7 +297,7 @@
 
   label {
     font-size: 0.8rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-muted);
   }
 
@@ -366,7 +366,7 @@
     margin-bottom: 1.25rem;
     color: var(--primary-color);
     font-size: 1.15rem;
-    font-weight: 700;
+    font-weight: 600;
   }
 }
 
@@ -382,7 +382,7 @@
 
   .label {
     font-size: 0.8rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-muted);
     text-transform: uppercase;
   }
@@ -419,7 +419,7 @@
 
   th {
     font-size: 0.72rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-muted);
     text-transform: uppercase;
   }
@@ -438,7 +438,7 @@
 
 .junta-role-pill {
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 600;
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
   background: rgba(6, 182, 212, 0.12);
@@ -476,7 +476,7 @@
     margin-top: 0;
     margin-bottom: 1rem;
     font-size: 0.95rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--primary-text);
   }
 }
@@ -502,7 +502,7 @@
 
     label {
       font-size: 0.72rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--text-muted);
     }
 
@@ -525,7 +525,7 @@
 .register-pago-btn {
   background: var(--primary-color);
   color: #020a0d;
-  font-weight: 700;
+  font-weight: 600;
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -604,7 +604,7 @@
     height: 46px;
     padding: 0 !important;
     font-size: 0.95rem;
-    font-weight: 700;
+    font-weight: 600;
     border-radius: 10px;
     display: flex;
     align-items: center;

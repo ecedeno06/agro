@@ -41,7 +41,7 @@
     h4 {
       margin: 0 0 0.25rem 0;
       font-size: 1.05rem;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--primary-color, #38bdf8);
     }
     p {
@@ -88,7 +88,7 @@
   h4 {
     margin: 0;
     font-size: 1rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-main, #f8fafc);
   }
 
@@ -119,7 +119,7 @@
   }
 
   th {
-    font-weight: 700;
+    font-weight: 600;
     color: var(--primary-color, #38bdf8);
     text-transform: uppercase;
     font-size: 0.78rem;
@@ -141,7 +141,7 @@
 }
 
 .fenomeno-name {
-  font-weight: 700;
+  font-weight: 500;
   font-size: 0.9rem;
   color: var(--text-main, #f8fafc);
   display: block;
@@ -191,7 +191,7 @@
   display: inline-block;
   padding: 0.3rem 0.65rem;
   border-radius: 16px;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.8rem;
   white-space: nowrap;
 

@@ -33,7 +33,7 @@
 .add-produccion-btn {
   background: var(--primary-color);
   color: #020a0d;
-  font-weight: 700;
+  font-weight: 600;
   padding: 0.55rem 1.1rem;
   border: none;
   border-radius: 8px;
@@ -157,7 +157,7 @@
     z-index: 5;
     background: var(--surface-color, #0a171c) !important;
     color: var(--primary-color);
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
     font-size: 0.75rem;
     letter-spacing: 0.04em;
@@ -187,7 +187,7 @@
 
 .status-badge {
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
   padding: 0.2rem 0.5rem;
   border-radius: 4px;
   background: rgba(248, 113, 113, 0.15);

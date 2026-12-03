@@ -1,79 +1,107 @@
 <aside class="sidebar" [class.collapsed]="collapsed()">
-  <div class="sidebar-brand">
-    <div class="brand-logo-wrapper">
-      <span class="brand-icon">🚜</span>
-      <span class="brand-text" *ngIf="!collapsed()">AgroAzuero</span>
+  <div>
+    <!-- Marca + colapsar -->
+    <div class="sidebar-brand">
+      <a class="brand-logo-wrapper" [routerLink]="['/dashboard']" title="AgroAzuero">
+        <div class="brand-mark">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </div>
+        <span class="brand-text" *ngIf="!collapsed()">Agro<span class="brand-accent">Azuero</span></span>
+      </a>
+      <button class="toggle-sidebar-btn" (click)="toggleCollapsed()" type="button" [attr.aria-label]="collapsed() ? 'Expandir menú' : 'Colapsar menú'" [title]="collapsed() ? 'Expandir menú' : 'Colapsar menú'">
+        <svg [class.flipped]="collapsed()" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M15 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </button>
     </div>
-    <button class="toggle-sidebar-btn" (click)="toggleCollapsed()" type="button" [title]="collapsed() ? 'Expandir menú' : 'Colapsar menú'">
-      {{ collapsed() ? '▶' : '◀' }}
-    </button>
-  </div>
 
-  <nav class="sidebar-nav">
-    <div *ngFor="let m of navService.menu()">
-      <!-- Caso A: Menú con submenú colapsable -->
-      <div *ngIf="m.submenu && m.submenu.length > 0">
-        <button
-          type="button"
-          [class.active]="activeSubmenu() === m.id"
-          (click)="toggleSubmenu(m.id)"
+    <!-- Navegación principal -->
+    <nav class="sidebar-nav" aria-label="Navegación principal">
+      <div *ngFor="let m of navService.menu()" class="nav-group">
+        <!-- Caso A: Menú con submenú colapsable -->
+        <ng-container *ngIf="m.submenu && m.submenu.length > 0">
+          <button
+            type="button"
+            class="nav-item"
+            [class.open]="activeSubmenu() === m.id"
+            (click)="toggleSubmenu(m.id)"
+            [attr.data-tooltip]="collapsed() ? m.nombre : null"
+          >
+            <span class="nav-icon">
+              <img *ngIf="isUrlIcon(m.icono)" [src]="getIconUrl(m.icono)" alt="" />
+              <span *ngIf="!isUrlIcon(m.icono)">{{ m.icono }}</span>
+            </span>
+            <span class="nav-label" *ngIf="!collapsed()">{{ m.nombre }}</span>
+            <svg *ngIf="!collapsed()" class="expand-arrow" [class.rotated]="activeSubmenu() === m.id" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M19 9l-7 7-7-7" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </button>
+
+          <div class="submenu" *ngIf="activeSubmenu() === m.id && !collapsed()">
+            <a
+              *ngFor="let sub of m.submenu"
+              class="nav-item sub-item"
+              [routerLink]="rutaMenu(sub.ruta)"
+              routerLinkActive="active"
+            >
+              <span class="nav-icon">
+                <img *ngIf="isUrlIcon(sub.icono)" [src]="getIconUrl(sub.icono)" alt="" />
+                <span *ngIf="!isUrlIcon(sub.icono)">{{ sub.icono }}</span>
+              </span>
+              <span class="nav-label">{{ sub.nombre }}</span>
+            </a>
+          </div>
+        </ng-container>
+
+        <!-- Caso B: Menú directo (sin submenú) -->
+        <a
+          *ngIf="!m.submenu || m.submenu.length === 0"
+          class="nav-item"
+          [routerLink]="rutaMenu(m.ruta)"
+          routerLinkActive="active"
           [attr.data-tooltip]="collapsed() ? m.nombre : null"
         >
           <span class="nav-icon">
-            <img *ngIf="isUrlIcon(m.icono)" [src]="getIconUrl(m.icono)" style="width: 1.15rem; height: 1.15rem; object-fit: contain; vertical-align: middle;" alt="icon" />
+            <img *ngIf="isUrlIcon(m.icono)" [src]="getIconUrl(m.icono)" alt="" />
             <span *ngIf="!isUrlIcon(m.icono)">{{ m.icono }}</span>
           </span>
-          
           <span class="nav-label" *ngIf="!collapsed()">{{ m.nombre }}</span>
-          <span class="expand-arrow" *ngIf="!collapsed()">
-            {{ activeSubmenu() === m.id ? '▾' : '▸' }}
-          </span>
-        </button>
-
-        <div class="submenu" *ngIf="activeSubmenu() === m.id && !collapsed()">
-          <a
-            *ngFor="let sub of m.submenu"
-            [routerLink]="rutaMenu(sub.ruta)"
-            routerLinkActive="active"
-          >
-            <span class="nav-icon">
-              <img *ngIf="isUrlIcon(sub.icono)" [src]="getIconUrl(sub.icono)" style="width: 1.15rem; height: 1.15rem; object-fit: contain; vertical-align: middle;" alt="icon" />
-              <span *ngIf="!isUrlIcon(sub.icono)">{{ sub.icono }}</span>
-            </span>
-            <span>{{ sub.nombre }}</span>
-          </a>
-        </div>
+        </a>
       </div>
+    </nav>
+  </div>
 
-      <!-- Caso B: Menú directo (sin submenú) -->
-      <a
-        *ngIf="!m.submenu || m.submenu.length === 0"
-        [routerLink]="rutaMenu(m.ruta)"
-        routerLinkActive="active"
-        [attr.data-tooltip]="collapsed() ? m.nombre : null"
-      >
-        <span class="nav-icon">
-          <img *ngIf="isUrlIcon(m.icono)" [src]="getIconUrl(m.icono)" style="width: 1.15rem; height: 1.15rem; object-fit: contain; vertical-align: middle;" alt="icon" />
-          <span *ngIf="!isUrlIcon(m.icono)">{{ m.icono }}</span>
-        </span>
-        <span class="nav-label" *ngIf="!collapsed()">{{ m.nombre }}</span>
-      </a>
-    </div>
-  </nav>
-
+  <!-- Acciones inferiores -->
   <div class="sidebar-footer">
     <button class="footer-btn theme-toggle-btn" type="button" (click)="toggleTheme()" title="Cambiar tema" [attr.data-tooltip]="collapsed() ? (isDark ? 'Tema Claro' : 'Tema Oscuro') : null">
-      <span class="nav-icon">{{ isDark ? '☀️' : '🌙' }}</span>
+      <span class="nav-icon icon-amber">
+        <svg *ngIf="!isDark" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+        <svg *ngIf="isDark" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </span>
       <span class="nav-label" *ngIf="!collapsed()">Tema {{ isDark ? 'Claro' : 'Oscuro' }}</span>
     </button>
 
     <button class="footer-btn inactivity-demo-btn" type="button" (click)="triggerInactivity.emit(); $event.stopPropagation()" title="Demo Inactividad" [attr.data-tooltip]="collapsed() ? 'Simular Inactividad' : null">
-      <span class="nav-icon">⏱️</span>
+      <span class="nav-icon icon-muted">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </span>
       <span class="nav-label" *ngIf="!collapsed()">Simular Inactividad</span>
     </button>
 
     <button class="footer-btn logout-btn" type="button" (click)="logout()" [attr.data-tooltip]="collapsed() ? 'Cerrar Sesión' : null">
-      <span class="nav-icon">🚪</span>
+      <span class="nav-icon">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" stroke-linecap="round" stroke-linejoin="round"></path>
+        </svg>
+      </span>
       <span class="nav-label" *ngIf="!collapsed()">Cerrar Sesión</span>
     </button>
   </div>

@@ -360,9 +360,12 @@ export class MisFincasComponent implements OnInit {
     const col = this.sortColumn();
     const dir = this.sortDirection();
 
-    let result = list;
+    const estadoFiltro = this.filtroEstado();
+    let result = estadoFiltro
+      ? list.filter(f => this.normalizarTexto(f.estado || 'En producción') === estadoFiltro)
+      : list;
     if (term) {
-      result = list.filter(f => 
+      result = result.filter(f =>
         (f.nombre_finca && f.nombre_finca.toLowerCase().includes(term)) ||
         (f.nombre_propietario && f.nombre_propietario.toLowerCase().includes(term)) ||
         (f.estado && f.estado.toLowerCase().includes(term)) ||
@@ -396,6 +399,66 @@ export class MisFincasComponent implements OnInit {
       return 0;
     });
   });
+
+  // ---------- Filtro por estado (píldoras) y KPIs ----------
+  /** Clave normalizada del estado seleccionado en las píldoras ('' = Todos). */
+  filtroEstado = signal('');
+
+  normalizarTexto(v: string | null | undefined): string {
+    return (v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  }
+
+  /** Estados presentes en las fincas, para las píldoras de filtro. */
+  estadosDisponibles = computed(() => {
+    const mapa = new Map<string, string>();
+    for (const f of this.fincas()) {
+      const etiqueta = f.estado || 'En producción';
+      const clave = this.normalizarTexto(etiqueta);
+      if (!mapa.has(clave)) mapa.set(clave, this.capitalizar(etiqueta));
+    }
+    return [...mapa.entries()].map(([clave, etiqueta]) => ({ clave, etiqueta }));
+  });
+
+  private capitalizar(texto: string): string {
+    return texto.split(' ').map(p => p ? p.charAt(0).toUpperCase() + p.slice(1) : p).join(' ');
+  }
+
+  kpiTotal = computed(() => this.fincas().length);
+  kpiSuperficie = computed(() => {
+    const total = this.fincas().reduce((s, f) => s + (Number(f.tamano) || 0), 0);
+    return Math.round(total * 10) / 10;
+  });
+  kpiEnProduccion = computed(() =>
+    this.fincas().filter(f => this.normalizarTexto(f.estado || 'En producción').includes('produccion')).length
+  );
+  kpiEnAtencion = computed(() =>
+    this.fincas().filter(f => /litigio|disputa/.test(this.normalizarTexto(f.nombre_estado_legal))).length
+  );
+
+  claseEstado(estado: string | null | undefined): string {
+    const e = this.normalizarTexto(estado || 'En producción');
+    if (e.includes('produccion')) return 'b-emerald';
+    if (e.includes('alquiler')) return 'b-sky';
+    if (e.includes('descanso')) return 'b-amber';
+    return 'b-slate';
+  }
+
+  claseEstadoLegal(nombre: string | null | undefined): string {
+    const e = this.normalizarTexto(nombre);
+    if (/litigio|disputa/.test(e)) return 'b-amber';
+    if (e.includes('titulo')) return 'b-indigo';
+    if (e.includes('posesori')) return 'b-purple';
+    return 'b-slate';
+  }
+
+  etiquetaEstado(estado: string | null | undefined): string {
+    return this.capitalizar(estado || 'En producción');
+  }
+
+  verEnMapa(finca: Finca): void {
+    this.seleccionarFinca(finca);
+    this.cambiarTabDetalle('mapa');
+  }
 
   selectedFinca = signal<Finca | null>(null);
   activeDetailTab = signal<'editar' | 'mapa'>('editar');

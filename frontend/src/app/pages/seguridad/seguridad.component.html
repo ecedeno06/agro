@@ -144,7 +144,7 @@
           <span style="font-size: 0.8rem; color: var(--text-muted);">Porcentaje de similitud:</span>
           <span
             [style.color]="similitudPorcentaje() > maxSimilitud() ? '#f87171' : '#4ade80'"
-            style="font-weight: 700; font-size: 0.85rem; padding: 0.25rem 0.5rem; border-radius: 4px;"
+            style="font-weight: 600; font-size: 0.85rem; padding: 0.25rem 0.5rem; border-radius: 4px;"
             [style.background]="similitudPorcentaje() > maxSimilitud() ? 'rgba(239,68,68,0.1)' : 'rgba(34,197,94,0.1)'"
           >
             {{ similitudPorcentaje() }}%
@@ -180,11 +180,11 @@
 
       <div class="two-factor-control">
         <div class="two-factor-status" style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.25rem;">
-          <span class="status-label" style="font-weight: 700;">Estado de 2FA:</span>
+          <span class="status-label" style="font-weight: 600;">Estado de 2FA:</span>
           @if (user()?.twoFactorEnabled) {
-            <span class="value active" style="color: var(--accent-color, #10b981); font-weight: 800;">🔐 Activado</span>
+            <span class="value active" style="color: var(--accent-color, #10b981); font-weight: 600;">🔐 Activado</span>
           } @else {
-            <span class="value disabled" style="color: var(--text-muted); font-weight: 800;">🔓 Desactivado</span>
+            <span class="value disabled" style="color: var(--text-muted); font-weight: 600;">🔓 Desactivado</span>
           }
         </div>
 
@@ -242,7 +242,7 @@
         }
 
         @if (user()?.twoFactorEnabled && !show2faDisable()) {
-          <button class="danger-btn" type="button" (click)="iniciarDesactivacion2FA()" style="background: #ef4444; color: white; border: none; border-radius: 8px; padding: 0.6rem 1.2rem; font-weight: 700; cursor: pointer;">
+          <button class="danger-btn" type="button" (click)="iniciarDesactivacion2FA()" style="background: #ef4444; color: white; border: none; border-radius: 8px; padding: 0.6rem 1.2rem; font-weight: 600; cursor: pointer;">
             Desactivar Doble Factor (2FA)
           </button>
         }
@@ -274,7 +274,7 @@
               >
                 Cancelar
               </button>
-              <button class="danger-btn" type="button" (click)="desactivar2FA()" [disabled]="!canSubmitDisable2fa() || loading2fa()" style="background: #ef4444; color: white; border: none; border-radius: 8px; padding: 0.6rem 1.2rem; font-weight: 700; cursor: pointer;">
+              <button class="danger-btn" type="button" (click)="desactivar2FA()" [disabled]="!canSubmitDisable2fa() || loading2fa()" style="background: #ef4444; color: white; border: none; border-radius: 8px; padding: 0.6rem 1.2rem; font-weight: 600; cursor: pointer;">
                 {{ loading2fa() ? 'Desactivando...' : 'Confirmar y Desactivar' }}
               </button>
             </div>
