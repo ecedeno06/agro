@@ -84,6 +84,7 @@ async function estadoDe(idUsuario, idCapitulo, simulado = null) {
   ]);
   const aprobados = pagos.rows.filter(p => p.estado === 'aprobado');
   const estado = calcularEstadoCuenta({ inicio, configs, pagos: aprobados, simulado });
+  if (estado.sin_cuota) estado.resumen.total_pagado = r2(aprobados.reduce((s, p) => s + p.monto, 0));
 
   // Detalle de aplicación por pago aprobado
   const aplicacion = new Map(estado.pagos.map(p => [String(p.id_pago), p]));

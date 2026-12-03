@@ -9,7 +9,7 @@
       <select *ngIf="capitulos().length > 1" class="mc-select" [ngModel]="idCapitulo()" (ngModelChange)="cambiarCapitulo($event)">
         <option *ngFor="let c of capitulos()" [ngValue]="c.id_capitulo">{{ c.nombre_capitulo }}</option>
       </select>
-      <button type="button" class="ui-btn-brand" (click)="abrirPago()" [disabled]="!estado() || estado()!.sin_cuota">
+      <button type="button" class="ui-btn-brand" (click)="abrirPago()" [disabled]="!estado() || !estado()!.inicio">
         <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
         <span>Pagar</span>
       </button>
@@ -27,7 +27,10 @@
   </div>
 
   <ng-container *ngIf="estado() as e">
-    <div class="ui-card mc-vacio" *ngIf="e.sin_cuota">{{ e.motivo }}</div>
+    <div class="ui-card mc-vacio" *ngIf="e.sin_cuota">
+      <p><strong>{{ e.motivo }}</strong></p>
+      <p class="mc-muted" *ngIf="e.inicio">El tesorero debe definirlo en <strong>Tesorería → Configuración de la cuota</strong>. Mientras tanto puedes ver tus pagos y reportar nuevos: se aplicarán a tus meses cuando el monto quede configurado.</p>
+    </div>
 
     <ng-container *ngIf="!e.sin_cuota">
       <!-- RESUMEN -->
@@ -122,6 +125,8 @@
         </div>
       </section>
 
+    </ng-container>
+
       <!-- HISTORIAL DE PAGOS -->
       <section class="ui-card">
         <div class="mc-meses-head"><h3>Mis pagos</h3></div>
@@ -171,7 +176,7 @@
                 <td class="cell-num cell-strong">{{ p.monto | number:'1.2-2' }}</td>
                 <td>{{ metodoTexto(p.metodo) }}<div class="mc-muted" *ngIf="p.canal === 'tesoreria'">Registrado por tesorería</div></td>
                 <td>{{ p.referencia || '—' }}</td>
-                <td class="mc-aplicado">{{ p.estado === 'aprobado' ? aplicacionTexto(p) : (p.estado === 'por_verificar' ? 'Se aplicará al aprobarse' : '—') }}</td>
+                <td class="mc-aplicado">{{ p.estado === 'aprobado' ? (aplicacionTexto(p) || 'Pendiente de aplicar (sin cuota configurada)') : (p.estado === 'por_verificar' ? 'Se aplicará al aprobarse' : '—') }}</td>
                 <td>
                   <span class="ui-badge" [ngClass]="estadoPago[p.estado].b"><span class="dot"></span>{{ estadoPago[p.estado].t }}</span>
                   <div class="mc-muted" *ngIf="p.motivo_rechazo && p.estado !== 'aprobado'">{{ p.motivo_rechazo }}</div>
@@ -191,7 +196,6 @@
           </table>
         </div>
       </section>
-    </ng-container>
   </ng-container>
 
   <!-- PANEL: PAGAR -->
@@ -220,7 +224,7 @@
         </label>
 
         <!-- Vista previa -->
-        <div class="mc-preview" *ngIf="vistaPrevia() as v">
+        <div class="mc-preview" *ngIf="!estado()?.sin_cuota && vistaPrevia() as v">
           <p class="mc-label">Así se aplicará</p>
           <ul>
             <li *ngFor="let a of v.aplicado"><span>{{ mesesLargo[a.mes - 1] }} {{ a.anio }}</span><strong>{{ a.monto | number:'1.2-2' }}</strong></li>
