@@ -692,3 +692,58 @@
 .alert { border-radius: 0.75rem; font-size: 0.8125rem; font-weight: 500; margin-bottom: 1.25rem; }
 .rol-card { background: var(--surface-raised); border-radius: 0.75rem; }
 .rol-check { color: #fff; }
+
+/* ---------- Ajuste al alto de la ventana ----------
+   En escritorio todo el login (hero + tarjeta) debe caber en la
+   pantalla sin scroll: tamaños y espacios escalan también con el
+   alto (vh), y la ilustración toma solo el alto que sobra. */
+.page-shell { min-height: 100dvh; }
+.auth-main { padding: clamp(1rem, 3vh, 3rem) clamp(1rem, 3vw, 2rem); min-height: 0; }
+.auth-main-inner { gap: clamp(1.5rem, 3vw, 3rem); }
+
+.auth-hero { gap: clamp(0.75rem, 2vh, 1.5rem); }
+.auth-hero-title { font-size: clamp(1.6rem, min(3.4vw, 5.2vh), 2.65rem); }
+.auth-hero-desc { font-size: clamp(0.9rem, 1.9vh, 1.0625rem); margin-top: clamp(0.25rem, 1vh, 0.75rem); }
+
+.auth-showcase {
+  aspect-ratio: auto;
+  height: clamp(160px, calc(100dvh - 4rem - 25rem), 460px);
+}
+
+.login-card { padding: clamp(1.25rem, 3.2vh, 2.25rem) clamp(1.25rem, 2.5vw, 2.25rem); }
+.login-header { margin-bottom: clamp(0.75rem, 2.2vh, 1.75rem); }
+.login-header h2 { font-size: clamp(1.5rem, 3.6vh, 1.875rem); }
+.form-flow { gap: clamp(0.7rem, 1.9vh, 1.25rem); }
+.section-desc { margin-top: clamp(-0.75rem, -1vh, -0.25rem); }
+.form-field input { padding-top: clamp(0.55rem, 1.4vh, 0.75rem); padding-bottom: clamp(0.55rem, 1.4vh, 0.75rem); }
+.primary-btn { padding-top: clamp(0.65rem, 1.6vh, 0.875rem); padding-bottom: clamp(0.65rem, 1.6vh, 0.875rem); }
+
+/* Pantallas bajas: se oculta lo accesorio antes que cortar el formulario */
+@media (min-width: 1024px) and (max-height: 760px) {
+  .auth-trust { display: none; }
+  .auth-hero-desc { display: none; }
+}
+@media (min-width: 1024px) and (max-height: 620px) {
+  .auth-showcase { display: none; }
+}
+
+/* Móvil / tablet: una columna; la tarjeta va primero y la ilustración después */
+@media (max-width: 1023px) {
+  .auth-panel { order: -1; }
+  .auth-showcase { height: auto; aspect-ratio: 16 / 9; }
+}
+
+.auth-footer {
+  border-top: 1px solid var(--border-color);
+  padding: 0.75rem 1.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* El grid nunca debe exigir más ancho que la pantalla */
+.auth-main-inner { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) { .auth-main-inner { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } }
+.auth-main, .auth-hero, .auth-panel, .login-container, .login-card { min-width: 0; max-width: 100%; }
+.auth-hero-title { overflow-wrap: break-word; }
+.auth-topbar-brand { min-width: 0; }
