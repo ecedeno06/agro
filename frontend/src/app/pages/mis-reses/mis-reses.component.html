@@ -104,10 +104,10 @@
             <td colspan="10" class="empty">{{ reses().length === 0 ? 'Aún no hay reses registradas.' : 'Ninguna res coincide con los filtros.' }}</td>
           </tr>
 
-          <tr *ngFor="let r of resesFiltradas()" class="clickable" [class.selected]="editandoId() === r.id_res" (click)="abrirEditar(r)">
+          <tr *ngFor="let r of resesFiltradas()" class="clickable" [class.selected]="editandoId() === r.id_res" [class.res-nueva]="resaltadaId() === r.id_res" (click)="abrirEditar(r)">
             <td>
-              <div class="cell-strong">{{ r.arete || 'Sin arete' }}</div>
-              <div class="res-sub" *ngIf="r.nombre">{{ r.nombre }}</div>
+              <div class="cell-strong">{{ r.arete || r.nombre || 'Sin arete' }}</div>
+              <div class="res-sub">{{ r.arete && r.nombre ? r.nombre + ' · ' : '' }}#{{ r.id_res }}</div>
             </td>
             <td>
               <div>{{ r.nombre_finca || '—' }}</div>

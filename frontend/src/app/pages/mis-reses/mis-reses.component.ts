@@ -146,6 +146,9 @@ export class MisResesComponent implements OnInit {
   editandoId = signal<number | null>(null);
   form = signal<FormRes>(this.formVacio());
   crias = signal<Cria[]>([]);
+  /** Res recién creada/editada, para resaltarla en la tabla. */
+  resaltadaId = signal<number | null>(null);
+  private resaltadoTimer: any = null;
 
   // Gastos de la res abierta
   gastos = signal<Gasto[]>([]);
@@ -248,10 +251,19 @@ export class MisResesComponent implements OnInit {
     this.loading.set(true);
     this.errorMsg.set('');
     try {
-      const res = await fetch(this.apiUrl, { headers: this.headers() });
+      const res = await fetch(this.apiUrl, { headers: this.headers(), cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudieron cargar las reses.');
-      this.reses.set((Array.isArray(data) ? data : []).map((r: any) => ({
+      this.reses.set((Array.isArray(data) ? data : []).map((r: any) => this.mapRes(r)));
+    } catch (e: any) {
+      this.errorMsg.set(e.message || 'Error de conexión.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private mapRes(r: any): Res {
+    return {
         ...r,
         id_res: Number(r.id_res),
         id_finca: Number(r.id_finca),
@@ -262,12 +274,28 @@ export class MisResesComponent implements OnInit {
         total_crias: Number(r.total_crias || 0),
         total_gastos: Number(r.total_gastos || 0),
         monto_gastos: Number(r.monto_gastos || 0)
-      })));
-    } catch (e: any) {
-      this.errorMsg.set(e.message || 'Error de conexión.');
-    } finally {
-      this.loading.set(false);
-    }
+    };
+  }
+
+  /**
+   * Inserta o reemplaza en la lista la res que devolvió el backend, sin esperar
+   * a recargar, y limpia los filtros que la ocultarían para que siempre se vea.
+   */
+  private mostrarResGuardada(raw: any): void {
+    if (!raw || raw.id_res == null) return;
+    const r = this.mapRes(raw);
+    const lista = this.reses();
+    const i = lista.findIndex(x => x.id_res === r.id_res);
+    this.reses.set(i >= 0 ? lista.map(x => (x.id_res === r.id_res ? r : x)) : [r, ...lista]);
+
+    if (this.filtroEstado() && this.filtroEstado() !== r.estado) this.filtroEstado.set('');
+    if (this.filtroFinca() != null && this.filtroFinca() !== r.id_finca) this.filtroFinca.set(null);
+    if (this.filtroSexo() && this.filtroSexo() !== r.sexo) this.filtroSexo.set('');
+    if (this.filtroTexto()) this.filtroTexto.set('');
+
+    this.resaltadaId.set(r.id_res);
+    clearTimeout(this.resaltadoTimer);
+    this.resaltadoTimer = setTimeout(() => this.resaltadaId.set(null), 4000);
   }
 
   private async cargarFincas(): Promise<void> {
@@ -373,7 +401,7 @@ export class MisResesComponent implements OnInit {
 
   private async cargarCrias(id: number): Promise<void> {
     try {
-      const res = await fetch(`${this.apiUrl}/${id}`, { headers: this.headers() });
+      const res = await fetch(`${this.apiUrl}/${id}`, { headers: this.headers(), cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (res.ok && this.editandoId() === id) this.crias.set(Array.isArray(data?.crias) ? data.crias : []);
     } catch { /* sin crías */ }
@@ -432,10 +460,12 @@ export class MisResesComponent implements OnInit {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo guardar la res.');
-      await this.cargar();
-      this.successMsg.set(data?.message || 'Res guardada.');
       this.guardando.set(false);
       this.cerrarPanel();
+      this.mostrarResGuardada(data?.res);
+      this.successMsg.set(data?.message || 'Res guardada.');
+      await this.cargar();
+      this.mostrarResGuardada(this.reses().find(x => x.id_res === Number(data?.res?.id_res)));
     } catch (e: any) {
       this.errorMsg.set(e.message || 'Error de conexión.');
       this.guardando.set(false);
@@ -485,7 +515,7 @@ export class MisResesComponent implements OnInit {
   private async cargarGastos(id: number): Promise<void> {
     this.cargandoGastos.set(true);
     try {
-      const res = await fetch(`${this.apiUrl}/${id}/gastos`, { headers: this.headers() });
+      const res = await fetch(`${this.apiUrl}/${id}/gastos`, { headers: this.headers(), cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudieron cargar los gastos.');
       if (this.editandoId() === id) {

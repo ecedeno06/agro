@@ -226,3 +226,10 @@
 @media (max-width: 480px) {
   .gasto-totales { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* Res recién guardada */
+@keyframes res-destello {
+  0%, 60% { background: var(--brand-100, rgba(13, 148, 136, 0.18)); }
+  100% { background: transparent; }
+}
+:host ::ng-deep .ui-table tr.res-nueva > td { animation: res-destello 4s ease-out; }
