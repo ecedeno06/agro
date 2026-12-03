@@ -1,6 +1,7 @@
 import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import {
   ESTADO_MES, ESTADO_PAGO, EstadoCuenta, MESES_LARGO, METODOS_PAGO, MesCuota, PagoCuota,
@@ -17,7 +18,7 @@ interface CapituloAso { id_capitulo: number; nombre_capitulo: string; inicio: st
 @Component({
   selector: 'app-mis-cuotas',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './mis-cuotas.component.html',
   styleUrls: ['./mis-cuotas.component.scss']
 })

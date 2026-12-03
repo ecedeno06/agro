@@ -19,8 +19,11 @@
   <div *ngIf="error()" class="alert danger">{{ error() }}</div>
   <div *ngIf="exito()" class="alert success">{{ exito() }}</div>
 
-  <div class="ui-card mc-vacio" *ngIf="!cargando() && capitulos().length === 0">
-    No tienes rol de asociado en ningún capítulo, por lo que no tienes cuotas.
+  <div class="ui-card mc-vacio" *ngIf="!cargando() && !error() && capitulos().length === 0">
+    <p><strong>Tu usuario no tiene el rol de Asociado en ningún capítulo.</strong></p>
+    <p class="mc-muted">Mis Cuotas muestra las cuotas propias de quien inició sesión. Tener el permiso del menú no basta:
+      el usuario debe tener asignado el rol <strong>Asociado</strong> en el capítulo (Configuración → Usuarios).</p>
+    <p class="mc-muted">Para ver y gestionar las cuotas de los asociados, usa <a routerLink="/dashboard/tesoreria">Tesorería</a>.</p>
   </div>
 
   <ng-container *ngIf="estado() as e">
