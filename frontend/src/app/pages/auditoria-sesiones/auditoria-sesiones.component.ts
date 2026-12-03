@@ -308,6 +308,7 @@ export class AuditoriaSesionesComponent implements OnInit {
 
   async bloquearAccesoUsuario(s: SesionAuditoria): Promise<void> {
     if (this.esPropiaCuenta(s)) return;
+    
     if (!confirm(`¿Bloquear el acceso de ${s.usuario_nombre}? No podrá iniciar sesión hasta que lo reactives, y se cerrarán todas sus sesiones activas ahora mismo.`)) {
       return;
     }
