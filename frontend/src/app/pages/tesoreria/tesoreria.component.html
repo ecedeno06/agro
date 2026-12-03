@@ -1,0 +1,378 @@
+<div class="ui-page">
+
+  <section class="ui-page-head">
+    <div>
+      <h1>Tesorería</h1>
+      <p>Verifica los pagos de cuotas reportados, revisa el estado de cuenta de cada asociado y configura la cuota del capítulo.</p>
+    </div>
+    <select *ngIf="capitulos().length > 1" class="mc-select" [ngModel]="idCapitulo()" (ngModelChange)="cambiarCapitulo($event)">
+      <option *ngFor="let c of capitulos()" [ngValue]="c.id_capitulo">{{ c.nombre_capitulo }}</option>
+    </select>
+  </section>
+
+  <div *ngIf="error()" class="alert danger">{{ error() }}</div>
+  <div *ngIf="exito()" class="alert success">{{ exito() }}</div>
+  <div *ngIf="sinConfig()" class="alert danger">
+    El capítulo aún no tiene configurado el monto de la cuota. Defínalo en la pestaña <strong>Configuración</strong>.
+  </div>
+
+  <!-- KPIs -->
+  <section class="ui-kpi-grid">
+    <div class="ui-kpi">
+      <div><p class="ui-kpi-label">Pagos por verificar</p><p class="ui-kpi-value text-amber">{{ totalPorVerificar() }}</p></div>
+      <div class="ui-kpi-icon tone-amber"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg></div>
+    </div>
+    <div class="ui-kpi">
+      <div><p class="ui-kpi-label">Asociados al día</p><p class="ui-kpi-value text-emerald">{{ kpiAlDia() }} <span class="ts-de">/ {{ asociados().length }}</span></p></div>
+      <div class="ui-kpi-icon tone-emerald"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg></div>
+    </div>
+    <div class="ui-kpi">
+      <div><p class="ui-kpi-label">Asociados morosos</p><p class="ui-kpi-value" [class.text-rose]="kpiMorosos() > 0">{{ kpiMorosos() }}</p></div>
+      <div class="ui-kpi-icon tone-sky"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" stroke-linecap="round" stroke-linejoin="round"></path></svg></div>
+    </div>
+    <div class="ui-kpi">
+      <div><p class="ui-kpi-label">Deuda vencida total</p><p class="ui-kpi-value">{{ kpiDeuda() | number:'1.2-2' }}</p></div>
+      <div class="ui-kpi-icon tone-brand"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg></div>
+    </div>
+  </section>
+
+  <div class="ts-tabs">
+    <button type="button" [class.active]="pestana() === 'verificar'" (click)="cambiarPestana('verificar')">
+      Pagos <span class="ts-count" *ngIf="totalPorVerificar()">{{ totalPorVerificar() }}</span>
+    </button>
+    <button type="button" [class.active]="pestana() === 'asociados'" (click)="cambiarPestana('asociados')">Asociados</button>
+    <button type="button" [class.active]="pestana() === 'config'" (click)="cambiarPestana('config')">Configuración de la cuota</button>
+  </div>
+
+  <!-- ===================== PAGOS ===================== -->
+  <section class="ui-card" *ngIf="pestana() === 'verificar'">
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Asociado</th>
+            <th>Monto</th>
+            <th>Método</th>
+            <th>Referencia</th>
+            <th>Estado</th>
+            <th class="col-actions">Acciones</th>
+          </tr>
+          <tr class="ui-filter-row">
+            <th><input class="ui-col-filter" type="text" placeholder="2026-12" [ngModel]="fpFecha()" (ngModelChange)="fpFecha.set($event)" /></th>
+            <th><input class="ui-col-filter" type="text" placeholder="Nombre o correo" [ngModel]="fpAsociado()" (ngModelChange)="fpAsociado.set($event)" /></th>
+            <th></th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="fpMetodo()" (ngModelChange)="fpMetodo.set($event)">
+                <option value="">Todos</option>
+                <option *ngFor="let m of metodos" [value]="m.v">{{ m.t }}</option>
+              </select>
+            </th>
+            <th><input class="ui-col-filter" type="text" placeholder="Referencia" [ngModel]="fpReferencia()" (ngModelChange)="fpReferencia.set($event)" /></th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="fpEstado()" (ngModelChange)="fpEstado.set($event)">
+                <option value="">Todos</option>
+                <option value="por_verificar">Por verificar</option>
+                <option value="aprobado">Aprobado</option>
+                <option value="rechazado">Rechazado</option>
+                <option value="anulado">Anulado</option>
+              </select>
+            </th>
+            <th class="col-actions">
+              <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltrosPagos()">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="cargandoPagos() && pagos().length === 0"><td colspan="7" class="empty">Cargando...</td></tr>
+          <tr *ngIf="!cargandoPagos() && pagosFiltrados().length === 0">
+            <td colspan="7" class="empty">{{ fpEstado() === 'por_verificar' ? 'No hay pagos pendientes de verificar. 🎉' : 'No hay pagos que coincidan.' }}</td>
+          </tr>
+          <tr *ngFor="let p of pagosFiltrados()" class="clickable" [class.selected]="pagoRevision()?.id_pago === p.id_pago" (click)="revisar(p)">
+            <td class="cell-num">{{ p.fecha_pago }}</td>
+            <td><div class="cell-strong">{{ p.nombre_asociado }}</div><div class="mc-muted">{{ p.email_asociado }}</div></td>
+            <td class="cell-num cell-strong">{{ p.monto | number:'1.2-2' }}</td>
+            <td>{{ metodoTexto(p.metodo) }}<span *ngIf="p.tiene_comprobante" title="Con comprobante"> 📎</span></td>
+            <td>{{ p.referencia || '—' }}</td>
+            <td>
+              <span class="ui-badge" [ngClass]="estadoPago[p.estado].b"><span class="dot"></span>{{ estadoPago[p.estado].t }}</span>
+              <div class="mc-muted" *ngIf="p.nombre_revisor && p.estado !== 'por_verificar'">por {{ p.nombre_revisor }}</div>
+            </td>
+            <td class="col-actions" (click)="$event.stopPropagation()">
+              <button type="button" class="ts-btn-revisar" (click)="revisar(p)">{{ p.estado === 'por_verificar' ? 'Verificar' : 'Ver' }}</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== ASOCIADOS ===================== -->
+  <section class="ui-card" *ngIf="pestana() === 'asociados'">
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr>
+            <th>Asociado</th>
+            <th>Desde</th>
+            <th>Situación</th>
+            <th>Meses vencidos</th>
+            <th>Deuda vencida</th>
+            <th>Saldo a favor</th>
+            <th>Por verificar</th>
+            <th>Último pago</th>
+          </tr>
+          <tr class="ui-filter-row">
+            <th><input class="ui-col-filter" type="text" placeholder="Nombre o correo" [ngModel]="faNombre()" (ngModelChange)="faNombre.set($event)" /></th>
+            <th></th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="faSituacion()" (ngModelChange)="faSituacion.set($event)">
+                <option value="">Todas</option>
+                <option value="al_dia">Al día</option>
+                <option value="moroso">Morosos</option>
+                <option value="favor">Con saldo a favor</option>
+                <option value="verificar">Con pagos por verificar</option>
+              </select>
+            </th>
+            <th><input class="ui-col-filter" type="text" placeholder=">2, 0" [ngModel]="faMeses()" (ngModelChange)="faMeses.set($event)" /></th>
+            <th></th><th></th><th></th>
+            <th>
+              <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltrosAsociados()">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="cargandoAsociados() && asociados().length === 0"><td colspan="8" class="empty">Cargando...</td></tr>
+          <tr *ngIf="!cargandoAsociados() && asociadosFiltrados().length === 0"><td colspan="8" class="empty">No hay asociados que coincidan.</td></tr>
+          <tr *ngFor="let a of asociadosFiltrados()" class="clickable" [class.selected]="asociadoSel()?.id_usuario === a.id_usuario" (click)="abrirAsociado(a)">
+            <td><div class="cell-strong">{{ a.nombre }}</div><div class="mc-muted">{{ a.email }}</div></td>
+            <td class="cell-num">{{ a.inicio }}</td>
+            <td>
+              <span class="ui-badge b-emerald" *ngIf="a.al_dia"><span class="dot"></span>Al día</span>
+              <span class="ui-badge b-amber" *ngIf="!a.al_dia && a.deuda_vencida > 0"><span class="dot"></span>Moroso</span>
+              <span class="ui-badge b-slate" *ngIf="!a.al_dia && a.deuda_vencida === 0"><span class="dot"></span>Sin cuota</span>
+            </td>
+            <td class="cell-num">{{ a.meses_vencidos }}</td>
+            <td class="cell-num" [class.text-rose]="a.deuda_vencida > 0">{{ a.deuda_vencida | number:'1.2-2' }}</td>
+            <td class="cell-num">{{ a.saldo_favor ? (a.saldo_favor | number:'1.2-2') : '—' }}</td>
+            <td class="cell-num">{{ a.por_verificar ? (a.por_verificar | number:'1.2-2') : '—' }}</td>
+            <td class="cell-num">{{ a.ultimo_pago || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== CONFIGURACIÓN ===================== -->
+  <section *ngIf="pestana() === 'config'" class="ts-config">
+    <div class="ui-card ts-config-form">
+      <h3>Nueva cuota / cambio de cuota</h3>
+      <p class="mc-muted">La cuota puede cambiar con el tiempo: cada configuración aplica desde el mes indicado. Los meses anteriores conservan su monto.</p>
+      <div class="ts-grid">
+        <label class="mc-field"><span>Vigente desde (mes) *</span>
+          <input type="month" [ngModel]="cfDesde()" (ngModelChange)="cfDesde.set($event)" [disabled]="guardandoCfg()" />
+        </label>
+        <label class="mc-field"><span>Monto mensual *</span>
+          <input type="number" min="0.01" step="0.01" placeholder="0.00" [ngModel]="cfMonto()" (ngModelChange)="cfMonto.set($event)" [disabled]="guardandoCfg()" />
+        </label>
+        <label class="mc-field"><span>Día de vencimiento (1-28) *</span>
+          <input type="number" min="1" max="28" step="1" [ngModel]="cfDia()" (ngModelChange)="cfDia.set($event)" [disabled]="guardandoCfg()" />
+        </label>
+        <label class="mc-field"><span>Cargo por mora</span>
+          <select [ngModel]="cfMoraTipo()" (ngModelChange)="cfMoraTipo.set($event)" [disabled]="guardandoCfg()">
+            <option value="ninguno">Sin mora</option>
+            <option value="fijo">Monto fijo por mes vencido</option>
+            <option value="porcentaje">% de la cuota por mes vencido</option>
+          </select>
+        </label>
+        <label class="mc-field" *ngIf="cfMoraTipo() !== 'ninguno'"><span>{{ cfMoraTipo() === 'porcentaje' ? 'Porcentaje (%)' : 'Monto de mora' }}</span>
+          <input type="number" min="0" step="0.01" [ngModel]="cfMoraValor()" (ngModelChange)="cfMoraValor.set($event)" [disabled]="guardandoCfg()" />
+        </label>
+        <label class="mc-field" *ngIf="cfMoraTipo() !== 'ninguno'"><span>Días de gracia</span>
+          <input type="number" min="0" max="90" step="1" [ngModel]="cfGracia()" (ngModelChange)="cfGracia.set($event)" [disabled]="guardandoCfg()" />
+        </label>
+      </div>
+      <p class="mc-muted">La mora se cobra una vez por cada mes que, pasado el vencimiento y los días de gracia, no tenga la cuota completa pagada.</p>
+      <div class="mc-acciones">
+        <button type="button" class="ui-btn-brand" (click)="guardarConfig()" [disabled]="guardandoCfg() || !cfMonto()">{{ guardandoCfg() ? 'Guardando...' : 'Guardar configuración' }}</button>
+      </div>
+    </div>
+
+    <div class="ui-card">
+      <div class="mc-meses-head"><h3>Historial de configuraciones</h3></div>
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead>
+            <tr><th>Desde</th><th>Monto</th><th>Vence</th><th>Mora</th><th>Estado</th><th class="col-actions">Acciones</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="configs().length === 0"><td colspan="6" class="empty">Sin configuración.</td></tr>
+            <tr *ngFor="let c of configs().slice().reverse()">
+              <td class="cell-num">{{ c.vigente_desde.slice(0, 7) }}</td>
+              <td class="cell-num cell-strong">{{ c.monto_mensual | number:'1.2-2' }}</td>
+              <td>Día {{ c.dia_vencimiento }}</td>
+              <td>{{ textoMora(c) }}</td>
+              <td>
+                <span class="ui-badge b-emerald" *ngIf="configVigente()?.id === c.id"><span class="dot"></span>Vigente</span>
+                <span class="ui-badge b-sky" *ngIf="c.vigente_desde.slice(0, 7) > hoy.slice(0, 7)"><span class="dot"></span>Programada</span>
+                <span class="ui-badge b-slate" *ngIf="configVigente()?.id !== c.id && c.vigente_desde.slice(0, 7) <= hoy.slice(0, 7)"><span class="dot"></span>Histórica</span>
+              </td>
+              <td class="col-actions">
+                <button type="button" class="ui-icon-btn h-rose" title="Eliminar" (click)="eliminarConfig(c)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== PANEL: REVISAR PAGO ===================== -->
+  <div class="drawer-overlay ts-overlay-top" *ngIf="pagoRevision() as p" (click)="cerrarRevision()">
+    <section class="drawer-panel drawer-sm" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div>
+          <h2>Pago #{{ p.id_pago }}</h2>
+          <p class="mc-muted">{{ p.nombre_asociado }}</p>
+        </div>
+        <button type="button" class="drawer-close" (click)="cerrarRevision()" title="Cerrar (Esc)">&times;</button>
+      </div>
+
+      <div *ngIf="errorPanel()" class="alert danger">{{ errorPanel() }}</div>
+
+      <div class="ts-detalle">
+        <div><span class="mc-label">Monto</span><strong class="ts-monto">{{ p.monto | number:'1.2-2' }}</strong></div>
+        <div><span class="mc-label">Estado</span><span class="ui-badge" [ngClass]="estadoPago[p.estado].b"><span class="dot"></span>{{ estadoPago[p.estado].t }}</span></div>
+        <div><span class="mc-label">Fecha del pago</span>{{ p.fecha_pago }}</div>
+        <div><span class="mc-label">Método</span>{{ metodoTexto(p.metodo) }}</div>
+        <div><span class="mc-label">Referencia</span>{{ p.referencia || '—' }}</div>
+        <div><span class="mc-label">Canal</span>{{ p.canal === 'tesoreria' ? 'Registrado por tesorería' : (p.canal === 'pasarela' ? 'Pasarela' : 'Reportado por el asociado') }}</div>
+        <div class="ts-full" *ngIf="p.observaciones"><span class="mc-label">Observaciones</span>{{ p.observaciones }}</div>
+        <div class="ts-full" *ngIf="p.motivo_rechazo"><span class="mc-label">Motivo</span>{{ p.motivo_rechazo }}</div>
+      </div>
+
+      <div class="ts-comprobante" *ngIf="p.tiene_comprobante">
+        <span class="mc-label">Comprobante</span>
+        <p class="mc-muted" *ngIf="!comprobanteRevision()">Cargando comprobante...</p>
+        <img *ngIf="esImagen(comprobanteRevision())" [src]="comprobanteRevision()" alt="Comprobante de pago" (click)="abrirComprobante(comprobanteRevision()!)" />
+        <button type="button" class="mc-cancel" *ngIf="comprobanteRevision()" (click)="abrirComprobante(comprobanteRevision()!)">
+          {{ esImagen(comprobanteRevision()) ? 'Abrir en tamaño completo' : '📄 Abrir PDF' }}
+        </button>
+      </div>
+      <p class="mc-muted" *ngIf="!p.tiene_comprobante">Sin comprobante adjunto.</p>
+
+      <ng-container *ngIf="p.estado === 'por_verificar' || p.estado === 'aprobado'">
+        <label class="mc-field">
+          <span>Motivo {{ p.estado === 'por_verificar' ? '(obligatorio para rechazar)' : '(obligatorio para anular)' }}</span>
+          <input type="text" maxlength="300" placeholder="Ej. La referencia no aparece en el estado bancario" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" [disabled]="procesando()" />
+        </label>
+        <div class="mc-acciones">
+          <button type="button" class="ui-btn-brand" *ngIf="p.estado === 'por_verificar'" (click)="decidir('aprobar')" [disabled]="procesando()">✓ Aprobar y aplicar</button>
+          <button type="button" class="ts-btn-rechazar" *ngIf="p.estado === 'por_verificar'" (click)="decidir('rechazar')" [disabled]="procesando()">Rechazar</button>
+          <button type="button" class="ts-btn-rechazar" *ngIf="p.estado === 'aprobado'" (click)="decidir('anular')" [disabled]="procesando()">Anular pago</button>
+        </div>
+      </ng-container>
+    </section>
+  </div>
+
+  <!-- ===================== PANEL: ESTADO DE CUENTA DEL ASOCIADO ===================== -->
+  <div class="drawer-overlay" *ngIf="asociadoSel() as a" (click)="cerrarAsociado()">
+    <section class="drawer-panel ts-panel-asociado" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div>
+          <h2>{{ a.nombre }}</h2>
+          <p class="mc-muted">{{ a.email }} · asociado desde {{ a.inicio }}</p>
+        </div>
+        <button type="button" class="drawer-close" (click)="cerrarAsociado()" title="Cerrar (Esc)">&times;</button>
+      </div>
+
+      <div *ngIf="errorPanel()" class="alert danger">{{ errorPanel() }}</div>
+      <p class="mc-muted" *ngIf="!estadoSel()">Cargando estado de cuenta...</p>
+
+      <ng-container *ngIf="estadoSel() as e">
+        <div class="mc-vacio" *ngIf="e.sin_cuota">{{ e.motivo }}</div>
+        <ng-container *ngIf="!e.sin_cuota">
+          <div class="ts-resumen">
+            <div><span class="mc-label">Deuda vencida</span><strong [class.text-rose]="e.resumen.deuda_vencida > 0">{{ e.resumen.deuda_vencida | number:'1.2-2' }}</strong><small>{{ e.resumen.meses_vencidos }} mes(es)</small></div>
+            <div><span class="mc-label">Mora acumulada</span><strong>{{ e.resumen.mora_total | number:'1.2-2' }}</strong></div>
+            <div><span class="mc-label">Saldo a favor</span><strong>{{ e.resumen.saldo_favor | number:'1.2-2' }}</strong></div>
+            <div><span class="mc-label">Total pagado</span><strong>{{ e.resumen.total_pagado | number:'1.2-2' }}</strong></div>
+          </div>
+
+          <div class="mc-meses-head ts-sin-pad">
+            <h3>Meses</h3>
+            <div class="mc-anios">
+              <button type="button" *ngFor="let y of aniosSel()" [class.active]="anioSel() === y" (click)="anioSel.set(y)">{{ y }}</button>
+            </div>
+          </div>
+          <div class="mc-meses ts-sin-pad">
+            <div class="mc-mes" *ngFor="let m of mesesSel()" [ngClass]="'st-' + estadoMesInfo(m).c">
+              <div class="mc-mes-top"><span class="mc-mes-nombre">{{ mesesLargo[m.mes - 1] }}</span><span class="mc-mes-estado">{{ estadoMesInfo(m).t }}</span></div>
+              <div class="mc-mes-monto"><strong>{{ m.pagado | number:'1.2-2' }}</strong><span> / {{ m.total | number:'1.2-2' }}</span></div>
+              <div class="mc-barra"><span [style.width.%]="porcentaje(m)"></span></div>
+              <div class="mc-mes-pie"><span>Vence {{ m.vencimiento.slice(8, 10) }}/{{ m.vencimiento.slice(5, 7) }}</span><span *ngIf="m.mora" class="mc-mora">+ mora {{ m.mora | number:'1.2-2' }}</span></div>
+            </div>
+          </div>
+
+          <!-- Registrar pago recibido -->
+          <div class="ts-registrar">
+            <h3>Registrar pago recibido</h3>
+            <p class="mc-muted">Para pagos entregados directamente a tesorería (efectivo, cheque…). Queda aprobado y se aplica de inmediato.</p>
+            <div class="ts-grid">
+              <label class="mc-field"><span>Monto *</span>
+                <input type="number" min="0.01" step="0.01" placeholder="0.00" [ngModel]="rpMonto()" (ngModelChange)="rpMonto.set($event)" [disabled]="procesando()" />
+              </label>
+              <label class="mc-field"><span>Método *</span>
+                <select [ngModel]="rpMetodo()" (ngModelChange)="rpMetodo.set($event)" [disabled]="procesando()">
+                  <option *ngFor="let m of metodos" [value]="m.v">{{ m.t }}</option>
+                </select>
+              </label>
+              <label class="mc-field"><span>Fecha *</span>
+                <input type="date" [max]="hoy" [ngModel]="rpFecha()" (ngModelChange)="rpFecha.set($event)" [disabled]="procesando()" />
+              </label>
+              <label class="mc-field"><span>Referencia / recibo</span>
+                <input type="text" maxlength="100" [ngModel]="rpReferencia()" (ngModelChange)="rpReferencia.set($event)" [disabled]="procesando()" />
+              </label>
+              <div class="mc-field"><span>Comprobante (opcional)</span>
+                <label class="mc-archivo" [class.cargado]="rpComprobante()">
+                  <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" (change)="elegirArchivoRp($event)" [disabled]="procesando()" />
+                  <span>{{ rpComprobanteNombre() || '📎 Imagen o PDF' }}</span>
+                </label>
+              </div>
+              <label class="mc-field"><span>Observaciones</span>
+                <input type="text" maxlength="1000" [ngModel]="rpObs()" (ngModelChange)="rpObs.set($event)" [disabled]="procesando()" />
+              </label>
+            </div>
+            <div class="mc-acciones">
+              <button type="button" class="ui-btn-brand" (click)="registrarPago()" [disabled]="procesando() || !rpMonto()">{{ procesando() ? 'Registrando...' : 'Registrar pago' }}</button>
+            </div>
+          </div>
+
+          <!-- Pagos -->
+          <h3 class="ts-h3">Pagos</h3>
+          <div class="ui-table-wrap">
+            <table class="ui-table">
+              <thead><tr><th>Fecha</th><th>Monto</th><th>Método</th><th>Aplicado a</th><th>Estado</th></tr></thead>
+              <tbody>
+                <tr *ngIf="e.pagos_detalle.length === 0"><td colspan="5" class="empty">Sin pagos.</td></tr>
+                <tr *ngFor="let p of e.pagos_detalle" class="clickable" (click)="revisarDesdeAsociado(p)">
+                  <td class="cell-num">{{ p.fecha_pago }}</td>
+                  <td class="cell-num cell-strong">{{ p.monto | number:'1.2-2' }}</td>
+                  <td>{{ metodoTexto(p.metodo) }}</td>
+                  <td class="mc-aplicado">{{ p.estado === 'aprobado' ? aplicacionTexto(p) : '—' }}</td>
+                  <td><span class="ui-badge" [ngClass]="estadoPago[p.estado].b"><span class="dot"></span>{{ estadoPago[p.estado].t }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </ng-container>
+      </ng-container>
+    </section>
+  </div>
+</div>

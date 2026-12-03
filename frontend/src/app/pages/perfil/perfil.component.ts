@@ -1,5 +1,6 @@
 import { Component, signal, computed, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { SessionService } from '../../core/services/session.service';
 import { DireccionesComponent } from './direcciones/direcciones.component';
@@ -14,7 +15,7 @@ type OcupacionOpcion = { id: number; categoria_id: number; nombre_es: string; re
 @Component({
   selector: 'app-perfil',
   standalone: true,
-  imports: [CommonModule, FormsModule, DireccionesComponent, SelectorFotoComponent],
+  imports: [CommonModule, FormsModule, DireccionesComponent, SelectorFotoComponent, RouterLink],
   templateUrl: './perfil.component.html',
   styleUrls: ['./perfil.component.scss']
 })

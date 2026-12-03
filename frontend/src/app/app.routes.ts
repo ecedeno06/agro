@@ -21,6 +21,8 @@ import { CapitulosComponent } from './pages/capitulos/capitulos.component';
 import { MisResesComponent } from './pages/mis-reses/mis-reses.component';
 import { RazasComponent } from './pages/razas/razas.component';
 import { PastosComponent } from './pages/pastos/pastos.component';
+import { MisCuotasComponent } from './pages/mis-cuotas/mis-cuotas.component';
+import { TesoreriaComponent } from './pages/tesoreria/tesoreria.component';
 import { authGuard, publicGuard, adminGuard, superadminGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
@@ -36,6 +38,8 @@ export const routes: Routes = [
       { path: 'seguridad', component: SeguridadComponent },
       { path: 'mis-fincas', component: MisFincasComponent },
       { path: 'mis-reses', component: MisResesComponent },
+      { path: 'mis-cuotas', component: MisCuotasComponent },
+      { path: 'tesoreria', component: TesoreriaComponent },
       { path: 'tipo-suelos', component: TipoSuelosComponent },
       { path: 'tipo-terreno', component: TipoTerrenoComponent },
       { path: 'tipo-geografia', component: TipoGeografiaComponent },

@@ -1,0 +1,54 @@
+.ts-de { font-size: 0.9rem; color: var(--text-muted); font-weight: 500; }
+
+.ts-tabs {
+  display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border-color); margin-bottom: 1rem; flex-wrap: wrap;
+  button {
+    padding: 0.65rem 1rem; border: none; background: none; color: var(--text-muted); font-size: 0.875rem; font-weight: 600;
+    cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 0.4rem; align-items: center;
+    &.active { color: var(--brand-600); border-bottom-color: var(--brand-600); }
+  }
+}
+.ts-count { font-size: 0.7rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: rgba(245, 158, 11, 0.18); color: #b45309; }
+
+.ts-btn-revisar {
+  padding: 0.35rem 0.8rem; border-radius: 999px; border: 1px solid var(--brand-600); background: var(--brand-50);
+  color: var(--brand-700); font-size: 0.75rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.ts-btn-rechazar {
+  padding: 0.625rem 1rem; border-radius: 0.75rem; border: 1px solid rgba(244, 63, 94, 0.5);
+  background: rgba(244, 63, 94, 0.08); color: #e11d48; font-size: 0.875rem; font-weight: 600; cursor: pointer;
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+
+.ts-detalle {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 1rem;
+  > div { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.875rem; color: var(--text-main); min-width: 0; overflow-wrap: anywhere; }
+  .ts-full { grid-column: 1 / -1; }
+}
+.ts-monto { font-size: 1.5rem; font-weight: 800; color: var(--brand-700); }
+.ts-comprobante {
+  display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem;
+  img { max-width: 100%; max-height: 22rem; object-fit: contain; border-radius: 0.75rem; border: 1px solid var(--border-color); cursor: zoom-in; background: var(--surface-raised); }
+  .mc-cancel { align-self: flex-start; }
+}
+/* El panel de revisión se abre encima del panel del asociado */
+.ts-overlay-top { z-index: 1060; }
+
+.ts-config { display: grid; gap: 1rem; }
+.ts-config-form { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; h3 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--text-main); } }
+.ts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.75rem; }
+
+.ts-panel-asociado { width: min(900px, 100vw); max-width: 100vw; }
+.ts-resumen {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.6rem; margin-bottom: 0.5rem;
+  > div { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.7rem 0.9rem; border-radius: 0.75rem; border: 1px solid var(--border-color); background: var(--surface-color); }
+  strong { font-size: 1.15rem; color: var(--text-main); }
+  small { font-size: 0.72rem; color: var(--text-muted); }
+}
+.ts-sin-pad { padding-left: 0 !important; padding-right: 0 !important; }
+.ts-registrar {
+  margin: 0.5rem 0 1rem; padding: 1rem; border-radius: 0.85rem; border: 1px dashed var(--brand-600); background: var(--surface-color);
+  display: flex; flex-direction: column; gap: 0.6rem;
+  h3 { margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--text-main); }
+}
+.ts-h3 { margin: 0.5rem 0; font-size: 0.95rem; font-weight: 700; color: var(--text-main); }

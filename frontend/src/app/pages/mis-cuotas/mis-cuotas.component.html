@@ -1,0 +1,270 @@
+<div class="ui-page">
+
+  <section class="ui-page-head">
+    <div>
+      <h1>Mis Cuotas</h1>
+      <p>Estado de cuenta de tus cuotas de asociado. Puedes pagar meses atrasados, abonar parcialmente o adelantar cuotas.</p>
+    </div>
+    <div class="mc-head-acciones">
+      <select *ngIf="capitulos().length > 1" class="mc-select" [ngModel]="idCapitulo()" (ngModelChange)="cambiarCapitulo($event)">
+        <option *ngFor="let c of capitulos()" [ngValue]="c.id_capitulo">{{ c.nombre_capitulo }}</option>
+      </select>
+      <button type="button" class="ui-btn-brand" (click)="abrirPago()" [disabled]="!estado() || estado()!.sin_cuota">
+        <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        <span>Pagar</span>
+      </button>
+    </div>
+  </section>
+
+  <div *ngIf="error()" class="alert danger">{{ error() }}</div>
+  <div *ngIf="exito()" class="alert success">{{ exito() }}</div>
+
+  <div class="ui-card mc-vacio" *ngIf="!cargando() && capitulos().length === 0">
+    No tienes rol de asociado en ningún capítulo, por lo que no tienes cuotas.
+  </div>
+
+  <ng-container *ngIf="estado() as e">
+    <div class="ui-card mc-vacio" *ngIf="e.sin_cuota">{{ e.motivo }}</div>
+
+    <ng-container *ngIf="!e.sin_cuota">
+      <!-- RESUMEN -->
+      <section class="ui-kpi-grid">
+        <div class="ui-kpi" [class.mc-kpi-alerta]="e.resumen.deuda_vencida > 0">
+          <div>
+            <p class="ui-kpi-label">Deuda vencida</p>
+            <p class="ui-kpi-value" [class.text-rose]="e.resumen.deuda_vencida > 0" [class.text-emerald]="e.resumen.deuda_vencida === 0">
+              {{ e.resumen.deuda_vencida | number:'1.2-2' }}
+            </p>
+            <p class="mc-kpi-sub">{{ e.resumen.meses_vencidos ? e.resumen.meses_vencidos + ' mes(es) vencido(s)' : '¡Estás al día!' }}
+              <ng-container *ngIf="e.resumen.mora_total"> · incluye mora {{ e.resumen.mora_total | number:'1.2-2' }}</ng-container></p>
+          </div>
+          <div class="ui-kpi-icon" [class.tone-amber]="e.resumen.deuda_vencida > 0" [class.tone-emerald]="e.resumen.deuda_vencida === 0">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </div>
+        </div>
+        <div class="ui-kpi">
+          <div>
+            <p class="ui-kpi-label">Próximo vencimiento</p>
+            <p class="ui-kpi-value">{{ e.resumen.proximo ? (e.resumen.proximo.monto | number:'1.2-2') : '—' }}</p>
+            <p class="mc-kpi-sub" *ngIf="e.resumen.proximo">{{ mesesLargo[e.resumen.proximo.mes - 1] }} · vence {{ e.resumen.proximo.vencimiento }}</p>
+          </div>
+          <div class="ui-kpi-icon tone-sky">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </div>
+        </div>
+        <div class="ui-kpi">
+          <div>
+            <p class="ui-kpi-label">Por verificar</p>
+            <p class="ui-kpi-value text-amber">{{ e.resumen.por_verificar | number:'1.2-2' }}</p>
+            <p class="mc-kpi-sub">Pagos reportados pendientes del tesorero</p>
+          </div>
+          <div class="ui-kpi-icon tone-amber">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </div>
+        </div>
+        <div class="ui-kpi">
+          <div>
+            <p class="ui-kpi-label">Saldo a favor</p>
+            <p class="ui-kpi-value text-emerald">{{ e.resumen.saldo_favor | number:'1.2-2' }}</p>
+            <p class="mc-kpi-sub">Total pagado {{ e.resumen.total_pagado | number:'1.2-2' }}</p>
+          </div>
+          <div class="ui-kpi-icon tone-brand">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- ATAJOS -->
+      <section class="mc-atajos" *ngIf="e.opciones.length">
+        <span class="mc-label">Pago rápido</span>
+        <button type="button" class="mc-atajo" *ngFor="let o of e.opciones" (click)="abrirPago(o.monto)">
+          {{ o.etiqueta }} <strong>{{ o.monto | number:'1.2-2' }}</strong>
+        </button>
+      </section>
+
+      <!-- MESES -->
+      <section class="ui-card mc-meses-card">
+        <div class="mc-meses-head">
+          <div>
+            <h3>Mis meses</h3>
+            <p class="mc-muted" *ngIf="e.config">
+              Cuota {{ e.config.monto_mensual | number:'1.2-2' }} · vence el día {{ e.config.dia_vencimiento }}
+              <ng-container *ngIf="e.config.mora_tipo !== 'ninguno'"> · mora {{ e.config.mora_tipo === 'porcentaje' ? e.config.mora_valor + ' %' : (e.config.mora_valor | number:'1.2-2') }}<ng-container *ngIf="e.config.dias_gracia"> tras {{ e.config.dias_gracia }} días de gracia</ng-container></ng-container>
+              · asociado desde {{ e.inicio }}
+            </p>
+          </div>
+          <div class="mc-anios">
+            <button type="button" *ngFor="let a of aniosDisponibles()" [class.active]="anio() === a" (click)="anio.set(a)">{{ a }}</button>
+          </div>
+        </div>
+
+        <div class="mc-meses">
+          <div class="mc-mes" *ngFor="let m of mesesDelAnio()" [ngClass]="'st-' + estadoMesInfo(m).c">
+            <div class="mc-mes-top">
+              <span class="mc-mes-nombre">{{ mesesLargo[m.mes - 1] }}</span>
+              <span class="mc-mes-estado">{{ estadoMesInfo(m).t }}</span>
+            </div>
+            <div class="mc-mes-monto">
+              <strong>{{ m.pagado | number:'1.2-2' }}</strong><span> / {{ m.total | number:'1.2-2' }}</span>
+            </div>
+            <div class="mc-barra"><span [style.width.%]="porcentaje(m)"></span></div>
+            <div class="mc-mes-pie">
+              <span>Vence {{ m.vencimiento.slice(8, 10) }}/{{ m.vencimiento.slice(5, 7) }}</span>
+              <span *ngIf="m.mora" class="mc-mora">+ mora {{ m.mora | number:'1.2-2' }}</span>
+            </div>
+            <button type="button" class="mc-mes-pagar" *ngIf="m.saldo > 0" (click)="pagarHasta(m)" title="Pagar hasta este mes">
+              Pagar {{ m.saldo | number:'1.2-2' }}{{ m.estado === 'futuro' ? ' (adelanto)' : '' }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- HISTORIAL DE PAGOS -->
+      <section class="ui-card">
+        <div class="mc-meses-head"><h3>Mis pagos</h3></div>
+        <div class="ui-table-wrap">
+          <table class="ui-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Monto</th>
+                <th>Método</th>
+                <th>Referencia</th>
+                <th>Aplicado a</th>
+                <th>Estado</th>
+                <th class="col-actions">Acciones</th>
+              </tr>
+              <tr class="ui-filter-row">
+                <th><input class="ui-col-filter" type="text" placeholder="2026-12" [ngModel]="fFecha()" (ngModelChange)="fFecha.set($event)" /></th>
+                <th></th>
+                <th>
+                  <select class="ui-col-filter" [ngModel]="fMetodo()" (ngModelChange)="fMetodo.set($event)">
+                    <option value="">Todos</option>
+                    <option *ngFor="let mt of metodos" [value]="mt.v">{{ mt.t }}</option>
+                  </select>
+                </th>
+                <th><input class="ui-col-filter" type="text" placeholder="Referencia" [ngModel]="fReferencia()" (ngModelChange)="fReferencia.set($event)" /></th>
+                <th></th>
+                <th>
+                  <select class="ui-col-filter" [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)">
+                    <option value="">Todos</option>
+                    <option value="por_verificar">Por verificar</option>
+                    <option value="aprobado">Aprobado</option>
+                    <option value="rechazado">Rechazado</option>
+                    <option value="anulado">Anulado</option>
+                  </select>
+                </th>
+                <th class="col-actions">
+                  <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltros()">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngIf="pagosFiltrados().length === 0"><td colspan="7" class="empty">No hay pagos.</td></tr>
+              <tr *ngFor="let p of pagosFiltrados()">
+                <td class="cell-num">{{ p.fecha_pago }}</td>
+                <td class="cell-num cell-strong">{{ p.monto | number:'1.2-2' }}</td>
+                <td>{{ metodoTexto(p.metodo) }}<div class="mc-muted" *ngIf="p.canal === 'tesoreria'">Registrado por tesorería</div></td>
+                <td>{{ p.referencia || '—' }}</td>
+                <td class="mc-aplicado">{{ p.estado === 'aprobado' ? aplicacionTexto(p) : (p.estado === 'por_verificar' ? 'Se aplicará al aprobarse' : '—') }}</td>
+                <td>
+                  <span class="ui-badge" [ngClass]="estadoPago[p.estado].b"><span class="dot"></span>{{ estadoPago[p.estado].t }}</span>
+                  <div class="mc-muted" *ngIf="p.motivo_rechazo && p.estado !== 'aprobado'">{{ p.motivo_rechazo }}</div>
+                </td>
+                <td class="col-actions">
+                  <div class="ui-actions">
+                    <button type="button" class="ui-icon-btn h-sky" *ngIf="p.tiene_comprobante" title="Ver comprobante" (click)="verComprobante(p)">
+                      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" stroke-linecap="round" stroke-linejoin="round"></path><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                    </button>
+                    <button type="button" class="ui-icon-btn h-rose" *ngIf="p.estado === 'por_verificar'" title="Anular" (click)="anular(p)">
+                      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </ng-container>
+  </ng-container>
+
+  <!-- PANEL: PAGAR -->
+  <div class="drawer-overlay" *ngIf="panelPago()" (click)="cerrarPago()">
+    <section class="drawer-panel drawer-sm" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div>
+          <h2>Reportar pago</h2>
+          <p class="mc-muted">{{ capituloActual()?.nombre_capitulo }}</p>
+        </div>
+        <button type="button" class="drawer-close" (click)="cerrarPago()" title="Cerrar (Esc)">&times;</button>
+      </div>
+
+      <div *ngIf="errorPago()" class="alert danger">{{ errorPago() }}</div>
+
+      <form class="mc-form" (submit)="$event.preventDefault(); enviarPago()">
+        <div class="mc-atajos mc-atajos-panel" *ngIf="estado()?.opciones?.length">
+          <button type="button" class="mc-atajo" *ngFor="let o of estado()!.opciones" [class.active]="monto() === o.monto" (click)="cambiarMonto(o.monto)">
+            {{ o.etiqueta }} <strong>{{ o.monto | number:'1.2-2' }}</strong>
+          </button>
+        </div>
+
+        <label class="mc-field mc-monto">
+          <span>Monto pagado *</span>
+          <input type="number" name="monto" min="0.01" step="0.01" placeholder="0.00" [ngModel]="monto()" (ngModelChange)="cambiarMonto($event)" [disabled]="enviando()" />
+        </label>
+
+        <!-- Vista previa -->
+        <div class="mc-preview" *ngIf="vistaPrevia() as v">
+          <p class="mc-label">Así se aplicará</p>
+          <ul>
+            <li *ngFor="let a of v.aplicado"><span>{{ mesesLargo[a.mes - 1] }} {{ a.anio }}</span><strong>{{ a.monto | number:'1.2-2' }}</strong></li>
+            <li *ngIf="v.a_favor" class="mc-favor"><span>Saldo a favor</span><strong>{{ v.a_favor | number:'1.2-2' }}</strong></li>
+          </ul>
+          <p class="mc-muted">{{ v.deuda_despues > 0 ? 'Quedaría una deuda vencida de ' + (v.deuda_despues | number:'1.2-2') : 'Quedarías al día.' }}</p>
+        </div>
+
+        <label class="mc-field">
+          <span>Método de pago *</span>
+          <select name="metodo" [ngModel]="metodo()" (ngModelChange)="metodo.set($event)" [disabled]="enviando()">
+            <option *ngFor="let m of metodos" [value]="m.v">{{ m.t }}</option>
+          </select>
+        </label>
+
+        <div class="mc-row">
+          <label class="mc-field">
+            <span>Fecha del pago *</span>
+            <input type="date" name="fecha" [max]="hoy" [ngModel]="fechaPago()" (ngModelChange)="fechaPago.set($event)" [disabled]="enviando()" />
+          </label>
+          <label class="mc-field">
+            <span>Referencia {{ requiereComprobante() ? '' : '(opcional)' }}</span>
+            <input type="text" name="ref" maxlength="100" placeholder="N.º de operación" [ngModel]="referencia()" (ngModelChange)="referencia.set($event)" [disabled]="enviando()" />
+          </label>
+        </div>
+
+        <div class="mc-field">
+          <span>Comprobante {{ requiereComprobante() ? '(o referencia)' : '(opcional)' }}</span>
+          <label class="mc-archivo" [class.cargado]="comprobante()">
+            <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" (change)="elegirArchivo($event)" [disabled]="enviando()" />
+            <span>{{ comprobanteNombre() || '📎 Adjuntar imagen o PDF (máx. 3 MB)' }}</span>
+          </label>
+          <button type="button" class="mc-quitar" *ngIf="comprobante()" (click)="comprobante.set(null); comprobanteNombre.set('')">Quitar archivo</button>
+        </div>
+
+        <label class="mc-field">
+          <span>Observaciones</span>
+          <textarea name="obs" rows="2" maxlength="1000" [ngModel]="observaciones()" (ngModelChange)="observaciones.set($event)" [disabled]="enviando()"></textarea>
+        </label>
+
+        <p class="mc-muted">El pago quedará <strong>por verificar</strong> y se aplicará a tus meses cuando el tesorero lo apruebe.</p>
+
+        <div class="mc-acciones">
+          <button type="submit" class="ui-btn-brand" [disabled]="enviando() || !monto()">{{ enviando() ? 'Enviando...' : 'Reportar pago' }}</button>
+          <button type="button" class="mc-cancel" (click)="cerrarPago()" [disabled]="enviando()">Cancelar</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>

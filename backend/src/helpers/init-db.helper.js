@@ -385,3 +385,110 @@ export const ensureMenuPastos = async () => {
     console.error('[DB Init] ❌ Error al asegurar el menú de Pastos:', error.message);
   }
 };
+
+/**
+ * Cuotas (v2): configuración por capítulo con vigencia y pagos como abonos.
+ * Migra una sola vez los pagos de public.cuotas_asociados (id_cuota_legacy).
+ */
+export const ensureTablasCuotas = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.cuota_config (
+        id serial PRIMARY KEY,
+        id_capitulo bigint NOT NULL REFERENCES public.capitulo(id_capitulo) ON DELETE RESTRICT,
+        vigente_desde date NOT NULL,
+        monto_mensual numeric(10,2) NOT NULL CHECK (monto_mensual > 0),
+        dia_vencimiento smallint NOT NULL DEFAULT 10 CHECK (dia_vencimiento BETWEEN 1 AND 28),
+        mora_tipo varchar(12) NOT NULL DEFAULT 'ninguno' CHECK (mora_tipo IN ('ninguno', 'fijo', 'porcentaje')),
+        mora_valor numeric(10,2) NOT NULL DEFAULT 0 CHECK (mora_valor >= 0),
+        dias_gracia integer NOT NULL DEFAULT 0 CHECK (dias_gracia BETWEEN 0 AND 90),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (id_capitulo, vigente_desde)
+      )`);
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.cuota_pagos (
+        id_pago bigserial PRIMARY KEY,
+        id_usuario bigint NOT NULL REFERENCES public.usuarios("idUsuario") ON DELETE RESTRICT,
+        id_capitulo bigint NOT NULL REFERENCES public.capitulo(id_capitulo) ON DELETE RESTRICT,
+        monto numeric(12,2) NOT NULL CHECK (monto > 0),
+        fecha_pago date NOT NULL DEFAULT CURRENT_DATE,
+        metodo varchar(30) NOT NULL,
+        referencia varchar(100),
+        comprobante text,
+        comprobante_tipo varchar(60),
+        canal varchar(12) NOT NULL DEFAULT 'manual' CHECK (canal IN ('manual', 'tesoreria', 'pasarela')),
+        estado varchar(15) NOT NULL DEFAULT 'por_verificar' CHECK (estado IN ('por_verificar', 'aprobado', 'rechazado', 'anulado')),
+        motivo_rechazo varchar(300),
+        observaciones varchar(1000),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        revisado_por bigint,
+        revisado_en timestamptz,
+        id_cuota_legacy bigint UNIQUE
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS cuota_pagos_usuario_idx ON public.cuota_pagos (id_usuario, id_capitulo, estado)');
+    await query('CREATE INDEX IF NOT EXISTS cuota_pagos_estado_idx ON public.cuota_pagos (id_capitulo, estado)');
+
+    // Migración única de los pagos del esquema anterior (un registro por mes)
+    const legacy = await query(`SELECT to_regclass('public.cuotas_asociados') AS t`);
+    if (legacy.rows[0].t) {
+      const mig = await query(`
+        INSERT INTO public.cuota_pagos
+          (id_usuario, id_capitulo, monto, fecha_pago, metodo, referencia, canal, estado,
+           observaciones, creado_por, creado_en, revisado_en, id_cuota_legacy)
+        SELECT ca.id_usuario, ca.id_capitulo, ca.monto, ca.fecha_pago, ca.metodo_pago, ca.referencia_pago, 'manual',
+               CASE WHEN ca.estado = 'anulado' THEN 'anulado' WHEN ca.estado = 'pendiente' THEN 'por_verificar' ELSE 'aprobado' END,
+               CONCAT_WS(' · ', NULLIF(ca.observaciones, ''), 'Migrado: período ' || ca.mes_periodo || '/' || ca.anio_periodo),
+               ca.creado_por, ca.fecha_creacion, ca.fecha_creacion, ca.id_cuota
+        FROM public.cuotas_asociados ca
+        WHERE ca.monto > 0
+          AND NOT EXISTS (SELECT 1 FROM public.cuota_pagos p WHERE p.id_cuota_legacy = ca.id_cuota)`);
+      if (mig.rowCount > 0) console.log(`[DB Init] ✅ ${mig.rowCount} pago(s) de cuotas migrados al nuevo esquema.`);
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar las tablas de cuotas:', error.message);
+  }
+};
+
+/**
+ * Menús de cuotas:
+ *  - "Mis Cuotas" (raíz): asociado (ver, crear) y superadmin.
+ *  - "Tesorería" (raíz): tesorero y superadmin (todos los permisos).
+ */
+export const ensureMenusCuotas = async () => {
+  try {
+    const permisos = await query('SELECT id, LOWER(codigo) AS codigo FROM public.permisos');
+    const idPermiso = Object.fromEntries(permisos.rows.map(p => [p.codigo, p.id]));
+    const roles = await query('SELECT idrol, LOWER(codigo) AS codigo FROM public.catalogo_rol');
+    const idRol = Object.fromEntries(roles.rows.map(r => [r.codigo, r.idrol]));
+
+    const otorgar = async (menuId, codigoRol, codigosPermiso) => {
+      const rolId = idRol[codigoRol];
+      if (!rolId) return;
+      for (const cp of codigosPermiso) {
+        if (!idPermiso[cp]) continue;
+        await query(
+          `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+           SELECT $1, $2::bigint, $3
+           WHERE NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso WHERE rol_id = $1 AND menu_id = $2::bigint AND permiso_id = $3)`,
+          [rolId, menuId, idPermiso[cp]]
+        );
+      }
+    };
+
+    const misCuotas = await asegurarMenu({ nombre: 'Mis Cuotas', ruta: '/mis-cuotas', icono: '💳', padreId: null });
+    if (misCuotas.nuevo) {
+      await otorgar(misCuotas.id, 'aso', ['ver', 'crear']);
+      await otorgar(misCuotas.id, 'superadmin', ['ver', 'crear', 'editar', 'eliminar']);
+    }
+    const tesoreria = await asegurarMenu({ nombre: 'Tesorería', ruta: '/tesoreria', icono: '🏦', padreId: null });
+    if (tesoreria.nuevo) {
+      await otorgar(tesoreria.id, 'tes', ['ver', 'crear', 'editar', 'eliminar']);
+      await otorgar(tesoreria.id, 'superadmin', ['ver', 'crear', 'editar', 'eliminar']);
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar los menús de cuotas:', error.message);
+  }
+};
