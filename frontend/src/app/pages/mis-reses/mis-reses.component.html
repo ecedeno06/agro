@@ -6,11 +6,20 @@
       <h1>Mis Reses</h1>
       <p>Inventario de ganado bovino por finca: identificación, raza, genealogía y estado.</p>
     </div>
+    <div class="res-head-acciones">
+    <button type="button" class="res-btn-sec" (click)="abrirMover('historial')" title="Historial de movimientos de hato">
+      🕓 <span>Movimientos</span>
+    </button>
+    <button type="button" class="res-btn-sec res-btn-mover" (click)="abrirMover('mover')" [disabled]="!resesSeleccionadas().length"
+            [title]="resesSeleccionadas().length ? 'Buscar la mejor finca destino para las reses seleccionadas' : 'Seleccione reses activas en la tabla'">
+      🚚 <span>Mover hato{{ resesSeleccionadas().length ? ' (' + resesSeleccionadas().length + ')' : '' }}</span>
+    </button>
     <button type="button" class="ui-btn-brand" (click)="abrirNuevo()" [disabled]="fincas().length === 0"
             [title]="fincas().length === 0 ? 'Primero registre una finca' : 'Registrar una res'">
       <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 4.5v15m7.5-7.5h-15" stroke-linecap="round" stroke-linejoin="round"></path></svg>
       <span>Nueva Res</span>
     </button>
+    </div>
   </section>
 
   <ng-container *ngIf="!panelAbierto()">
@@ -74,6 +83,10 @@
       <table class="ui-table">
         <thead>
           <tr>
+            <th class="res-col-check">
+              <input type="checkbox" [checked]="todasVisiblesSeleccionadas()" [disabled]="!seleccionablesVisibles().length"
+                     (change)="alternarTodas()" title="Seleccionar todas las reses activas visibles" />
+            </th>
             <th>Res</th>
             <th>Finca</th>
             <th>Sexo</th>
@@ -86,6 +99,9 @@
             <th class="col-actions">Acciones</th>
           </tr>
           <tr class="ui-filter-row">
+            <th class="res-col-check">
+              <button type="button" class="res-sel-limpiar" *ngIf="seleccion().size" (click)="limpiarSeleccion()" title="Quitar selección">✕</button>
+            </th>
             <th><input class="ui-col-filter" type="text" placeholder="Arete, nombre, #" [ngModel]="fRes()" (ngModelChange)="fRes.set($event)" /></th>
             <th>
               <select class="ui-col-filter" [ngModel]="filtroFinca()" (ngModelChange)="filtroFinca.set($event)">
@@ -135,19 +151,24 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngIf="loading() && reses().length === 0"><td colspan="10" class="empty">Cargando reses...</td></tr>
+          <tr *ngIf="loading() && reses().length === 0"><td colspan="11" class="empty">Cargando reses...</td></tr>
           <tr *ngIf="!loading() && resesFiltradas().length === 0">
-            <td colspan="10" class="empty">{{ reses().length === 0 ? 'Aún no hay reses registradas.' : 'Ninguna res coincide con los filtros.' }}</td>
+            <td colspan="11" class="empty">{{ reses().length === 0 ? 'Aún no hay reses registradas.' : 'Ninguna res coincide con los filtros.' }}</td>
           </tr>
 
-          <tr *ngFor="let r of resesFiltradas()" class="clickable" [class.selected]="editandoId() === r.id_res" [class.res-nueva]="resaltadaId() === r.id_res" (click)="abrirEditar(r)">
+          <tr *ngFor="let r of resesFiltradas()" class="clickable" [class.selected]="editandoId() === r.id_res" [class.res-nueva]="resaltadaId() === r.id_res" (click)="abrirEditar(r)" [class.res-marcada]="seleccion().has(r.id_res)">
+            <td class="res-col-check" (click)="alternarSeleccion(r, $event)">
+              <input type="checkbox" [checked]="seleccion().has(r.id_res)" [disabled]="r.estado !== 'activa'"
+                     [title]="r.estado !== 'activa' ? 'Solo se mueven reses activas' : 'Seleccionar para mover'" />
+            </td>
             <td>
               <div class="cell-strong">{{ r.arete || r.nombre || 'Sin arete' }}</div>
               <div class="res-sub">{{ r.arete && r.nombre ? r.nombre + ' · ' : '' }}#{{ r.id_res }}</div>
             </td>
             <td>
               <div>{{ r.nombre_finca || '—' }}</div>
-              <div class="res-sub" *ngIf="r.nombre_propietario">{{ r.nombre_propietario }}</div>
+              <div class="res-sub" *ngIf="!r.en_finca_ajena && r.nombre_propietario">{{ r.nombre_propietario }}</div>
+              <div class="res-sub res-ajena" *ngIf="r.en_finca_ajena">Pastando en finca de {{ r.nombre_propietario || 'tercero' }} · dueño {{ r.nombre_dueno || '—' }}</div>
             </td>
             <td>
               <span class="ui-badge" [class.b-purple]="r.sexo === 'H'" [class.b-sky]="r.sexo === 'M'">{{ r.sexo === 'H' ? 'Hembra' : 'Macho' }}</span>
@@ -504,4 +525,13 @@
       </div>
     </section>
   </div>
+
+  <!-- MOVER HATO / HISTORIAL -->
+  <app-mover-hato
+    *ngIf="moverAbierto()"
+    [reses]="moverVista() === 'mover' ? resesSeleccionadas() : []"
+    [vistaInicial]="moverVista()"
+    (cerrar)="moverAbierto.set(false)"
+    (movido)="hatoMovido($event)"
+  ></app-mover-hato>
 </div>

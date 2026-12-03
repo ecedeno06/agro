@@ -20,6 +20,7 @@ import { AuditoriaSesionesComponent } from './pages/auditoria-sesiones/auditoria
 import { CapitulosComponent } from './pages/capitulos/capitulos.component';
 import { MisResesComponent } from './pages/mis-reses/mis-reses.component';
 import { RazasComponent } from './pages/razas/razas.component';
+import { PastosComponent } from './pages/pastos/pastos.component';
 import { authGuard, publicGuard, adminGuard, superadminGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
@@ -51,6 +52,7 @@ export const routes: Routes = [
       { path: 'auditoria-sesiones', component: AuditoriaSesionesComponent, canActivate: [adminGuard] },
       { path: 'capitulos', component: CapitulosComponent, canActivate: [superadminGuard] },
       { path: 'razas', component: RazasComponent, canActivate: [superadminGuard] },
+      { path: 'pastos', component: PastosComponent, canActivate: [superadminGuard] },
     ]
   },
   { path: '', redirectTo: '/login', pathMatch: 'full' },

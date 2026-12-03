@@ -256,6 +256,15 @@
         >
           🚜 Produccion
         </button>
+
+        <button
+          type="button"
+          class="subtab-btn"
+          [class.subtab-active]="activeFormSubTab() === 'pastos'"
+          (click)="activeFormSubTab.set('pastos')"
+        >
+          💧 Pastos y Agua
+        </button>
         
         </div>
 
@@ -550,6 +559,19 @@
 
             <div *ngIf="!selectedFinca()?.id_finca" class="empty-state" style="padding: 2rem; text-align: center; color: var(--text-muted);">
               🚜 Debe guardar la finca primero antes de asignarle producciones agrícolas.
+            </div>
+          </div>
+
+          <!-- 7. SUB-TAB: PASTOS Y AGUA (requisitos para recibir hatos) -->
+          <div *ngIf="activeFormSubTab() === 'pastos'" style="width: 100%;">
+            <app-finca-pastos-agua
+              *ngIf="selectedFinca()?.id_finca"
+              [idFinca]="selectedFinca()!.id_finca"
+              [readOnly]="!puedeEditarOFormulario()"
+            ></app-finca-pastos-agua>
+
+            <div *ngIf="!selectedFinca()?.id_finca" class="empty-state" style="padding: 2rem; text-align: center; color: var(--text-muted);">
+              💧 Debe guardar la finca primero antes de registrar sus pastos y fuentes de agua.
             </div>
           </div>
 

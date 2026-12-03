@@ -47,12 +47,13 @@ import * as L from 'leaflet';
 
 import { FincaFenomenosComponent  } from '../finca-fenomenos/finca-fenomenos.component';
 import { FincaProduccionComponent } from '../finca-produccion/finca-produccion.component';
+import { FincaPastosAguaComponent } from '../finca-pastos-agua/finca-pastos-agua.component';
 import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-mis-fincas',
   standalone: true,
-  imports: [CommonModule, FormsModule, FincaFenomenosComponent, FincaProduccionComponent],
+  imports: [CommonModule, FormsModule, FincaFenomenosComponent, FincaProduccionComponent, FincaPastosAguaComponent],
   templateUrl: './mis-fincas.component.html',
   styleUrls: ['./mis-fincas.component.scss']
 })
@@ -702,7 +703,7 @@ export class MisFincasComponent implements OnInit {
   activeDetailTab = signal<'editar' | 'mapa'>('editar');
   
   // Sub-tabs para dividir los campos del formulario de edición/detalle/creación
-  activeFormSubTab = signal<'general' | 'geografia' | 'ubicacion' | 'fenomenos' | 'legal' | 'produccion' >('general');
+  activeFormSubTab = signal<'general' | 'geografia' | 'ubicacion' | 'fenomenos' | 'legal' | 'produccion' | 'pastos'>('general');
 
   loading = signal(false);
   mensajeError = signal('');

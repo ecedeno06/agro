@@ -23,7 +23,7 @@ const SUBQUERY_PROPIETARIOS_DEL_CAPITULO = `
   SELECT ur.id_usuario FROM public.usuario_rol ur
   WHERE ur.activo = true AND ur.id_capitulo = `;
 
-const SELECT_RESES = `
+export const SELECT_RESES = `
   SELECT r.id_res, r.id_finca, r.arete, r.nombre, r.sexo, r.id_raza,
          to_char(r.fecha_nacimiento, 'YYYY-MM-DD') AS fecha_nacimiento,
          r.categoria, r.proposito, r.color, r.hierro, r.id_madre, r.id_padre,
@@ -35,6 +35,9 @@ const SELECT_RESES = `
          f.nombre_finca,
          f.id_propietario,
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_propietario,
+         r.id_propietario AS id_dueno,
+         TRIM(CONCAT(du.nombre, ' ', COALESCE(du.apellidos, ''))) AS nombre_dueno,
+         (r.id_propietario IS DISTINCT FROM f.id_propietario) AS en_finca_ajena,
          cr.nombre AS nombre_raza,
          m.arete AS arete_madre, m.nombre AS nombre_madre,
          p.arete AS arete_padre, p.nombre AS nombre_padre,
@@ -44,11 +47,12 @@ const SELECT_RESES = `
   FROM public.reses r
   JOIN public.fincas f ON f.id_finca = r.id_finca
   LEFT JOIN public.usuarios u ON u."idUsuario" = f.id_propietario
+  LEFT JOIN public.usuarios du ON du."idUsuario" = r.id_propietario
   LEFT JOIN public.cat_raza cr ON cr.id = r.id_raza
   LEFT JOIN public.reses m ON m.id_res = r.id_madre
   LEFT JOIN public.reses p ON p.id_res = r.id_padre`;
 
-const esAsociado = (req) => ['aso', 'asociado'].includes(String(req.userRol || '').trim().toLowerCase());
+export const esAsociado = (req) => ['aso', 'asociado'].includes(String(req.userRol || '').trim().toLowerCase());
 
 const auditar = (req, evento, descripcion) =>
   registrarAuditoria({
@@ -60,7 +64,7 @@ const auditar = (req, evento, descripcion) =>
   }).catch(() => {});
 
 /** ¿El rol activo tiene el permiso indicado sobre /mis-reses? (superadmin siempre). */
-async function tienePermiso(req, codigoPermiso) {
+export async function tienePermiso(req, codigoPermiso) {
   if (resolverScope(req).esGlobal) return true;
   if (!req.userRolId) return false;
   const r = await query(
@@ -91,8 +95,29 @@ function condicionAlcance(req, params) {
   return `(f.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}) OR f.id_propietario_legal IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}))`;
 }
 
+/**
+ * Alcance sobre reses (alias r y f). Una res es visible si está en una finca
+ * del alcance o si la sesión es su dueña (p. ej. pastando en finca ajena).
+ * En modo 'editar' el asociado solo puede modificar las reses de las que es dueño.
+ */
+export function condicionRes(req, params, modo = 'ver') {
+  const { esGlobal, idCapitulo } = resolverScope(req);
+  if (esGlobal) return 'TRUE';
+  if (esAsociado(req)) {
+    params.push(req.userId);
+    const n = params.length;
+    return modo === 'editar'
+      ? `r.id_propietario = $${n}`
+      : `(r.id_propietario = $${n} OR f.id_propietario = $${n} OR f.id_propietario_legal = $${n})`;
+  }
+  if (idCapitulo == null) return null;
+  params.push(idCapitulo);
+  const n = params.length;
+  return `(r.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}) OR f.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}) OR f.id_propietario_legal IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}))`;
+}
+
 /** ¿La sesión puede operar sobre esta finca? Devuelve la finca o null. */
-async function fincaAccesible(req, idFinca) {
+export async function fincaAccesible(req, idFinca) {
   const params = [idFinca];
   const cond = condicionAlcance(req, params);
   if (!cond) return null;
@@ -104,9 +129,9 @@ async function fincaAccesible(req, idFinca) {
 }
 
 /** Obtiene una res dentro del alcance de la sesión (o null). */
-async function resAccesible(req, idRes) {
+export async function resAccesible(req, idRes, modo = 'ver') {
   const params = [idRes];
-  const cond = condicionAlcance(req, params);
+  const cond = condicionRes(req, params, modo);
   if (!cond) return null;
   const r = await query(`${SELECT_RESES} WHERE r.id_res = $1 AND ${cond}`, params);
   return r.rows[0] || null;
@@ -190,8 +215,7 @@ async function validarRelaciones(req, datos, idPropietario, idResActual = null) 
   if (datos.arete) {
     const dup = await query(
       `SELECT r.id_res FROM public.reses r
-       JOIN public.fincas f ON f.id_finca = r.id_finca
-       WHERE lower(r.arete) = lower($1) AND f.id_propietario = $2 AND ($3::bigint IS NULL OR r.id_res <> $3)
+       WHERE lower(r.arete) = lower($1) AND r.id_propietario = $2 AND ($3::bigint IS NULL OR r.id_res <> $3)
        LIMIT 1`,
       [datos.arete, idPropietario, idResActual]
     );
@@ -225,7 +249,7 @@ export const getReses = async (req, res, next) => {
       return res.status(403).json({ message: 'Su rol no tiene permiso para ver reses.' });
     }
     const params = [];
-    const cond = condicionAlcance(req, params);
+    const cond = condicionRes(req, params, 'ver');
     if (!cond) return res.status(200).json([]);
 
     const filtros = [cond];
@@ -275,14 +299,17 @@ export const crearRes = async (req, res, next) => {
     const finca = await fincaAccesible(req, datos.id_finca);
     if (!finca) return res.status(403).json({ message: 'La finca seleccionada no existe o no le pertenece.' });
 
-    const errorRel = await validarRelaciones(req, datos, finca.id_propietario);
+    // Dueño de la res: el asociado que la registra; para otros roles, el propietario de la finca.
+    const idDueno = esAsociado(req) ? Number(req.userId) : Number(finca.id_propietario);
+
+    const errorRel = await validarRelaciones(req, datos, idDueno);
     if (errorRel) return res.status(400).json({ message: errorRel });
 
     const valores = COLUMNAS.map(c => datos[c]);
-    valores.push(req.userId);
+    valores.push(req.userId, idDueno);
     const placeholders = valores.map((_, i) => `$${i + 1}`).join(', ');
     const ins = await query(
-      `INSERT INTO public.reses (${COLUMNAS.join(', ')}, creado_por) VALUES (${placeholders}) RETURNING id_res`,
+      `INSERT INTO public.reses (${COLUMNAS.join(', ')}, creado_por, id_propietario) VALUES (${placeholders}) RETURNING id_res`,
       valores
     );
     const idRes = ins.rows[0].id_res;
@@ -300,17 +327,20 @@ export const actualizarRes = async (req, res, next) => {
       return res.status(403).json({ message: 'Su rol no tiene permiso para editar reses.' });
     }
     const id = entero(req.params.id);
-    const actual = id ? await resAccesible(req, id) : null;
-    if (!actual) return res.status(404).json({ message: 'Res no encontrada.' });
+    const actual = id ? await resAccesible(req, id, 'editar') : null;
+    if (!actual) return res.status(404).json({ message: 'Res no encontrada o no es el dueño.' });
 
     const { datos, error } = normalizar(req.body || {});
     if (error) return res.status(400).json({ message: error });
 
-    // Si se mueve de finca, la nueva también debe estar a su alcance.
-    const finca = await fincaAccesible(req, datos.id_finca);
-    if (!finca) return res.status(403).json({ message: 'La finca seleccionada no existe o no le pertenece.' });
+    // Cambiar de finca desde el formulario solo hacia fincas propias; los traslados
+    // a fincas de terceros se hacen con "Mover hato".
+    if (Number(datos.id_finca) !== Number(actual.id_finca)) {
+      const finca = await fincaAccesible(req, datos.id_finca);
+      if (!finca) return res.status(403).json({ message: 'La finca seleccionada no existe o no le pertenece. Use "Mover hato" para trasladar a otra finca.' });
+    }
 
-    const errorRel = await validarRelaciones(req, datos, finca.id_propietario, id);
+    const errorRel = await validarRelaciones(req, datos, actual.id_dueno, id);
     if (errorRel) return res.status(400).json({ message: errorRel });
 
     const sets = COLUMNAS.map((c, i) => `${c} = $${i + 1}`).join(', ');
@@ -334,8 +364,8 @@ export const eliminarRes = async (req, res, next) => {
       return res.status(403).json({ message: 'Su rol no tiene permiso para eliminar reses.' });
     }
     const id = entero(req.params.id);
-    const actual = id ? await resAccesible(req, id) : null;
-    if (!actual) return res.status(404).json({ message: 'Res no encontrada.' });
+    const actual = id ? await resAccesible(req, id, 'editar') : null;
+    if (!actual) return res.status(404).json({ message: 'Res no encontrada o no es el dueño.' });
 
     if (actual.total_crias > 0) {
       return res.status(409).json({
@@ -402,9 +432,9 @@ async function resParaGastos(req, res, permiso) {
     return null;
   }
   const id = entero(req.params.id);
-  const r = id ? await resAccesible(req, id) : null;
+  const r = id ? await resAccesible(req, id, permiso === 'ver' ? 'ver' : 'editar') : null;
   if (!r) {
-    res.status(404).json({ message: 'Res no encontrada.' });
+    res.status(404).json({ message: permiso === 'ver' ? 'Res no encontrada.' : 'Res no encontrada o no es el dueño.' });
     return null;
   }
   return r;

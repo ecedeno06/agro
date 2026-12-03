@@ -1,0 +1,248 @@
+<div class="drawer-overlay" (click)="!ejecutando() && cerrar.emit()">
+  <section class="drawer-panel mh-panel" (click)="$event.stopPropagation()">
+    <div class="drawer-header">
+      <div>
+        <h2>🚚 Movimiento de hato</h2>
+        <p class="mh-sub" *ngIf="vista() === 'mover' && hato() as h">
+          {{ h.total }} res(es) · {{ h.ua }} UA · propósito {{ h.proposito }} · origen <strong>{{ origen()?.nombre_finca }}</strong>
+        </p>
+      </div>
+      <button type="button" class="drawer-close" (click)="cerrar.emit()" [disabled]="ejecutando()" title="Cerrar (Esc)">&times;</button>
+    </div>
+
+    <div class="mh-tabs">
+      <button type="button" [class.active]="vista() === 'mover'" [disabled]="!reses.length" (click)="cambiarVista('mover')"
+              [title]="reses.length ? '' : 'Seleccione reses en la tabla para moverlas'">Mover hato</button>
+      <button type="button" [class.active]="vista() === 'historial'" (click)="cambiarVista('historial')">Historial de movimientos</button>
+    </div>
+
+    <div *ngIf="error()" class="alert danger">{{ error() }}</div>
+
+    <!-- ===================== MOVER ===================== -->
+    <ng-container *ngIf="vista() === 'mover'">
+      <!-- Reses del hato -->
+      <div class="mh-reses">
+        <span class="mh-chip" *ngFor="let r of reses.slice(0, 30)">{{ identificador(r) }}</span>
+        <span class="mh-chip mh-chip-mas" *ngIf="reses.length > 30">+{{ reses.length - 30 }}</span>
+      </div>
+
+      <!-- Opciones -->
+      <div class="mh-opciones">
+        <div class="mh-opcion">
+          <span class="mh-label">Medio</span>
+          <div class="mh-seg">
+            <button type="button" [class.active]="medio() === 'pie'" (click)="cambiarMedio('pie')">🐄 Arreo a pie</button>
+            <button type="button" [class.active]="medio() === 'camion'" (click)="cambiarMedio('camion')">🚚 Camión</button>
+          </div>
+        </div>
+        <div class="mh-opcion">
+          <span class="mh-label">Época</span>
+          <div class="mh-seg">
+            <button type="button" [class.active]="epoca() === 'verano'" (click)="cambiarEpoca('verano')">☀️ Verano</button>
+            <button type="button" [class.active]="epoca() === 'invierno'" (click)="cambiarEpoca('invierno')">🌧️ Invierno</button>
+          </div>
+        </div>
+        <p class="mh-nota" *ngIf="parametros() as p">
+          Camino ≈ línea recta × {{ p.FACTOR_CAMINO }}.
+          <ng-container *ngIf="medio() === 'pie'">A pie {{ p.PIE_KMH }} km/h, máx. {{ p.PIE_KM_JORNADA }} km por jornada, agua cada {{ p.PIE_KM_AGUA }} km.</ng-container>
+          <ng-container *ngIf="medio() === 'camion'">Camión {{ p.CAMION_KMH }} km/h + {{ p.CAMION_HORAS_CARGA }} h de carga, {{ p.CAMION_CAPACIDAD }} reses por viaje.</ng-container>
+          <ng-container *ngIf="epoca() === 'verano'"> En verano la capacidad del pasto se reduce al {{ p.FACTOR_VERANO * 100 }} %.</ng-container>
+        </p>
+      </div>
+
+      <p class="mh-muted" *ngIf="cargando()">Evaluando fincas...</p>
+
+      <div class="mh-cuerpo" *ngIf="!cargando() || candidatas().length">
+        <!-- Mapa -->
+        <div class="mh-mapa-wrap">
+          <div id="mover-hato-mapa" class="mh-mapa"></div>
+          <div class="mh-leyenda">
+            <span><i class="dot dot-origen"></i>Origen</span>
+            <span><i class="dot dot-ok"></i>Cumple</span>
+            <span><i class="dot dot-sel"></i>Elegida</span>
+            <span><i class="dot dot-no"></i>No cumple</span>
+          </div>
+        </div>
+
+        <!-- Detalle de la elegida + confirmación -->
+        <div class="mh-detalle" *ngIf="seleccionada() as c; else ayuda">
+          <div class="mh-detalle-head">
+            <div>
+              <h3>{{ c.nombre_finca }}</h3>
+              <p class="mh-muted">{{ c.propia ? 'Finca propia' : 'De ' + (c.nombre_propietario || 'otro asociado') + ' (alquiler de pasto)' }}</p>
+            </div>
+            <span class="mh-puntaje" *ngIf="c.cumple">{{ c.puntaje }}<small>/100</small></span>
+            <span class="ui-badge b-amber" *ngIf="!c.cumple">No cumple</span>
+          </div>
+
+          <ul class="mh-requisitos">
+            <li *ngFor="let r of c.requisitos"><span>{{ icono(r.estado) }}</span><span><strong>{{ r.clave | titlecase }}:</strong> {{ r.detalle }}</span></li>
+          </ul>
+
+          <div class="mh-recorrido">
+            <div><span class="mh-label">Línea recta</span><strong>{{ c.distancia_recta_km ?? '—' }} km</strong></div>
+            <div><span class="mh-label">Por camino</span><strong>{{ c.distancia_km ?? '—' }} km</strong></div>
+            <div><span class="mh-label">Tiempo</span><strong>{{ horasTexto(c.horas) }}</strong></div>
+            <div *ngIf="medio() === 'pie'"><span class="mh-label">Jornadas</span><strong>{{ c.jornadas ?? '—' }}</strong></div>
+            <div *ngIf="medio() === 'pie'"><span class="mh-label">Paradas de agua</span><strong>{{ c.paradas_agua ?? '—' }}</strong></div>
+            <div *ngIf="medio() === 'camion'"><span class="mh-label">Viajes</span><strong>{{ c.viajes ?? '—' }}</strong></div>
+          </div>
+
+          <div class="mh-desglose" *ngIf="c.desglose as d">
+            <span>Cercanía {{ d.cercania }}/35</span>
+            <span>Holgura {{ d.holgura }}/25</span>
+            <span>Descanso {{ d.descanso }}/20</span>
+            <span>Calidad {{ d.calidad }}/20</span>
+          </div>
+
+          <div class="mh-form">
+            <label><span class="mh-label">Fecha</span>
+              <input type="date" [max]="hoy" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [disabled]="ejecutando()" />
+            </label>
+            <label><span class="mh-label">Costo de transporte (opcional)</span>
+              <input type="number" min="0" step="0.01" placeholder="0.00" [ngModel]="costo()" (ngModelChange)="costo.set($event)" [disabled]="ejecutando()" />
+            </label>
+            <label class="mh-full"><span class="mh-label">Notas</span>
+              <input type="text" maxlength="1000" placeholder="Arriero, ruta, observaciones..." [ngModel]="notas()" (ngModelChange)="notas.set($event)" [disabled]="ejecutando()" />
+            </label>
+            <p class="mh-muted mh-full" *ngIf="costo()">El costo se registrará como gasto de transporte repartido entre las {{ reses.length }} reses.</p>
+          </div>
+
+          <div class="mh-acciones">
+            <button type="button" class="ui-btn-brand" (click)="confirmarMovimiento()" [disabled]="ejecutando()">
+              {{ ejecutando() ? 'Moviendo...' : (c.cumple ? 'Mover hato aquí' : 'Mover de todas formas') }}
+            </button>
+            <button type="button" class="mh-cancel" (click)="seleccionada.set(null)" [disabled]="ejecutando()">Elegir otra</button>
+          </div>
+        </div>
+        <ng-template #ayuda>
+          <div class="mh-detalle mh-ayuda">
+            <p><strong>{{ totalCumplen() }}</strong> de {{ candidatas().length }} finca(s) cumplen los requisitos de pasto, agua, descanso y capacidad.</p>
+            <p class="mh-muted">Elija una finca en la tabla o en el mapa para ver el detalle y mover el hato.</p>
+          </div>
+        </ng-template>
+      </div>
+
+      <!-- Tabla de candidatas -->
+      <div class="ui-table-wrap mh-tabla" *ngIf="candidatas().length">
+        <table class="ui-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Finca</th>
+              <th>Pasto</th>
+              <th>Agua</th>
+              <th>Descanso</th>
+              <th>Capacidad</th>
+              <th>Km</th>
+              <th>Tiempo</th>
+              <th>Puntaje</th>
+            </tr>
+            <tr class="ui-filter-row">
+              <th>
+                <select class="ui-col-filter" [ngModel]="fCumple()" (ngModelChange)="fCumple.set($event)">
+                  <option value="">Todas</option>
+                  <option value="si">Cumplen</option>
+                  <option value="no">No cumplen</option>
+                </select>
+              </th>
+              <th>
+                <input class="ui-col-filter" type="text" placeholder="Finca o dueño" [ngModel]="fNombre()" (ngModelChange)="fNombre.set($event)" />
+                <select class="ui-col-filter mh-mt" [ngModel]="fPropiedad()" (ngModelChange)="fPropiedad.set($event)">
+                  <option value="">Propias y de terceros</option>
+                  <option value="propia">Propias</option>
+                  <option value="tercero">De terceros</option>
+                </select>
+              </th>
+              <th></th><th></th><th></th><th></th>
+              <th><input class="ui-col-filter" type="text" placeholder="<20, 5-30" [ngModel]="fKm()" (ngModelChange)="fKm.set($event)" /></th>
+              <th></th>
+              <th>
+                <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltros()">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="candidatasFiltradas().length === 0"><td colspan="9" class="empty">Ninguna finca coincide con los filtros.</td></tr>
+            <tr *ngFor="let c of candidatasFiltradas()" class="clickable" [class.selected]="seleccionada()?.id_finca === c.id_finca"
+                [class.mh-no]="!c.cumple" (click)="elegir(c)">
+              <td class="cell-num">{{ ranking(c) ?? '—' }}</td>
+              <td>
+                <div class="cell-strong">{{ c.nombre_finca }}</div>
+                <div class="mh-muted">{{ c.propia ? 'Propia' : (c.nombre_propietario || 'Tercero') }}</div>
+              </td>
+              <td [title]="req(c, 'pasto')?.detalle || ''">{{ icono(req(c, 'pasto')?.estado || 'fail') }} {{ c.hectareas_pasto ? c.hectareas_pasto + ' ha' : '' }}</td>
+              <td [title]="req(c, 'agua')?.detalle || ''">{{ icono(req(c, 'agua')?.estado || 'fail') }}</td>
+              <td [title]="req(c, 'descanso')?.detalle || ''">{{ icono(req(c, 'descanso')?.estado || 'fail') }} {{ c.dias_descanso != null ? c.dias_descanso + '/' + c.dias_requeridos + ' d' : '' }}</td>
+              <td [title]="req(c, 'capacidad')?.detalle || ''">{{ icono(req(c, 'capacidad')?.estado || 'fail') }} {{ c.disponible_ua | number:'1.0-1' }} UA</td>
+              <td class="cell-num">{{ c.distancia_km ?? '—' }}</td>
+              <td class="cell-num">
+                {{ horasTexto(c.horas) }}
+                <div class="mh-muted" *ngIf="medio() === 'pie' && c.jornadas">{{ c.jornadas }} jornada(s)</div>
+                <div class="mh-muted" *ngIf="medio() === 'camion' && c.viajes">{{ c.viajes }} viaje(s)</div>
+              </td>
+              <td class="cell-num"><strong *ngIf="c.cumple">{{ c.puntaje }}</strong><span *ngIf="!c.cumple">—</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
+
+    <!-- ===================== HISTORIAL ===================== -->
+    <ng-container *ngIf="vista() === 'historial'">
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Origen</th>
+              <th>Destino</th>
+              <th>Reses</th>
+              <th>Medio</th>
+              <th>Km</th>
+              <th>Tiempo</th>
+              <th>Costo</th>
+            </tr>
+            <tr class="ui-filter-row">
+              <th><input class="ui-col-filter" type="text" placeholder="2026-12" [ngModel]="hFecha()" (ngModelChange)="hFecha.set($event)" /></th>
+              <th><input class="ui-col-filter" type="text" placeholder="Finca" [ngModel]="hOrigen()" (ngModelChange)="hOrigen.set($event)" /></th>
+              <th><input class="ui-col-filter" type="text" placeholder="Finca" [ngModel]="hDestino()" (ngModelChange)="hDestino.set($event)" /></th>
+              <th><input class="ui-col-filter" type="text" placeholder="Arete" [ngModel]="hReses()" (ngModelChange)="hReses.set($event)" /></th>
+              <th>
+                <select class="ui-col-filter" [ngModel]="hMedio()" (ngModelChange)="hMedio.set($event)">
+                  <option value="">Todos</option>
+                  <option value="pie">A pie</option>
+                  <option value="camion">Camión</option>
+                </select>
+              </th>
+              <th></th><th></th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="cargandoHistorial() && movimientos().length === 0"><td colspan="8" class="empty">Cargando...</td></tr>
+            <tr *ngIf="!cargandoHistorial() && movimientosFiltrados().length === 0"><td colspan="8" class="empty">No hay movimientos registrados.</td></tr>
+            <tr *ngFor="let m of movimientosFiltrados()">
+              <td class="cell-num">{{ m.fecha }}<div class="mh-muted">{{ m.epoca }}</div></td>
+              <td>{{ m.finca_origen }}</td>
+              <td class="cell-strong">{{ m.finca_destino }}</td>
+              <td>
+                {{ m.total_reses }} ({{ m.total_ua }} UA)
+                <div class="mh-muted mh-reses-txt" [title]="m.reses || ''">{{ m.reses }}</div>
+              </td>
+              <td>{{ m.medio === 'pie' ? '🐄 A pie' : '🚚 Camión' }}</td>
+              <td class="cell-num">{{ m.distancia_km }}</td>
+              <td class="cell-num">
+                {{ horasTexto(m.horas) }}
+                <div class="mh-muted" *ngIf="m.jornadas">{{ m.jornadas }} jornada(s)</div>
+                <div class="mh-muted" *ngIf="m.viajes">{{ m.viajes }} viaje(s)</div>
+              </td>
+              <td class="cell-num">{{ m.costo_transporte != null ? (m.costo_transporte | number:'1.2-2') : '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </ng-container>
+  </section>
+</div>

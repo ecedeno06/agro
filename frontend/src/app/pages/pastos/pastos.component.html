@@ -1,0 +1,149 @@
+<div class="ui-page">
+
+  <section class="ui-page-head">
+    <div>
+      <h1>Pastos</h1>
+      <p>Catálogo de pastos con su carga animal, días de descanso y calidad. Se usa para recomendar fincas al mover hatos.</p>
+    </div>
+    <button type="button" class="ui-btn-brand" (click)="abrir()">
+      <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 4.5v15m7.5-7.5h-15" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      <span>Nuevo Pasto</span>
+    </button>
+  </section>
+
+  <ng-container *ngIf="!panelAbierto()">
+    <div *ngIf="errorMsg()" class="alert danger">{{ errorMsg() }}</div>
+    <div *ngIf="successMsg()" class="alert success">{{ successMsg() }}</div>
+  </ng-container>
+
+  <section class="ui-card">
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr>
+            <th>Pasto</th>
+            <th>Carga (UA/ha)</th>
+            <th>Descanso (días)</th>
+            <th>Calidad</th>
+            <th>Lechería</th>
+            <th>Fincas</th>
+            <th>Estado</th>
+            <th class="col-actions">Acciones</th>
+          </tr>
+          <tr class="ui-filter-row">
+            <th><input class="ui-col-filter" type="text" placeholder="Nombre" [ngModel]="fNombre()" (ngModelChange)="fNombre.set($event)" /></th>
+            <th></th>
+            <th></th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="fCalidad()" (ngModelChange)="fCalidad.set($event)">
+                <option [ngValue]="null">Todas</option>
+                <option [ngValue]="3">Alta</option>
+                <option [ngValue]="2">Media</option>
+                <option [ngValue]="1">Baja</option>
+              </select>
+            </th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="fLeche()" (ngModelChange)="fLeche.set($event)">
+                <option value="">Todos</option>
+                <option value="si">Apto</option>
+                <option value="no">No apto</option>
+              </select>
+            </th>
+            <th></th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)">
+                <option value="">Todos</option>
+                <option value="activo">Activo</option>
+                <option value="inactivo">Inactivo</option>
+              </select>
+            </th>
+            <th class="col-actions">
+              <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltros()">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="loading() && pastos().length === 0"><td colspan="8" class="empty">Cargando pastos...</td></tr>
+          <tr *ngIf="!loading() && pastosFiltrados().length === 0"><td colspan="8" class="empty">No hay pastos.</td></tr>
+          <tr *ngFor="let p of pastosFiltrados()" class="clickable" [class.selected]="editandoId() === p.id" (click)="abrir(p)">
+            <td class="cell-strong">{{ p.nombre }}</td>
+            <td class="cell-num">{{ p.carga_ua_ha }}</td>
+            <td class="cell-num">{{ p.dias_descanso }}</td>
+            <td>
+              <span class="ui-badge" [class.b-emerald]="p.calidad === 3" [class.b-sky]="p.calidad === 2" [class.b-slate]="p.calidad === 1">{{ calidadTexto(p.calidad) }}</span>
+            </td>
+            <td>{{ p.apto_leche ? '🥛 Sí' : '—' }}</td>
+            <td class="cell-num">{{ p.total_fincas || 0 }}</td>
+            <td>
+              <span class="ui-badge" [class.b-emerald]="p.activo" [class.b-slate]="!p.activo"><span class="dot"></span>{{ p.activo ? 'Activo' : 'Inactivo' }}</span>
+            </td>
+            <td class="col-actions" (click)="$event.stopPropagation()">
+              <div class="ui-actions">
+                <button type="button" class="ui-icon-btn h-brand" title="Editar" (click)="abrir(p)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+                <button type="button" class="ui-icon-btn h-rose" title="Eliminar" (click)="eliminar(p)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="drawer-overlay" *ngIf="panelAbierto()" (click)="cerrarPanel()">
+    <section class="drawer-panel drawer-sm" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <h2>{{ editandoId() == null ? 'Nuevo Pasto' : 'Editar Pasto' }}</h2>
+        <button type="button" class="drawer-close" (click)="cerrarPanel()" title="Cerrar (Esc)">&times;</button>
+      </div>
+
+      <div *ngIf="errorMsg()" class="alert danger">{{ errorMsg() }}</div>
+
+      <form class="cap-form" (submit)="$event.preventDefault(); guardar()">
+        <label class="cap-field full">
+          <span>Nombre *</span>
+          <input type="text" name="nombre" maxlength="80" required placeholder="Ej. Mombasa"
+                 [ngModel]="form().nombre" (ngModelChange)="campo('nombre', $event)" [disabled]="guardando()" />
+        </label>
+        <label class="cap-field">
+          <span>Carga (UA por hectárea) *</span>
+          <input type="number" name="carga" min="0.1" max="50" step="0.1"
+                 [ngModel]="form().carga_ua_ha" (ngModelChange)="campo('carga_ua_ha', $event)" [disabled]="guardando()" />
+        </label>
+        <label class="cap-field">
+          <span>Días de descanso *</span>
+          <input type="number" name="dias" min="0" max="365" step="1"
+                 [ngModel]="form().dias_descanso" (ngModelChange)="campo('dias_descanso', $event)" [disabled]="guardando()" />
+        </label>
+        <label class="cap-field">
+          <span>Calidad *</span>
+          <select name="calidad" class="cap-select" [ngModel]="form().calidad" (ngModelChange)="campo('calidad', $event)" [disabled]="guardando()">
+            <option [ngValue]="3">Alta</option>
+            <option [ngValue]="2">Media</option>
+            <option [ngValue]="1">Baja</option>
+          </select>
+        </label>
+        <label class="cap-check">
+          <input type="checkbox" name="leche" [ngModel]="form().apto_leche" (ngModelChange)="campo('apto_leche', $event)" [disabled]="guardando()" />
+          <span>Apto para lechería</span>
+        </label>
+        <label class="cap-check full">
+          <input type="checkbox" name="activo" [ngModel]="form().activo" (ngModelChange)="campo('activo', $event)" [disabled]="guardando()" />
+          <span>Activo (disponible al registrar pastos en fincas)</span>
+        </label>
+        <p class="cap-sub full">1 UA (unidad animal) = 450 kg de peso vivo. En verano la recomendación usa el 70 % de la carga.</p>
+        <div class="cap-actions full">
+          <button type="submit" class="ui-btn-brand" [disabled]="guardando() || !form().nombre.trim()">
+            {{ guardando() ? 'Guardando...' : (editandoId() == null ? 'Crear Pasto' : 'Guardar Cambios') }}
+          </button>
+          <button type="button" class="cap-cancel" (click)="cerrarPanel()" [disabled]="guardando()">Cancelar</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>

@@ -1,0 +1,47 @@
+:host { display: block; width: 100%; min-width: 0; }
+.pa { display: flex; flex-direction: column; gap: 1rem; }
+.pa-muted { font-size: 0.75rem; color: var(--text-muted); }
+.pa-ok { color: #059669; }
+.pa-warn { color: #d97706; }
+
+.pa-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.6rem; }
+.pa-kpi {
+  display: flex; flex-direction: column; gap: 0.15rem; min-width: 0;
+  padding: 0.7rem 0.9rem; border-radius: 0.75rem;
+  border: 1px solid var(--border-color); background: var(--surface-color);
+}
+.pa-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.pa-valor { font-size: 1.1rem; font-weight: 700; color: var(--text-main); small { font-size: 0.75rem; font-weight: 500; color: var(--text-muted); } }
+
+.pa-bloque { display: flex; flex-direction: column; gap: 0.5rem; }
+.pa-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;
+  h4 { margin: 0; font-size: 0.9rem; font-weight: 700; color: var(--text-main); } }
+.pa-add {
+  padding: 0.35rem 0.75rem; border-radius: 999px; border: 1px dashed var(--brand-600);
+  background: transparent; color: var(--brand-700); font-size: 0.75rem; font-weight: 600; cursor: pointer;
+  &:hover { background: var(--brand-50); }
+}
+.pa-fila {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0;
+  padding: 0.55rem 0.65rem; border-radius: 0.65rem; border: 1px solid var(--border-color); background: var(--surface-raised);
+}
+.pa-input {
+  padding: 0.45rem 0.6rem; border-radius: 0.5rem; border: 1px solid var(--border-color);
+  background: var(--surface-color); color: var(--text-main); font-size: 0.8125rem; outline: none; max-width: 100%;
+  &:focus { border-color: var(--brand-600); }
+  &:disabled { opacity: 0.7; }
+}
+.pa-grow { flex: 1 1 12rem; min-width: 0; }
+.pa-ha { display: flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: var(--text-muted); .pa-input { width: 6rem; } }
+.pa-info { flex-basis: 100%; font-size: 0.72rem; color: var(--text-muted); }
+.pa-seg {
+  display: inline-flex; border: 1px solid var(--border-color); border-radius: 0.5rem; overflow: hidden;
+  button {
+    padding: 0.4rem 0.6rem; border: none; background: var(--surface-color); color: var(--text-muted);
+    font-size: 0.72rem; font-weight: 600; cursor: pointer;
+    & + button { border-left: 1px solid var(--border-color); }
+    &.active { background: var(--brand-600); color: #fff; }
+    &:disabled { cursor: default; }
+  }
+}
+.pa-acciones { display: flex; gap: 0.5rem; .ui-btn-brand:disabled { opacity: 0.5; cursor: not-allowed; } }

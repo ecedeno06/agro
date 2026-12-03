@@ -682,6 +682,15 @@ export const eliminarFinca = async (req, res, next) => {
         message: `No se puede eliminar: la finca tiene ${reses.rows[0].n} res(es) registradas. Trasládelas o elimínelas primero.`
       });
     }
+    const movs = await query(
+      `SELECT COUNT(*)::int AS n FROM public.movimientos_hato WHERE id_finca_origen = $1 OR id_finca_destino = $1`,
+      [id]
+    ).catch(() => ({ rows: [{ n: 0 }] }));
+    if (movs.rows[0].n > 0) {
+      return res.status(409).json({
+        message: `No se puede eliminar: la finca aparece en ${movs.rows[0].n} movimiento(s) de hato registrados.`
+      });
+    }
 
     await query('DELETE FROM public.fincas WHERE id_finca = $1', [id]);
 

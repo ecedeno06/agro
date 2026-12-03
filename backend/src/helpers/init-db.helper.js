@@ -165,6 +165,14 @@ export const ensureTablasReses = async () => {
     await query('CREATE INDEX IF NOT EXISTS reses_id_finca_idx ON public.reses (id_finca)');
     await query('CREATE INDEX IF NOT EXISTS reses_arete_idx ON public.reses (lower(arete))');
 
+    // Dueño de la res (puede pastar en finca ajena, p. ej. alquiler de pasto)
+    await query('ALTER TABLE public.reses ADD COLUMN IF NOT EXISTS id_propietario bigint');
+    await query(`
+      UPDATE public.reses r SET id_propietario = f.id_propietario
+      FROM public.fincas f
+      WHERE f.id_finca = r.id_finca AND r.id_propietario IS NULL`);
+    await query('CREATE INDEX IF NOT EXISTS reses_id_propietario_idx ON public.reses (id_propietario)');
+
     // Gastos por res: vacunas, vitaminas, veterinario, medicamentos, etc.
     await query(`
       CREATE TABLE IF NOT EXISTS public.res_gastos (
@@ -247,5 +255,133 @@ export const ensureMenusReses = async () => {
     );
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar los menús de reses:', error.message);
+  }
+};
+
+/**
+ * Pastos de uso común en Panamá con valores de referencia (editables desde
+ * Configuración > Pastos): carga animal (UA/ha), días de descanso y calidad (1-3).
+ */
+const PASTOS_INICIALES = [
+  // nombre, carga_ua_ha, dias_descanso, calidad, apto_leche
+  ['Brachiaria decumbens', 2.0, 28, 2, false],
+  ['Brachiaria brizantha (Marandú)', 2.5, 30, 2, true],
+  ['Brachiaria humidicola', 1.8, 30, 1, false],
+  ['Mombasa', 3.0, 35, 3, true],
+  ['Tanzania', 3.0, 35, 3, true],
+  ['Estrella africana', 2.5, 25, 3, true],
+  ['Swazi (Digitaria)', 2.0, 25, 2, false],
+  ['Transvala (Digitaria)', 2.2, 25, 2, true],
+  ['Ratana (Ischaemum)', 1.5, 28, 1, false],
+  ['Faragua (Hyparrhenia)', 1.0, 40, 1, false],
+  ['Pasto natural / grama', 0.8, 30, 1, false]
+];
+
+/**
+ * Tablas del manejo de hatos: catálogo de pastos, pastos y fuentes hídricas por
+ * finca, descanso de la finca y movimientos de hato. Idempotente.
+ */
+export const ensureTablasManejoHato = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.cat_pasto (
+        id serial PRIMARY KEY,
+        nombre varchar(80) NOT NULL UNIQUE,
+        carga_ua_ha numeric(5,2) NOT NULL DEFAULT 1 CHECK (carga_ua_ha > 0),
+        dias_descanso integer NOT NULL DEFAULT 30 CHECK (dias_descanso >= 0),
+        calidad smallint NOT NULL DEFAULT 2 CHECK (calidad BETWEEN 1 AND 3),
+        apto_leche boolean NOT NULL DEFAULT false,
+        activo boolean NOT NULL DEFAULT true,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    const hay = await query('SELECT 1 FROM public.cat_pasto LIMIT 1');
+    if (hay.rowCount === 0) {
+      for (const [nombre, carga, dias, calidad, leche] of PASTOS_INICIALES) {
+        await query(
+          `INSERT INTO public.cat_pasto (nombre, carga_ua_ha, dias_descanso, calidad, apto_leche)
+           VALUES ($1, $2, $3, $4, $5) ON CONFLICT (nombre) DO NOTHING`,
+          [nombre, carga, dias, calidad, leche]
+        );
+      }
+    }
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.finca_pastos (
+        id bigserial PRIMARY KEY,
+        id_finca bigint NOT NULL REFERENCES public.fincas(id_finca) ON DELETE CASCADE,
+        id_pasto integer NOT NULL REFERENCES public.cat_pasto(id) ON DELETE RESTRICT,
+        hectareas numeric(10,2) NOT NULL CHECK (hectareas > 0),
+        UNIQUE (id_finca, id_pasto)
+      )`);
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.finca_fuentes_hidricas (
+        id bigserial PRIMARY KEY,
+        id_finca bigint NOT NULL REFERENCES public.fincas(id_finca) ON DELETE CASCADE,
+        tipo varchar(20) NOT NULL,
+        nombre varchar(120),
+        permanente boolean NOT NULL DEFAULT true,
+        latitud numeric(10,6),
+        longitud numeric(10,6)
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS finca_fuentes_id_finca_idx ON public.finca_fuentes_hidricas (id_finca)');
+
+    // Desde cuándo la finca no tiene ganado (descanso de potreros)
+    await query('ALTER TABLE public.fincas ADD COLUMN IF NOT EXISTS descanso_desde date');
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.movimientos_hato (
+        id_movimiento bigserial PRIMARY KEY,
+        id_finca_origen bigint NOT NULL REFERENCES public.fincas(id_finca) ON DELETE RESTRICT,
+        id_finca_destino bigint NOT NULL REFERENCES public.fincas(id_finca) ON DELETE RESTRICT,
+        fecha date NOT NULL DEFAULT CURRENT_DATE,
+        medio varchar(10) NOT NULL,
+        epoca varchar(10) NOT NULL,
+        total_reses integer NOT NULL,
+        total_ua numeric(10,2) NOT NULL,
+        distancia_recta_km numeric(10,2) NOT NULL,
+        distancia_km numeric(10,2) NOT NULL,
+        horas numeric(10,2) NOT NULL,
+        jornadas integer,
+        viajes integer,
+        puntaje numeric(5,1),
+        costo_transporte numeric(12,2),
+        notas varchar(1000),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.movimiento_reses (
+        id_movimiento bigint NOT NULL REFERENCES public.movimientos_hato(id_movimiento) ON DELETE CASCADE,
+        id_res bigint NOT NULL REFERENCES public.reses(id_res) ON DELETE CASCADE,
+        peso numeric(8,2),
+        PRIMARY KEY (id_movimiento, id_res)
+      )`);
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar las tablas de manejo de hato:', error.message);
+  }
+};
+
+/** Menú "Pastos" bajo Configuración (catálogo, solo superadmin). */
+export const ensureMenuPastos = async () => {
+  try {
+    const padre = await query(
+      `SELECT id FROM public.menus WHERE ruta = '/configuracion' AND padre_id IS NULL ORDER BY id LIMIT 1`
+    );
+    if (padre.rowCount === 0) return;
+    const menu = await asegurarMenu({ nombre: 'Pastos', ruta: '/pastos', icono: '🌿', padreId: padre.rows[0].id });
+    const rol = await query(`SELECT idrol FROM public.catalogo_rol WHERE LOWER(codigo) = 'superadmin' LIMIT 1`);
+    if (rol.rowCount === 0) return;
+    await query(
+      `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+       SELECT $1, $2::bigint, p.id FROM public.permisos p
+       WHERE NOT EXISTS (
+         SELECT 1 FROM public.rol_menu_permiso x
+         WHERE x.rol_id = $1 AND x.menu_id = $2::bigint AND x.permiso_id = p.id
+       )`,
+      [rol.rows[0].idrol, menu.id]
+    );
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el menú de Pastos:', error.message);
   }
 };

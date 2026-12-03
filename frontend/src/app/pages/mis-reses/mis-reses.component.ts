@@ -2,6 +2,7 @@ import { Component, HostListener, OnInit, computed, signal } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { MoverHatoComponent } from '../mover-hato/mover-hato.component';
 
 export interface Res {
   id_res: number;
@@ -33,6 +34,9 @@ export interface Res {
   notas?: string | null;
   total_crias?: number;
   total_gastos?: number;
+  id_dueno?: number | null;
+  nombre_dueno?: string | null;
+  en_finca_ajena?: boolean;
   monto_gastos?: number;
 }
 
@@ -94,7 +98,7 @@ type Pestana = 'datos' | 'genealogia' | 'gastos';
 @Component({
   selector: 'app-mis-reses',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MoverHatoComponent],
   templateUrl: './mis-reses.component.html',
   styleUrls: ['./mis-reses.component.scss']
 })
@@ -155,6 +159,20 @@ export class MisResesComponent implements OnInit {
   );
 
   panelAbierto = signal(false);
+
+  // Selección para mover hato
+  seleccion = signal<Set<number>>(new Set());
+  moverAbierto = signal(false);
+  moverVista = signal<'mover' | 'historial'>('mover');
+  resesSeleccionadas = computed(() => this.reses().filter(r => this.seleccion().has(r.id_res)));
+  /** Reses activas visibles con los filtros actuales (las únicas seleccionables con "todas"). */
+  seleccionablesVisibles = computed(() => this.resesFiltradas().filter(r => r.estado === 'activa'));
+  todasVisiblesSeleccionadas = computed(() => {
+    const v = this.seleccionablesVisibles();
+    return v.length > 0 && v.every(r => this.seleccion().has(r.id_res));
+  });
+  /** Las reses del hato deben estar en una misma finca de origen. */
+  fincasEnSeleccion = computed(() => new Set(this.resesSeleccionadas().map(r => r.id_finca)).size);
   pestana = signal<Pestana>('datos');
   editandoId = signal<number | null>(null);
   form = signal<FormRes>(this.formVacio());
@@ -263,6 +281,46 @@ export class MisResesComponent implements OnInit {
     return valor >= r.min && valor <= r.max;
   }
 
+  alternarSeleccion(r: Res, ev?: Event): void {
+    ev?.stopPropagation();
+    if (r.estado !== 'activa') return;
+    const s = new Set(this.seleccion());
+    s.has(r.id_res) ? s.delete(r.id_res) : s.add(r.id_res);
+    this.seleccion.set(s);
+  }
+
+  alternarTodas(): void {
+    const s = new Set(this.seleccion());
+    const visibles = this.seleccionablesVisibles();
+    if (this.todasVisiblesSeleccionadas()) visibles.forEach(r => s.delete(r.id_res));
+    else visibles.forEach(r => s.add(r.id_res));
+    this.seleccion.set(s);
+  }
+
+  limpiarSeleccion(): void {
+    this.seleccion.set(new Set());
+  }
+
+  abrirMover(vista: 'mover' | 'historial'): void {
+    if (vista === 'mover') {
+      if (!this.resesSeleccionadas().length) return;
+      if (this.fincasEnSeleccion() > 1) {
+        this.errorMsg.set('Las reses seleccionadas están en fincas distintas. Un hato se mueve desde una sola finca de origen: filtre por finca y vuelva a seleccionar.');
+        return;
+      }
+    }
+    this.errorMsg.set('');
+    this.moverVista.set(vista);
+    this.moverAbierto.set(true);
+  }
+
+  async hatoMovido(mensaje: string): Promise<void> {
+    this.moverAbierto.set(false);
+    this.limpiarSeleccion();
+    await this.cargar();
+    this.successMsg.set(mensaje);
+  }
+
   limpiarFiltros(): void {
     this.filtroTexto.set('');
     this.filtroEstado.set('');
@@ -319,6 +377,8 @@ export class MisResesComponent implements OnInit {
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudieron cargar las reses.');
       this.reses.set((Array.isArray(data) ? data : []).map((r: any) => this.mapRes(r)));
+      const activas = new Set(this.reses().filter(r => r.estado === 'activa').map(r => r.id_res));
+      if ([...this.seleccion()].some(id => !activas.has(id))) this.seleccion.set(new Set([...this.seleccion()].filter(id => activas.has(id))));
     } catch (e: any) {
       this.errorMsg.set(e.message || 'Error de conexión.');
     } finally {
