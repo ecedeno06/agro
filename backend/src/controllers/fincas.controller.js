@@ -76,6 +76,29 @@ async function tienePermisoEnMatriz(rolId, userId, codigoPermiso) {
 /**
  * Obtener las fincas (Validando permiso 'ver' y filtrando fincas del ASO)
  */
+/**
+ * Valida el polígono (área) de una finca en formato GeoJSON Polygon:
+ * { type: 'Polygon', coordinates: [[[lng, lat], ...]] } con un anillo cerrado
+ * de al menos 4 posiciones (3 vértices + cierre). Devuelve el JSON listo para
+ * guardar en fincas.ubicacion_mapa, o null si no es válido.
+ */
+const validarPoligono = (valor) => {
+  let geo = valor;
+  if (typeof geo === 'string') {
+    try { geo = JSON.parse(geo); } catch { return null; }
+  }
+  if (!geo || geo.type !== 'Polygon' || !Array.isArray(geo.coordinates)) return null;
+  const anillo = geo.coordinates[0];
+  if (!Array.isArray(anillo) || anillo.length < 4 || anillo.length > 2000) return null;
+  const valido = anillo.every(p =>
+    Array.isArray(p) && p.length >= 2 &&
+    Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
+    Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90
+  );
+  if (!valido) return null;
+  return JSON.stringify({ type: 'Polygon', coordinates: [anillo.map(p => [Number(p[0]), Number(p[1])])] });
+};
+
 export const getFincas = async (req, res, next) => {
   const userId = req.userId;
   const userRol = req.userRol;
@@ -332,6 +355,14 @@ export const crearFinca = async (req, res, next) => {
 
     const propietarioFinal = userId;
 
+    let poligonoCreacion = null;
+    if (ubicacion_mapa != null) {
+      poligonoCreacion = validarPoligono(ubicacion_mapa);
+      if (!poligonoCreacion) {
+        return res.status(400).json({ message: 'El área dibujada no es válida: debe ser un polígono de al menos 3 puntos.' });
+      }
+    }
+
     const result = await query(
       `INSERT INTO public.fincas (
         id_propietario, tamano, tipo_terreno, tipo_suelo, fuente_hidro,
@@ -354,7 +385,7 @@ export const crearFinca = async (req, res, next) => {
         tipo_terreno ? Number(tipo_terreno) : null,
         tipo_suelo ? Number(tipo_suelo) : null,
         fuente_hidro ? JSON.stringify(fuente_hidro) : null,
-        ubicacion_mapa ? JSON.stringify(ubicacion_mapa) : null,
+        poligonoCreacion,
         estado || 'En producción',
         tipo_geografia ? Number(tipo_geografia) : null,
         distribcion_geografia || null,
@@ -486,6 +517,16 @@ export const actualizarFinca = async (req, res, next) => {
       id_producto
     } = req.body;
 
+    // Polígono del área: solo se toca si viene en el body (null = borrarlo).
+    const actualizarPoligono = Object.prototype.hasOwnProperty.call(req.body, 'ubicacion_mapa');
+    let poligonoJson = null;
+    if (actualizarPoligono && ubicacion_mapa != null) {
+      poligonoJson = validarPoligono(ubicacion_mapa);
+      if (!poligonoJson) {
+        return res.status(400).json({ message: 'El área dibujada no es válida: debe ser un polígono de al menos 3 puntos.' });
+      }
+    }
+
     const valTipoTerreno = (tipo_terreno !== undefined && tipo_terreno !== null && tipo_terreno !== '') ? Number(tipo_terreno) : null;
     const valTipoSuelo = (tipo_suelo !== undefined && tipo_suelo !== null && tipo_suelo !== '') ? Number(tipo_suelo) : null;
     const valTipoGeografia = (tipo_geografia !== undefined && tipo_geografia !== null && tipo_geografia !== '') ? Number(tipo_geografia) : null;
@@ -501,7 +542,7 @@ export const actualizarFinca = async (req, res, next) => {
         tipo_terreno = $3,
         tipo_suelo = $4,
         fuente_hidro = COALESCE($5, fuente_hidro),
-        ubicacion_mapa = COALESCE($6, ubicacion_mapa),
+        ubicacion_mapa = CASE WHEN $28::boolean THEN $6::json ELSE ubicacion_mapa END,
         estado = COALESCE($7, estado),
         tipo_geografia = $8,
         distribcion_geografia = $9,
@@ -529,7 +570,7 @@ export const actualizarFinca = async (req, res, next) => {
         valTipoTerreno,
         valTipoSuelo,
         fuente_hidro ? JSON.stringify(fuente_hidro) : null,
-        ubicacion_mapa ? JSON.stringify(ubicacion_mapa) : null,
+        poligonoJson,
         estado,
         valTipoGeografia,
         distribcion_geografia,
@@ -550,7 +591,8 @@ export const actualizarFinca = async (req, res, next) => {
         notas || null,
         valTipoProduccion,
         valProducto,
-        id
+        id,
+        actualizarPoligono
       ]
     );
 

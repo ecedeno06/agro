@@ -995,3 +995,46 @@
   margin-top: 0.5rem;
 }
 
+
+/* Herramientas de área (polígono) del mapa */
+.poly-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  background: var(--surface-raised);
+}
+.poly-area {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--text-main);
+  svg { width: 1.1rem; height: 1.1rem; color: #0d9488; flex-shrink: 0; }
+  strong { font-weight: 700; color: #0d9488; }
+  small { color: var(--text-muted); margin-left: 0.25rem; }
+  .muted { color: var(--text-muted); }
+}
+.poly-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.poly-btn {
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  &:hover:not(:disabled) { border-color: #0d9488; }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+  &.primary { background: #0d9488; border-color: #0d9488; color: #fff; }
+  &.primary:hover:not(:disabled) { background: #0f766e; }
+  &.danger { color: #e11d48; }
+  &.danger:hover:not(:disabled) { border-color: #e11d48; background: rgba(244, 63, 94, 0.08); }
+}

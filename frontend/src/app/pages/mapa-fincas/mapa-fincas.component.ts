@@ -18,6 +18,8 @@ type FincaMapa = {
   id_privincia?: string | null;
   mapa_latitud?: number | null;
   mapa_logitud?: number | null;
+  /** Área de la finca: anillo del polígono como [lat, lng][] (vacío si no tiene). */
+  poligono?: [number, number][];
 };
 
 type Criterio = 'ninguno' | 'asociado' | 'tipo_produccion' | 'subproducto' | 'pais' | 'provincia' | 'estado' | 'tamano';
@@ -34,6 +36,8 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
   private map: L.Map | null = null;
   private markers: L.CircleMarker[] = [];
   private markersPorFinca = new Map<number, L.CircleMarker>();
+  private poligonos: L.Polygon[] = [];
+  private poligonosPorFinca = new Map<number, L.Polygon>();
   private vistaInicializada = false;
 
   fincas = signal<FincaMapa[]>([]);
@@ -280,7 +284,8 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
         nombre_pais: f.nombre_pais,
         id_privincia: f.id_privincia || null,
         mapa_latitud: (f.mapa_latitud != null && f.mapa_latitud !== '') ? Number(f.mapa_latitud) : null,
-        mapa_logitud: (f.mapa_logitud != null && f.mapa_logitud !== '') ? Number(f.mapa_logitud) : null
+        mapa_logitud: (f.mapa_logitud != null && f.mapa_logitud !== '') ? Number(f.mapa_logitud) : null,
+        poligono: this.leerPoligono(f.ubicacion_mapa)
       })) : [];
 
       this.fincas.set(normalizadas);
@@ -309,6 +314,9 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     this.markers.forEach(m => m.remove());
     this.markers = [];
     this.markersPorFinca.clear();
+    this.poligonos.forEach(p => p.remove());
+    this.poligonos = [];
+    this.poligonosPorFinca.clear();
 
     if (fincas.length === 0) return;
 
@@ -318,6 +326,21 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
       const lat = Number(f.mapa_latitud);
       const lng = Number(f.mapa_logitud);
       puntos.push([lat, lng]);
+
+      // Área (polígono) de la finca, si fue dibujada
+      if (f.poligono && f.poligono.length >= 3) {
+        const poligono = L.polygon(f.poligono, {
+          color: '#0d9488',
+          weight: 2,
+          fillColor: '#14b8a6',
+          fillOpacity: 0.25
+        })
+          .bindPopup(this.crearPopup(f))
+          .addTo(this.map as L.Map);
+        this.poligonos.push(poligono);
+        this.poligonosPorFinca.set(f.id_finca, poligono);
+        f.poligono.forEach(p => puntos.push(p));
+      }
 
       const marker = L.circleMarker([lat, lng], {
         radius: 9,
@@ -339,10 +362,31 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     this.map.fitBounds(bounds, { padding: [40, 40] });
   }
 
+  /** Lee fincas.ubicacion_mapa (GeoJSON Polygon) y devuelve el anillo como [lat, lng][]. */
+  private leerPoligono(valor: any): [number, number][] {
+    let geo = valor;
+    if (!geo) return [];
+    if (typeof geo === 'string') {
+      try { geo = JSON.parse(geo); } catch { return []; }
+    }
+    if (geo?.type === 'Feature') geo = geo.geometry;
+    const anillo = geo?.type === 'Polygon' && Array.isArray(geo.coordinates) ? geo.coordinates[0] : null;
+    if (!Array.isArray(anillo)) return [];
+    const puntos = anillo
+      .filter((p: any) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+      .map((p: any) => [Number(p[1]), Number(p[0])] as [number, number]);
+    return puntos.length >= 3 ? puntos : [];
+  }
+
   enfocarFinca(f: FincaMapa): void {
     if (!this.map || f.mapa_latitud == null || f.mapa_logitud == null) return;
 
-    this.map.setView([Number(f.mapa_latitud), Number(f.mapa_logitud)], 15, { animate: true });
+    const poligono = this.poligonosPorFinca.get(f.id_finca);
+    if (poligono) {
+      this.map.fitBounds(poligono.getBounds(), { padding: [40, 40], maxZoom: 17 });
+    } else {
+      this.map.setView([Number(f.mapa_latitud), Number(f.mapa_logitud)], 15, { animate: true });
+    }
 
     const marker = this.markersPorFinca.get(f.id_finca);
     if (marker) {

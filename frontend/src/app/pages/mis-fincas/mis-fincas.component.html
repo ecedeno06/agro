@@ -600,7 +600,7 @@
                 [disabled]="loading()"
                 style="background: var(--primary-color); color: #020a0d; border: none; padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem;"
               >
-                {{ loading() ? 'Guardando...' : '💾 Guardar Coordenadas' }}
+                {{ loading() ? 'Guardando...' : '💾 Guardar Ubicación y Área' }}
               </button>
               <a 
                 [href]="whatsappShareUrl()" 
@@ -644,7 +644,44 @@
           </div>
 
           <div class="interactive-map-hint" *ngIf="puedeEditarOFormulario()" style="background: rgba(6, 182, 212, 0.06); border: 1px solid var(--glass-border); padding: 0.6rem 1rem; border-radius: 8px; font-size: 0.85rem; color: var(--text-muted);">
-            💡 <strong>Instrucción:</strong> Haz clic en cualquier lugar del mapa o arrastra el marcador rojo/azul para mover la finca a una nueva ubicación. Luego haz clic en <strong>"💾 Guardar Coordenadas"</strong>.
+            💡 <strong>Instrucción:</strong> Haz clic en el mapa o arrastra el marcador para mover la finca. Con <strong>"Dibujar área"</strong> marcas el contorno (polígono) del terreno. Luego haz clic en <strong>"💾 Guardar Ubicación y Área"</strong>.
+          </div>
+
+          <!-- HERRAMIENTAS DE ÁREA (POLÍGONO) -->
+          <div class="poly-toolbar">
+            <div class="poly-area">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l6-4 10 5-3 12-11-3z"></path></svg>
+              <span *ngIf="tienePoligono(); else sinArea">
+                Área: <strong>{{ areaPoligonoHa() }} ha</strong>
+                <small>({{ areaPoligonoM2() | number:'1.0-0' }} m²)</small>
+              </span>
+              <ng-template #sinArea>
+                <span *ngIf="modoDibujo() === 'dibujando'">Dibujando… {{ puntosPoligono().length }} punto(s)<small *ngIf="puntosPoligono().length >= 3"> · {{ areaPoligonoHa() }} ha</small></span>
+                <span *ngIf="modoDibujo() !== 'dibujando'" class="muted">Sin área dibujada</span>
+              </ng-template>
+            </div>
+
+            <div class="poly-actions" *ngIf="puedeEditarOFormulario()">
+              <ng-container [ngSwitch]="modoDibujo()">
+                <ng-container *ngSwitchCase="'dibujando'">
+                  <button type="button" class="poly-btn" (click)="deshacerPunto()" [disabled]="puntosPoligono().length === 0">↶ Deshacer punto</button>
+                  <button type="button" class="poly-btn primary" (click)="terminarDibujo()" [disabled]="puntosPoligono().length < 3">✔ Terminar</button>
+                  <button type="button" class="poly-btn" (click)="cancelarDibujo()">Cancelar</button>
+                </ng-container>
+                <ng-container *ngSwitchCase="'editando'">
+                  <button type="button" class="poly-btn primary" (click)="finalizarEdicion()">✔ Listo</button>
+                  <button type="button" class="poly-btn" (click)="cancelarDibujo()">Cancelar</button>
+                </ng-container>
+                <ng-container *ngSwitchDefault>
+                  <button type="button" class="poly-btn primary" (click)="iniciarDibujo()">
+                    ✏️ {{ tienePoligono() ? 'Redibujar área' : 'Dibujar área' }}
+                  </button>
+                  <button type="button" class="poly-btn" *ngIf="tienePoligono()" (click)="editarPoligono()">Editar puntos</button>
+                  <button type="button" class="poly-btn" *ngIf="tienePoligono()" (click)="centrarEnPoligono()">Centrar</button>
+                  <button type="button" class="poly-btn danger" *ngIf="tienePoligono()" (click)="borrarPoligono()">Quitar área</button>
+                </ng-container>
+              </ng-container>
+            </div>
           </div>
 
           <div class="map-iframe-wrapper">

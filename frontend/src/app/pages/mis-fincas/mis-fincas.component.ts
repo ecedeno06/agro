@@ -233,8 +233,22 @@ export class MisFincasComponent implements OnInit {
         this.actualizarPosicionDesdeMapa(coords.lat, coords.lng);
       });
 
+      // Polígono (área) guardado de la finca
+      this.modoDibujo.set('ninguno');
+      this.puntosPoligono.set(this.leerPoligono(finca?.ubicacion_mapa));
+      this.renderPoligono();
+      if (this.capaPoligono && (finca?.mapa_latitud == null || finca?.mapa_logitud == null)) {
+        this.mapaLeaflet.fitBounds(this.capaPoligono.getBounds(), { padding: [30, 30] });
+      }
+
       if (this.puedeEditarOFormulario()) {
         this.mapaLeaflet.on('click', (e: any) => {
+          // Mientras se dibuja, cada clic agrega un vértice del área
+          if (this.modoDibujo() === 'dibujando') {
+            this.agregarVertice(e.latlng.lat, e.latlng.lng);
+            return;
+          }
+          if (this.modoDibujo() === 'editando') return;
           const newLat = e.latlng.lat;
           const newLng = e.latlng.lng;
           this.markerLeaflet.setLatLng([newLat, newLng]);
@@ -246,6 +260,230 @@ export class MisFincasComponent implements OnInit {
         if (this.mapaLeaflet) this.mapaLeaflet.invalidateSize();
       }, 200);
     }, 150);
+  }
+
+  // =========================================================
+  // POLÍGONO (ÁREA) DE LA FINCA
+  // Se guarda en fincas.ubicacion_mapa como GeoJSON Polygon
+  // ({ type: 'Polygon', coordinates: [[[lng, lat], ...]] }).
+  // Internamente los puntos se manejan como [lat, lng].
+  // =========================================================
+  modoDibujo = signal<'ninguno' | 'dibujando' | 'editando'>('ninguno');
+  puntosPoligono = signal<[number, number][]>([]);
+  private capaPoligono: L.Polygon | null = null;
+  private capaTrazo: L.Polyline | null = null;
+  private verticesPoligono: L.Marker[] = [];
+  /** Copia de los puntos antes de dibujar/editar, para poder cancelar. */
+  private puntosRespaldo: [number, number][] = [];
+
+  areaPoligonoM2 = computed(() => this.calcularAreaM2(this.puntosPoligono()));
+  areaPoligonoHa = computed(() => Math.round(this.areaPoligonoM2() / 100) / 100);
+  tienePoligono = computed(() => this.puntosPoligono().length >= 3 && this.modoDibujo() !== 'dibujando');
+
+  /** Convierte lo guardado en BD (GeoJSON Polygon, Feature o string) a [lat, lng][]. */
+  private leerPoligono(valor: any): [number, number][] {
+    let geo = valor;
+    if (!geo) return [];
+    if (typeof geo === 'string') {
+      try { geo = JSON.parse(geo); } catch { return []; }
+    }
+    if (geo?.type === 'Feature') geo = geo.geometry;
+    const anillo = geo?.type === 'Polygon' && Array.isArray(geo.coordinates) ? geo.coordinates[0] : null;
+    if (!Array.isArray(anillo)) return [];
+    const puntos = anillo
+      .filter((p: any) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+      .map((p: any) => [Number(p[1]), Number(p[0])] as [number, number]);
+    // Quitar el punto de cierre (igual al primero)
+    if (puntos.length > 1) {
+      const a = puntos[0], b = puntos[puntos.length - 1];
+      if (a[0] === b[0] && a[1] === b[1]) puntos.pop();
+    }
+    return puntos.length >= 3 ? puntos : [];
+  }
+
+  private aGeoJSON(puntos: [number, number][]): any {
+    if (puntos.length < 3) return null;
+    const anillo = puntos.map(([lat, lng]) => [Number(lng.toFixed(7)), Number(lat.toFixed(7))]);
+    anillo.push([...anillo[0]]);
+    return { type: 'Polygon', coordinates: [anillo] };
+  }
+
+  /** Área geodésica en m² (misma fórmula que Leaflet.draw). */
+  private calcularAreaM2(puntos: [number, number][]): number {
+    if (puntos.length < 3) return 0;
+    const R = 6378137;
+    const rad = Math.PI / 180;
+    let area = 0;
+    for (let i = 0; i < puntos.length; i++) {
+      const p1 = puntos[i];
+      const p2 = puntos[(i + 1) % puntos.length];
+      area += (p2[1] - p1[1]) * rad * (2 + Math.sin(p1[0] * rad) + Math.sin(p2[0] * rad));
+    }
+    return Math.abs((area * R * R) / 2);
+  }
+
+  /** Redibuja polígono / trazo / vértices según el modo actual. */
+  private renderPoligono(): void {
+    const mapa = this.mapaLeaflet as L.Map | null;
+    this.capaPoligono?.remove();
+    this.capaTrazo?.remove();
+    this.verticesPoligono.forEach(v => v.remove());
+    this.capaPoligono = null;
+    this.capaTrazo = null;
+    this.verticesPoligono = [];
+    if (!mapa) return;
+
+    const puntos = this.puntosPoligono();
+    const modo = this.modoDibujo();
+    const estilo: L.PolylineOptions = { color: '#14b8a6', weight: 3, fillColor: '#14b8a6', fillOpacity: 0.22 };
+
+    if (puntos.length >= 3) {
+      this.capaPoligono = L.polygon(puntos, modo === 'dibujando' ? { ...estilo, fillOpacity: 0.12, dashArray: '6 6' } : estilo).addTo(mapa);
+      if (modo === 'ninguno') {
+        this.capaPoligono.bindTooltip(`Área: ${this.areaPoligonoHa()} ha`, { sticky: true });
+      }
+    } else if (puntos.length === 2) {
+      this.capaTrazo = L.polyline(puntos, { ...estilo, dashArray: '6 6' }).addTo(mapa);
+    }
+
+    if (modo === 'ninguno') return;
+
+    puntos.forEach((p, i) => {
+      const esPrimero = i === 0 && modo === 'dibujando' && puntos.length >= 3;
+      const vertice = L.marker(p, {
+        draggable: modo === 'editando',
+        icon: L.divIcon({
+          className: 'poly-vertex' + (esPrimero ? ' poly-vertex-first' : ''),
+          iconSize: esPrimero ? [18, 18] : [14, 14]
+        }),
+        title: esPrimero ? 'Clic aquí para cerrar el área' : (modo === 'editando' ? 'Arrastra para mover · clic derecho para quitar' : '')
+      }).addTo(mapa);
+
+      if (esPrimero) {
+        vertice.on('click', () => this.terminarDibujo());
+      }
+      if (modo === 'editando') {
+        vertice.on('drag', (ev: any) => {
+          const ll = ev.target.getLatLng();
+          const copia = [...this.puntosPoligono()];
+          copia[i] = [ll.lat, ll.lng];
+          this.capaPoligono?.setLatLngs(copia);
+        });
+        vertice.on('dragend', (ev: any) => {
+          const ll = ev.target.getLatLng();
+          const copia = [...this.puntosPoligono()];
+          copia[i] = [ll.lat, ll.lng];
+          this.puntosPoligono.set(copia);
+        });
+        vertice.on('contextmenu', () => {
+          const actuales = this.puntosPoligono();
+          if (actuales.length <= 3) {
+            this.mensajeError.set('El área necesita al menos 3 puntos.');
+            return;
+          }
+          this.puntosPoligono.set(actuales.filter((_, idx) => idx !== i));
+          this.renderPoligono();
+        });
+      }
+      this.verticesPoligono.push(vertice);
+    });
+  }
+
+  iniciarDibujo(): void {
+    if (!this.mapaLeaflet || !this.puedeEditarOFormulario()) return;
+    this.puntosRespaldo = [...this.puntosPoligono()];
+    this.puntosPoligono.set([]);
+    this.modoDibujo.set('dibujando');
+    this.mapaLeaflet.doubleClickZoom.disable();
+    this.markerLeaflet?.closePopup();
+    this.mensajeError.set('');
+    this.mensajeExito.set('✏️ Haz clic en el mapa para marcar cada esquina del área. Para cerrar, haz clic en el primer punto o presiona "Terminar".');
+    this.renderPoligono();
+  }
+
+  private agregarVertice(lat: number, lng: number): void {
+    this.puntosPoligono.set([...this.puntosPoligono(), [lat, lng]]);
+    this.renderPoligono();
+  }
+
+  deshacerPunto(): void {
+    const pts = this.puntosPoligono();
+    if (pts.length === 0) return;
+    this.puntosPoligono.set(pts.slice(0, -1));
+    this.renderPoligono();
+  }
+
+  terminarDibujo(): void {
+    if (this.puntosPoligono().length < 3) {
+      this.mensajeError.set('Marca al menos 3 puntos para formar el área.');
+      return;
+    }
+    this.modoDibujo.set('ninguno');
+    this.mapaLeaflet?.doubleClickZoom.enable();
+    this.aplicarPoligonoEnFinca();
+    this.renderPoligono();
+  }
+
+  editarPoligono(): void {
+    if (!this.tienePoligono()) return;
+    this.puntosRespaldo = [...this.puntosPoligono()];
+    this.modoDibujo.set('editando');
+    this.mensajeError.set('');
+    this.mensajeExito.set('✏️ Arrastra los puntos para ajustar el área. Clic derecho sobre un punto para quitarlo.');
+    this.renderPoligono();
+  }
+
+  finalizarEdicion(): void {
+    this.modoDibujo.set('ninguno');
+    this.aplicarPoligonoEnFinca();
+    this.renderPoligono();
+  }
+
+  cancelarDibujo(): void {
+    this.puntosPoligono.set(this.puntosRespaldo);
+    this.modoDibujo.set('ninguno');
+    this.mapaLeaflet?.doubleClickZoom.enable();
+    this.mensajeExito.set('');
+    this.renderPoligono();
+  }
+
+  borrarPoligono(): void {
+    if (!confirm('¿Quitar el área dibujada de esta finca?')) return;
+    const finca = this.selectedFinca();
+    this.puntosPoligono.set([]);
+    this.modoDibujo.set('ninguno');
+    if (finca) {
+      finca.ubicacion_mapa = null;
+      this.selectedFinca.set({ ...finca });
+    }
+    this.renderPoligono();
+    this.mensajeExito.set('Área quitada. Presiona "💾 Guardar Ubicación y Área" para confirmar.');
+  }
+
+  centrarEnPoligono(): void {
+    if (this.capaPoligono && this.mapaLeaflet) {
+      this.mapaLeaflet.fitBounds(this.capaPoligono.getBounds(), { padding: [30, 30] });
+    }
+  }
+
+  /** Copia el polígono a la finca en edición (se guarda al presionar Guardar). */
+  private aplicarPoligonoEnFinca(): void {
+    const finca = this.selectedFinca();
+    if (!finca) return;
+    const puntos = this.puntosPoligono();
+    finca.ubicacion_mapa = this.aGeoJSON(puntos);
+    finca.area_terreno = Math.round(this.areaPoligonoM2());
+
+    // Si la finca no tenía punto de ubicación, se usa el centro del área
+    if ((finca.mapa_latitud == null || finca.mapa_logitud == null) && puntos.length >= 3) {
+      const centro = L.polygon(puntos).getBounds().getCenter();
+      finca.mapa_latitud = Number(centro.lat.toFixed(6));
+      finca.mapa_logitud = Number(centro.lng.toFixed(6));
+      this.markerLeaflet?.setLatLng(centro);
+    }
+    this.selectedFinca.set({ ...finca });
+    this.mensajeError.set('');
+    this.mensajeExito.set(`📐 Área de ${this.areaPoligonoHa()} ha (${Math.round(this.areaPoligonoM2()).toLocaleString('es')} m²). Presiona "💾 Guardar Ubicación y Área" para guardarla.`);
   }
 
   private actualizarPosicionDesdeMapa(lat: number, lng: number): void {
@@ -605,6 +843,10 @@ export class MisFincasComponent implements OnInit {
       this.mapaLeaflet = null;
       this.markerLeaflet = null;
     }
+    this.capaPoligono = null;
+    this.capaTrazo = null;
+    this.verticesPoligono = [];
+    this.modoDibujo.set('ninguno');
   }
 
   tiposTerreno = signal<{ id: number; nombre: string; descripcion?: string }[]>([]);

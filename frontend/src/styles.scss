@@ -600,3 +600,17 @@ table:has(> tbody > tr > td:last-child button) > thead > tr > th:last-child {
   .ui-toolbar .ui-search { max-width: 100%; flex-basis: 100%; }
   .drawer-overlay > .drawer-panel.drawer-panel { padding: 16px; }
 }
+
+/* Vértices del polígono de área en los mapas (Leaflet divIcon) */
+.leaflet-marker-icon.poly-vertex {
+  background: #ffffff;
+  border: 3px solid #0d9488;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.4);
+  cursor: pointer;
+}
+.leaflet-marker-icon.poly-vertex.poly-vertex-first {
+  background: #0d9488;
+  border-color: #ffffff;
+}
+.leaflet-marker-icon.poly-vertex.leaflet-marker-draggable { cursor: move; }
