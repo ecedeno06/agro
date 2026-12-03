@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
+import { Component, OnInit, signal, computed, inject, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -134,11 +134,13 @@ export class ProductosComponent implements OnInit {
     }
   }
 
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.showCategoriaForm()) this.cerrarCategoriaForm();
+    if (this.showProductoForm()) this.cerrarProductoForm();
+  }
+
   abrirNuevaCategoriaForm(): void {
-    if (this.showCategoriaForm() && this.editingCategoriaId() === null) {
-      this.cerrarCategoriaForm();
-      return;
-    }
     this.editingCategoriaId.set(null);
     this.formCategoriaNombre.set('');
     this.formCategoriaIcono.set('');
@@ -147,10 +149,6 @@ export class ProductosComponent implements OnInit {
   }
 
   abrirEditarCategoriaForm(item: Categoria): void {
-    if (this.showCategoriaForm() && this.editingCategoriaId() === item.id) {
-      this.cerrarCategoriaForm();
-      return;
-    }
     this.editingCategoriaId.set(item.id);
     this.formCategoriaNombre.set(item.nombre);
     this.formCategoriaIcono.set(item.icono || '');
@@ -290,10 +288,6 @@ export class ProductosComponent implements OnInit {
   }
 
   abrirNuevoProductoForm(): void {
-    if (this.showProductoForm() && this.editingProductoId() === null) {
-      this.cerrarProductoForm();
-      return;
-    }
     this.editingProductoId.set(null);
     this.formProductoNombre.set('');
     this.formProductoCodigo.set('');
@@ -304,10 +298,6 @@ export class ProductosComponent implements OnInit {
   }
 
   abrirEditarProductoForm(item: Producto): void {
-    if (this.showProductoForm() && this.editingProductoId() === item.id) {
-      this.cerrarProductoForm();
-      return;
-    }
     this.editingProductoId.set(item.id);
     this.formProductoNombre.set(item.nombre);
     this.formProductoCodigo.set(item.codigo || '');

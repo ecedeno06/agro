@@ -20,7 +20,7 @@
         <p class="subtitle">Agrupaciones del sector agro para clasificar las ocupaciones.</p>
       </div>
       <button type="button" class="action-btn register-suelo-btn" (click)="abrirNuevaCategoriaForm()">
-        {{ showCategoriaForm() && !editingCategoriaId() ? '❌ Cerrar Formulario' : '➕ Registrar Categoría' }}
+        ➕ Registrar Categoría
       </button>
     </div>
 
@@ -99,9 +99,15 @@
       </div>
     </div>
 
-    <!-- FORMULARIO CATEGORÍA -->
-    <div class="card-body" style="margin-top: 1.5rem;" *ngIf="showCategoriaForm()">
-      <h3>{{ editingCategoriaId() ? '✏️ Editar Categoría' : '➕ Registrar Categoría' }}</h3>
+  </section>
+
+    <!-- DRAWER: FORMULARIO CATEGORÍA -->
+    <div class="drawer-overlay" *ngIf="showCategoriaForm()" (click)="cerrarCategoriaForm()">
+    <section class="drawer-panel drawer-sm suelos-form-card" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div><h2>{{ editingCategoriaId() ? '✏️ Editar Categoría' : '➕ Registrar Categoría' }}</h2></div>
+        <button type="button" class="drawer-close" (click)="cerrarCategoriaForm()" title="Cerrar (Esc)">&times;</button>
+      </div>
       <div class="alert danger animate-in" *ngIf="errorCategoriaMsg()" style="margin-bottom: 1.25rem;">
         {{ errorCategoriaMsg() }}
       </div>
@@ -134,8 +140,8 @@
           </button>
         </div>
       </form>
+    </section>
     </div>
-  </section>
 
   }
 
@@ -150,7 +156,7 @@
       </div>
       @if (categoriaTabId()) {
         <button type="button" class="action-btn register-suelo-btn" (click)="abrirNuevaOcupacionForm()">
-          {{ showOcupacionForm() && !editingOcupacionId() ? '❌ Cerrar Formulario' : '➕ Registrar Ocupación' }}
+          ➕ Registrar Ocupación
         </button>
       }
     </div>
@@ -231,9 +237,15 @@
       </div>
     </div>
 
-    <!-- FORMULARIO OCUPACIÓN -->
-    <div class="card-body" style="margin-top: 1.5rem;" *ngIf="showOcupacionForm()">
-      <h3>{{ editingOcupacionId() ? '✏️ Editar Ocupación' : '➕ Registrar Ocupación' }}</h3>
+  </section>
+
+    <!-- DRAWER: FORMULARIO OCUPACIÓN -->
+    <div class="drawer-overlay" *ngIf="showOcupacionForm()" (click)="cerrarOcupacionForm()">
+    <section class="drawer-panel drawer-sm suelos-form-card" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div><h2>{{ editingOcupacionId() ? '✏️ Editar Ocupación' : '➕ Registrar Ocupación' }}</h2></div>
+        <button type="button" class="drawer-close" (click)="cerrarOcupacionForm()" title="Cerrar (Esc)">&times;</button>
+      </div>
       <div class="alert danger animate-in" *ngIf="errorOcupacionMsg()" style="margin-bottom: 1.25rem;">
         {{ errorOcupacionMsg() }}
       </div>
@@ -276,8 +288,8 @@
           </button>
         </div>
       </form>
+    </section>
     </div>
-  </section>
 
   }
 

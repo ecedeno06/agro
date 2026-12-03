@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, computed } from '@angular/core';
+import { Component, OnInit, signal, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -82,10 +82,6 @@ export class TipoTerrenoComponent implements OnInit {
   }
 
   abrirNuevoForm(): void {
-    if (this.showForm() && this.editingId() === null) {
-      this.cerrarForm();
-      return;
-    }
     this.editingId.set(null);
     this.formNombre.set('');
     this.formDescripcion.set('');
@@ -94,15 +90,16 @@ export class TipoTerrenoComponent implements OnInit {
   }
 
   abrirEditarForm(item: TipoTerreno): void {
-    if (this.showForm() && this.editingId() === item.id) {
-      this.cerrarForm();
-      return;
-    }
     this.editingId.set(item.id);
     this.formNombre.set(item.nombre);
     this.formDescripcion.set(item.descripcion || '');
     this.formEstado.set(item.estado);
     this.showForm.set(true);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.showForm()) this.cerrarForm();
   }
 
   cerrarForm(): void {

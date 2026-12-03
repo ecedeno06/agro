@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, computed } from '@angular/core';
+import { Component, OnInit, signal, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -112,11 +112,14 @@ export class PaisesComponent implements OnInit {
     }
   }
 
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.showForm()) this.cerrarForm();
+    if (this.showProvinciaForm()) this.cerrarProvinciaForm();
+    if (this.showDistritoForm()) this.cerrarDistritoForm();
+  }
+
   abrirNuevoForm(): void {
-    if (this.showForm() && this.editingId() === null) {
-      this.cerrarForm();
-      return;
-    }
     this.editingId.set(null);
     this.formNombre.set('');
     this.formIso2.set('');
@@ -129,10 +132,6 @@ export class PaisesComponent implements OnInit {
   }
 
   abrirEditarForm(item: Pais): void {
-    if (this.showForm() && this.editingId() === item.id) {
-      this.cerrarForm();
-      return;
-    }
     this.editingId.set(item.id);
     this.formNombre.set(item.nombre);
     this.formIso2.set(item.codigo_iso2);
@@ -309,10 +308,6 @@ export class PaisesComponent implements OnInit {
   }
 
   abrirNuevaProvinciaForm(): void {
-    if (this.showProvinciaForm() && this.editingProvinciaId() === null) {
-      this.cerrarProvinciaForm();
-      return;
-    }
     this.editingProvinciaId.set(null);
     this.formProvinciaNombre.set('');
     this.formProvinciaNombreIngles.set('');
@@ -322,10 +317,6 @@ export class PaisesComponent implements OnInit {
   }
 
   abrirEditarProvinciaForm(item: Provincia): void {
-    if (this.showProvinciaForm() && this.editingProvinciaId() === item.id) {
-      this.cerrarProvinciaForm();
-      return;
-    }
     this.editingProvinciaId.set(item.id);
     this.formProvinciaNombre.set(item.nombre);
     this.formProvinciaNombreIngles.set(item.nombre_ingles);
@@ -493,10 +484,6 @@ export class PaisesComponent implements OnInit {
   }
 
   abrirNuevoDistritoForm(): void {
-    if (this.showDistritoForm() && this.editingDistritoId() === null) {
-      this.cerrarDistritoForm();
-      return;
-    }
     this.editingDistritoId.set(null);
     this.formDistritoNombre.set('');
     this.formDistritoCodigoIso.set('');
@@ -505,10 +492,6 @@ export class PaisesComponent implements OnInit {
   }
 
   abrirEditarDistritoForm(item: Distrito): void {
-    if (this.showDistritoForm() && this.editingDistritoId() === item.id) {
-      this.cerrarDistritoForm();
-      return;
-    }
     this.editingDistritoId.set(item.id);
     this.formDistritoNombre.set(item.nombre);
     this.formDistritoCodigoIso.set(item.codigo_iso || '');

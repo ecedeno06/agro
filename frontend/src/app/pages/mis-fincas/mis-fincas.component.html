@@ -13,17 +13,19 @@
         class="action-btn register-finca-btn"
         (click)="abrirFormularioCreacion()"
       >
-        {{ modoFormulario() === 'crear' ? '❌ Cerrar Formulario' : '➕ Registrar Finca' }}
+        ➕ Registrar Finca
       </button>
     </div>
 
-    <!-- Alertas de estado -->
-    <div *ngIf="mensajeError()" class="alert danger">
-      {{ mensajeError() }}
-    </div>
-    <div *ngIf="mensajeExito()" class="alert success">
-      {{ mensajeExito() }}
-    </div>
+    <!-- Alertas de estado (con el panel abierto se muestran dentro del panel) -->
+    <ng-container *ngIf="!modoFormulario()">
+      <div *ngIf="mensajeError()" class="alert danger">
+        {{ mensajeError() }}
+      </div>
+      <div *ngIf="mensajeExito()" class="alert success">
+        {{ mensajeExito() }}
+      </div>
+    </ng-container>
 
     <!-- BÚSQUEDA GLOBAL DE FINCAS -->
     <div class="search-container" *ngIf="fincas().length > 0">
@@ -133,9 +135,10 @@
     </div>
   </section>
 
-  <!-- CARD UNIFICADA: DETALLE, EDICIÓN Y CREACIÓN DE FINCA -->
-  <section id="detailSection" class="finca-detail-card glass-card animate-in" *ngIf="modoFormulario() && selectedFinca() as finca">
-    <div class="card-header flex-header">
+  <!-- PANEL LATERAL (DRAWER): DETALLE, EDICIÓN Y CREACIÓN DE FINCA -->
+  <div class="drawer-overlay" *ngIf="modoFormulario() && selectedFinca() as finca" (click)="cerrarPanel()">
+  <section id="detailSection" class="drawer-panel finca-detail-card" (click)="$event.stopPropagation()">
+    <div class="card-header flex-header drawer-header">
       <div>
         <h2>
           {{ modoFormulario() === 'crear' ? 'Registrar Nueva Finca' : 'Detalle de Finca:' }}
@@ -145,7 +148,11 @@
           Ingresa los datos generales, de terreno, ubicación y registro para agregar la nueva finca.
         </p>
       </div>
+      <button type="button" class="drawer-close" (click)="cerrarPanel()" title="Cerrar (Esc)">&times;</button>
     </div>
+
+    <div *ngIf="mensajeError()" class="alert danger">{{ mensajeError() }}</div>
+    <div *ngIf="mensajeExito()" class="alert success">{{ mensajeExito() }}</div>
 
     <div class="detail-content">
       <div class="tabs">
@@ -535,7 +542,7 @@
             <button 
               type="button" 
               class="action-btn cancel-btn" 
-              (click)="modoFormulario.set(null); selectedFinca.set(null)"
+              (click)="cerrarPanel()"
             >
               ❌ Cancelar
             </button>
@@ -623,6 +630,7 @@
       </div>
     </div>
   </section>
+  </div>
 
 </div>
 

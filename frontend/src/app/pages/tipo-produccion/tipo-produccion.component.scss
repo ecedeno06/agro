@@ -316,3 +316,5 @@
   &.edit:hover   { background: rgba(59,130,246,0.15); }
   &.delete:hover { background: rgba(239,68,68,0.15); }
 }
+
+.tp-table tr.clickable-row { cursor: pointer; }

@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild, signal } from '@angular/core';
+import { Component, HostListener, OnInit, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../../environments/environment';
@@ -265,6 +265,13 @@ export class DireccionesComponent implements OnInit {
 
   cerrarForm(): void {
     this.formAbierto.set(false);
+  }
+
+  /** Esc cierra el drawer (salvo que el selector de mapa esté abierto encima). */
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.mapaSelector?.visible()) return;
+    if (this.formAbierto()) this.cerrarForm();
   }
 
   actualizarCampo<K extends keyof ReturnType<typeof formularioVacio>>(campo: K, valor: ReturnType<typeof formularioVacio>[K]): void {

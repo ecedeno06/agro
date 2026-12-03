@@ -10,17 +10,17 @@
       <button 
         type="button" 
         class="action-btn register-user-btn"
-        (click)="mostrarFormularioCreacion.set(!mostrarFormularioCreacion()); selectedUser.set(null)"
+        (click)="abrirFormularioCreacion()"
       >
-        {{ mostrarFormularioCreacion() ? '❌ Cerrar Formulario' : '➕ Registrar Usuario' }}
+        ➕ Registrar Usuario
       </button>
     </div>
 
     <!-- Mensajes Generales -->
-    <div *ngIf="mensajeError()" class="alert danger animate-in">
+    <div *ngIf="mensajeError() && !mostrarFormularioCreacion() && !selectedUser()" class="alert danger animate-in">
       {{ mensajeError() }}
     </div>
-    <div *ngIf="mensajeExito()" class="alert success animate-in">
+    <div *ngIf="mensajeExito() && !mostrarFormularioCreacion() && !selectedUser()" class="alert success animate-in">
       {{ mensajeExito() }}
     </div>
 
@@ -116,11 +116,15 @@
     </div>
   </section>
 
-  <!-- CARD FORMULARIO CREACIÓN -->
-  <section class="user-form-card glass-card animate-in" *ngIf="mostrarFormularioCreacion()">
-    <div class="card-header">
+  <!-- DRAWER FORMULARIO CREACIÓN -->
+  <div class="drawer-overlay" *ngIf="mostrarFormularioCreacion()" (click)="cerrarFormularioCreacion()">
+  <section class="drawer-panel user-form-card" (click)="$event.stopPropagation()">
+    <div class="card-header drawer-header">
       <h2>Registrar Nuevo Usuario</h2>
+      <button type="button" class="drawer-close" (click)="cerrarFormularioCreacion()" title="Cerrar (Esc)">&times;</button>
     </div>
+
+    <div *ngIf="mensajeError()" class="alert danger">{{ mensajeError() }}</div>
 
     <form (ngSubmit)="crearUsuarioSubmit()" class="edit-form grid-form">
       <!-- SELECTOR DE TIPO DE PERSONA -->
@@ -257,19 +261,24 @@
         <button type="submit" class="action-btn save-btn" [disabled]="loading()" style="flex: 1;">
           {{ loading() ? 'Registrando...' : '💾 Guardar' }}
         </button>
-        <button type="button" class="action-btn cancel-btn" (click)="mostrarFormularioCreacion.set(false); restablecerNuevoUsuarioForm()" style="flex: 1;">
+        <button type="button" class="action-btn cancel-btn" (click)="cerrarFormularioCreacion()" style="flex: 1;">
           Cancelar
         </button>
       </div>
     </form>
   </section>
+  </div>
 
-  <!-- CARD DETALLE DE USUARIO CON TABS: DATOS GENERALES Y ROLES -->
-  <section class="user-detail-card glass-card animate-in" *ngIf="selectedUser() as user">
-    <div class="card-header flex-header">
+  <!-- DRAWER DETALLE DE USUARIO CON TABS: DATOS GENERALES Y ROLES -->
+  <div class="drawer-overlay" *ngIf="selectedUser() as user" (click)="cerrarDetalle()">
+  <section class="drawer-panel user-detail-card" (click)="$event.stopPropagation()">
+    <div class="card-header flex-header drawer-header">
       <h2>Detalle del Usuario: <span>{{ user.nombre }}</span></h2>
-      <button type="button" class="action-btn cancel-btn" (click)="cerrarDetalle()">✖ Cerrar Detalle</button>
+      <button type="button" class="drawer-close" (click)="cerrarDetalle()" title="Cerrar (Esc)">&times;</button>
     </div>
+
+    <div *ngIf="mensajeError()" class="alert danger">{{ mensajeError() }}</div>
+    <div *ngIf="mensajeExito()" class="alert success">{{ mensajeExito() }}</div>
 
     <app-usuario-tab
       [user]="user"
@@ -283,5 +292,6 @@
       (usuarioActualizado)="onUsuarioActualizado($event)"
     ></app-usuario-tab>
   </section>
+  </div>
 
 </div>

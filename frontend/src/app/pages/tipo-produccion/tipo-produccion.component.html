@@ -37,19 +37,24 @@
         *ngIf="!readOnly"
         type="button"
         class="add-btn"
-        (click)="showFormPecuaria.set(!showFormPecuaria()); cancelarPecuario()"
+        (click)="abrirNuevoPecuario()"
       >
-        {{ showFormPecuaria() ? '✖ Cancelar' : '➕ Agregar' }}
+        ➕ Agregar
       </button>
     </div>
 
     <!-- Alertas -->
-    <div class="tp-alert danger"  *ngIf="errorPecuaria()">{{ errorPecuaria() }}</div>
+    <div class="tp-alert danger"  *ngIf="errorPecuaria() && !showFormPecuaria()">{{ errorPecuaria() }}</div>
     <div class="tp-alert success" *ngIf="successPecuaria()">{{ successPecuaria() }}</div>
 
     <!-- Formulario de entrada -->
-    <div class="tp-form glass-inner" *ngIf="showFormPecuaria()">
-      <h5 class="form-title">{{ nuevoPecuario.id ? '✏️ Editar Registro' : '➕ Nuevo Registro Pecuario' }}</h5>
+    <div class="drawer-overlay" *ngIf="showFormPecuaria()" (click)="cancelarPecuario()">
+    <section class="drawer-panel drawer-sm tp-form" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div><h2>{{ nuevoPecuario.id ? '✏️ Editar Registro' : '➕ Nuevo Registro Pecuario' }}</h2></div>
+        <button type="button" class="drawer-close" (click)="cancelarPecuario()" title="Cerrar (Esc)">&times;</button>
+      </div>
+      <div class="tp-alert danger" *ngIf="errorPecuaria()">{{ errorPecuaria() }}</div>
       <div class="tp-form-grid">
 
         <div class="tp-field">
@@ -95,6 +100,7 @@
         </button>
         <button type="button" class="tp-btn secondary" (click)="cancelarPecuario()">Cancelar</button>
       </div>
+    </section>
     </div>
 
     <!-- Loading -->
@@ -121,14 +127,14 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let item of productosPecuarios()">
+          <tr *ngFor="let item of productosPecuarios()" [class.clickable-row]="!readOnly" (click)="!readOnly && editarPecuario(item)">
             <td><span class="especie-badge">{{ item.especie }}</span></td>
             <td>{{ item.raza || '—' }}</td>
             <td><strong>{{ item.cantidad }}</strong> <small>{{ item.unidad }}</small></td>
             <td>{{ item.proposito || '—' }}</td>
             <td class="obs-cell">{{ item.observaciones || '—' }}</td>
-            <td *ngIf="!readOnly" class="actions-cell">
-              <button type="button" class="tp-action-btn edit" (click)="editarPecuario(item); showFormPecuaria.set(true)" title="Editar">✏️</button>
+            <td *ngIf="!readOnly" class="actions-cell" (click)="$event.stopPropagation()">
+              <button type="button" class="tp-action-btn edit" (click)="editarPecuario(item)" title="Editar">✏️</button>
               <button type="button" class="tp-action-btn delete" (click)="eliminarPecuario(item)" title="Eliminar">🗑️</button>
             </td>
           </tr>
@@ -154,19 +160,24 @@
         *ngIf="!readOnly"
         type="button"
         class="add-btn"
-        (click)="showFormAgricola.set(!showFormAgricola()); cancelarAgricola()"
+        (click)="abrirNuevoAgricola()"
       >
-        {{ showFormAgricola() ? '✖ Cancelar' : '➕ Agregar' }}
+        ➕ Agregar
       </button>
     </div>
 
     <!-- Alertas -->
-    <div class="tp-alert danger"  *ngIf="errorAgricola()">{{ errorAgricola() }}</div>
+    <div class="tp-alert danger"  *ngIf="errorAgricola() && !showFormAgricola()">{{ errorAgricola() }}</div>
     <div class="tp-alert success" *ngIf="successAgricola()">{{ successAgricola() }}</div>
 
     <!-- Formulario de entrada -->
-    <div class="tp-form glass-inner" *ngIf="showFormAgricola()">
-      <h5 class="form-title">{{ nuevoAgricola.id ? '✏️ Editar Cultivo' : '➕ Nuevo Cultivo' }}</h5>
+    <div class="drawer-overlay" *ngIf="showFormAgricola()" (click)="cancelarAgricola()">
+    <section class="drawer-panel drawer-sm tp-form" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div><h2>{{ nuevoAgricola.id ? '✏️ Editar Cultivo' : '➕ Nuevo Cultivo' }}</h2></div>
+        <button type="button" class="drawer-close" (click)="cancelarAgricola()" title="Cerrar (Esc)">&times;</button>
+      </div>
+      <div class="tp-alert danger" *ngIf="errorAgricola()">{{ errorAgricola() }}</div>
       <div class="tp-form-grid">
 
         <div class="tp-field">
@@ -227,6 +238,7 @@
         </button>
         <button type="button" class="tp-btn secondary" (click)="cancelarAgricola()">Cancelar</button>
       </div>
+    </section>
     </div>
 
     <!-- Loading -->
@@ -255,7 +267,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let item of productosAgricolas()">
+          <tr *ngFor="let item of productosAgricolas()" [class.clickable-row]="!readOnly" (click)="!readOnly && editarAgricola(item)">
             <td><span class="cultivo-badge">{{ item.cultivo }}</span></td>
             <td>{{ item.variedad || '—' }}</td>
             <td>{{ item.area_sembrada != null ? (item.area_sembrada + ' ha') : '—' }}</td>
@@ -266,8 +278,8 @@
               <span *ngIf="item.rendimiento_estimado != null">{{ item.rendimiento_estimado }} {{ item.unidad_rendimiento }}</span>
               <span *ngIf="item.rendimiento_estimado == null">—</span>
             </td>
-            <td *ngIf="!readOnly" class="actions-cell">
-              <button type="button" class="tp-action-btn edit" (click)="editarAgricola(item); showFormAgricola.set(true)" title="Editar">✏️</button>
+            <td *ngIf="!readOnly" class="actions-cell" (click)="$event.stopPropagation()">
+              <button type="button" class="tp-action-btn edit" (click)="editarAgricola(item)" title="Editar">✏️</button>
               <button type="button" class="tp-action-btn delete" (click)="eliminarAgricola(item)" title="Eliminar">🗑️</button>
             </td>
           </tr>

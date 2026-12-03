@@ -20,7 +20,7 @@
         <p class="subtitle">Subcategorías del catálogo (Carnes, Granos, Lácteos, etc.). Haz clic en una fila para administrar sus productos.</p>
       </div>
       <button *ngIf="puedeCrear()" type="button" class="action-btn register-suelo-btn" (click)="abrirNuevaCategoriaForm()">
-        {{ showCategoriaForm() && !editingCategoriaId() ? '❌ Cerrar Formulario' : '➕ Registrar Categoría' }}
+        ➕ Registrar Categoría
       </button>
     </div>
 
@@ -102,9 +102,15 @@
       </div>
     </div>
 
-    <!-- FORMULARIO CATEGORÍA -->
-    <div class="card-body" style="margin-top: 1.5rem;" *ngIf="showCategoriaForm()">
-      <h3>{{ editingCategoriaId() ? '✏️ Editar Categoría' : '➕ Registrar Categoría' }}</h3>
+  </section>
+
+    <!-- DRAWER: FORMULARIO CATEGORÍA -->
+    <div class="drawer-overlay" *ngIf="showCategoriaForm()" (click)="cerrarCategoriaForm()">
+    <section class="drawer-panel drawer-sm suelos-form-card" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div><h2>{{ editingCategoriaId() ? '✏️ Editar Categoría' : '➕ Registrar Categoría' }}</h2></div>
+        <button type="button" class="drawer-close" (click)="cerrarCategoriaForm()" title="Cerrar (Esc)">&times;</button>
+      </div>
       <div class="alert danger animate-in" *ngIf="errorCategoriaMsg()" style="margin-bottom: 1.25rem;">
         {{ errorCategoriaMsg() }}
       </div>
@@ -133,8 +139,8 @@
           </button>
         </div>
       </form>
+    </section>
     </div>
-  </section>
 
   }
 
@@ -153,7 +159,7 @@
       </div>
       @if (categoriaSeleccionadaId() && puedeCrear()) {
         <button type="button" class="action-btn register-suelo-btn" (click)="abrirNuevoProductoForm()">
-          {{ showProductoForm() && !editingProductoId() ? '❌ Cerrar Formulario' : '➕ Registrar Producto' }}
+          ➕ Registrar Producto
         </button>
       }
     </div>
@@ -236,9 +242,15 @@
       </div>
     </div>
 
-    <!-- FORMULARIO PRODUCTO -->
-    <div class="card-body" style="margin-top: 1.5rem;" *ngIf="showProductoForm()">
-      <h3>{{ editingProductoId() ? '✏️ Editar Producto' : '➕ Registrar Producto' }}</h3>
+  </section>
+
+    <!-- DRAWER: FORMULARIO PRODUCTO -->
+    <div class="drawer-overlay" *ngIf="showProductoForm()" (click)="cerrarProductoForm()">
+    <section class="drawer-panel drawer-sm suelos-form-card" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div><h2>{{ editingProductoId() ? '✏️ Editar Producto' : '➕ Registrar Producto' }}</h2></div>
+        <button type="button" class="drawer-close" (click)="cerrarProductoForm()" title="Cerrar (Esc)">&times;</button>
+      </div>
       <div class="alert danger animate-in" *ngIf="errorProductoMsg()" style="margin-bottom: 1.25rem;">
         {{ errorProductoMsg() }}
       </div>
@@ -289,8 +301,8 @@
           </button>
         </div>
       </form>
+    </section>
     </div>
-  </section>
 
   }
 

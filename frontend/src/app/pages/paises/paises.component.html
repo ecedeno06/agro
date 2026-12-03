@@ -27,7 +27,7 @@
         class="action-btn register-suelo-btn"
         (click)="abrirNuevoForm()"
       >
-        {{ showForm() && !editingId() ? '❌ Cerrar Formulario' : '➕ Registrar País' }}
+        ➕ Registrar País
       </button>
     </div>
 
@@ -117,19 +117,18 @@
     </div>
   </section>
 
-  <!-- CARD 2: FORMULARIO REGISTRO/EDICION -->
-  <section class="suelos-form-card user-form-card glass-card animate-in" *ngIf="showForm()">
-    <div class="card-header flex-header">
+  <!-- DRAWER: FORMULARIO REGISTRO/EDICION DE PAÍS -->
+  <div class="drawer-overlay" *ngIf="showForm()" (click)="cerrarForm()">
+  <section class="drawer-panel drawer-sm suelos-form-card user-form-card glass-card" (click)="$event.stopPropagation()">
+    <div class="card-header flex-header drawer-header">
       <div>
         <h2>{{ editingId() ? '✏️ Editar País' : '🌍 Registrar País' }}</h2>
         <p class="subtitle">Complete los campos para guardar el registro del país.</p>
       </div>
-      <button class="action-btn cancel-btn" (click)="cerrarForm()">
-        ✕ Cerrar Formulario
-      </button>
+      <button type="button" class="drawer-close" (click)="cerrarForm()" title="Cerrar (Esc)">&times;</button>
     </div>
 
-    <div class="card-body" style="margin-top: 1.5rem;">
+    <div class="card-body">
       <div class="alert danger animate-in" *ngIf="errorMsg()" style="margin-bottom: 1.25rem;">
         {{ errorMsg() }}
       </div>
@@ -239,6 +238,7 @@
       </form>
     </div>
   </section>
+  </div>
 
   }
 
@@ -253,7 +253,7 @@
       </div>
       @if (paisProvincias()) {
         <button type="button" class="action-btn register-suelo-btn" (click)="abrirNuevaProvinciaForm()">
-          {{ showProvinciaForm() && !editingProvinciaId() ? '❌ Cerrar Formulario' : '➕ Registrar Provincia' }}
+          ➕ Registrar Provincia
         </button>
       }
     </div>
@@ -322,10 +322,15 @@
         </table>
       </div>
     </div>
+  </section>
 
-    <!-- FORMULARIO PROVINCIA -->
-    <div class="card-body" style="margin-top: 1.5rem;" *ngIf="showProvinciaForm()">
-      <h3>{{ editingProvinciaId() ? '✏️ Editar Provincia' : '➕ Registrar Provincia' }}</h3>
+    <!-- DRAWER: FORMULARIO PROVINCIA -->
+    <div class="drawer-overlay" *ngIf="showProvinciaForm()" (click)="cerrarProvinciaForm()">
+    <section class="drawer-panel drawer-sm suelos-form-card" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div><h2>{{ editingProvinciaId() ? '✏️ Editar Provincia' : '➕ Registrar Provincia' }}</h2></div>
+        <button type="button" class="drawer-close" (click)="cerrarProvinciaForm()" title="Cerrar (Esc)">&times;</button>
+      </div>
       <div class="alert danger animate-in" *ngIf="errorProvinciaMsg()" style="margin-bottom: 1.25rem;">
         {{ errorProvinciaMsg() }}
       </div>
@@ -358,8 +363,8 @@
           </button>
         </div>
       </form>
+    </section>
     </div>
-  </section>
 
   }
 
@@ -374,7 +379,7 @@
       </div>
       @if (provinciaDistritos()) {
         <button type="button" class="action-btn register-suelo-btn" (click)="abrirNuevoDistritoForm()">
-          {{ showDistritoForm() && !editingDistritoId() ? '❌ Cerrar Formulario' : '➕ Registrar Distrito' }}
+          ➕ Registrar Distrito
         </button>
       }
     </div>
@@ -454,10 +459,15 @@
         </table>
       </div>
     </div>
+  </section>
 
-    <!-- FORMULARIO DISTRITO -->
-    <div class="card-body" style="margin-top: 1.5rem;" *ngIf="showDistritoForm()">
-      <h3>{{ editingDistritoId() ? '✏️ Editar Distrito' : '➕ Registrar Distrito' }}</h3>
+    <!-- DRAWER: FORMULARIO DISTRITO -->
+    <div class="drawer-overlay" *ngIf="showDistritoForm()" (click)="cerrarDistritoForm()">
+    <section class="drawer-panel drawer-sm suelos-form-card" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div><h2>{{ editingDistritoId() ? '✏️ Editar Distrito' : '➕ Registrar Distrito' }}</h2></div>
+        <button type="button" class="drawer-close" (click)="cerrarDistritoForm()" title="Cerrar (Esc)">&times;</button>
+      </div>
       <div class="alert danger animate-in" *ngIf="errorDistritoMsg()" style="margin-bottom: 1.25rem;">
         {{ errorDistritoMsg() }}
       </div>
@@ -486,8 +496,8 @@
           </button>
         </div>
       </form>
+    </section>
     </div>
-  </section>
 
   }
 

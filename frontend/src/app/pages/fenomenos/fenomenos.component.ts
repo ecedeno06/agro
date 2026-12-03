@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, computed } from '@angular/core';
+import { Component, OnInit, signal, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -149,6 +149,11 @@ export class FenomenosComponent implements OnInit {
     this.errorMsg.set('');
     this.successMsg.set('');
     this.showForm.set(true);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.showForm()) this.cerrarFormulario();
   }
 
   cerrarFormulario(): void {

@@ -1,4 +1,4 @@
-import { Component, signal, OnInit, computed, inject, ViewChild } from '@angular/core';
+import { Component, signal, OnInit, computed, inject, ViewChild, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
@@ -288,6 +288,27 @@ export class UsuariosComponent implements OnInit {
     this.juntaDirectiva.set([]);
     this.errorJuntaMsg.set('');
     this.exitoJuntaMsg.set('');
+  }
+
+  abrirFormularioCreacion(): void {
+    this.cerrarDetalle();
+    this.mensajeError.set('');
+    this.mensajeExito.set('');
+    this.errorRegistroMsg.set('');
+    this.exitoRegistroMsg.set('');
+    this.mostrarFormularioCreacion.set(true);
+  }
+
+  cerrarFormularioCreacion(): void {
+    this.mostrarFormularioCreacion.set(false);
+    this.restablecerNuevoUsuarioForm();
+  }
+
+  /** Esc cierra el drawer abierto (creación o detalle). */
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.mostrarFormularioCreacion()) this.cerrarFormularioCreacion();
+    else if (this.selectedUser()) this.cerrarDetalle();
   }
 
   async solicitarGenerarPassword(): Promise<void> {

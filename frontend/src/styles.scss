@@ -280,3 +280,80 @@ select option {
 .alert.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-color); }
 .alert.success { background: var(--success-bg); border-color: var(--success-border); color: var(--success-color); }
 
+
+/* =========================================================
+   PANEL LATERAL (DRAWER) para los CRUD -- patrón de Servicio-Horas.
+   Uso:
+     <div class="drawer-overlay" *ngIf="abierto()" (click)="cerrar()">
+       <section class="drawer-panel [drawer-sm]" (click)="$event.stopPropagation()">
+         <div class="drawer-header">
+           <div><h2>Título</h2></div>
+           <button type="button" class="drawer-close" (click)="cerrar()">&times;</button>
+         </div>
+         ...formulario...
+       </section>
+     </div>
+   El selector va duplicado (.drawer-panel.drawer-panel) para ganarle a los
+   estilos de "card" propios de cada componente (glass-card, width:100%...).
+   ========================================================= */
+.drawer-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  z-index: 1050; /* sobre sidebar/header (1000), bajo mapa-selector (1100) */
+  animation: drawerFadeIn 0.15s ease;
+}
+
+.drawer-overlay > .drawer-panel.drawer-panel {
+  width: 800px;
+  max-width: 100%;
+  height: 100vh;
+  margin: 0;
+  overflow-y: auto;
+  padding: 22px;
+  border-radius: 0;
+  border: none;
+  border-left: 1px solid var(--border-color);
+  background: var(--surface-color);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--shadow-xl);
+  box-sizing: border-box;
+  animation: drawerSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.drawer-overlay > .drawer-panel.drawer-panel.drawer-sm { width: 560px; }
+.drawer-overlay > .drawer-panel.drawer-panel::before { border-radius: 0; }
+
+.drawer-panel .drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.drawer-panel .drawer-header h2 { margin: 0; }
+
+.drawer-close {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 24px;
+  line-height: 1;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.drawer-close:hover { background: var(--surface-raised); color: var(--text-main); }
+
+@keyframes drawerFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes drawerSlideIn {
+  from { transform: translateX(40px); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
+}

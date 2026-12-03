@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, OnChanges, SimpleChanges, signal } from '@angular/core';
+import { Component, Input, OnInit, OnChanges, SimpleChanges, signal, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -166,6 +166,11 @@ export class TipoProduccionComponent implements OnInit, OnChanges {
     }
   }
 
+  abrirNuevoPecuario(): void {
+    this.cancelarPecuario();
+    this.showFormPecuaria.set(true);
+  }
+
   cancelarPecuario(): void {
     this.nuevoPecuario = this.defaultPecuario();
     this.showFormPecuaria.set(false);
@@ -241,6 +246,17 @@ export class TipoProduccionComponent implements OnInit, OnChanges {
     } catch (err: any) {
       this.errorAgricola.set(err.message || 'Error al eliminar.');
     }
+  }
+
+  abrirNuevoAgricola(): void {
+    this.cancelarAgricola();
+    this.showFormAgricola.set(true);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.showFormPecuaria()) this.cancelarPecuario();
+    if (this.showFormAgricola()) this.cancelarAgricola();
   }
 
   cancelarAgricola(): void {

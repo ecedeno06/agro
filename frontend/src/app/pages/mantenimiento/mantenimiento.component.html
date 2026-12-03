@@ -36,7 +36,7 @@
   </div>
 
   <!-- Alertas contextuales -->
-  <div class="alert danger animate-in" *ngIf="errorMsg()">
+  <div class="alert danger animate-in" *ngIf="errorMsg() && !hayDrawerAbierto()">
     {{ errorMsg() }}
   </div>
   <div class="alert success animate-in" *ngIf="successMsg()">
@@ -47,9 +47,12 @@
   <div *ngIf="tabActivo() === 'menus'" class="tab-content-stacked animate-in">
     <!-- Card Superior: Tabla de Opciones de Menú -->
     <div class="glass-card">
-      <div class="title-header border-b">
-        <h3>Opciones de Menú y Submenús</h3>
-        <p>Haga clic en una opción de menú para editarla, o use el botón Desactivar/Activar para cambiar su estado.</p>
+      <div class="title-header border-b" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
+        <div>
+          <h3>Opciones de Menú y Submenús</h3>
+          <p>Haga clic en una opción de menú para editarla, o use el botón Desactivar/Activar para cambiar su estado.</p>
+        </div>
+        <button type="button" class="primary-btn" (click)="abrirNuevoMenu()">➕ Nueva Opción</button>
       </div>
 
       <!-- BÚSQUEDA GLOBAL -->
@@ -145,12 +148,18 @@
       </div>
     </div>
 
-    <!-- Card Inferior: Formulario de Menús -->
-    <div class="glass-card form-card">
-      <div class="title-header border-b">
+    <!-- Drawer: Formulario de Menús -->
+    <div class="drawer-overlay" *ngIf="menuFormAbierto()" (click)="cerrarMenuForm()">
+    <section class="drawer-panel glass-card form-card" (click)="$event.stopPropagation()">
+      <div class="title-header border-b drawer-header">
+        <div>
         <h3>{{ editingMenuId() === null ? '➕ Agregar Opción de Menú' : '✏️ Modificar Opción de Menú' }}</h3>
         <p>Gestione el título, ícono, orden y estructura jerárquica de la navegación.</p>
+        </div>
+        <button type="button" class="drawer-close" (click)="cerrarMenuForm()" title="Cerrar (Esc)">&times;</button>
       </div>
+
+      <div class="alert danger" *ngIf="errorMsg()">{{ errorMsg() }}</div>
 
       <form (ngSubmit)="guardarMenuForm()" style="margin-top: 1.25rem;">
         <div class="horizontal-form-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)) auto;">
@@ -275,8 +284,7 @@
             <button 
               type="button" 
               class="secondary-btn" 
-              (click)="limpiarMenuForm()"
-              *ngIf="editingMenuId() !== null || formMenuNombre() || formMenuRuta()"
+              (click)="cerrarMenuForm()"
             >
               Cancelar
             </button>
@@ -290,6 +298,7 @@
           </div>
         </div>
       </form>
+    </section>
     </div>
   </div>
 
@@ -297,9 +306,12 @@
   <div *ngIf="tabActivo() === 'roles'" class="tab-content-stacked animate-in">
     <!-- Card Superior: Tabla de Roles -->
     <div class="glass-card">
-      <div class="title-header border-b">
-        <h3>Roles Registrados</h3>
-        <p>Haga clic en un rol para editarlo, o use el botón Desactivar/Activar para cambiar su estado.</p>
+      <div class="title-header border-b" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
+        <div>
+          <h3>Roles Registrados</h3>
+          <p>Haga clic en un rol para editarlo, o use el botón Desactivar/Activar para cambiar su estado.</p>
+        </div>
+        <button type="button" class="primary-btn" (click)="abrirNuevoRol()">➕ Nuevo Rol</button>
       </div>
 
       <!-- BÚSQUEDA GLOBAL -->
@@ -380,12 +392,18 @@
       </div>
     </div>
 
-    <!-- Card Inferior: Formulario de Roles -->
-    <div class="glass-card form-card">
-      <div class="title-header border-b">
+    <!-- Drawer: Formulario de Roles -->
+    <div class="drawer-overlay" *ngIf="rolFormAbierto()" (click)="cerrarRolForm()">
+    <section class="drawer-panel drawer-sm glass-card form-card" (click)="$event.stopPropagation()">
+      <div class="title-header border-b drawer-header">
+        <div>
         <h3>{{ editingRolId() === null ? '➕ Agregar Nuevo Rol' : '✏️ Modificar Rol' }}</h3>
         <p>Modifique todos los campos necesarios. Para cancelar la edición y volver a modo creación haga clic en Cancelar.</p>
+        </div>
+        <button type="button" class="drawer-close" (click)="cerrarRolForm()" title="Cerrar (Esc)">&times;</button>
       </div>
+
+      <div class="alert danger" *ngIf="errorMsg()">{{ errorMsg() }}</div>
 
       <form (ngSubmit)="guardarRolForm()" style="margin-top: 1.25rem;">
         <div class="horizontal-form-grid">
@@ -433,8 +451,7 @@
             <button 
               type="button" 
               class="secondary-btn" 
-              (click)="limpiarRolForm()"
-              *ngIf="editingRolId() !== null || formRolCodigo() || formRolDescripcion()"
+              (click)="cerrarRolForm()"
             >
               Cancelar
             </button>
@@ -448,6 +465,7 @@
           </div>
         </div>
       </form>
+    </section>
     </div>
   </div>
 
@@ -455,9 +473,12 @@
   <div *ngIf="tabActivo() === 'permisos-crud'" class="tab-content-stacked animate-in">
     <!-- Card Superior: Tabla de Permisos -->
     <div class="glass-card">
-      <div class="title-header border-b">
-        <h3>Permisos Registrados</h3>
-        <p>Haga clic en un permiso para editarlo, o use el botón Desactivar/Activar para cambiar su estado.</p>
+      <div class="title-header border-b" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
+        <div>
+          <h3>Permisos Registrados</h3>
+          <p>Haga clic en un permiso para editarlo, o use el botón Desactivar/Activar para cambiar su estado.</p>
+        </div>
+        <button type="button" class="primary-btn" (click)="abrirNuevoPerm()">➕ Nuevo Permiso</button>
       </div>
 
       <!-- BÚSQUEDA GLOBAL -->
@@ -538,12 +559,18 @@
       </div>
     </div>
 
-    <!-- Card Inferior: Formulario de Permisos -->
-    <div class="glass-card form-card">
-      <div class="title-header border-b">
+    <!-- Drawer: Formulario de Permisos -->
+    <div class="drawer-overlay" *ngIf="permFormAbierto()" (click)="cerrarPermForm()">
+    <section class="drawer-panel drawer-sm glass-card form-card" (click)="$event.stopPropagation()">
+      <div class="title-header border-b drawer-header">
+        <div>
         <h3>{{ editingPermId() === null ? '➕ Agregar Nuevo Permiso' : '✏️ Modificar Permiso' }}</h3>
         <p>Modifique todos los campos necesarios. Para cancelar la edición y volver a modo creación haga clic en Cancelar.</p>
+        </div>
+        <button type="button" class="drawer-close" (click)="cerrarPermForm()" title="Cerrar (Esc)">&times;</button>
       </div>
+
+      <div class="alert danger" *ngIf="errorMsg()">{{ errorMsg() }}</div>
 
       <form (ngSubmit)="guardarPermForm()" style="margin-top: 1.25rem;">
         <div class="horizontal-form-grid">
@@ -591,8 +618,7 @@
             <button 
               type="button" 
               class="secondary-btn" 
-              (click)="limpiarPermForm()"
-              *ngIf="editingPermId() !== null || formPermCodigo() || formPermNombre()"
+              (click)="cerrarPermForm()"
             >
               Cancelar
             </button>
@@ -606,6 +632,7 @@
           </div>
         </div>
       </form>
+    </section>
     </div>
   </div>
 
@@ -691,7 +718,7 @@
   </div>
 
   <!-- MODAL DE GALERÍA DE ÍCONOS DE /assets DEL PROYECTO -->
-  <div class="modal-overlay" *ngIf="mostrarModalIconos()" (click)="cerrarModalIconos()" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 1.5rem;">
+  <div class="modal-overlay" *ngIf="mostrarModalIconos()" (click)="cerrarModalIconos()" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); z-index: 1100; display: flex; align-items: center; justify-content: center; padding: 1.5rem;">
     <div class="glass-card animate-in" (click)="$event.stopPropagation()" style="max-width: 650px; width: 100%; max-height: 85vh; overflow-y: auto; border-radius: 16px; padding: 1.75rem; border: 1px solid var(--glass-border); background: var(--surface-color, #0f172a);">
       
       <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--glass-border); padding-bottom: 1rem; margin-bottom: 1.25rem;">

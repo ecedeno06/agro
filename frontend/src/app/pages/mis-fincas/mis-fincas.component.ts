@@ -1,4 +1,4 @@
-import { Component, signal, OnInit, computed, ViewChild, ElementRef, inject } from '@angular/core';
+import { Component, signal, OnInit, computed, ViewChild, ElementRef, inject, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -513,19 +513,35 @@ export class MisFincasComponent implements OnInit {
   }
 
   abrirFormularioCreacion(): void {
-    if (this.modoFormulario() === 'crear') {
-      this.modoFormulario.set(null);
-      this.selectedFinca.set(null);
-    } else {
-      this.modoFormulario.set('crear');
-      this.selectedFinca.set(this.getEmptyFinca());
-      this.activeDetailTab.set('editar');
-      this.activeFormSubTab.set('general');
-      this.subCategorias.set([]);
-      this.enfocarNombreInput();
-    }
+    this.destruirMapa();
+    this.modoFormulario.set('crear');
+    this.selectedFinca.set(this.getEmptyFinca());
+    this.activeDetailTab.set('editar');
+    this.activeFormSubTab.set('general');
+    this.subCategorias.set([]);
+    this.enfocarNombreInput();
     this.mensajeError.set('');
     this.mensajeExito.set('');
+  }
+
+  /** Cierra el panel lateral (drawer) de creación/edición. */
+  cerrarPanel(): void {
+    this.destruirMapa();
+    this.modoFormulario.set(null);
+    this.selectedFinca.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.modoFormulario()) this.cerrarPanel();
+  }
+
+  private destruirMapa(): void {
+    if (this.mapaLeaflet) {
+      this.mapaLeaflet.remove();
+      this.mapaLeaflet = null;
+      this.markerLeaflet = null;
+    }
   }
 
   tiposTerreno = signal<{ id: number; nombre: string; descripcion?: string }[]>([]);
@@ -762,19 +778,13 @@ export class MisFincasComponent implements OnInit {
   seleccionarFinca(finca: Finca): void {
     this.modoFormulario.set('editar');
     const fincaNormalizada = this.normalizarFinca(finca);
+    this.destruirMapa();
     this.selectedFinca.set(fincaNormalizada);
     this.activeDetailTab.set('editar');
     this.activeFormSubTab.set('general');
     this.mensajeExito.set('');
     this.mensajeError.set('');
     this.cargarSubCategorias(fincaNormalizada.id_tipo_produccion ?? null);
-
-    setTimeout(() => {
-      const element = document.getElementById('detailSection');
-      if (element) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 50);
 
     this.enfocarNombreInput();
   }

@@ -10,7 +10,7 @@
     </button>
   </div>
 
-  <div *ngIf="errorMsg()" class="alert danger animate-in">{{ errorMsg() }}</div>
+  <div *ngIf="errorMsg() && !formAbierto()" class="alert danger animate-in">{{ errorMsg() }}</div>
   <div *ngIf="successMsg()" class="alert success animate-in">{{ successMsg() }}</div>
 
   <div *ngIf="loading() && direcciones().length === 0" class="loading-state">Cargando direcciones...</div>
@@ -49,13 +49,14 @@
     </div>
   </div>
 
-  <div class="modal-overlay" *ngIf="formAbierto()" (click)="cerrarForm()">
-    <div class="modal-card" (click)="$event.stopPropagation()">
-      <div class="modal-header">
+  <div class="drawer-overlay" *ngIf="formAbierto()" (click)="cerrarForm()">
+    <section class="drawer-panel drawer-sm" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
         <h2>{{ form().id ? '✏️ Editar Dirección' : '➕ Nueva Dirección' }}</h2>
-        <button class="close-btn" type="button" (click)="cerrarForm()">✕</button>
+        <button type="button" class="drawer-close" (click)="cerrarForm()" title="Cerrar (Esc)">&times;</button>
       </div>
-      <div class="modal-body">
+      <div *ngIf="errorMsg()" class="alert danger">{{ errorMsg() }}</div>
+      <div>
         <form (ngSubmit)="guardar()" class="modal-form">
           <label class="form-field">
             <span>Dirección *</span>
@@ -212,7 +213,7 @@
           </div>
         </form>
       </div>
-    </div>
+    </section>
   </div>
 
   <app-mapa-selector (ubicacionSeleccionada)="onUbicacionElegida($event)"></app-mapa-selector>

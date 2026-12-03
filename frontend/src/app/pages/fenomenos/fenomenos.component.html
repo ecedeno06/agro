@@ -16,7 +16,7 @@
   </div>
 
   <!-- ALERTAS -->
-  @if (errorMsg()) {
+  @if (errorMsg() && !showForm()) {
     <div class="alert danger animate-in">
       {{ errorMsg() }}
     </div>
@@ -84,7 +84,7 @@
           </thead>
           <tbody>
             @for (f of filteredFenomenos(); track f.idFenomeno) {
-              <tr [class.selected-row]="editingId() === f.idFenomeno">
+              <tr [class.selected-row]="editingId() === f.idFenomeno" (click)="abrirFormularioEditar(f)" style="cursor: pointer;">
                 <td><strong>#{{ f.idFenomeno }}</strong></td>
                 <td>
                   <span class="fenomeno-name">{{ f.nombre }}</span>
@@ -113,7 +113,7 @@
                     {{ f.activo ? 'Activo' : 'Inactivo' }}
                   </span>
                 </td>
-                <td style="text-align: right;">
+                <td style="text-align: right;" (click)="$event.stopPropagation()">
                   <button
                     type="button"
                     class="icon-btn"
@@ -152,11 +152,19 @@
 
   <!-- FORMULARIO DE REGISTRO / EDICIÓN -->
   @if (showForm()) {
-    <div class="glass-card form-card animate-in" style="margin-top: 1.5rem;">
-      <div class="title-header border-b">
-        <h3>{{ editingId() === null ? '➕ Registrar Fenómeno Atmosférico' : '✏️ Modificar Fenómeno Atmosférico' }}</h3>
-        <p>Complete los parámetros agrometeorológicos y el porcentaje estimado de impacto en la producción.</p>
+    <div class="drawer-overlay" (click)="cerrarFormulario()">
+    <section class="drawer-panel drawer-sm form-card" (click)="$event.stopPropagation()">
+      <div class="title-header border-b drawer-header">
+        <div>
+          <h3>{{ editingId() === null ? '➕ Registrar Fenómeno Atmosférico' : '✏️ Modificar Fenómeno Atmosférico' }}</h3>
+          <p>Complete los parámetros agrometeorológicos y el porcentaje estimado de impacto en la producción.</p>
+        </div>
+        <button type="button" class="drawer-close" (click)="cerrarFormulario()" title="Cerrar (Esc)">&times;</button>
       </div>
+
+      @if (errorMsg()) {
+        <div class="alert danger animate-in" style="margin-top: 1rem;">{{ errorMsg() }}</div>
+      }
 
       <form (ngSubmit)="guardarFenomeno()" style="margin-top: 1.25rem;">
         <div class="form-grid">
@@ -268,6 +276,7 @@
           </button>
         </div>
       </form>
+    </section>
     </div>
   }
 

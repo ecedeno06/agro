@@ -12,7 +12,7 @@
         class="action-btn register-suelo-btn"
         (click)="abrirNuevoForm()"
       >
-        {{ showForm() && !editingId() ? '❌ Cerrar Formulario' : '➕ Registrar Tipo de Terreno' }}
+        ➕ Registrar Tipo de Terreno
       </button>
     </div>
 
@@ -97,15 +97,14 @@
   </section>
 
   <!-- CARD 2: FORMULARIO REGISTRO/EDICION -->
-  <section class="suelos-form-card user-form-card glass-card animate-in" *ngIf="showForm()">
-    <div class="card-header flex-header">
+  <div class="drawer-overlay" *ngIf="showForm()" (click)="cerrarForm()">
+  <section class="drawer-panel drawer-sm suelos-form-card user-form-card" (click)="$event.stopPropagation()">
+    <div class="card-header flex-header drawer-header">
       <div>
         <h2>{{ editingId() ? '✏️ Editar Tipo de Terreno' : '🌱 Registrar Tipo de Terreno' }}</h2>
         <p class="subtitle">Complete los campos para guardar el registro de tipo de terreno.</p>
       </div>
-      <button class="action-btn cancel-btn" (click)="cerrarForm()">
-        ✕ Cerrar Formulario
-      </button>
+      <button type="button" class="drawer-close" (click)="cerrarForm()" title="Cerrar (Esc)">&times;</button>
     </div>
 
     <div class="card-body" style="margin-top: 1.5rem;">
@@ -161,5 +160,6 @@
       </form>
     </div>
   </section>
+  </div>
 
 </div>

@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { Component, inject, signal, OnInit, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NavigationService } from '../../core/services/navigation.service';
@@ -16,6 +16,24 @@ export class MantenimientoComponent implements OnInit {
   private readonly apiBaseUrl = `${environment.apiUrl}/maintenance`;
 
   readonly tabActivo = signal<'menus' | 'roles' | 'permisos-crud' | 'matrix'>('menus');
+
+  // Drawers (panel lateral) de los formularios CRUD
+  readonly menuFormAbierto = signal(false);
+  readonly rolFormAbierto = signal(false);
+  readonly permFormAbierto = signal(false);
+
+  hayDrawerAbierto(): boolean {
+    return this.menuFormAbierto() || this.rolFormAbierto() || this.permFormAbierto();
+  }
+
+  /** Esc cierra el drawer abierto (salvo con la galería de íconos encima). */
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.mostrarModalIconos()) return;
+    if (this.menuFormAbierto()) this.cerrarMenuForm();
+    if (this.rolFormAbierto()) this.cerrarRolForm();
+    if (this.permFormAbierto()) this.cerrarPermForm();
+  }
   readonly loading = signal(false);
   readonly errorMsg = signal('');
   readonly successMsg = signal('');
@@ -113,6 +131,7 @@ export class MantenimientoComponent implements OnInit {
   }
 
   seleccionarMenuParaEditar(m: any): void {
+    this.menuFormAbierto.set(true);
     this.editingMenuId.set(m.id);
     this.formMenuId.set(m.id);
     this.formMenuNombre.set(m.nombre);
@@ -123,6 +142,18 @@ export class MantenimientoComponent implements OnInit {
     this.formMenuEstado.set(m.estado);
     this.errorMsg.set('');
     this.successMsg.set('');
+  }
+
+  abrirNuevoMenu(): void {
+    this.limpiarMenuForm();
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    this.menuFormAbierto.set(true);
+  }
+
+  cerrarMenuForm(): void {
+    this.limpiarMenuForm();
+    this.menuFormAbierto.set(false);
   }
 
   limpiarMenuForm(): void {
@@ -182,6 +213,7 @@ export class MantenimientoComponent implements OnInit {
 
       this.successMsg.set(editingId === null ? 'Opción de menú creada exitosamente.' : 'Opción de menú modificada exitosamente.');
       this.limpiarMenuForm();
+      this.menuFormAbierto.set(false);
       
       // Recargar listados y refrescar barra de navegación
       await this.cargarMenusAll();
@@ -234,12 +266,25 @@ export class MantenimientoComponent implements OnInit {
   }
 
   seleccionarRolParaEditar(r: any): void {
+    this.rolFormAbierto.set(true);
     this.editingRolId.set(r.idRol);
     this.formRolCodigo.set(r.codigo);
     this.formRolDescripcion.set(r.descripcion);
     this.formRolActivo.set(r.activo);
     this.errorMsg.set('');
     this.successMsg.set('');
+  }
+
+  abrirNuevoRol(): void {
+    this.limpiarRolForm();
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    this.rolFormAbierto.set(true);
+  }
+
+  cerrarRolForm(): void {
+    this.limpiarRolForm();
+    this.rolFormAbierto.set(false);
   }
 
   limpiarRolForm(): void {
@@ -285,6 +330,7 @@ export class MantenimientoComponent implements OnInit {
 
       this.successMsg.set(editingId === null ? 'Rol creado exitosamente.' : 'Rol modificado exitosamente.');
       this.limpiarRolForm();
+      this.rolFormAbierto.set(false);
       await this.cargarRolesAll();
     } catch (error: any) {
       this.errorMsg.set(error.message || 'Error en el servidor.');
@@ -363,12 +409,25 @@ export class MantenimientoComponent implements OnInit {
   }
 
   seleccionarPermParaEditar(p: any): void {
+    this.permFormAbierto.set(true);
     this.editingPermId.set(p.id);
     this.formPermCodigo.set(p.codigo);
     this.formPermNombre.set(p.nombre);
     this.formPermActivo.set(p.activo);
     this.errorMsg.set('');
     this.successMsg.set('');
+  }
+
+  abrirNuevoPerm(): void {
+    this.limpiarPermForm();
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    this.permFormAbierto.set(true);
+  }
+
+  cerrarPermForm(): void {
+    this.limpiarPermForm();
+    this.permFormAbierto.set(false);
   }
 
   limpiarPermForm(): void {
@@ -414,6 +473,7 @@ export class MantenimientoComponent implements OnInit {
 
       this.successMsg.set(editingId === null ? 'Permiso creado exitosamente.' : 'Permiso modificado exitosamente.');
       this.limpiarPermForm();
+      this.permFormAbierto.set(false);
       await this.cargarPermissionsAll();
     } catch (error: any) {
       this.errorMsg.set(error.message || 'Error en el servidor.');

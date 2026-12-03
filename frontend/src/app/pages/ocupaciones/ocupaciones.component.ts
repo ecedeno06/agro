@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, computed } from '@angular/core';
+import { Component, OnInit, signal, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -89,11 +89,13 @@ export class OcupacionesComponent implements OnInit {
     }
   }
 
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.showCategoriaForm()) this.cerrarCategoriaForm();
+    if (this.showOcupacionForm()) this.cerrarOcupacionForm();
+  }
+
   abrirNuevaCategoriaForm(): void {
-    if (this.showCategoriaForm() && this.editingCategoriaId() === null) {
-      this.cerrarCategoriaForm();
-      return;
-    }
     this.editingCategoriaId.set(null);
     this.formCategoriaCodigo.set('');
     this.formCategoriaNombreEs.set('');
@@ -103,10 +105,6 @@ export class OcupacionesComponent implements OnInit {
   }
 
   abrirEditarCategoriaForm(item: CategoriaOcupacion): void {
-    if (this.showCategoriaForm() && this.editingCategoriaId() === item.id) {
-      this.cerrarCategoriaForm();
-      return;
-    }
     this.editingCategoriaId.set(item.id);
     this.formCategoriaCodigo.set(item.codigo);
     this.formCategoriaNombreEs.set(item.nombre_es);
@@ -228,10 +226,6 @@ export class OcupacionesComponent implements OnInit {
   }
 
   abrirNuevaOcupacionForm(): void {
-    if (this.showOcupacionForm() && this.editingOcupacionId() === null) {
-      this.cerrarOcupacionForm();
-      return;
-    }
     this.editingOcupacionId.set(null);
     this.formOcupacionCodigo.set('');
     this.formOcupacionNombreEs.set('');
@@ -243,10 +237,6 @@ export class OcupacionesComponent implements OnInit {
   }
 
   abrirEditarOcupacionForm(item: Ocupacion): void {
-    if (this.showOcupacionForm() && this.editingOcupacionId() === item.id) {
-      this.cerrarOcupacionForm();
-      return;
-    }
     this.editingOcupacionId.set(item.id);
     this.formOcupacionCodigo.set(item.codigo);
     this.formOcupacionNombreEs.set(item.nombre_es);
