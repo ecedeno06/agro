@@ -89,7 +89,24 @@ interface FormRes {
   notas: string;
 }
 
-type Pestana = 'datos' | 'genealogia' | 'gastos';
+type Pestana = 'datos' | 'genealogia' | 'gastos' | 'traslados';
+
+interface TrasladoRes {
+  id_movimiento: number;
+  fecha: string;
+  medio: 'pie' | 'camion';
+  epoca: string;
+  total_reses: number;
+  distancia_km: number;
+  horas: number;
+  jornadas: number | null;
+  viajes: number | null;
+  costo_transporte: number | null;
+  notas: string | null;
+  peso: number | null;
+  finca_origen: string;
+  finca_destino: string;
+}
 
 /**
  * CRUD de reses (ganado bovino) del asociado. El backend acota las reses
@@ -518,6 +535,7 @@ export class MisResesComponent implements OnInit {
     this.limpiarGastos();
     this.cargarCrias(r.id_res);
     this.cargarGastos(r.id_res);
+    this.cargarTraslados(r.id_res);
   }
 
   private async cargarCrias(id: number): Promise<void> {
@@ -625,6 +643,30 @@ export class MisResesComponent implements OnInit {
       fecha: new Date().toISOString().slice(0, 10),
       tipo: '', descripcion: '', cantidad: null, unidad: '', monto: null, proveedor: '', notas: ''
     };
+  }
+
+  // ---------- Traslados de la res ----------
+
+  traslados = signal<TrasladoRes[]>([]);
+  cargandoTraslados = signal(false);
+
+  private async cargarTraslados(id: number): Promise<void> {
+    this.traslados.set([]);
+    this.cargandoTraslados.set(true);
+    try {
+      const res = await fetch(`${environment.apiUrl}/manejo-hato/reses/${id}/movimientos`, { headers: this.headers(), cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && this.editandoId() === id) this.traslados.set(Array.isArray(data) ? data : []);
+    } catch { /* sin traslados */ } finally {
+      this.cargandoTraslados.set(false);
+    }
+  }
+
+  horasTexto(h: number | null): string {
+    if (h == null) return '—';
+    const hh = Math.floor(h);
+    const mm = Math.round((h - hh) * 60);
+    return hh ? `${hh} h${mm ? ` ${mm} min` : ''}` : `${mm} min`;
   }
 
   private limpiarGastos(): void {

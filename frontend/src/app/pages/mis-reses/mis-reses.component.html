@@ -224,6 +224,9 @@
         <button type="button" [class.active]="pestana() === 'gastos'" (click)="pestana.set('gastos')">
           Gastos <span class="res-count" *ngIf="gastos().length">{{ gastos().length }}</span>
         </button>
+        <button type="button" [class.active]="pestana() === 'traslados'" (click)="pestana.set('traslados')">
+          Traslados <span class="res-count" *ngIf="traslados().length">{{ traslados().length }}</span>
+        </button>
       </div>
 
       <div *ngIf="errorMsg()" class="alert danger">{{ errorMsg() }}</div>
@@ -397,6 +400,30 @@
         </button>
       </div>
 
+      <!-- TRASLADOS -->
+      <div *ngIf="pestana() === 'traslados'" class="res-gen">
+        <p class="res-sub" *ngIf="cargandoTraslados() && traslados().length === 0">Cargando traslados...</p>
+        <p class="res-sub" *ngIf="!cargandoTraslados() && traslados().length === 0">Esta res no tiene traslados registrados. Use "Mover hato" en la tabla para trasladarla.</p>
+        <div class="gasto-row" *ngFor="let t of traslados()">
+          <span class="gasto-icono">{{ t.medio === 'pie' ? '🐄' : '🚚' }}</span>
+          <div class="gasto-info">
+            <div class="gasto-linea">
+              <span class="cell-strong">{{ t.finca_origen }} → {{ t.finca_destino }}</span>
+              <span class="gasto-monto" *ngIf="t.costo_transporte != null">{{ t.costo_transporte | number:'1.2-2' }}</span>
+            </div>
+            <div class="res-sub">
+              {{ t.fecha }} · {{ t.medio === 'pie' ? 'A pie' : 'Camión' }} · {{ t.distancia_km }} km · {{ horasTexto(t.horas) }}
+              <ng-container *ngIf="t.jornadas"> · {{ t.jornadas }} jornada(s)</ng-container>
+              <ng-container *ngIf="t.viajes"> · {{ t.viajes }} viaje(s)</ng-container>
+              · hato de {{ t.total_reses }}
+              <ng-container *ngIf="t.peso"> · pesaba {{ t.peso }} kg</ng-container>
+            </div>
+            <div class="res-sub" *ngIf="t.costo_transporte == null">Sin costo registrado (agréguelo desde "Movimientos").</div>
+            <div class="res-sub gasto-notas" *ngIf="t.notas">{{ t.notas }}</div>
+          </div>
+        </div>
+      </div>
+
       <!-- GASTOS -->
       <div *ngIf="pestana() === 'gastos'" class="res-gastos">
         <div *ngIf="gastoError()" class="alert danger">{{ gastoError() }}</div>
@@ -539,5 +566,6 @@
     [vistaInicial]="moverVista()"
     (cerrar)="moverAbierto.set(false)"
     (movido)="hatoMovido($event)"
+    (actualizado)="cargar()"
   ></app-mover-hato>
 </div>

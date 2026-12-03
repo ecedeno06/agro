@@ -56,6 +56,7 @@ interface Movimiento {
   puntaje: number | null;
   costo_transporte: number | null;
   notas: string | null;
+  creado_por?: number | null;
   finca_origen: string;
   finca_destino: string;
   nombre_usuario: string;
@@ -83,6 +84,8 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
   @Output() cerrar = new EventEmitter<void>();
   /** Se emite tras mover el hato para que la lista se recargue. */
   @Output() movido = new EventEmitter<string>();
+  /** Se emite cuando cambian datos que afectan la lista de reses (p. ej. gastos). */
+  @Output() actualizado = new EventEmitter<void>();
 
   vista = signal<Vista>('mover');
   medio = signal<'pie' | 'camion'>('pie');
@@ -207,7 +210,7 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
 
   cambiarVista(v: Vista): void {
     this.vista.set(v);
-    if (v === 'historial' && !this.movimientos().length) this.cargarHistorial();
+    if (v === 'historial') this.cargarHistorial();
     if (v === 'mover') this.mapaPendiente = true;
     else this.destruirMapa();
   }
@@ -366,7 +369,8 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
       const fallas = c.requisitos.filter(r => r.estado === 'fail').map(r => `• ${r.detalle}`).join('\n');
       if (!confirm(`${c.nombre_finca} NO cumple todos los requisitos:\n\n${fallas}\n\n¿Mover el hato de todas formas?`)) return;
       forzar = true;
-    } else if (!confirm(`¿Mover ${this.reses.length} res(es) a ${c.nombre_finca}?\n${c.distancia_km} km · ${this.horasTexto(c.horas)}`)) {
+    } else if (!confirm(`¿Mover ${this.reses.length} res(es) a ${c.nombre_finca}?\n${c.distancia_km} km · ${this.horasTexto(c.horas)}` +
+      (this.costo() ? `\nCosto de transporte: ${Number(this.costo()).toFixed(2)} (se registrará como gasto en cada res)` : '\nSin costo de transporte: no se registrará gasto (podrá agregarlo luego desde el historial).'))) {
       return;
     }
 
@@ -410,6 +414,28 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
       this.error.set(e.message || 'Error de conexión.');
     } finally {
       this.cargandoHistorial.set(false);
+    }
+  }
+
+  /** Registrar el costo de un traslado hecho sin costo: se reparte como gasto entre sus reses. */
+  async agregarCosto(m: Movimiento): Promise<void> {
+    const txt = prompt(`Costo de transporte del traslado ${m.finca_origen} → ${m.finca_destino} (${m.fecha}).\nSe repartirá como gasto entre sus ${m.total_reses} res(es):`);
+    if (txt == null) return;
+    const costo = Number(String(txt).replace(',', '.'));
+    if (!Number.isFinite(costo) || costo <= 0) { this.error.set('Indique un costo mayor que 0.'); return; }
+    this.error.set('');
+    try {
+      const res = await fetch(`${environment.apiUrl}/manejo-hato/movimientos/${m.id_movimiento}/costo`, {
+        method: 'PUT',
+        headers: this.headers(),
+        body: JSON.stringify({ costo_transporte: costo })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo registrar el costo.');
+      await this.cargarHistorial();
+      this.actualizado.emit();
+    } catch (e: any) {
+      this.error.set(e.message || 'Error de conexión.');
     }
   }
 }

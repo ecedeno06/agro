@@ -106,6 +106,7 @@
               <input type="text" maxlength="1000" placeholder="Arriero, ruta, observaciones..." [ngModel]="notas()" (ngModelChange)="notas.set($event)" [disabled]="ejecutando()" />
             </label>
             <p class="mh-muted mh-full" *ngIf="costo()">El costo se registrará como gasto de transporte repartido entre las {{ reses.length }} reses.</p>
+            <p class="mh-muted mh-full" *ngIf="!costo()">Sin costo no se registra gasto de transporte; podrá agregarlo luego desde el historial.</p>
           </div>
 
           <div class="mh-acciones">
@@ -238,7 +239,10 @@
                 <div class="mh-muted" *ngIf="m.jornadas">{{ m.jornadas }} jornada(s)</div>
                 <div class="mh-muted" *ngIf="m.viajes">{{ m.viajes }} viaje(s)</div>
               </td>
-              <td class="cell-num">{{ m.costo_transporte != null ? (m.costo_transporte | number:'1.2-2') : '—' }}</td>
+              <td class="cell-num">
+                <ng-container *ngIf="m.costo_transporte != null">{{ m.costo_transporte | number:'1.2-2' }}</ng-container>
+                <button type="button" class="mh-add-costo" *ngIf="m.costo_transporte == null" (click)="agregarCosto(m)" title="Registrar el costo y repartirlo como gasto entre las reses">+ Costo</button>
+              </td>
             </tr>
           </tbody>
         </table>

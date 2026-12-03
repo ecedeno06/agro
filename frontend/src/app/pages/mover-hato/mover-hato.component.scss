@@ -97,3 +97,9 @@
 .mh-tabla tr.mh-no td { opacity: 0.65; }
 .mh-tabla tr.mh-no.selected td { opacity: 1; }
 .mh-reses-txt { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mh-add-costo {
+  padding: 0.2rem 0.6rem; border-radius: 999px; border: 1px dashed var(--brand-600);
+  background: transparent; color: var(--brand-700); font-size: 0.72rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+  &:hover { background: var(--brand-50); }
+}

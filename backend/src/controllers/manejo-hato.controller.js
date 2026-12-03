@@ -427,6 +427,25 @@ const leerOpciones = (body) => ({
   epoca: EPOCAS.includes(body?.epoca) ? body.epoca : 'verano'
 });
 
+/**
+ * Registra el costo de transporte como gasto 'transporte' repartido entre las
+ * reses del movimiento (los centavos sobrantes van a la última).
+ */
+async function repartirCostoTransporte(tx, { idMovimiento, ids, costo, fecha, destino, medio, idUsuario }) {
+  const parte = Math.floor((costo / ids.length) * 100) / 100;
+  let acumulado = 0;
+  for (let i = 0; i < ids.length; i++) {
+    const monto = i === ids.length - 1 ? redondear(costo - acumulado) : parte;
+    acumulado = redondear(acumulado + monto);
+    await tx(
+      `INSERT INTO public.res_gastos (id_res, fecha, tipo, descripcion, monto, notas, creado_por)
+       VALUES ($1, $2, 'transporte', $3, $4, $5, $6)`,
+      [ids[i], fecha, `Traslado a ${destino}`.slice(0, 200), monto,
+       `Movimiento de hato #${idMovimiento} (${ids.length} reses, ${medio === 'pie' ? 'a pie' : 'en camión'})`, idUsuario]
+    );
+  }
+}
+
 /** POST /api/manejo-hato/recomendar { reses:[ids], medio, epoca } */
 export const recomendarDestino = async (req, res, next) => {
   try {
@@ -512,20 +531,8 @@ export const ejecutarMovimiento = async (req, res, next) => {
         await tx('UPDATE public.fincas SET descanso_desde = $2 WHERE id_finca = $1', [hato.idOrigen, fecha]);
       }
 
-      // Gasto de transporte repartido entre las reses (el resto de centavos va a la última).
       if (costo && costo > 0) {
-        const parte = Math.floor((costo / ids.length) * 100) / 100;
-        let acumulado = 0;
-        for (let i = 0; i < ids.length; i++) {
-          const monto = i === ids.length - 1 ? redondear(costo - acumulado) : parte;
-          acumulado = redondear(acumulado + monto);
-          await tx(
-            `INSERT INTO public.res_gastos (id_res, fecha, tipo, descripcion, monto, notas, creado_por)
-             VALUES ($1, $2, 'transporte', $3, $4, $5, $6)`,
-            [ids[i], fecha, `Traslado a ${destino.nombre_finca}`.slice(0, 200), monto,
-             `Movimiento de hato #${id} (${ids.length} reses, ${medio === 'pie' ? 'a pie' : 'en camión'})`, req.userId]
-          );
-        }
+        await repartirCostoTransporte(tx, { idMovimiento: id, ids, costo, fecha, destino: destino.nombre_finca, medio, idUsuario: req.userId });
       }
       return id;
     });
@@ -568,7 +575,7 @@ export const getMovimientos = async (req, res, next) => {
       `SELECT m.id_movimiento, to_char(m.fecha, 'YYYY-MM-DD') AS fecha, m.medio, m.epoca, m.total_reses,
               m.total_ua::float AS total_ua, m.distancia_recta_km::float AS distancia_recta_km,
               m.distancia_km::float AS distancia_km, m.horas::float AS horas, m.jornadas, m.viajes,
-              m.puntaje::float AS puntaje, m.costo_transporte::float AS costo_transporte, m.notas,
+              m.puntaje::float AS puntaje, m.costo_transporte::float AS costo_transporte, m.notas, m.creado_por,
               m.id_finca_origen, fo.nombre_finca AS finca_origen,
               m.id_finca_destino, fd.nombre_finca AS finca_destino,
               TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_usuario,
@@ -583,6 +590,80 @@ export const getMovimientos = async (req, res, next) => {
        ORDER BY m.fecha DESC, m.id_movimiento DESC
        LIMIT 500`,
       params
+    );
+    return res.status(200).json(r.rows);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PUT /api/manejo-hato/movimientos/:id/costo { costo_transporte }
+ * Registra el costo de un traslado que se hizo sin costo: lo guarda en el
+ * movimiento y lo reparte como gasto de transporte entre sus reses.
+ */
+export const registrarCostoMovimiento = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para modificar movimientos.' });
+    }
+    const id = entero(req.params.id);
+    const costo = Number(req.body?.costo_transporte);
+    if (!Number.isFinite(costo) || costo <= 0 || costo > 9999999999) {
+      return res.status(400).json({ message: 'Indique un costo mayor que 0.' });
+    }
+    const movRes = await query(
+      `SELECT m.id_movimiento, m.costo_transporte, m.creado_por, m.medio, to_char(m.fecha, 'YYYY-MM-DD') AS fecha,
+              fd.nombre_finca AS destino
+       FROM public.movimientos_hato m JOIN public.fincas fd ON fd.id_finca = m.id_finca_destino
+       WHERE m.id_movimiento = $1`,
+      [id]
+    );
+    const mov = movRes.rows[0];
+    if (!mov) return res.status(404).json({ message: 'Movimiento no encontrado.' });
+    if (!resolverScope(req).esGlobal && Number(mov.creado_por) !== Number(req.userId)) {
+      return res.status(403).json({ message: 'Solo quien registró el traslado puede agregar su costo.' });
+    }
+    if (mov.costo_transporte != null) {
+      return res.status(409).json({ message: 'Este traslado ya tiene costo registrado.' });
+    }
+    const reses = await query('SELECT id_res FROM public.movimiento_reses WHERE id_movimiento = $1 ORDER BY id_res', [id]);
+    const ids = reses.rows.map(r => Number(r.id_res));
+    if (!ids.length) return res.status(409).json({ message: 'El traslado ya no tiene reses registradas.' });
+
+    await withTransaction(async (tx) => {
+      await tx('UPDATE public.movimientos_hato SET costo_transporte = $2 WHERE id_movimiento = $1', [id, redondear(costo)]);
+      await repartirCostoTransporte(tx, {
+        idMovimiento: id, ids, costo: redondear(costo), fecha: mov.fecha, destino: mov.destino, medio: mov.medio, idUsuario: req.userId
+      });
+    });
+    auditar(req, 'HATO_COSTO', `Movimiento #${id}: costo de transporte ${redondear(costo)} repartido en ${ids.length} res(es)`);
+    return res.status(200).json({ message: `Costo registrado y repartido como gasto entre ${ids.length} res(es).` });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** GET /api/manejo-hato/reses/:id/movimientos — traslados de una res */
+export const getMovimientosRes = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para ver movimientos.' });
+    }
+    const idRes = entero(req.params.id);
+    if (!idRes || !(await resAccesible(req, idRes, 'ver'))) return res.status(404).json({ message: 'Res no encontrada.' });
+    const r = await query(
+      `SELECT m.id_movimiento, to_char(m.fecha, 'YYYY-MM-DD') AS fecha, m.medio, m.epoca, m.total_reses,
+              m.distancia_km::float AS distancia_km, m.horas::float AS horas, m.jornadas, m.viajes,
+              m.costo_transporte::float AS costo_transporte, m.notas, mr.peso::float AS peso,
+              fo.nombre_finca AS finca_origen, fd.nombre_finca AS finca_destino
+       FROM public.movimiento_reses mr
+       JOIN public.movimientos_hato m ON m.id_movimiento = mr.id_movimiento
+       JOIN public.fincas fo ON fo.id_finca = m.id_finca_origen
+       JOIN public.fincas fd ON fd.id_finca = m.id_finca_destino
+       WHERE mr.id_res = $1
+       ORDER BY m.fecha DESC, m.id_movimiento DESC`,
+      [idRes]
     );
     return res.status(200).json(r.rows);
   } catch (error) {
