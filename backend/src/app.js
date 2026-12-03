@@ -26,6 +26,7 @@ import ocupacionRoutes from './routes/ocupacion.routes.js';
 import categoriaProductoRoutes from './routes/categoria-producto.routes.js';
 import catalogoProductoRoutes from './routes/catalogo-producto.routes.js';
 import unidadMedidaRoutes from './routes/unidad-medida.routes.js';
+import capitulosRoutes from './routes/capitulos.routes.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 
 import path from 'path';
@@ -75,6 +76,7 @@ app.use('/api/ocupaciones', ocupacionRoutes);
 app.use('/api/categorias-producto', categoriaProductoRoutes);
 app.use('/api/catalogo-productos', catalogoProductoRoutes);
 app.use('/api/unidades-medida', unidadMedidaRoutes);
+app.use('/api/capitulos', capitulosRoutes);
 
 // Root Endpoint
 app.get('/', (req, res) => {

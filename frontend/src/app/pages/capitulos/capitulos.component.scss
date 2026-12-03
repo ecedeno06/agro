@@ -1,0 +1,67 @@
+:host { display: block; width: 100%; min-width: 0; }
+
+.cap-sub { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.125rem; }
+.cap-link { font-size: 0.75rem; color: var(--text-muted); text-decoration: none; word-break: break-all; }
+.cap-link:hover { color: var(--brand-600); text-decoration: underline; }
+
+.drawer-sub { margin: 0.25rem 0 0; font-size: 0.8rem; color: var(--text-muted); }
+
+.cap-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  .full { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .cap-form { grid-template-columns: minmax(0, 1fr); }
+}
+
+.cap-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  span { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  input, textarea {
+    width: 100%;
+    padding: 0.6rem 0.8rem;
+    border-radius: 0.6rem;
+    border: 1px solid var(--border-color);
+    background: var(--surface-raised);
+    color: var(--text-main);
+    font-size: 0.875rem;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    &:focus { border-color: var(--brand-600); background: var(--surface-color); box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.15); }
+    &:disabled { opacity: 0.6; }
+  }
+  textarea { resize: vertical; min-height: 4.5rem; }
+}
+
+.cap-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.875rem;
+  color: var(--text-main);
+  cursor: pointer;
+  input { width: 1rem; height: 1rem; accent-color: #0d9488; }
+}
+
+.cap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  .ui-btn-brand:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+.cap-cancel {
+  padding: 0.625rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  &:hover:not(:disabled) { background: var(--surface-raised); }
+}

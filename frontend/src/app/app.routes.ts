@@ -17,7 +17,8 @@ import { ProductosComponent } from './pages/productos/productos.component';
 import { FenomenosComponent } from './pages/fenomenos/fenomenos.component';
 import { MapaFincasComponent } from './pages/mapa-fincas/mapa-fincas.component';
 import { AuditoriaSesionesComponent } from './pages/auditoria-sesiones/auditoria-sesiones.component';
-import { authGuard, publicGuard, adminGuard } from './core/guards/auth.guard';
+import { CapitulosComponent } from './pages/capitulos/capitulos.component';
+import { authGuard, publicGuard, adminGuard, superadminGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent, canActivate: [publicGuard] },
@@ -45,6 +46,7 @@ export const routes: Routes = [
       { path: 'usuarios', component: UsuariosComponent, canActivate: [adminGuard] },
       { path: 'roles-permisos', component: MantenimientoComponent, canActivate: [adminGuard] },
       { path: 'auditoria-sesiones', component: AuditoriaSesionesComponent, canActivate: [adminGuard] },
+      { path: 'capitulos', component: CapitulosComponent, canActivate: [superadminGuard] },
     ]
   },
   { path: '', redirectTo: '/login', pathMatch: 'full' },
