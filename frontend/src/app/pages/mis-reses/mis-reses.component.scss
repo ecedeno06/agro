@@ -238,3 +238,18 @@
 }
 :host ::ng-deep .ui-table tr.res-marcada > td { background: var(--brand-50); }
 .res-ajena { color: #b45309; }
+
+/* Pastilla de gastos (abre la pestaña Gastos) */
+.res-pill-gasto {
+  display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap;
+  padding: 0.25rem 0.65rem; border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.12); color: #d97706;
+  font-size: 0.75rem; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  small { font-weight: 500; opacity: 0.8; }
+  &:hover { background: rgba(245, 158, 11, 0.22); border-color: #f59e0b; transform: translateY(-1px); }
+  &.vacia {
+    border-style: dashed; border-color: var(--border-color); background: transparent; color: var(--text-muted); font-weight: 600;
+    &:hover { border-color: var(--brand-600); color: var(--brand-700); background: var(--brand-50); }
+  }
+}

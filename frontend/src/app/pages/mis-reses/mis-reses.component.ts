@@ -487,7 +487,7 @@ export class MisResesComponent implements OnInit {
     this.panelAbierto.set(true);
   }
 
-  abrirEditar(r: Res): void {
+  abrirEditar(r: Res, pestana: Pestana = 'datos'): void {
     this.editandoId.set(r.id_res);
     this.form.set({
       id_finca: r.id_finca,
@@ -511,7 +511,7 @@ export class MisResesComponent implements OnInit {
       notas: r.notas || ''
     });
     this.crias.set([]);
-    this.pestana.set('datos');
+    this.pestana.set(pestana);
     this.errorMsg.set('');
     this.successMsg.set('');
     this.panelAbierto.set(true);
@@ -532,6 +532,12 @@ export class MisResesComponent implements OnInit {
   irARes(id?: number | null): void {
     const r = id != null ? this.reses().find(x => x.id_res === Number(id)) : null;
     if (r) this.abrirEditar(r);
+  }
+
+  /** Pastilla de gastos en la tabla: abre la ficha directamente en la pestaña Gastos. */
+  verGastos(r: Res, ev: Event): void {
+    ev.stopPropagation();
+    this.abrirEditar(r, 'gastos');
   }
 
   cerrarPanel(): void {
