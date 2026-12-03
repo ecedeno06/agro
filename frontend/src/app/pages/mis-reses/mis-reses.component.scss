@@ -148,3 +148,81 @@
 }
 .res-gen-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
 .res-gen-name { font-size: 0.95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Gastos */
+.res-gastos { display: flex; flex-direction: column; gap: 0.85rem; }
+
+.gasto-totales { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
+.gasto-total {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  min-width: 0;
+}
+.gasto-total-valor { font-size: 1.1rem; font-weight: 700; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; }
+
+.gasto-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.gasto-chip {
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  &.active { background: var(--brand-50); border-color: var(--brand-600); color: var(--brand-700); }
+}
+
+.gasto-rapido { display: flex; flex-direction: column; gap: 0.5rem; }
+.gasto-tipos { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.45rem; }
+.gasto-tipo {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.65rem;
+  border: 1px dashed var(--border-color);
+  background: var(--surface-raised);
+  color: var(--text-main);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  &:hover { border-style: solid; border-color: var(--brand-600); background: var(--brand-50); }
+}
+.gasto-tipo-icono { font-size: 1rem; }
+
+.gasto-form {
+  padding: 1rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--brand-600);
+  background: var(--surface-color);
+}
+
+.gasto-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  min-width: 0;
+  &.selected { border-color: var(--brand-600); }
+  &:hover { background: var(--row-hover, var(--surface-raised)); }
+}
+.gasto-icono { font-size: 1.25rem; line-height: 1.5; }
+.gasto-info { flex: 1; min-width: 0; cursor: pointer; }
+.gasto-linea { display: flex; justify-content: space-between; gap: 0.5rem; }
+.gasto-monto { font-weight: 700; color: var(--brand-700); white-space: nowrap; }
+.gasto-notas { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 480px) {
+  .gasto-totales { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

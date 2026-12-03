@@ -38,7 +38,9 @@ const SELECT_RESES = `
          cr.nombre AS nombre_raza,
          m.arete AS arete_madre, m.nombre AS nombre_madre,
          p.arete AS arete_padre, p.nombre AS nombre_padre,
-         (SELECT COUNT(*) FROM public.reses h WHERE h.id_madre = r.id_res OR h.id_padre = r.id_res)::int AS total_crias
+         (SELECT COUNT(*) FROM public.reses h WHERE h.id_madre = r.id_res OR h.id_padre = r.id_res)::int AS total_crias,
+         (SELECT COUNT(*) FROM public.res_gastos g WHERE g.id_res = r.id_res)::int AS total_gastos,
+         (SELECT COALESCE(SUM(g.monto), 0) FROM public.res_gastos g WHERE g.id_res = r.id_res)::float AS monto_gastos
   FROM public.reses r
   JOIN public.fincas f ON f.id_finca = r.id_finca
   LEFT JOIN public.usuarios u ON u."idUsuario" = f.id_propietario
@@ -343,6 +345,140 @@ export const eliminarRes = async (req, res, next) => {
     await query('DELETE FROM public.reses WHERE id_res = $1', [id]);
     auditar(req, 'RES_ELIMINADA', `Res #${id} (${actual.arete || actual.nombre || 'sin arete'}) eliminada`);
     return res.status(200).json({ message: 'Res eliminada.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ======================= GASTOS POR RES =======================
+
+export const TIPOS_GASTO = [
+  'vacuna', 'vitamina', 'desparasitante', 'medicamento', 'veterinario',
+  'alimento', 'suplemento', 'inseminacion', 'transporte', 'otro'
+];
+
+const SELECT_GASTOS = `
+  SELECT g.id_gasto, g.id_res, to_char(g.fecha, 'YYYY-MM-DD') AS fecha, g.tipo, g.descripcion,
+         g.cantidad::float AS cantidad, g.unidad, g.monto::float AS monto, g.proveedor, g.notas,
+         g.creado_en
+  FROM public.res_gastos g`;
+
+const COLUMNAS_GASTO = ['fecha', 'tipo', 'descripcion', 'cantidad', 'unidad', 'monto', 'proveedor', 'notas'];
+
+const textoCorto = (v, max) => {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  return s ? s.slice(0, max) : null;
+};
+
+function normalizarGasto(body) {
+  const hoy = new Date().toISOString().slice(0, 10);
+  const datos = {
+    fecha: body.fecha ? fecha(body.fecha) : hoy,
+    tipo: String(body.tipo || '').trim().toLowerCase(),
+    descripcion: textoCorto(body.descripcion, 200),
+    cantidad: body.cantidad === '' || body.cantidad == null ? null : Number(body.cantidad),
+    unidad: textoCorto(body.unidad, 20),
+    monto: body.monto === '' || body.monto == null ? 0 : Number(body.monto),
+    proveedor: textoCorto(body.proveedor, 120),
+    notas: textoCorto(body.notas, 1000)
+  };
+  if (!datos.fecha) return { error: 'La fecha del gasto no es válida.' };
+  if (datos.fecha > hoy) return { error: 'La fecha del gasto no puede ser futura.' };
+  if (!TIPOS_GASTO.includes(datos.tipo)) return { error: 'Seleccione un tipo de gasto válido.' };
+  if (!Number.isFinite(datos.monto) || datos.monto < 0 || datos.monto > 9999999999) {
+    return { error: 'El monto debe ser un número mayor o igual a 0.' };
+  }
+  if (datos.cantidad !== null && (!Number.isFinite(datos.cantidad) || datos.cantidad < 0 || datos.cantidad > 99999999)) {
+    return { error: 'La cantidad debe ser un número mayor o igual a 0.' };
+  }
+  return { datos };
+}
+
+/** Verifica permiso + res en alcance; si no procede responde el error y devuelve null. */
+async function resParaGastos(req, res, permiso) {
+  if (!(await tienePermiso(req, permiso))) {
+    res.status(403).json({ message: 'Su rol no tiene permiso para esta acción sobre reses.' });
+    return null;
+  }
+  const id = entero(req.params.id);
+  const r = id ? await resAccesible(req, id) : null;
+  if (!r) {
+    res.status(404).json({ message: 'Res no encontrada.' });
+    return null;
+  }
+  return r;
+}
+
+/** GET /api/reses/:id/gastos */
+export const getGastos = async (req, res, next) => {
+  try {
+    const r = await resParaGastos(req, res, 'ver');
+    if (!r) return;
+    const g = await query(`${SELECT_GASTOS} WHERE g.id_res = $1 ORDER BY g.fecha DESC, g.id_gasto DESC`, [r.id_res]);
+    return res.status(200).json(g.rows);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /api/reses/:id/gastos */
+export const crearGasto = async (req, res, next) => {
+  try {
+    const r = await resParaGastos(req, res, 'crear');
+    if (!r) return;
+    const { datos, error } = normalizarGasto(req.body || {});
+    if (error) return res.status(400).json({ message: error });
+
+    const valores = [r.id_res, ...COLUMNAS_GASTO.map(c => datos[c]), req.userId];
+    const ins = await query(
+      `INSERT INTO public.res_gastos (id_res, ${COLUMNAS_GASTO.join(', ')}, creado_por)
+       VALUES (${valores.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id_gasto`,
+      valores
+    );
+    const idGasto = ins.rows[0].id_gasto;
+    auditar(req, 'RES_GASTO_CREADO', `Gasto #${idGasto} (${datos.tipo}, ${datos.monto}) en res #${r.id_res}`);
+    return res.status(201).json({ message: 'Gasto registrado.', id_gasto: idGasto });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/reses/:id/gastos/:idGasto */
+export const actualizarGasto = async (req, res, next) => {
+  try {
+    const r = await resParaGastos(req, res, 'editar');
+    if (!r) return;
+    const idGasto = entero(req.params.idGasto);
+    if (!idGasto) return res.status(404).json({ message: 'Gasto no encontrado.' });
+    const { datos, error } = normalizarGasto(req.body || {});
+    if (error) return res.status(400).json({ message: error });
+
+    const n = COLUMNAS_GASTO.length;
+    const up = await query(
+      `UPDATE public.res_gastos SET ${COLUMNAS_GASTO.map((c, i) => `${c} = $${i + 1}`).join(', ')}, actualizado_en = now()
+       WHERE id_gasto = $${n + 1} AND id_res = $${n + 2}`,
+      [...COLUMNAS_GASTO.map(c => datos[c]), idGasto, r.id_res]
+    );
+    if (up.rowCount === 0) return res.status(404).json({ message: 'Gasto no encontrado.' });
+    auditar(req, 'RES_GASTO_ACTUALIZADO', `Gasto #${idGasto} de res #${r.id_res} actualizado`);
+    return res.status(200).json({ message: 'Gasto actualizado.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** DELETE /api/reses/:id/gastos/:idGasto */
+export const eliminarGasto = async (req, res, next) => {
+  try {
+    const r = await resParaGastos(req, res, 'eliminar');
+    if (!r) return;
+    const idGasto = entero(req.params.idGasto);
+    if (!idGasto) return res.status(404).json({ message: 'Gasto no encontrado.' });
+    const del = await query('DELETE FROM public.res_gastos WHERE id_gasto = $1 AND id_res = $2', [idGasto, r.id_res]);
+    if (del.rowCount === 0) return res.status(404).json({ message: 'Gasto no encontrado.' });
+    auditar(req, 'RES_GASTO_ELIMINADO', `Gasto #${idGasto} de res #${r.id_res} eliminado`);
+    return res.status(200).json({ message: 'Gasto eliminado.' });
   } catch (error) {
     next(error);
   }

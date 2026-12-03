@@ -93,14 +93,15 @@
             <th>Edad</th>
             <th>Categoría</th>
             <th>Peso</th>
+            <th>Gastos</th>
             <th>Estado</th>
             <th class="col-actions">Acciones</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngIf="loading() && reses().length === 0"><td colspan="9" class="empty">Cargando reses...</td></tr>
+          <tr *ngIf="loading() && reses().length === 0"><td colspan="10" class="empty">Cargando reses...</td></tr>
           <tr *ngIf="!loading() && resesFiltradas().length === 0">
-            <td colspan="9" class="empty">{{ reses().length === 0 ? 'Aún no hay reses registradas.' : 'Ninguna res coincide con los filtros.' }}</td>
+            <td colspan="10" class="empty">{{ reses().length === 0 ? 'Aún no hay reses registradas.' : 'Ninguna res coincide con los filtros.' }}</td>
           </tr>
 
           <tr *ngFor="let r of resesFiltradas()" class="clickable" [class.selected]="editandoId() === r.id_res" (click)="abrirEditar(r)">
@@ -119,6 +120,7 @@
             <td class="cell-num">{{ edad(r.fecha_nacimiento) }}</td>
             <td>{{ etiqueta(categorias, r.categoria) }}</td>
             <td class="cell-num">{{ r.peso_actual ? (r.peso_actual | number) + ' kg' : '—' }}</td>
+            <td class="cell-num">{{ r.total_gastos ? (r.monto_gastos | number:'1.2-2') : '—' }}</td>
             <td>
               <span class="ui-badge" [ngClass]="claseEstado(r.estado)"><span class="dot"></span>{{ etiqueta(estados, r.estado) }}</span>
             </td>
@@ -155,6 +157,9 @@
         <button type="button" [class.active]="pestana() === 'datos'" (click)="pestana.set('datos')">Datos</button>
         <button type="button" [class.active]="pestana() === 'genealogia'" (click)="pestana.set('genealogia')">
           Genealogía <span class="res-count" *ngIf="crias().length">{{ crias().length }}</span>
+        </button>
+        <button type="button" [class.active]="pestana() === 'gastos'" (click)="pestana.set('gastos')">
+          Gastos <span class="res-count" *ngIf="gastos().length">{{ gastos().length }}</span>
         </button>
       </div>
 
@@ -327,6 +332,139 @@
           <span class="cell-strong">{{ identificador(c) }}</span>
           <span class="res-sub">{{ c.sexo === 'H' ? 'Hembra' : 'Macho' }} · {{ edad(c.fecha_nacimiento) }} · {{ etiqueta(estados, c.estado) }}</span>
         </button>
+      </div>
+
+      <!-- GASTOS -->
+      <div *ngIf="pestana() === 'gastos'" class="res-gastos">
+        <div *ngIf="gastoError()" class="alert danger">{{ gastoError() }}</div>
+
+        <!-- Totales -->
+        <div class="gasto-totales">
+          <div class="gasto-total">
+            <span class="res-gen-label">Total acumulado</span>
+            <span class="gasto-total-valor">{{ totalGastos() | number:'1.2-2' }}</span>
+          </div>
+          <div class="gasto-total">
+            <span class="res-gen-label">Este año</span>
+            <span class="gasto-total-valor">{{ totalGastosAnio() | number:'1.2-2' }}</span>
+          </div>
+          <div class="gasto-total">
+            <span class="res-gen-label">Registros</span>
+            <span class="gasto-total-valor">{{ gastos().length }}</span>
+          </div>
+        </div>
+
+        <!-- Resumen por tipo (filtra al hacer clic) -->
+        <div class="gasto-chips" *ngIf="resumenPorTipo().length">
+          <button type="button" class="gasto-chip" [class.active]="filtroTipoGasto() === ''" (click)="filtroTipoGasto.set('')">Todos</button>
+          <button type="button" class="gasto-chip" *ngFor="let t of resumenPorTipo()"
+                  [class.active]="filtroTipoGasto() === t.tipo" (click)="filtroTipoGasto.set(filtroTipoGasto() === t.tipo ? '' : t.tipo)">
+            {{ tipoGasto(t.tipo).i }} {{ tipoGasto(t.tipo).t }} · {{ t.total | number:'1.2-2' }}
+          </button>
+        </div>
+
+        <!-- Acceso rápido / formulario -->
+        <div *ngIf="!gastoFormAbierto()" class="gasto-rapido">
+          <span class="res-gen-label">Registrar gasto</span>
+          <div class="gasto-tipos">
+            <button type="button" *ngFor="let t of tiposGasto" class="gasto-tipo" (click)="nuevoGasto(t.v)">
+              <span class="gasto-tipo-icono">{{ t.i }}</span>{{ t.t }}
+            </button>
+          </div>
+        </div>
+
+        <form *ngIf="gastoFormAbierto()" class="res-form gasto-form" (submit)="$event.preventDefault(); guardarGasto()">
+          <p class="res-section full">{{ editandoGastoId() == null ? 'Nuevo gasto' : 'Editar gasto' }}</p>
+
+          <label class="res-field">
+            <span>Tipo *</span>
+            <select name="g_tipo" [ngModel]="formGasto().tipo" (ngModelChange)="actualizarGasto('tipo', $event)" [disabled]="guardandoGasto()">
+              <option value="" disabled>Seleccione...</option>
+              <option *ngFor="let t of tiposGasto" [value]="t.v">{{ t.i }} {{ t.t }}</option>
+            </select>
+          </label>
+
+          <label class="res-field">
+            <span>Fecha *</span>
+            <input type="date" name="g_fecha" [ngModel]="formGasto().fecha" (ngModelChange)="actualizarGasto('fecha', $event)" [disabled]="guardandoGasto()" />
+          </label>
+
+          <label class="res-field full">
+            <span>Producto / descripción</span>
+            <input type="text" name="g_desc" maxlength="200" placeholder="Ej. Vacuna aftosa, Ivermectina 1%, Consulta"
+                   [ngModel]="formGasto().descripcion" (ngModelChange)="actualizarGasto('descripcion', $event)" [disabled]="guardandoGasto()" />
+          </label>
+
+          <label class="res-field">
+            <span>Cantidad / dosis</span>
+            <input type="number" name="g_cant" min="0" step="0.01" placeholder="Ej. 5"
+                   [ngModel]="formGasto().cantidad" (ngModelChange)="actualizarGasto('cantidad', $event)" [disabled]="guardandoGasto()" />
+          </label>
+
+          <label class="res-field">
+            <span>Unidad</span>
+            <input type="text" name="g_unidad" maxlength="20" list="unidades-gasto" placeholder="ml, dosis, kg..."
+                   [ngModel]="formGasto().unidad" (ngModelChange)="actualizarGasto('unidad', $event)" [disabled]="guardandoGasto()" />
+            <datalist id="unidades-gasto">
+              <option value="ml"></option><option value="cc"></option><option value="dosis"></option>
+              <option value="kg"></option><option value="lb"></option><option value="unidad"></option><option value="visita"></option>
+            </datalist>
+          </label>
+
+          <label class="res-field">
+            <span>Monto *</span>
+            <input type="number" name="g_monto" min="0" step="0.01" placeholder="0.00"
+                   [ngModel]="formGasto().monto" (ngModelChange)="actualizarGasto('monto', $event)" [disabled]="guardandoGasto()" />
+          </label>
+
+          <label class="res-field">
+            <span>Proveedor / veterinario</span>
+            <input type="text" name="g_prov" maxlength="120" placeholder="Ej. Agroveterinaria Azuero"
+                   [ngModel]="formGasto().proveedor" (ngModelChange)="actualizarGasto('proveedor', $event)" [disabled]="guardandoGasto()" />
+          </label>
+
+          <label class="res-field full">
+            <span>Notas</span>
+            <textarea name="g_notas" rows="2" maxlength="1000" placeholder="Lote, próxima dosis, observaciones..."
+                      [ngModel]="formGasto().notas" (ngModelChange)="actualizarGasto('notas', $event)" [disabled]="guardandoGasto()"></textarea>
+          </label>
+
+          <div class="res-actions full">
+            <button type="submit" class="ui-btn-brand" [disabled]="guardandoGasto() || !formGasto().tipo || formGasto().monto == null">
+              {{ guardandoGasto() ? 'Guardando...' : (editandoGastoId() == null ? 'Registrar Gasto' : 'Guardar Cambios') }}
+            </button>
+            <button type="button" class="res-cancel" (click)="cancelarGasto()" [disabled]="guardandoGasto()">Cancelar</button>
+          </div>
+        </form>
+
+        <!-- Historial -->
+        <p class="res-section">Historial</p>
+        <p class="res-sub" *ngIf="cargandoGastos() && gastos().length === 0">Cargando gastos...</p>
+        <p class="res-sub" *ngIf="!cargandoGastos() && gastosFiltrados().length === 0">No hay gastos registrados.</p>
+
+        <div class="gasto-row" *ngFor="let g of gastosFiltrados()" [class.selected]="editandoGastoId() === g.id_gasto">
+          <span class="gasto-icono">{{ tipoGasto(g.tipo).i }}</span>
+          <div class="gasto-info" (click)="editarGasto(g)">
+            <div class="gasto-linea">
+              <span class="cell-strong">{{ g.descripcion || tipoGasto(g.tipo).t }}</span>
+              <span class="gasto-monto">{{ g.monto | number:'1.2-2' }}</span>
+            </div>
+            <div class="res-sub">
+              {{ g.fecha }} · {{ tipoGasto(g.tipo).t }}
+              <ng-container *ngIf="g.cantidad != null"> · {{ g.cantidad }} {{ g.unidad || '' }}</ng-container>
+              <ng-container *ngIf="g.proveedor"> · {{ g.proveedor }}</ng-container>
+            </div>
+            <div class="res-sub gasto-notas" *ngIf="g.notas">{{ g.notas }}</div>
+          </div>
+          <div class="ui-actions">
+            <button type="button" class="ui-icon-btn h-brand" title="Editar" (click)="editarGasto(g)">
+              <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            </button>
+            <button type="button" class="ui-icon-btn h-rose" title="Eliminar" (click)="eliminarGasto(g)">
+              <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            </button>
+          </div>
+        </div>
       </div>
     </section>
   </div>

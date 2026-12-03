@@ -32,9 +32,34 @@ export interface Res {
   motivo_baja?: string | null;
   notas?: string | null;
   total_crias?: number;
+  total_gastos?: number;
+  monto_gastos?: number;
 }
 
 interface Cria { id_res: number; arete?: string | null; nombre?: string | null; sexo: 'M' | 'H'; fecha_nacimiento?: string | null; estado: string; }
+export interface Gasto {
+  id_gasto: number;
+  fecha: string;
+  tipo: string;
+  descripcion?: string | null;
+  cantidad?: number | null;
+  unidad?: string | null;
+  monto: number;
+  proveedor?: string | null;
+  notas?: string | null;
+}
+
+interface FormGasto {
+  fecha: string;
+  tipo: string;
+  descripcion: string;
+  cantidad: number | null;
+  unidad: string;
+  monto: number | null;
+  proveedor: string;
+  notas: string;
+}
+
 interface FincaOpcion { id_finca: number; nombre_finca: string; }
 interface Raza { id: number; nombre: string; activo: boolean; }
 
@@ -60,7 +85,7 @@ interface FormRes {
   notas: string;
 }
 
-type Pestana = 'datos' | 'genealogia';
+type Pestana = 'datos' | 'genealogia' | 'gastos';
 
 /**
  * CRUD de reses (ganado bovino) del asociado. El backend acota las reses
@@ -90,6 +115,19 @@ export class MisResesComponent implements OnInit {
     { v: 'robada', t: 'Robada' }, { v: 'trasladada', t: 'Trasladada' }
   ];
 
+  readonly tiposGasto = [
+    { v: 'vacuna', t: 'Vacuna', i: '💉' },
+    { v: 'vitamina', t: 'Vitamina', i: '🧪' },
+    { v: 'desparasitante', t: 'Desparasitante', i: '🪱' },
+    { v: 'medicamento', t: 'Medicamento', i: '💊' },
+    { v: 'veterinario', t: 'Veterinario', i: '🩺' },
+    { v: 'alimento', t: 'Alimento', i: '🌾' },
+    { v: 'suplemento', t: 'Suplemento / Sal', i: '🧂' },
+    { v: 'inseminacion', t: 'Inseminación', i: '🧬' },
+    { v: 'transporte', t: 'Transporte', i: '🚚' },
+    { v: 'otro', t: 'Otro', i: '📦' }
+  ];
+
   reses = signal<Res[]>([]);
   fincas = signal<FincaOpcion[]>([]);
   razas = signal<Raza[]>([]);
@@ -108,6 +146,39 @@ export class MisResesComponent implements OnInit {
   editandoId = signal<number | null>(null);
   form = signal<FormRes>(this.formVacio());
   crias = signal<Cria[]>([]);
+
+  // Gastos de la res abierta
+  gastos = signal<Gasto[]>([]);
+  cargandoGastos = signal(false);
+  gastoFormAbierto = signal(false);
+  editandoGastoId = signal<number | null>(null);
+  formGasto = signal<FormGasto>(this.formGastoVacio());
+  guardandoGasto = signal(false);
+  gastoError = signal('');
+  filtroTipoGasto = signal('');
+
+  gastosFiltrados = computed(() => {
+    const t = this.filtroTipoGasto();
+    return t ? this.gastos().filter(g => g.tipo === t) : this.gastos();
+  });
+  totalGastos = computed(() => this.gastos().reduce((s, g) => s + (Number(g.monto) || 0), 0));
+  totalGastosAnio = computed(() => {
+    const anio = String(new Date().getFullYear());
+    return this.gastos().filter(g => g.fecha.startsWith(anio)).reduce((s, g) => s + (Number(g.monto) || 0), 0);
+  });
+  /** Total por tipo, de mayor a menor (solo tipos con gastos). */
+  resumenPorTipo = computed(() => {
+    const mapa = new Map<string, { total: number; n: number }>();
+    for (const g of this.gastos()) {
+      const x = mapa.get(g.tipo) || { total: 0, n: 0 };
+      x.total += Number(g.monto) || 0;
+      x.n++;
+      mapa.set(g.tipo, x);
+    }
+    return [...mapa.entries()]
+      .map(([tipo, x]) => ({ tipo, ...x }))
+      .sort((a, b) => b.total - a.total);
+  });
 
   /** Reses en el alcance (sin filtro de estado) para KPIs. */
   private activas = computed(() => this.reses().filter(r => r.estado === 'activa'));
@@ -188,7 +259,9 @@ export class MisResesComponent implements OnInit {
         id_madre: r.id_madre != null ? Number(r.id_madre) : null,
         id_padre: r.id_padre != null ? Number(r.id_padre) : null,
         peso_actual: r.peso_actual != null ? Number(r.peso_actual) : null,
-        total_crias: Number(r.total_crias || 0)
+        total_crias: Number(r.total_crias || 0),
+        total_gastos: Number(r.total_gastos || 0),
+        monto_gastos: Number(r.monto_gastos || 0)
       })));
     } catch (e: any) {
       this.errorMsg.set(e.message || 'Error de conexión.');
@@ -258,6 +331,7 @@ export class MisResesComponent implements OnInit {
     this.editandoId.set(null);
     this.form.set(this.formVacio());
     this.crias.set([]);
+    this.limpiarGastos();
     this.pestana.set('datos');
     this.errorMsg.set('');
     this.successMsg.set('');
@@ -292,7 +366,9 @@ export class MisResesComponent implements OnInit {
     this.errorMsg.set('');
     this.successMsg.set('');
     this.panelAbierto.set(true);
+    this.limpiarGastos();
     this.cargarCrias(r.id_res);
+    this.cargarGastos(r.id_res);
   }
 
   private async cargarCrias(id: number): Promise<void> {
@@ -311,12 +387,14 @@ export class MisResesComponent implements OnInit {
 
   cerrarPanel(): void {
     if (this.guardando()) return;
+    if (this.guardandoGasto()) return;
     this.panelAbierto.set(false);
     this.editandoId.set(null);
   }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
+    if (this.gastoFormAbierto()) { this.cancelarGasto(); return; }
     if (this.panelAbierto()) this.cerrarPanel();
   }
 
@@ -368,7 +446,8 @@ export class MisResesComponent implements OnInit {
     const extra = (r.total_crias || 0) > 0
       ? `\n\nTiene ${r.total_crias} cría(s) registradas: no podrá eliminarse; cambie su estado (vendida, muerta...).`
       : '';
-    if (!confirm(`¿Eliminar definitivamente la res "${this.identificador(r)}"?${extra}`)) return;
+    const avisoGastos = (r.total_gastos || 0) > 0 ? `\n\nTambién se borrarán sus ${r.total_gastos} gasto(s) registrados.` : '';
+    if (!confirm(`¿Eliminar definitivamente la res "${this.identificador(r)}"?${extra}${avisoGastos}`)) return;
     this.errorMsg.set('');
     this.successMsg.set('');
     try {
@@ -379,6 +458,123 @@ export class MisResesComponent implements OnInit {
       this.successMsg.set('Res eliminada.');
     } catch (e: any) {
       this.errorMsg.set(e.message || 'Error de conexión.');
+    }
+  }
+
+  // ---------- Gastos ----------
+
+  private formGastoVacio(): FormGasto {
+    return {
+      fecha: new Date().toISOString().slice(0, 10),
+      tipo: '', descripcion: '', cantidad: null, unidad: '', monto: null, proveedor: '', notas: ''
+    };
+  }
+
+  private limpiarGastos(): void {
+    this.gastos.set([]);
+    this.gastoFormAbierto.set(false);
+    this.editandoGastoId.set(null);
+    this.gastoError.set('');
+    this.filtroTipoGasto.set('');
+  }
+
+  tipoGasto(v: string): { v: string; t: string; i: string } {
+    return this.tiposGasto.find(x => x.v === v) || { v, t: v, i: '📦' };
+  }
+
+  private async cargarGastos(id: number): Promise<void> {
+    this.cargandoGastos.set(true);
+    try {
+      const res = await fetch(`${this.apiUrl}/${id}/gastos`, { headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudieron cargar los gastos.');
+      if (this.editandoId() === id) {
+        this.gastos.set((Array.isArray(data) ? data : []).map((g: any) => ({
+          ...g,
+          id_gasto: Number(g.id_gasto),
+          monto: Number(g.monto || 0),
+          cantidad: g.cantidad != null ? Number(g.cantidad) : null
+        })));
+      }
+    } catch (e: any) {
+      this.gastoError.set(e.message || 'Error de conexión.');
+    } finally {
+      this.cargandoGastos.set(false);
+    }
+  }
+
+  nuevoGasto(tipo = ''): void {
+    this.editandoGastoId.set(null);
+    this.formGasto.set({ ...this.formGastoVacio(), tipo });
+    this.gastoError.set('');
+    this.gastoFormAbierto.set(true);
+  }
+
+  editarGasto(g: Gasto): void {
+    this.editandoGastoId.set(g.id_gasto);
+    this.formGasto.set({
+      fecha: g.fecha,
+      tipo: g.tipo,
+      descripcion: g.descripcion || '',
+      cantidad: g.cantidad ?? null,
+      unidad: g.unidad || '',
+      monto: g.monto,
+      proveedor: g.proveedor || '',
+      notas: g.notas || ''
+    });
+    this.gastoError.set('');
+    this.gastoFormAbierto.set(true);
+  }
+
+  cancelarGasto(): void {
+    if (this.guardandoGasto()) return;
+    this.gastoFormAbierto.set(false);
+    this.editandoGastoId.set(null);
+    this.gastoError.set('');
+  }
+
+  actualizarGasto<K extends keyof FormGasto>(campo: K, valor: FormGasto[K]): void {
+    this.formGasto.set({ ...this.formGasto(), [campo]: valor });
+  }
+
+  async guardarGasto(): Promise<void> {
+    const idRes = this.editandoId();
+    const f = this.formGasto();
+    if (idRes == null) return;
+    if (!f.tipo) { this.gastoError.set('Seleccione el tipo de gasto.'); return; }
+    if (f.monto == null || Number(f.monto) < 0) { this.gastoError.set('Indique el monto (0 si no tuvo costo).'); return; }
+
+    this.guardandoGasto.set(true);
+    this.gastoError.set('');
+    const idGasto = this.editandoGastoId();
+    try {
+      const res = await fetch(
+        idGasto == null ? `${this.apiUrl}/${idRes}/gastos` : `${this.apiUrl}/${idRes}/gastos/${idGasto}`,
+        { method: idGasto == null ? 'POST' : 'PUT', headers: this.headers(), body: JSON.stringify(f) }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo guardar el gasto.');
+      this.guardandoGasto.set(false);
+      this.cancelarGasto();
+      await Promise.all([this.cargarGastos(idRes), this.cargar()]);
+    } catch (e: any) {
+      this.gastoError.set(e.message || 'Error de conexión.');
+      this.guardandoGasto.set(false);
+    }
+  }
+
+  async eliminarGasto(g: Gasto): Promise<void> {
+    const idRes = this.editandoId();
+    if (idRes == null) return;
+    if (!confirm(`¿Eliminar el gasto "${this.tipoGasto(g.tipo).t}" del ${g.fecha} por ${g.monto.toFixed(2)}?`)) return;
+    this.gastoError.set('');
+    try {
+      const res = await fetch(`${this.apiUrl}/${idRes}/gastos/${g.id_gasto}`, { method: 'DELETE', headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo eliminar el gasto.');
+      await Promise.all([this.cargarGastos(idRes), this.cargar()]);
+    } catch (e: any) {
+      this.gastoError.set(e.message || 'Error de conexión.');
     }
   }
 }

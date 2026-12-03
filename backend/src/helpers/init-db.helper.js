@@ -164,6 +164,25 @@ export const ensureTablasReses = async () => {
       )`);
     await query('CREATE INDEX IF NOT EXISTS reses_id_finca_idx ON public.reses (id_finca)');
     await query('CREATE INDEX IF NOT EXISTS reses_arete_idx ON public.reses (lower(arete))');
+
+    // Gastos por res: vacunas, vitaminas, veterinario, medicamentos, etc.
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.res_gastos (
+        id_gasto bigserial PRIMARY KEY,
+        id_res bigint NOT NULL REFERENCES public.reses(id_res) ON DELETE CASCADE,
+        fecha date NOT NULL DEFAULT CURRENT_DATE,
+        tipo varchar(30) NOT NULL,
+        descripcion varchar(200),
+        cantidad numeric(10,2),
+        unidad varchar(20),
+        monto numeric(12,2) NOT NULL DEFAULT 0 CHECK (monto >= 0),
+        proveedor varchar(120),
+        notas varchar(1000),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS res_gastos_id_res_idx ON public.res_gastos (id_res, fecha DESC)');
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar las tablas de reses:', error.message);
   }
