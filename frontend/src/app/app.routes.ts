@@ -18,6 +18,8 @@ import { FenomenosComponent } from './pages/fenomenos/fenomenos.component';
 import { MapaFincasComponent } from './pages/mapa-fincas/mapa-fincas.component';
 import { AuditoriaSesionesComponent } from './pages/auditoria-sesiones/auditoria-sesiones.component';
 import { CapitulosComponent } from './pages/capitulos/capitulos.component';
+import { MisResesComponent } from './pages/mis-reses/mis-reses.component';
+import { RazasComponent } from './pages/razas/razas.component';
 import { authGuard, publicGuard, adminGuard, superadminGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
@@ -32,6 +34,7 @@ export const routes: Routes = [
       { path: 'perfil', component: PerfilComponent },
       { path: 'seguridad', component: SeguridadComponent },
       { path: 'mis-fincas', component: MisFincasComponent },
+      { path: 'mis-reses', component: MisResesComponent },
       { path: 'tipo-suelos', component: TipoSuelosComponent },
       { path: 'tipo-terreno', component: TipoTerrenoComponent },
       { path: 'tipo-geografia', component: TipoGeografiaComponent },
@@ -47,6 +50,7 @@ export const routes: Routes = [
       { path: 'roles-permisos', component: MantenimientoComponent, canActivate: [adminGuard] },
       { path: 'auditoria-sesiones', component: AuditoriaSesionesComponent, canActivate: [adminGuard] },
       { path: 'capitulos', component: CapitulosComponent, canActivate: [superadminGuard] },
+      { path: 'razas', component: RazasComponent, canActivate: [superadminGuard] },
     ]
   },
   { path: '', redirectTo: '/login', pathMatch: 'full' },

@@ -1,0 +1,90 @@
+<div class="ui-page">
+
+  <section class="ui-page-head">
+    <div>
+      <h1>Razas</h1>
+      <p>Catálogo de razas bovinas disponible al registrar reses.</p>
+    </div>
+    <button type="button" class="ui-btn-brand" (click)="abrir()">
+      <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 4.5v15m7.5-7.5h-15" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      <span>Nueva Raza</span>
+    </button>
+  </section>
+
+  <ng-container *ngIf="!panelAbierto()">
+    <div *ngIf="errorMsg()" class="alert danger">{{ errorMsg() }}</div>
+    <div *ngIf="successMsg()" class="alert success">{{ successMsg() }}</div>
+  </ng-container>
+
+  <section class="ui-card">
+    <div class="ui-toolbar">
+      <div class="ui-search">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        <input type="text" [ngModel]="filtroTexto()" (ngModelChange)="filtroTexto.set($event)" placeholder="Buscar raza..." />
+      </div>
+    </div>
+
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr>
+            <th>Raza</th>
+            <th>Reses</th>
+            <th>Estado</th>
+            <th class="col-actions">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="loading() && razas().length === 0"><td colspan="4" class="empty">Cargando razas...</td></tr>
+          <tr *ngIf="!loading() && razasFiltradas().length === 0"><td colspan="4" class="empty">No hay razas.</td></tr>
+          <tr *ngFor="let r of razasFiltradas()" class="clickable" [class.selected]="editandoId() === r.id" (click)="abrir(r)">
+            <td class="cell-strong">{{ r.nombre }}</td>
+            <td class="cell-num">{{ r.total_reses || 0 }}</td>
+            <td>
+              <span class="ui-badge" [class.b-emerald]="r.activo" [class.b-slate]="!r.activo"><span class="dot"></span>{{ r.activo ? 'Activa' : 'Inactiva' }}</span>
+            </td>
+            <td class="col-actions" (click)="$event.stopPropagation()">
+              <div class="ui-actions">
+                <button type="button" class="ui-icon-btn h-brand" title="Editar" (click)="abrir(r)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+                <button type="button" class="ui-icon-btn h-rose" title="Eliminar" (click)="eliminar(r)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="drawer-overlay" *ngIf="panelAbierto()" (click)="cerrarPanel()">
+    <section class="drawer-panel drawer-sm" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <h2>{{ editandoId() == null ? 'Nueva Raza' : 'Editar Raza' }}</h2>
+        <button type="button" class="drawer-close" (click)="cerrarPanel()" title="Cerrar (Esc)">&times;</button>
+      </div>
+
+      <div *ngIf="errorMsg()" class="alert danger">{{ errorMsg() }}</div>
+
+      <form class="cap-form" (submit)="$event.preventDefault(); guardar()">
+        <label class="cap-field full">
+          <span>Nombre *</span>
+          <input type="text" name="nombre" maxlength="80" required placeholder="Ej. Brahman"
+                 [ngModel]="nombre()" (ngModelChange)="nombre.set($event)" [disabled]="guardando()" />
+        </label>
+        <label class="cap-check full">
+          <input type="checkbox" name="activo" [ngModel]="activo()" (ngModelChange)="activo.set($event)" [disabled]="guardando()" />
+          <span>Activa (aparece al registrar reses)</span>
+        </label>
+        <div class="cap-actions full">
+          <button type="submit" class="ui-btn-brand" [disabled]="guardando() || !nombre().trim()">
+            {{ guardando() ? 'Guardando...' : (editandoId() == null ? 'Crear Raza' : 'Guardar Cambios') }}
+          </button>
+          <button type="button" class="cap-cancel" (click)="cerrarPanel()" [disabled]="guardando()">Cancelar</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>

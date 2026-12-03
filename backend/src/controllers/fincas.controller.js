@@ -672,6 +672,17 @@ export const eliminarFinca = async (req, res, next) => {
       });
     }
 
+    // Las reses referencian la finca (ON DELETE RESTRICT): avisar en lugar de fallar con 500.
+    const reses = await query(
+      `SELECT COUNT(*)::int AS n FROM public.reses WHERE id_finca = $1`,
+      [id]
+    ).catch(() => ({ rows: [{ n: 0 }] }));
+    if (reses.rows[0].n > 0) {
+      return res.status(409).json({
+        message: `No se puede eliminar: la finca tiene ${reses.rows[0].n} res(es) registradas. Trasládelas o elimínelas primero.`
+      });
+    }
+
     await query('DELETE FROM public.fincas WHERE id_finca = $1', [id]);
 
     return res.status(200).json({ message: 'Finca eliminada exitosamente.' });

@@ -1,0 +1,349 @@
+import { query } from '../db.js';
+import { resolverScope } from '../security/scope.helper.js';
+import { registrarAuditoria } from '../security/auditoria.service.js';
+
+/**
+ * CRUD de reses (ganado bovino) del asociado. Cada res pertenece a una finca,
+ * y el alcance se hereda de la finca:
+ *  - SUPERADMIN: todas las reses.
+ *  - ASOCIADO ('aso'): solo reses de sus fincas (propietario o propietario legal).
+ *  - Otros roles: reses de fincas cuyos propietarios pertenecen a su capítulo.
+ * Además, los roles no globales deben tener el permiso en la matriz para /mis-reses.
+ */
+
+export const SEXOS = ['M', 'H'];
+export const CATEGORIAS = ['ternero', 'ternera', 'novillo', 'novilla', 'vaca', 'toro', 'buey'];
+export const PROPOSITOS = ['carne', 'leche', 'doble', 'reproduccion'];
+export const ORIGENES = ['nacida', 'comprada'];
+export const ESTADOS = ['activa', 'vendida', 'muerta', 'robada', 'trasladada'];
+
+const LIMITES = { arete: 40, nombre: 80, color: 40, hierro: 40, motivo_baja: 300, notas: 1000, foto_url: 2000 };
+
+const SUBQUERY_PROPIETARIOS_DEL_CAPITULO = `
+  SELECT ur.id_usuario FROM public.usuario_rol ur
+  WHERE ur.activo = true AND ur.id_capitulo = `;
+
+const SELECT_RESES = `
+  SELECT r.id_res, r.id_finca, r.arete, r.nombre, r.sexo, r.id_raza,
+         to_char(r.fecha_nacimiento, 'YYYY-MM-DD') AS fecha_nacimiento,
+         r.categoria, r.proposito, r.color, r.hierro, r.id_madre, r.id_padre,
+         r.peso_actual::float AS peso_actual, r.origen,
+         to_char(r.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso,
+         r.estado,
+         to_char(r.fecha_baja, 'YYYY-MM-DD') AS fecha_baja,
+         r.motivo_baja, r.foto_url, r.notas, r.creado_por, r.creado_en, r.actualizado_en,
+         f.nombre_finca,
+         f.id_propietario,
+         TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_propietario,
+         cr.nombre AS nombre_raza,
+         m.arete AS arete_madre, m.nombre AS nombre_madre,
+         p.arete AS arete_padre, p.nombre AS nombre_padre,
+         (SELECT COUNT(*) FROM public.reses h WHERE h.id_madre = r.id_res OR h.id_padre = r.id_res)::int AS total_crias
+  FROM public.reses r
+  JOIN public.fincas f ON f.id_finca = r.id_finca
+  LEFT JOIN public.usuarios u ON u."idUsuario" = f.id_propietario
+  LEFT JOIN public.cat_raza cr ON cr.id = r.id_raza
+  LEFT JOIN public.reses m ON m.id_res = r.id_madre
+  LEFT JOIN public.reses p ON p.id_res = r.id_padre`;
+
+const esAsociado = (req) => ['aso', 'asociado'].includes(String(req.userRol || '').trim().toLowerCase());
+
+const auditar = (req, evento, descripcion) =>
+  registrarAuditoria({
+    idUsuario: req.userId,
+    evento,
+    descripcion,
+    ip: req.ip,
+    userAgent: req.headers['user-agent']
+  }).catch(() => {});
+
+/** ¿El rol activo tiene el permiso indicado sobre /mis-reses? (superadmin siempre). */
+async function tienePermiso(req, codigoPermiso) {
+  if (resolverScope(req).esGlobal) return true;
+  if (!req.userRolId) return false;
+  const r = await query(
+    `SELECT 1 FROM public.rol_menu_permiso rmp
+     JOIN public.menus m ON m.id = rmp.menu_id
+     JOIN public.permisos p ON p.id = rmp.permiso_id
+     WHERE rmp.rol_id = $1 AND m.ruta = '/mis-reses' AND LOWER(p.codigo) = LOWER($2)
+     LIMIT 1`,
+    [req.userRolId, codigoPermiso]
+  );
+  return r.rowCount > 0;
+}
+
+/**
+ * Condición SQL de alcance sobre la finca (alias f). Devuelve null si la
+ * sesión no puede ver nada.
+ */
+function condicionAlcance(req, params) {
+  const { esGlobal, idCapitulo } = resolverScope(req);
+  if (esGlobal) return 'TRUE';
+  if (esAsociado(req)) {
+    params.push(req.userId);
+    return `(f.id_propietario = $${params.length} OR f.id_propietario_legal = $${params.length})`;
+  }
+  if (idCapitulo == null) return null;
+  params.push(idCapitulo);
+  const n = params.length;
+  return `(f.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}) OR f.id_propietario_legal IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}))`;
+}
+
+/** ¿La sesión puede operar sobre esta finca? Devuelve la finca o null. */
+async function fincaAccesible(req, idFinca) {
+  const params = [idFinca];
+  const cond = condicionAlcance(req, params);
+  if (!cond) return null;
+  const r = await query(
+    `SELECT f.id_finca, f.id_propietario, f.nombre_finca FROM public.fincas f WHERE f.id_finca = $1 AND ${cond}`,
+    params
+  );
+  return r.rows[0] || null;
+}
+
+/** Obtiene una res dentro del alcance de la sesión (o null). */
+async function resAccesible(req, idRes) {
+  const params = [idRes];
+  const cond = condicionAlcance(req, params);
+  if (!cond) return null;
+  const r = await query(`${SELECT_RESES} WHERE r.id_res = $1 AND ${cond}`, params);
+  return r.rows[0] || null;
+}
+
+const texto = (v, campo) => {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  if (!s) return null;
+  return s.slice(0, LIMITES[campo] || 200);
+};
+
+const fecha = (v) => {
+  if (!v) return null;
+  const s = String(v).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : undefined;
+};
+
+const entero = (v) => {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+};
+
+/**
+ * Normaliza y valida el cuerpo. Devuelve { datos } o { error }.
+ */
+function normalizar(body) {
+  const datos = {
+    id_finca: entero(body.id_finca),
+    arete: texto(body.arete, 'arete'),
+    nombre: texto(body.nombre, 'nombre'),
+    sexo: String(body.sexo || '').trim().toUpperCase(),
+    id_raza: entero(body.id_raza),
+    fecha_nacimiento: fecha(body.fecha_nacimiento),
+    categoria: texto(body.categoria, 'categoria'),
+    proposito: texto(body.proposito, 'proposito'),
+    color: texto(body.color, 'color'),
+    hierro: texto(body.hierro, 'hierro'),
+    id_madre: entero(body.id_madre),
+    id_padre: entero(body.id_padre),
+    peso_actual: body.peso_actual === '' || body.peso_actual == null ? null : Number(body.peso_actual),
+    origen: texto(body.origen, 'origen') || 'nacida',
+    fecha_ingreso: fecha(body.fecha_ingreso),
+    estado: texto(body.estado, 'estado') || 'activa',
+    fecha_baja: fecha(body.fecha_baja),
+    motivo_baja: texto(body.motivo_baja, 'motivo_baja'),
+    foto_url: texto(body.foto_url, 'foto_url'),
+    notas: texto(body.notas, 'notas')
+  };
+
+  if (!datos.id_finca) return { error: 'Debe seleccionar la finca donde está la res.' };
+  if (!SEXOS.includes(datos.sexo)) return { error: 'El sexo debe ser Macho (M) o Hembra (H).' };
+  if (datos.id_raza === undefined) return { error: 'Raza inválida.' };
+  if (datos.id_madre === undefined || datos.id_padre === undefined) return { error: 'Madre o padre inválido.' };
+  for (const campo of ['fecha_nacimiento', 'fecha_ingreso', 'fecha_baja']) {
+    if (datos[campo] === undefined) return { error: `La fecha "${campo.replace('_', ' ')}" no es válida.` };
+  }
+  const hoy = new Date().toISOString().slice(0, 10);
+  if (datos.fecha_nacimiento && datos.fecha_nacimiento > hoy) return { error: 'La fecha de nacimiento no puede ser futura.' };
+  if (datos.categoria && !CATEGORIAS.includes(datos.categoria)) return { error: 'Categoría inválida.' };
+  if (datos.proposito && !PROPOSITOS.includes(datos.proposito)) return { error: 'Propósito inválido.' };
+  if (!ORIGENES.includes(datos.origen)) return { error: 'Origen inválido.' };
+  if (!ESTADOS.includes(datos.estado)) return { error: 'Estado inválido.' };
+  if (datos.peso_actual !== null && (!Number.isFinite(datos.peso_actual) || datos.peso_actual < 0 || datos.peso_actual > 5000)) {
+    return { error: 'El peso debe ser un número entre 0 y 5000 kg.' };
+  }
+  if (datos.estado === 'activa') {
+    datos.fecha_baja = null;
+    datos.motivo_baja = null;
+  } else if (!datos.fecha_baja) {
+    datos.fecha_baja = hoy;
+  }
+  return { datos };
+}
+
+/**
+ * Validaciones que requieren BD: arete único por propietario, padres válidos.
+ */
+async function validarRelaciones(req, datos, idPropietario, idResActual = null) {
+  if (datos.arete) {
+    const dup = await query(
+      `SELECT r.id_res FROM public.reses r
+       JOIN public.fincas f ON f.id_finca = r.id_finca
+       WHERE lower(r.arete) = lower($1) AND f.id_propietario = $2 AND ($3::bigint IS NULL OR r.id_res <> $3)
+       LIMIT 1`,
+      [datos.arete, idPropietario, idResActual]
+    );
+    if (dup.rowCount > 0) return `Ya existe una res con el arete "${datos.arete}" para este propietario.`;
+  }
+
+  for (const [campo, sexo, etiqueta, art, propio] of [['id_madre', 'H', 'madre', 'La', 'propia'], ['id_padre', 'M', 'padre', 'El', 'propio']]) {
+    const id = datos[campo];
+    if (!id) continue;
+    if (idResActual && Number(id) === Number(idResActual)) return `Una res no puede ser su ${propio} ${etiqueta}.`;
+    const pariente = await resAccesible(req, id);
+    if (!pariente) return `${art} ${etiqueta} seleccionad${sexo === 'H' ? 'a' : 'o'} no existe o no está a su alcance.`;
+    if (pariente.sexo !== sexo) return `${art} ${etiqueta} debe ser ${sexo === 'H' ? 'hembra' : 'macho'}.`;
+    if (datos.fecha_nacimiento && pariente.fecha_nacimiento && pariente.fecha_nacimiento >= datos.fecha_nacimiento) {
+      return `${art} ${etiqueta} debe haber nacido antes que la cría.`;
+    }
+  }
+  return null;
+}
+
+const COLUMNAS = [
+  'id_finca', 'arete', 'nombre', 'sexo', 'id_raza', 'fecha_nacimiento', 'categoria', 'proposito',
+  'color', 'hierro', 'id_madre', 'id_padre', 'peso_actual', 'origen', 'fecha_ingreso', 'estado',
+  'fecha_baja', 'motivo_baja', 'foto_url', 'notas'
+];
+
+/** GET /api/reses?finca=&estado=&sexo= */
+export const getReses = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para ver reses.' });
+    }
+    const params = [];
+    const cond = condicionAlcance(req, params);
+    if (!cond) return res.status(200).json([]);
+
+    const filtros = [cond];
+    const idFinca = entero(req.query.finca);
+    if (idFinca) { params.push(idFinca); filtros.push(`r.id_finca = $${params.length}`); }
+    if (ESTADOS.includes(req.query.estado)) { params.push(req.query.estado); filtros.push(`r.estado = $${params.length}`); }
+    const sexo = String(req.query.sexo || '').toUpperCase();
+    if (SEXOS.includes(sexo)) { params.push(sexo); filtros.push(`r.sexo = $${params.length}`); }
+
+    const r = await query(`${SELECT_RESES} WHERE ${filtros.join(' AND ')} ORDER BY r.id_res DESC`, params);
+    return res.status(200).json(r.rows);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** GET /api/reses/:id (incluye las crías) */
+export const getResById = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para ver reses.' });
+    }
+    const id = entero(req.params.id);
+    const r = id ? await resAccesible(req, id) : null;
+    if (!r) return res.status(404).json({ message: 'Res no encontrada.' });
+
+    const crias = await query(
+      `SELECT id_res, arete, nombre, sexo, to_char(fecha_nacimiento, 'YYYY-MM-DD') AS fecha_nacimiento, estado
+       FROM public.reses WHERE id_madre = $1 OR id_padre = $1 ORDER BY fecha_nacimiento NULLS LAST, id_res`,
+      [id]
+    );
+    return res.status(200).json({ ...r, crias: crias.rows });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /api/reses */
+export const crearRes = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'crear'))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para registrar reses.' });
+    }
+    const { datos, error } = normalizar(req.body || {});
+    if (error) return res.status(400).json({ message: error });
+
+    const finca = await fincaAccesible(req, datos.id_finca);
+    if (!finca) return res.status(403).json({ message: 'La finca seleccionada no existe o no le pertenece.' });
+
+    const errorRel = await validarRelaciones(req, datos, finca.id_propietario);
+    if (errorRel) return res.status(400).json({ message: errorRel });
+
+    const valores = COLUMNAS.map(c => datos[c]);
+    valores.push(req.userId);
+    const placeholders = valores.map((_, i) => `$${i + 1}`).join(', ');
+    const ins = await query(
+      `INSERT INTO public.reses (${COLUMNAS.join(', ')}, creado_por) VALUES (${placeholders}) RETURNING id_res`,
+      valores
+    );
+    const idRes = ins.rows[0].id_res;
+    auditar(req, 'RES_CREADA', `Res #${idRes} (${datos.arete || datos.nombre || 'sin arete'}) en finca #${datos.id_finca}`);
+    return res.status(201).json({ message: 'Res registrada exitosamente.', res: await resAccesible(req, idRes) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/reses/:id */
+export const actualizarRes = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para editar reses.' });
+    }
+    const id = entero(req.params.id);
+    const actual = id ? await resAccesible(req, id) : null;
+    if (!actual) return res.status(404).json({ message: 'Res no encontrada.' });
+
+    const { datos, error } = normalizar(req.body || {});
+    if (error) return res.status(400).json({ message: error });
+
+    // Si se mueve de finca, la nueva también debe estar a su alcance.
+    const finca = await fincaAccesible(req, datos.id_finca);
+    if (!finca) return res.status(403).json({ message: 'La finca seleccionada no existe o no le pertenece.' });
+
+    const errorRel = await validarRelaciones(req, datos, finca.id_propietario, id);
+    if (errorRel) return res.status(400).json({ message: errorRel });
+
+    const sets = COLUMNAS.map((c, i) => `${c} = $${i + 1}`).join(', ');
+    const valores = COLUMNAS.map(c => datos[c]);
+    valores.push(id);
+    await query(
+      `UPDATE public.reses SET ${sets}, actualizado_en = now() WHERE id_res = $${valores.length}`,
+      valores
+    );
+    auditar(req, 'RES_ACTUALIZADA', `Res #${id} actualizada (estado=${datos.estado})`);
+    return res.status(200).json({ message: 'Res actualizada.', res: await resAccesible(req, id) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** DELETE /api/reses/:id — solo si no tiene crías registradas (si las tiene, dar de baja). */
+export const eliminarRes = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'eliminar'))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para eliminar reses.' });
+    }
+    const id = entero(req.params.id);
+    const actual = id ? await resAccesible(req, id) : null;
+    if (!actual) return res.status(404).json({ message: 'Res no encontrada.' });
+
+    if (actual.total_crias > 0) {
+      return res.status(409).json({
+        message: `No se puede eliminar: tiene ${actual.total_crias} cría(s) registradas. Márquela como vendida, muerta, etc.`
+      });
+    }
+    await query('DELETE FROM public.reses WHERE id_res = $1', [id]);
+    auditar(req, 'RES_ELIMINADA', `Res #${id} (${actual.arete || actual.nombre || 'sin arete'}) eliminada`);
+    return res.status(200).json({ message: 'Res eliminada.' });
+  } catch (error) {
+    next(error);
+  }
+};

@@ -1,0 +1,333 @@
+<div class="ui-page">
+
+  <!-- ENCABEZADO -->
+  <section class="ui-page-head">
+    <div>
+      <h1>Mis Reses</h1>
+      <p>Inventario de ganado bovino por finca: identificación, raza, genealogía y estado.</p>
+    </div>
+    <button type="button" class="ui-btn-brand" (click)="abrirNuevo()" [disabled]="fincas().length === 0"
+            [title]="fincas().length === 0 ? 'Primero registre una finca' : 'Registrar una res'">
+      <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 4.5v15m7.5-7.5h-15" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      <span>Nueva Res</span>
+    </button>
+  </section>
+
+  <ng-container *ngIf="!panelAbierto()">
+    <div *ngIf="errorMsg()" class="alert danger">{{ errorMsg() }}</div>
+    <div *ngIf="successMsg()" class="alert success">{{ successMsg() }}</div>
+  </ng-container>
+
+  <!-- KPIs -->
+  <section class="ui-kpi-grid">
+    <div class="ui-kpi">
+      <div>
+        <p class="ui-kpi-label">Reses Activas</p>
+        <p class="ui-kpi-value">{{ kpiActivas() }}</p>
+      </div>
+      <div class="ui-kpi-icon tone-brand">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </div>
+    </div>
+    <div class="ui-kpi">
+      <div>
+        <p class="ui-kpi-label">Hembras / Machos</p>
+        <p class="ui-kpi-value">{{ kpiHembras() }} <span class="res-kpi-sep">/</span> {{ kpiMachos() }}</p>
+      </div>
+      <div class="ui-kpi-icon tone-sky">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </div>
+    </div>
+    <div class="ui-kpi">
+      <div>
+        <p class="ui-kpi-label">Peso Promedio</p>
+        <p class="ui-kpi-value text-emerald">{{ kpiPesoPromedio() ? (kpiPesoPromedio() | number) + ' kg' : '—' }}</p>
+      </div>
+      <div class="ui-kpi-icon tone-emerald">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265 4.185.75M18.75 4.97A48.416 48.416 0 0012 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52l2.62 10.726c.122.499-.106 1.028-.589 1.202a5.988 5.988 0 01-2.031.352 5.988 5.988 0 01-2.031-.352c-.483-.174-.711-.703-.59-1.202L18.75 4.971zm-16.5.52c.99-.203 1.99-.377 3-.52m0 0l2.62 10.726c.122.499-.106 1.028-.589 1.202a5.989 5.989 0 01-2.031.352 5.989 5.989 0 01-2.031-.352c-.483-.174-.711-.703-.59-1.202L5.25 4.971z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </div>
+    </div>
+    <div class="ui-kpi">
+      <div>
+        <p class="ui-kpi-label">Bajas del Año</p>
+        <p class="ui-kpi-value text-amber">{{ kpiBajasAnio() }}</p>
+      </div>
+      <div class="ui-kpi-icon tone-amber">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2.25 6L9 12.75l4.286-4.286a11.948 11.948 0 014.306 6.43l.776 2.898m0 0l3.182-5.511m-3.182 5.51l-5.511-3.181" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- TABLA -->
+  <section class="ui-card">
+    <div class="ui-toolbar">
+      <div class="ui-search">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        <input type="text" [ngModel]="filtroTexto()" (ngModelChange)="filtroTexto.set($event)" placeholder="Buscar por arete, nombre, raza, color, hierro..." />
+      </div>
+      <div class="res-filtros">
+        <select class="res-select" [ngModel]="filtroFinca()" (ngModelChange)="filtroFinca.set($event)" title="Finca">
+          <option [ngValue]="null">Todas las fincas</option>
+          <option *ngFor="let f of fincas()" [ngValue]="f.id_finca">{{ f.nombre_finca }}</option>
+        </select>
+        <select class="res-select" [ngModel]="filtroSexo()" (ngModelChange)="filtroSexo.set($event)" title="Sexo">
+          <option value="">Ambos sexos</option>
+          <option value="H">Hembras</option>
+          <option value="M">Machos</option>
+        </select>
+      </div>
+      <div class="ui-pills">
+        <button type="button" class="ui-pill" [class.active]="filtroEstado() === ''" (click)="filtroEstado.set('')">Todas</button>
+        <button *ngFor="let e of estados" type="button" class="ui-pill" [class.active]="filtroEstado() === e.v" (click)="filtroEstado.set(e.v)">{{ e.t }}s</button>
+      </div>
+    </div>
+
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr>
+            <th>Res</th>
+            <th>Finca</th>
+            <th>Sexo</th>
+            <th>Raza</th>
+            <th>Edad</th>
+            <th>Categoría</th>
+            <th>Peso</th>
+            <th>Estado</th>
+            <th class="col-actions">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="loading() && reses().length === 0"><td colspan="9" class="empty">Cargando reses...</td></tr>
+          <tr *ngIf="!loading() && resesFiltradas().length === 0">
+            <td colspan="9" class="empty">{{ reses().length === 0 ? 'Aún no hay reses registradas.' : 'Ninguna res coincide con los filtros.' }}</td>
+          </tr>
+
+          <tr *ngFor="let r of resesFiltradas()" class="clickable" [class.selected]="editandoId() === r.id_res" (click)="abrirEditar(r)">
+            <td>
+              <div class="cell-strong">{{ r.arete || 'Sin arete' }}</div>
+              <div class="res-sub" *ngIf="r.nombre">{{ r.nombre }}</div>
+            </td>
+            <td>
+              <div>{{ r.nombre_finca || '—' }}</div>
+              <div class="res-sub" *ngIf="r.nombre_propietario">{{ r.nombre_propietario }}</div>
+            </td>
+            <td>
+              <span class="ui-badge" [class.b-purple]="r.sexo === 'H'" [class.b-sky]="r.sexo === 'M'">{{ r.sexo === 'H' ? 'Hembra' : 'Macho' }}</span>
+            </td>
+            <td>{{ r.nombre_raza || '—' }}</td>
+            <td class="cell-num">{{ edad(r.fecha_nacimiento) }}</td>
+            <td>{{ etiqueta(categorias, r.categoria) }}</td>
+            <td class="cell-num">{{ r.peso_actual ? (r.peso_actual | number) + ' kg' : '—' }}</td>
+            <td>
+              <span class="ui-badge" [ngClass]="claseEstado(r.estado)"><span class="dot"></span>{{ etiqueta(estados, r.estado) }}</span>
+            </td>
+            <td class="col-actions" (click)="$event.stopPropagation()">
+              <div class="ui-actions">
+                <button type="button" class="ui-icon-btn h-brand" title="Editar" (click)="abrirEditar(r)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+                <button type="button" class="ui-icon-btn h-rose" title="Eliminar" (click)="eliminar(r)">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- PANEL LATERAL: CREAR / EDITAR -->
+  <div class="drawer-overlay" *ngIf="panelAbierto()" (click)="cerrarPanel()">
+    <section class="drawer-panel" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div>
+          <h2>{{ editandoId() == null ? 'Nueva Res' : identificador(resEditando() || { id_res: editandoId()! }) }}</h2>
+          <p class="drawer-sub" *ngIf="resEditando() as r">
+            {{ r.nombre_finca }} · {{ r.sexo === 'H' ? 'Hembra' : 'Macho' }} · {{ edad(r.fecha_nacimiento) }}
+          </p>
+        </div>
+        <button type="button" class="drawer-close" (click)="cerrarPanel()" title="Cerrar (Esc)">&times;</button>
+      </div>
+
+      <div class="res-tabs" *ngIf="editandoId() != null">
+        <button type="button" [class.active]="pestana() === 'datos'" (click)="pestana.set('datos')">Datos</button>
+        <button type="button" [class.active]="pestana() === 'genealogia'" (click)="pestana.set('genealogia')">
+          Genealogía <span class="res-count" *ngIf="crias().length">{{ crias().length }}</span>
+        </button>
+      </div>
+
+      <div *ngIf="errorMsg()" class="alert danger">{{ errorMsg() }}</div>
+
+      <!-- DATOS -->
+      <form *ngIf="pestana() === 'datos'" class="res-form" (submit)="$event.preventDefault(); guardar()">
+        <p class="res-section full">Identificación</p>
+
+        <label class="res-field full">
+          <span>Finca *</span>
+          <select name="finca" [ngModel]="form().id_finca" (ngModelChange)="actualizarCampo('id_finca', $event)" [disabled]="guardando()">
+            <option [ngValue]="null" disabled>Seleccione la finca...</option>
+            <option *ngFor="let f of fincas()" [ngValue]="f.id_finca">{{ f.nombre_finca }}</option>
+          </select>
+        </label>
+
+        <label class="res-field">
+          <span>Arete / Chapeta</span>
+          <input type="text" name="arete" maxlength="40" placeholder="Ej. 0457"
+                 [ngModel]="form().arete" (ngModelChange)="actualizarCampo('arete', $event)" [disabled]="guardando()" />
+        </label>
+
+        <label class="res-field">
+          <span>Nombre</span>
+          <input type="text" name="nombre" maxlength="80" placeholder="Ej. Lucera"
+                 [ngModel]="form().nombre" (ngModelChange)="actualizarCampo('nombre', $event)" [disabled]="guardando()" />
+        </label>
+
+        <div class="res-field">
+          <span>Sexo *</span>
+          <div class="res-segment">
+            <button type="button" [class.active]="form().sexo === 'H'" (click)="actualizarCampo('sexo', 'H')" [disabled]="guardando()">Hembra</button>
+            <button type="button" [class.active]="form().sexo === 'M'" (click)="actualizarCampo('sexo', 'M')" [disabled]="guardando()">Macho</button>
+          </div>
+        </div>
+
+        <label class="res-field">
+          <span>Raza</span>
+          <select name="raza" [ngModel]="form().id_raza" (ngModelChange)="actualizarCampo('id_raza', $event)" [disabled]="guardando()">
+            <option [ngValue]="null">Sin especificar</option>
+            <option *ngFor="let r of razas()" [ngValue]="r.id">{{ r.nombre }}</option>
+          </select>
+        </label>
+
+        <label class="res-field">
+          <span>Fecha de nacimiento</span>
+          <input type="date" name="nacimiento"
+                 [ngModel]="form().fecha_nacimiento" (ngModelChange)="actualizarCampo('fecha_nacimiento', $event)" [disabled]="guardando()" />
+        </label>
+
+        <label class="res-field">
+          <span>Categoría</span>
+          <select name="categoria" [ngModel]="form().categoria" (ngModelChange)="actualizarCampo('categoria', $event)" [disabled]="guardando()">
+            <option value="">Sin especificar</option>
+            <option *ngFor="let c of categoriasPorSexo()" [value]="c.v">{{ c.t }}</option>
+          </select>
+        </label>
+
+        <label class="res-field">
+          <span>Propósito</span>
+          <select name="proposito" [ngModel]="form().proposito" (ngModelChange)="actualizarCampo('proposito', $event)" [disabled]="guardando()">
+            <option value="">Sin especificar</option>
+            <option *ngFor="let p of propositos" [value]="p.v">{{ p.t }}</option>
+          </select>
+        </label>
+
+        <label class="res-field">
+          <span>Peso actual (kg)</span>
+          <input type="number" name="peso" min="0" max="5000" step="0.5" placeholder="Ej. 380"
+                 [ngModel]="form().peso_actual" (ngModelChange)="actualizarCampo('peso_actual', $event)" [disabled]="guardando()" />
+        </label>
+
+        <label class="res-field">
+          <span>Color</span>
+          <input type="text" name="color" maxlength="40" placeholder="Ej. Blanco, Rojo, Pinto"
+                 [ngModel]="form().color" (ngModelChange)="actualizarCampo('color', $event)" [disabled]="guardando()" />
+        </label>
+
+        <label class="res-field">
+          <span>Hierro / Marca</span>
+          <input type="text" name="hierro" maxlength="40" placeholder="Marca del hierro"
+                 [ngModel]="form().hierro" (ngModelChange)="actualizarCampo('hierro', $event)" [disabled]="guardando()" />
+        </label>
+
+        <p class="res-section full">Origen y genealogía</p>
+
+        <label class="res-field">
+          <span>Origen</span>
+          <select name="origen" [ngModel]="form().origen" (ngModelChange)="actualizarCampo('origen', $event)" [disabled]="guardando()">
+            <option value="nacida">Nacida en la finca</option>
+            <option value="comprada">Comprada</option>
+          </select>
+        </label>
+
+        <label class="res-field">
+          <span>Fecha de ingreso</span>
+          <input type="date" name="ingreso"
+                 [ngModel]="form().fecha_ingreso" (ngModelChange)="actualizarCampo('fecha_ingreso', $event)" [disabled]="guardando()" />
+        </label>
+
+        <label class="res-field">
+          <span>Madre</span>
+          <select name="madre" [ngModel]="form().id_madre" (ngModelChange)="actualizarCampo('id_madre', $event)" [disabled]="guardando()">
+            <option [ngValue]="null">Desconocida / externa</option>
+            <option *ngFor="let m of madresPosibles()" [ngValue]="m.id_res">{{ identificador(m) }}</option>
+          </select>
+        </label>
+
+        <label class="res-field">
+          <span>Padre</span>
+          <select name="padre" [ngModel]="form().id_padre" (ngModelChange)="actualizarCampo('id_padre', $event)" [disabled]="guardando()">
+            <option [ngValue]="null">Desconocido / externo</option>
+            <option *ngFor="let p of padresPosibles()" [ngValue]="p.id_res">{{ identificador(p) }}</option>
+          </select>
+        </label>
+
+        <p class="res-section full">Estado</p>
+
+        <label class="res-field" [class.full]="form().estado === 'activa'">
+          <span>Estado</span>
+          <select name="estado" [ngModel]="form().estado" (ngModelChange)="actualizarCampo('estado', $event)" [disabled]="guardando()">
+            <option *ngFor="let e of estados" [value]="e.v">{{ e.t }}</option>
+          </select>
+        </label>
+
+        <ng-container *ngIf="form().estado !== 'activa'">
+          <label class="res-field">
+            <span>Fecha de baja</span>
+            <input type="date" name="baja"
+                   [ngModel]="form().fecha_baja" (ngModelChange)="actualizarCampo('fecha_baja', $event)" [disabled]="guardando()" />
+          </label>
+          <label class="res-field full">
+            <span>Motivo / detalle</span>
+            <input type="text" name="motivo" maxlength="300" placeholder="Ej. Vendida a subasta de Chitré"
+                   [ngModel]="form().motivo_baja" (ngModelChange)="actualizarCampo('motivo_baja', $event)" [disabled]="guardando()" />
+          </label>
+        </ng-container>
+
+        <label class="res-field full">
+          <span>Notas</span>
+          <textarea name="notas" rows="3" maxlength="1000" placeholder="Observaciones..."
+                    [ngModel]="form().notas" (ngModelChange)="actualizarCampo('notas', $event)" [disabled]="guardando()"></textarea>
+        </label>
+
+        <div class="res-actions full">
+          <button type="submit" class="ui-btn-brand" [disabled]="guardando() || !form().id_finca || !form().sexo">
+            {{ guardando() ? 'Guardando...' : (editandoId() == null ? 'Registrar Res' : 'Guardar Cambios') }}
+          </button>
+          <button type="button" class="res-cancel" (click)="cerrarPanel()" [disabled]="guardando()">Cancelar</button>
+        </div>
+      </form>
+
+      <!-- GENEALOGÍA -->
+      <div *ngIf="pestana() === 'genealogia' && resEditando() as r" class="res-gen">
+        <div class="res-gen-padres">
+          <button type="button" class="res-gen-card" [disabled]="!r.id_madre" (click)="irARes(r.id_madre)">
+            <span class="res-gen-label">Madre</span>
+            <span class="res-gen-name">{{ r.id_madre ? (r.arete_madre || r.nombre_madre || 'Res #' + r.id_madre) : 'Desconocida' }}</span>
+          </button>
+          <button type="button" class="res-gen-card" [disabled]="!r.id_padre" (click)="irARes(r.id_padre)">
+            <span class="res-gen-label">Padre</span>
+            <span class="res-gen-name">{{ r.id_padre ? (r.arete_padre || r.nombre_padre || 'Res #' + r.id_padre) : 'Desconocido' }}</span>
+          </button>
+        </div>
+
+        <p class="res-section">Crías ({{ crias().length }})</p>
+        <p class="res-sub" *ngIf="crias().length === 0">No tiene crías registradas.</p>
+        <button type="button" class="res-gen-row" *ngFor="let c of crias()" (click)="irARes(c.id_res)">
+          <span class="cell-strong">{{ identificador(c) }}</span>
+          <span class="res-sub">{{ c.sexo === 'H' ? 'Hembra' : 'Macho' }} · {{ edad(c.fecha_nacimiento) }} · {{ etiqueta(estados, c.estado) }}</span>
+        </button>
+      </div>
+    </section>
+  </div>
+</div>

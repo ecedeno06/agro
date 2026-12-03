@@ -1,0 +1,384 @@
+import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { environment } from '../../../environments/environment';
+
+export interface Res {
+  id_res: number;
+  id_finca: number;
+  nombre_finca?: string | null;
+  nombre_propietario?: string | null;
+  arete?: string | null;
+  nombre?: string | null;
+  sexo: 'M' | 'H';
+  id_raza?: number | null;
+  nombre_raza?: string | null;
+  fecha_nacimiento?: string | null;
+  categoria?: string | null;
+  proposito?: string | null;
+  color?: string | null;
+  hierro?: string | null;
+  id_madre?: number | null;
+  id_padre?: number | null;
+  arete_madre?: string | null;
+  nombre_madre?: string | null;
+  arete_padre?: string | null;
+  nombre_padre?: string | null;
+  peso_actual?: number | null;
+  origen: string;
+  fecha_ingreso?: string | null;
+  estado: string;
+  fecha_baja?: string | null;
+  motivo_baja?: string | null;
+  notas?: string | null;
+  total_crias?: number;
+}
+
+interface Cria { id_res: number; arete?: string | null; nombre?: string | null; sexo: 'M' | 'H'; fecha_nacimiento?: string | null; estado: string; }
+interface FincaOpcion { id_finca: number; nombre_finca: string; }
+interface Raza { id: number; nombre: string; activo: boolean; }
+
+interface FormRes {
+  id_finca: number | null;
+  arete: string;
+  nombre: string;
+  sexo: 'M' | 'H' | '';
+  id_raza: number | null;
+  fecha_nacimiento: string;
+  categoria: string;
+  proposito: string;
+  color: string;
+  hierro: string;
+  id_madre: number | null;
+  id_padre: number | null;
+  peso_actual: number | null;
+  origen: string;
+  fecha_ingreso: string;
+  estado: string;
+  fecha_baja: string;
+  motivo_baja: string;
+  notas: string;
+}
+
+type Pestana = 'datos' | 'genealogia';
+
+/**
+ * CRUD de reses (ganado bovino) del asociado. El backend acota las reses
+ * a las fincas visibles para el rol activo.
+ */
+@Component({
+  selector: 'app-mis-reses',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './mis-reses.component.html',
+  styleUrls: ['./mis-reses.component.scss']
+})
+export class MisResesComponent implements OnInit {
+  private readonly apiUrl = `${environment.apiUrl}/reses`;
+
+  readonly categorias = [
+    { v: 'ternero', t: 'Ternero' }, { v: 'ternera', t: 'Ternera' },
+    { v: 'novillo', t: 'Novillo' }, { v: 'novilla', t: 'Novilla' },
+    { v: 'vaca', t: 'Vaca' }, { v: 'toro', t: 'Toro' }, { v: 'buey', t: 'Buey' }
+  ];
+  readonly propositos = [
+    { v: 'carne', t: 'Carne' }, { v: 'leche', t: 'Leche' },
+    { v: 'doble', t: 'Doble propósito' }, { v: 'reproduccion', t: 'Reproducción' }
+  ];
+  readonly estados = [
+    { v: 'activa', t: 'Activa' }, { v: 'vendida', t: 'Vendida' }, { v: 'muerta', t: 'Muerta' },
+    { v: 'robada', t: 'Robada' }, { v: 'trasladada', t: 'Trasladada' }
+  ];
+
+  reses = signal<Res[]>([]);
+  fincas = signal<FincaOpcion[]>([]);
+  razas = signal<Raza[]>([]);
+  loading = signal(false);
+  guardando = signal(false);
+  errorMsg = signal('');
+  successMsg = signal('');
+
+  filtroTexto = signal('');
+  filtroEstado = signal<string>('activa');
+  filtroFinca = signal<number | null>(null);
+  filtroSexo = signal<'' | 'M' | 'H'>('');
+
+  panelAbierto = signal(false);
+  pestana = signal<Pestana>('datos');
+  editandoId = signal<number | null>(null);
+  form = signal<FormRes>(this.formVacio());
+  crias = signal<Cria[]>([]);
+
+  /** Reses en el alcance (sin filtro de estado) para KPIs. */
+  private activas = computed(() => this.reses().filter(r => r.estado === 'activa'));
+  kpiActivas = computed(() => this.activas().length);
+  kpiHembras = computed(() => this.activas().filter(r => r.sexo === 'H').length);
+  kpiMachos = computed(() => this.activas().filter(r => r.sexo === 'M').length);
+  kpiPesoPromedio = computed(() => {
+    const pesos = this.activas().map(r => Number(r.peso_actual)).filter(p => p > 0);
+    return pesos.length ? Math.round(pesos.reduce((s, p) => s + p, 0) / pesos.length) : 0;
+  });
+  kpiBajasAnio = computed(() => {
+    const anio = String(new Date().getFullYear());
+    return this.reses().filter(r => r.estado !== 'activa' && (r.fecha_baja || '').startsWith(anio)).length;
+  });
+
+  resesFiltradas = computed(() => {
+    const t = this.normalizar(this.filtroTexto());
+    const est = this.filtroEstado();
+    const finca = this.filtroFinca();
+    const sexo = this.filtroSexo();
+    return this.reses().filter(r => {
+      if (est && r.estado !== est) return false;
+      if (finca != null && Number(r.id_finca) !== finca) return false;
+      if (sexo && r.sexo !== sexo) return false;
+      if (!t) return true;
+      return [r.arete, r.nombre, r.nombre_finca, r.nombre_raza, r.color, r.hierro, String(r.id_res)]
+        .some(v => this.normalizar(v || '').includes(t));
+    });
+  });
+
+  resEditando = computed(() => {
+    const id = this.editandoId();
+    return id == null ? null : this.reses().find(r => r.id_res === id) || null;
+  });
+
+  /** Candidatas a madre/padre: del mismo sexo requerido y distintas de la res editada. */
+  madresPosibles = computed(() => this.reses().filter(r => r.sexo === 'H' && r.id_res !== this.editandoId()));
+  padresPosibles = computed(() => this.reses().filter(r => r.sexo === 'M' && r.id_res !== this.editandoId()));
+
+  ngOnInit(): void {
+    this.cargar();
+    this.cargarFincas();
+    this.cargarRazas();
+  }
+
+  private headers(): Record<string, string> {
+    const token = localStorage.getItem('agro_session_token');
+    return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  }
+
+  private normalizar(v: string): string {
+    return v.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  }
+
+  private formVacio(): FormRes {
+    const fincas = this.fincas?.() || [];
+    return {
+      id_finca: this.filtroFinca?.() ?? (fincas.length === 1 ? fincas[0].id_finca : null),
+      arete: '', nombre: '', sexo: '', id_raza: null, fecha_nacimiento: '',
+      categoria: '', proposito: '', color: '', hierro: '',
+      id_madre: null, id_padre: null, peso_actual: null,
+      origen: 'nacida', fecha_ingreso: '', estado: 'activa', fecha_baja: '', motivo_baja: '', notas: ''
+    };
+  }
+
+  async cargar(): Promise<void> {
+    this.loading.set(true);
+    this.errorMsg.set('');
+    try {
+      const res = await fetch(this.apiUrl, { headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudieron cargar las reses.');
+      this.reses.set((Array.isArray(data) ? data : []).map((r: any) => ({
+        ...r,
+        id_res: Number(r.id_res),
+        id_finca: Number(r.id_finca),
+        id_raza: r.id_raza != null ? Number(r.id_raza) : null,
+        id_madre: r.id_madre != null ? Number(r.id_madre) : null,
+        id_padre: r.id_padre != null ? Number(r.id_padre) : null,
+        peso_actual: r.peso_actual != null ? Number(r.peso_actual) : null,
+        total_crias: Number(r.total_crias || 0)
+      })));
+    } catch (e: any) {
+      this.errorMsg.set(e.message || 'Error de conexión.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private async cargarFincas(): Promise<void> {
+    try {
+      const res = await fetch(`${environment.apiUrl}/fincas`, { headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(data)) return;
+      this.fincas.set(data
+        .map((f: any) => ({ id_finca: Number(f.id_finca), nombre_finca: f.nombre_finca || `Finca #${f.id_finca}` }))
+        .sort((a: FincaOpcion, b: FincaOpcion) => a.nombre_finca.localeCompare(b.nombre_finca)));
+    } catch { /* el selector quedará vacío */ }
+  }
+
+  private async cargarRazas(): Promise<void> {
+    try {
+      const res = await fetch(`${environment.apiUrl}/razas?activas=1`, { headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data)) this.razas.set(data.map((r: any) => ({ ...r, id: Number(r.id) })));
+    } catch { /* sin catálogo de razas */ }
+  }
+
+  // ---------- Presentación ----------
+
+  etiqueta(lista: { v: string; t: string }[], valor?: string | null): string {
+    return lista.find(x => x.v === valor)?.t || '—';
+  }
+
+  claseEstado(estado: string): string {
+    switch (estado) {
+      case 'activa': return 'b-emerald';
+      case 'vendida': return 'b-sky';
+      case 'trasladada': return 'b-indigo';
+      case 'muerta': return 'b-slate';
+      case 'robada': return 'b-amber';
+      default: return 'b-slate';
+    }
+  }
+
+  /** Edad legible a partir de la fecha de nacimiento ("2 a 3 m", "8 m", "15 d"). */
+  edad(fecha?: string | null): string {
+    if (!fecha) return '—';
+    const n = new Date(fecha + 'T00:00:00');
+    const hoy = new Date();
+    let meses = (hoy.getFullYear() - n.getFullYear()) * 12 + (hoy.getMonth() - n.getMonth());
+    if (hoy.getDate() < n.getDate()) meses--;
+    if (meses < 0) return '—';
+    if (meses === 0) return `${Math.max(0, Math.floor((hoy.getTime() - n.getTime()) / 86400000))} d`;
+    const a = Math.floor(meses / 12);
+    const m = meses % 12;
+    return a ? `${a} a${m ? ` ${m} m` : ''}` : `${m} m`;
+  }
+
+  identificador(r: { arete?: string | null; nombre?: string | null; id_res: number }): string {
+    if (r.arete && r.nombre) return `${r.arete} · ${r.nombre}`;
+    return r.arete || r.nombre || `Res #${r.id_res}`;
+  }
+
+  // ---------- Panel ----------
+
+  abrirNuevo(): void {
+    this.editandoId.set(null);
+    this.form.set(this.formVacio());
+    this.crias.set([]);
+    this.pestana.set('datos');
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    this.panelAbierto.set(true);
+  }
+
+  abrirEditar(r: Res): void {
+    this.editandoId.set(r.id_res);
+    this.form.set({
+      id_finca: r.id_finca,
+      arete: r.arete || '',
+      nombre: r.nombre || '',
+      sexo: r.sexo,
+      id_raza: r.id_raza ?? null,
+      fecha_nacimiento: r.fecha_nacimiento || '',
+      categoria: r.categoria || '',
+      proposito: r.proposito || '',
+      color: r.color || '',
+      hierro: r.hierro || '',
+      id_madre: r.id_madre ?? null,
+      id_padre: r.id_padre ?? null,
+      peso_actual: r.peso_actual ?? null,
+      origen: r.origen || 'nacida',
+      fecha_ingreso: r.fecha_ingreso || '',
+      estado: r.estado || 'activa',
+      fecha_baja: r.fecha_baja || '',
+      motivo_baja: r.motivo_baja || '',
+      notas: r.notas || ''
+    });
+    this.crias.set([]);
+    this.pestana.set('datos');
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    this.panelAbierto.set(true);
+    this.cargarCrias(r.id_res);
+  }
+
+  private async cargarCrias(id: number): Promise<void> {
+    try {
+      const res = await fetch(`${this.apiUrl}/${id}`, { headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (res.ok && this.editandoId() === id) this.crias.set(Array.isArray(data?.crias) ? data.crias : []);
+    } catch { /* sin crías */ }
+  }
+
+  /** Abre la ficha de un pariente o cría desde la pestaña de genealogía. */
+  irARes(id?: number | null): void {
+    const r = id != null ? this.reses().find(x => x.id_res === Number(id)) : null;
+    if (r) this.abrirEditar(r);
+  }
+
+  cerrarPanel(): void {
+    if (this.guardando()) return;
+    this.panelAbierto.set(false);
+    this.editandoId.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.panelAbierto()) this.cerrarPanel();
+  }
+
+  actualizarCampo<K extends keyof FormRes>(campo: K, valor: FormRes[K]): void {
+    const f = { ...this.form(), [campo]: valor };
+    // La categoría depende del sexo: se limpia si deja de corresponder.
+    if (campo === 'sexo' && f.categoria) {
+      const hembra = ['ternera', 'novilla', 'vaca'];
+      const macho = ['ternero', 'novillo', 'toro', 'buey'];
+      if ((valor === 'H' && macho.includes(f.categoria)) || (valor === 'M' && hembra.includes(f.categoria))) f.categoria = '';
+    }
+    this.form.set(f);
+  }
+
+  categoriasPorSexo(): { v: string; t: string }[] {
+    const s = this.form().sexo;
+    if (s === 'H') return this.categorias.filter(c => ['ternera', 'novilla', 'vaca'].includes(c.v));
+    if (s === 'M') return this.categorias.filter(c => ['ternero', 'novillo', 'toro', 'buey'].includes(c.v));
+    return this.categorias;
+  }
+
+  async guardar(): Promise<void> {
+    const f = this.form();
+    if (!f.id_finca) { this.errorMsg.set('Seleccione la finca.'); return; }
+    if (!f.sexo) { this.errorMsg.set('Seleccione el sexo.'); return; }
+
+    this.guardando.set(true);
+    this.errorMsg.set('');
+    const id = this.editandoId();
+    try {
+      const res = await fetch(id == null ? this.apiUrl : `${this.apiUrl}/${id}`, {
+        method: id == null ? 'POST' : 'PUT',
+        headers: this.headers(),
+        body: JSON.stringify(f)
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo guardar la res.');
+      await this.cargar();
+      this.successMsg.set(data?.message || 'Res guardada.');
+      this.guardando.set(false);
+      this.cerrarPanel();
+    } catch (e: any) {
+      this.errorMsg.set(e.message || 'Error de conexión.');
+      this.guardando.set(false);
+    }
+  }
+
+  async eliminar(r: Res): Promise<void> {
+    const extra = (r.total_crias || 0) > 0
+      ? `\n\nTiene ${r.total_crias} cría(s) registradas: no podrá eliminarse; cambie su estado (vendida, muerta...).`
+      : '';
+    if (!confirm(`¿Eliminar definitivamente la res "${this.identificador(r)}"?${extra}`)) return;
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    try {
+      const res = await fetch(`${this.apiUrl}/${r.id_res}`, { method: 'DELETE', headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo eliminar la res.');
+      await this.cargar();
+      this.successMsg.set('Res eliminada.');
+    } catch (e: any) {
+      this.errorMsg.set(e.message || 'Error de conexión.');
+    }
+  }
+}
