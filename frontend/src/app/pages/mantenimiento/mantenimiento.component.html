@@ -162,7 +162,7 @@
       <div class="alert danger" *ngIf="errorMsg()">{{ errorMsg() }}</div>
 
       <form (ngSubmit)="guardarMenuForm()" style="margin-top: 1.25rem;">
-        <div class="horizontal-form-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)) auto;">
+        <div class="horizontal-form-grid" style="grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)) auto;">
 
 
           <label class="form-field">
@@ -751,7 +751,7 @@
       <!-- GRID DE ÍCONOS EXISTENTES DEL PROYECTO -->
       <h4 style="font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.85rem;">Íconos Disponibles en /assets/icons</h4>
       
-      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 1rem;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr)); gap: 1rem;">
         <div 
           *ngFor="let ico of iconosProyectoList()" 
           (click)="seleccionarIconoModal(ico.ruta)"

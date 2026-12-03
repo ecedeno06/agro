@@ -272,7 +272,7 @@ select option {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   gap: 14px;
   margin-bottom: 20px;
 }
@@ -527,3 +527,76 @@ td strong, td b { font-weight: 500; }
 .ui-icon-btn.h-brand:hover { color: var(--brand-600); background: var(--brand-50); }
 .ui-icon-btn.h-sky:hover { color: #0284c7; background: rgba(14, 165, 233, 0.1); }
 .ui-icon-btn.h-rose:hover { color: #e11d48; background: rgba(244, 63, 94, 0.1); }
+
+/* =========================================================
+   ANTI-DESBORDE GLOBAL: nada debe salirse de la pantalla,
+   sea cual sea el ancho. Lo que no quepa se ajusta (wrap) o
+   hace scroll dentro de su propio contenedor, nunca la página.
+   ========================================================= */
+html, body { max-width: 100%; overflow-x: hidden; }
+
+img, video, canvas, iframe { max-width: 100%; }
+
+/* Cajas de contenido: pueden encogerse dentro de flex/grid */
+section,
+form,
+.glass-card,
+[class*="-card"],
+[class*="-container"],
+[class*="-section"],
+[class*="-content"],
+[class*="-field"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Encabezados, barras de acciones y toolbars: si no caben, bajan de línea */
+[class*="header"]:not(.topbar):not(.drawer-header),
+[class*="-actions"]:not(.topbar-actions),
+[class*="toolbar"],
+[class*="-tabs"],
+.tabs,
+.flex-header {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+}
+.drawer-panel .drawer-header > div { min-width: 0; flex: 1 1 auto; }
+
+/* Botones e inputs nunca más anchos que su contenedor */
+button, .btn, [class*="-btn"] { max-width: 100%; }
+input, select, textarea { max-width: 100%; min-width: 0; }
+
+/* Tablas: scroll horizontal dentro de su contenedor, nunca en la página */
+[class*="table-scroll"],
+[class*="table-wrap"],
+[class*="table-container"],
+.ui-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+td, th { overflow-wrap: break-word; }
+
+/* Columna de acciones (última celda con botones) siempre visible:
+   queda fija a la derecha mientras la tabla se desplaza. */
+table:has(> tbody > tr > td:last-child button) > thead > tr > th:last-child,
+table > tbody > tr > td:last-child:has(button) {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--surface-color);
+  box-shadow: -8px 0 8px -8px rgba(15, 23, 42, 0.12);
+}
+table:has(> tbody > tr > td:last-child button) > thead > tr > th:last-child {
+  z-index: 2;
+  background: var(--surface-raised);
+}
+
+/* Pantallas angostas */
+@media (max-width: 640px) {
+  .ui-kpi-grid { grid-template-columns: minmax(0, 1fr); }
+  .ui-page-head h1 { font-size: 1.25rem; }
+  .ui-page-head > button, .ui-page-head > .ui-btn-brand { width: 100%; }
+  .ui-toolbar .ui-search { max-width: 100%; flex-basis: 100%; }
+  .drawer-overlay > .drawer-panel.drawer-panel { padding: 16px; }
+}
