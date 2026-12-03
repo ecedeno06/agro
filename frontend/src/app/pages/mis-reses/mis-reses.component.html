@@ -65,21 +65,9 @@
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
         <input type="text" [ngModel]="filtroTexto()" (ngModelChange)="filtroTexto.set($event)" placeholder="Buscar por arete, nombre, raza, color, hierro..." />
       </div>
-      <div class="res-filtros">
-        <select class="res-select" [ngModel]="filtroFinca()" (ngModelChange)="filtroFinca.set($event)" title="Finca">
-          <option [ngValue]="null">Todas las fincas</option>
-          <option *ngFor="let f of fincas()" [ngValue]="f.id_finca">{{ f.nombre_finca }}</option>
-        </select>
-        <select class="res-select" [ngModel]="filtroSexo()" (ngModelChange)="filtroSexo.set($event)" title="Sexo">
-          <option value="">Ambos sexos</option>
-          <option value="H">Hembras</option>
-          <option value="M">Machos</option>
-        </select>
-      </div>
-      <div class="ui-pills">
-        <button type="button" class="ui-pill" [class.active]="filtroEstado() === ''" (click)="filtroEstado.set('')">Todas</button>
-        <button *ngFor="let e of estados" type="button" class="ui-pill" [class.active]="filtroEstado() === e.v" (click)="filtroEstado.set(e.v)">{{ e.t }}s</button>
-      </div>
+      <button type="button" class="ui-filter-clear" *ngIf="filtrosActivos()" (click)="limpiarFiltros()">
+        Limpiar filtros ({{ filtrosActivos() }})
+      </button>
     </div>
 
     <div class="ui-table-wrap">
@@ -96,6 +84,54 @@
             <th>Gastos</th>
             <th>Estado</th>
             <th class="col-actions">Acciones</th>
+          </tr>
+          <tr class="ui-filter-row">
+            <th><input class="ui-col-filter" type="text" placeholder="Arete, nombre, #" [ngModel]="fRes()" (ngModelChange)="fRes.set($event)" /></th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="filtroFinca()" (ngModelChange)="filtroFinca.set($event)">
+                <option [ngValue]="null">Todas</option>
+                <option *ngFor="let f of fincas()" [ngValue]="f.id_finca">{{ f.nombre_finca }}</option>
+              </select>
+            </th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="filtroSexo()" (ngModelChange)="filtroSexo.set($event)">
+                <option value="">Todos</option>
+                <option value="H">Hembra</option>
+                <option value="M">Macho</option>
+              </select>
+            </th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="fRaza()" (ngModelChange)="fRaza.set($event)">
+                <option [ngValue]="null">Todas</option>
+                <option *ngFor="let r of razas()" [ngValue]="r.id">{{ r.nombre }}</option>
+              </select>
+            </th>
+            <th><input class="ui-col-filter" type="text" placeholder="Ej. 2 a" [ngModel]="fEdad()" (ngModelChange)="fEdad.set($event)" title="Coincide con el texto de la edad: '2 a', '8 m'..." /></th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="fCategoria()" (ngModelChange)="fCategoria.set($event)">
+                <option value="">Todas</option>
+                <option *ngFor="let c of categorias" [value]="c.v">{{ c.t }}</option>
+              </select>
+            </th>
+            <th><input class="ui-col-filter" type="text" placeholder=">400, 300-450" [ngModel]="fPeso()" (ngModelChange)="fPeso.set($event)" title="Peso en kg: 400, >400, <400, 300-450" /></th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="fGastos()" (ngModelChange)="fGastos.set($event)">
+                <option value="">Todos</option>
+                <option value="con">Con gastos</option>
+                <option value="sin">Sin gastos</option>
+              </select>
+            </th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="filtroEstado()" (ngModelChange)="filtroEstado.set($event)">
+                <option value="">Todos</option>
+                <option *ngFor="let e of estados" [value]="e.v">{{ e.t }}</option>
+              </select>
+            </th>
+            <th class="col-actions">
+              <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" [disabled]="!filtrosActivos()" (click)="limpiarFiltros()">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              </button>
+            </th>
           </tr>
         </thead>
         <tbody>

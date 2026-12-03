@@ -477,6 +477,44 @@ td strong, td b { font-weight: 500; }
   padding: 0.75rem 1rem; font-size: 11px; font-weight: 700; color: var(--text-muted);
   text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; user-select: none;
 }
+/* Filtros por columna: segunda fila del <thead> con un control dentro de cada columna */
+.ui-table thead tr.ui-filter-row { border-bottom: 1px solid var(--border-color); }
+.ui-table thead tr.ui-filter-row th {
+  padding: 0.4rem 0.5rem 0.55rem;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.ui-table thead tr.ui-filter-row th.col-actions { text-align: center; }
+.ui-col-filter {
+  width: 100%;
+  min-width: 5.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 400;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.ui-col-filter::placeholder { color: var(--text-muted); opacity: 0.75; }
+.ui-col-filter:focus { border-color: var(--brand-600); box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.15); }
+.ui-filter-clear {
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-color);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ui-filter-clear:hover { color: var(--brand-700); border-color: var(--brand-600); }
 .ui-table th.sortable { cursor: pointer; }
 .ui-table th.sortable:hover { color: var(--text-main); }
 .ui-table td { padding: 0.75rem 1rem; color: var(--text-main); vertical-align: middle; }

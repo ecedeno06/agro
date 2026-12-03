@@ -140,6 +140,19 @@ export class MisResesComponent implements OnInit {
   filtroEstado = signal<string>('activa');
   filtroFinca = signal<number | null>(null);
   filtroSexo = signal<'' | 'M' | 'H'>('');
+  // Filtros por columna (en la fila de filtros del encabezado)
+  fRes = signal('');
+  fRaza = signal<number | null>(null);
+  fEdad = signal('');
+  fCategoria = signal('');
+  fPeso = signal('');
+  fGastos = signal<'' | 'con' | 'sin'>('');
+
+  filtrosActivos = computed(() =>
+    [this.fRes(), this.filtroFinca() != null, this.filtroSexo(), this.fRaza() != null, this.fEdad(),
+     this.fCategoria(), this.fPeso(), this.fGastos(), this.filtroEstado(), this.filtroTexto()]
+      .filter(Boolean).length
+  );
 
   panelAbierto = signal(false);
   pestana = signal<Pestana>('datos');
@@ -202,15 +215,66 @@ export class MisResesComponent implements OnInit {
     const est = this.filtroEstado();
     const finca = this.filtroFinca();
     const sexo = this.filtroSexo();
+    const fr = this.normalizar(this.fRes());
+    const raza = this.fRaza();
+    const fe = this.normalizar(this.fEdad());
+    const cat = this.fCategoria();
+    const peso = this.rangoNumerico(this.fPeso());
+    const gastos = this.fGastos();
     return this.reses().filter(r => {
       if (est && r.estado !== est) return false;
       if (finca != null && Number(r.id_finca) !== finca) return false;
       if (sexo && r.sexo !== sexo) return false;
+      if (fr && ![r.arete, r.nombre, '#' + r.id_res, String(r.id_res)].some(v => this.normalizar(v || '').includes(fr))) return false;
+      if (raza != null && r.id_raza !== raza) return false;
+      if (fe && !this.normalizar(this.edad(r.fecha_nacimiento)).includes(fe)) return false;
+      if (cat && r.categoria !== cat) return false;
+      if (peso && !this.enRango(r.peso_actual, peso)) return false;
+      if (gastos === 'con' && !(r.total_gastos || 0)) return false;
+      if (gastos === 'sin' && (r.total_gastos || 0) > 0) return false;
       if (!t) return true;
       return [r.arete, r.nombre, r.nombre_finca, r.nombre_raza, r.color, r.hierro, String(r.id_res)]
         .some(v => this.normalizar(v || '').includes(t));
     });
   });
+
+  /**
+   * Interpreta el filtro numérico: "400" (exacto aprox. ±0.5), ">400", "<400", ">=400", "<=400" o "300-450".
+   */
+  private rangoNumerico(v: string): { min: number; max: number } | null {
+    const s = (v || '').replace(/\s|kg/gi, '').replace(',', '.');
+    if (!s) return null;
+    let m = s.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/);
+    if (m) return { min: Math.min(+m[1], +m[2]), max: Math.max(+m[1], +m[2]) };
+    m = s.match(/^(>=|<=|>|<)?(\d+(?:\.\d+)?)$/);
+    if (!m) return null;
+    const n = +m[2];
+    switch (m[1]) {
+      case '>': return { min: n + 1e-9, max: Infinity };
+      case '>=': return { min: n, max: Infinity };
+      case '<': return { min: -Infinity, max: n - 1e-9 };
+      case '<=': return { min: -Infinity, max: n };
+      default: return { min: n - 0.5, max: n + 0.5 };
+    }
+  }
+
+  private enRango(valor: number | null | undefined, r: { min: number; max: number }): boolean {
+    if (valor == null) return false;
+    return valor >= r.min && valor <= r.max;
+  }
+
+  limpiarFiltros(): void {
+    this.filtroTexto.set('');
+    this.filtroEstado.set('');
+    this.filtroFinca.set(null);
+    this.filtroSexo.set('');
+    this.fRes.set('');
+    this.fRaza.set(null);
+    this.fEdad.set('');
+    this.fCategoria.set('');
+    this.fPeso.set('');
+    this.fGastos.set('');
+  }
 
   resEditando = computed(() => {
     const id = this.editandoId();
@@ -288,10 +352,7 @@ export class MisResesComponent implements OnInit {
     const i = lista.findIndex(x => x.id_res === r.id_res);
     this.reses.set(i >= 0 ? lista.map(x => (x.id_res === r.id_res ? r : x)) : [r, ...lista]);
 
-    if (this.filtroEstado() && this.filtroEstado() !== r.estado) this.filtroEstado.set('');
-    if (this.filtroFinca() != null && this.filtroFinca() !== r.id_finca) this.filtroFinca.set(null);
-    if (this.filtroSexo() && this.filtroSexo() !== r.sexo) this.filtroSexo.set('');
-    if (this.filtroTexto()) this.filtroTexto.set('');
+    if (!this.resesFiltradas().some(x => x.id_res === r.id_res)) this.limpiarFiltros();
 
     this.resaltadaId.set(r.id_res);
     clearTimeout(this.resaltadoTimer);
