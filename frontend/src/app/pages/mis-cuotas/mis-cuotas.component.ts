@@ -79,6 +79,24 @@ export class MisCuotasComponent implements OnInit {
   @HostListener('document:keydown.escape')
   onEscape(): void {
     if (this.panelPago()) this.cerrarPago();
+    else if (this.mesDetalle()) this.mesDetalle.set(null);
+  }
+
+  // ---------- Detalle de un mes ----------
+  mesDetalle = signal<MesCuota | null>(null);
+
+  /** Pagos que cubrieron el mes, con el monto aplicado de cada uno. */
+  pagosDelMes = computed(() => {
+    const m = this.mesDetalle();
+    const pagos = this.estado()?.pagos_detalle || [];
+    return (m?.aplicaciones || []).map(a => ({
+      aplicado: a.monto,
+      pago: pagos.find(p => String(p.id_pago) === String(a.id_pago)) || null
+    }));
+  });
+
+  verMes(m: MesCuota): void {
+    this.mesDetalle.set(m);
   }
 
   private async cargarCapitulos(): Promise<void> {

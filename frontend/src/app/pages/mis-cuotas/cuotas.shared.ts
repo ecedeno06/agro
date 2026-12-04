@@ -10,6 +10,8 @@ export interface MesCuota {
   saldo: number;
   vencimiento: string;
   estado: 'pagado' | 'adelantado' | 'parcial' | 'parcial_vencido' | 'vencido' | 'por_vencer' | 'futuro' | 'sin_cuota';
+  /** Pagos aplicados a este mes: id del pago y monto tomado de él. */
+  aplicaciones?: { id_pago: number | string; monto: number }[];
 }
 
 export interface PagoCuota {
@@ -85,7 +87,7 @@ export const ESTADO_PAGO: Record<string, { t: string; b: string }> = {
   anulado: { t: 'Anulado', b: 'b-slate' }
 };
 
-export const metodoTexto = (v: string) => METODOS_PAGO.find(m => m.v === v)?.t || v;
+export const metodoTexto = (v: string) => METODOS_PAGO.find(m => m.v === String(v || '').toLowerCase())?.t || v;
 export const mesTexto = (anio: number, mes: number) => `${MESES[mes - 1]} ${anio}`;
 
 export function authHeaders(): Record<string, string> {

@@ -105,7 +105,8 @@
         </div>
 
         <div class="mc-meses">
-          <div class="mc-mes" *ngFor="let m of mesesDelAnio()" [ngClass]="'st-' + estadoMesInfo(m).c">
+          <div class="mc-mes mc-mes-click" *ngFor="let m of mesesDelAnio()" [ngClass]="'st-' + estadoMesInfo(m).c"
+               (click)="verMes(m)" title="Ver los pagos aplicados a este mes">
             <div class="mc-mes-top">
               <span class="mc-mes-nombre">{{ mesesLargo[m.mes - 1] }}</span>
               <span class="mc-mes-estado">{{ estadoMesInfo(m).t }}</span>
@@ -118,7 +119,7 @@
               <span>Vence {{ m.vencimiento.slice(8, 10) }}/{{ m.vencimiento.slice(5, 7) }}</span>
               <span *ngIf="m.mora" class="mc-mora">+ mora {{ m.mora | number:'1.2-2' }}</span>
             </div>
-            <button type="button" class="mc-mes-pagar" *ngIf="m.saldo > 0" (click)="pagarHasta(m)" title="Pagar hasta este mes">
+            <button type="button" class="mc-mes-pagar" *ngIf="m.saldo > 0" (click)="$event.stopPropagation(); pagarHasta(m)" title="Pagar hasta este mes">
               Pagar {{ m.saldo | number:'1.2-2' }}{{ m.estado === 'futuro' ? ' (adelanto)' : '' }}
             </button>
           </div>
@@ -197,6 +198,44 @@
         </div>
       </section>
   </ng-container>
+
+  <!-- PANEL: DETALLE DEL MES -->
+  <div class="drawer-overlay" *ngIf="mesDetalle() as m" (click)="mesDetalle.set(null)">
+    <section class="drawer-panel drawer-sm" (click)="$event.stopPropagation()">
+      <div class="drawer-header">
+        <div>
+          <h2>{{ mesesLargo[m.mes - 1] }} {{ m.anio }}</h2>
+          <p class="mc-muted">{{ estadoMesInfo(m).t }} · vence {{ m.vencimiento }}</p>
+        </div>
+        <button type="button" class="drawer-close" (click)="mesDetalle.set(null)" title="Cerrar (Esc)">&times;</button>
+      </div>
+
+      <div class="mc-mes-resumen">
+        <div><span class="mc-label">Cuota</span><strong>{{ m.cuota | number:'1.2-2' }}</strong></div>
+        <div><span class="mc-label">Mora</span><strong [class.mc-mora]="m.mora">{{ m.mora | number:'1.2-2' }}</strong></div>
+        <div><span class="mc-label">Pagado</span><strong>{{ m.pagado | number:'1.2-2' }}</strong></div>
+        <div><span class="mc-label">Saldo</span><strong>{{ m.saldo | number:'1.2-2' }}</strong></div>
+      </div>
+
+      <p class="mc-muted" *ngIf="m.estado === 'sin_cuota'">Este mes no tiene cuota: es anterior a la fecha desde la que aplica la cuota configurada.</p>
+      <p class="mc-muted" *ngIf="m.estado === 'adelantado'">Este mes aún no llega: quedó cubierto por adelantado con los pagos de abajo.</p>
+
+      <p class="mc-label mc-mt">Pagos aplicados a este mes</p>
+      <p class="mc-muted" *ngIf="pagosDelMes().length === 0">Ningún pago se ha aplicado a este mes.</p>
+      <div class="mc-pago-aplicado" *ngFor="let x of pagosDelMes()">
+        <div class="mc-pago-linea">
+          <strong>{{ x.aplicado | number:'1.2-2' }}</strong>
+          <span class="mc-muted" *ngIf="x.pago">de un pago de {{ x.pago.monto | number:'1.2-2' }}</span>
+        </div>
+        <div class="mc-muted" *ngIf="x.pago">
+          Pagado el {{ x.pago.fecha_pago }} · {{ metodoTexto(x.pago.metodo) }}<ng-container *ngIf="x.pago.referencia"> · ref. {{ x.pago.referencia }}</ng-container>
+          <ng-container *ngIf="x.pago.canal === 'tesoreria'"> · registrado por tesorería</ng-container>
+        </div>
+        <button type="button" class="mc-quitar mc-link" *ngIf="x.pago?.tiene_comprobante" (click)="verComprobante(x.pago!)">Ver comprobante</button>
+      </div>
+      <p class="mc-muted mc-mt">Un pago se reparte entre varios meses: se aplica primero al mes más antiguo pendiente y lo que sobra cubre los siguientes.</p>
+    </section>
+  </div>
 
   <!-- PANEL: PAGAR -->
   <div class="drawer-overlay" *ngIf="panelPago()" (click)="cerrarPago()">
