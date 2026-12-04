@@ -37,6 +37,55 @@
       >
         {{ reseteandoPassword() ? '⏳' : '🔑' }}
       </button>
+      <button
+        type="button"
+        class="icon-btn"
+        title="Asignar una contraseña (superadmin)"
+        *ngIf="sessionService.isSuperadmin() && !asignandoPassword()"
+        (click)="abrirAsignarPassword()"
+      >
+        🔐
+      </button>
+    </div>
+
+    <!-- ASIGNAR CONTRASEÑA (solo superadmin) -->
+    <div class="glass-card edit-form-card asignar-pass-card" *ngIf="asignandoPassword()">
+      <h4>🔐 Asignar contraseña a {{ user?.nombre }}</h4>
+      <div class="alert danger animate-in" *ngIf="asignarErrorMsg()">{{ asignarErrorMsg() }}</div>
+      <form (submit)="$event.preventDefault(); guardarPasswordAsignada()" class="modal-form">
+        <div class="form-grid-2col">
+          <label class="form-field">
+            <span>Nueva contraseña *</span>
+            <div class="pass-row">
+              <input [type]="verPassAsignada() ? 'text' : 'password'" name="passAsignada" autocomplete="new-password"
+                [ngModel]="passAsignada()" (ngModelChange)="passAsignada.set($event)" [disabled]="guardandoPassAsignada()" />
+              <button type="button" class="icon-btn" [title]="verPassAsignada() ? 'Ocultar' : 'Mostrar'" (click)="verPassAsignada.set(!verPassAsignada())">{{ verPassAsignada() ? '🙈' : '👁️' }}</button>
+              <button type="button" class="icon-btn" title="Generar una contraseña segura" (click)="generarPassAsignada()" [disabled]="guardandoPassAsignada()">🎲</button>
+            </div>
+          </label>
+          <label class="form-field">
+            <span>Confirmar contraseña *</span>
+            <input [type]="verPassAsignada() ? 'text' : 'password'" name="passAsignada2" autocomplete="new-password"
+              [ngModel]="passAsignada2()" (ngModelChange)="passAsignada2.set($event)" [disabled]="guardandoPassAsignada()" />
+          </label>
+        </div>
+        <p class="pass-ayuda">Mínimo 8 caracteres, con letras y números.</p>
+        <label class="check-row">
+          <input type="checkbox" name="debeCambiar" [ngModel]="debeCambiarAsignada()" (ngModelChange)="debeCambiarAsignada.set($event)" />
+          <span><strong>Debe cambiarla al ingresar</strong> — en su próximo inicio de sesión se le pedirá una contraseña nueva.</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" name="notificar" [ngModel]="notificarAsignada()" (ngModelChange)="notificarAsignada.set($event)" [disabled]="!user?.email" />
+          <span>Enviarle la contraseña por correo{{ user?.email ? ' (' + user.email + ')' : ' (no tiene correo)' }}</span>
+        </label>
+        <p class="pass-ayuda">Se cerrarán las sesiones abiertas del usuario (web y app).</p>
+        <div class="modal-actions">
+          <button type="submit" class="action-btn save-btn" [disabled]="guardandoPassAsignada()">
+            {{ guardandoPassAsignada() ? 'Guardando...' : '💾 Asignar contraseña' }}
+          </button>
+          <button type="button" class="action-btn cancel-btn" (click)="cerrarAsignarPassword()" [disabled]="guardandoPassAsignada()">Cancelar</button>
+        </div>
+      </form>
     </div>
 
     <div class="alert danger animate-in" *ngIf="resetErrorMsg()">{{ resetErrorMsg() }}</div>

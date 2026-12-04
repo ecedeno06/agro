@@ -3,6 +3,7 @@ import { query, withTransaction } from '../db.js';
 import { resolverScope, puedeAccederCapitulo } from '../security/scope.helper.js';
 import { resolverRol } from '../security/rol.helper.js';
 import { enviarCorreo, escaparHtml } from '../utils/correo.js';
+import { esSuperadmin } from '../security/superuser.service.js';
 
 export const getUsuarios = async (req, res, next) => {
   try {
@@ -474,6 +475,77 @@ export const resetPasswordAdmin = async (req, res, next) => {
       telefono: usuario.telefono,
       telefonoWhatsapp: usuario.telefono_whatsapp,
       emailEnviado: !!usuario.email
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Asignar una contraseña elegida por el superadmin (solo superadmin con firma
+ * válida). body: { password, debeCambiar, notificar }.
+ * - debeCambiar=true obliga a cambiarla en el próximo inicio de sesión.
+ * - Se cierran las sesiones activas del usuario (la contraseña anterior deja de servir).
+ * - notificar=true envía la nueva contraseña al correo del usuario.
+ */
+export const asignarPasswordAdmin = async (req, res, next) => {
+  const { id } = req.params;
+  const { password, debeCambiar = true, notificar = false } = req.body || {};
+
+  try {
+    if ((req.userRol || '').toLowerCase() !== 'superadmin' || !(await esSuperadmin(req.userId))) {
+      return res.status(403).json({ message: 'Solo el superadministrador puede asignar contraseñas.' });
+    }
+    if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+      return res.status(400).json({ message: 'La contraseña debe tener entre 8 y 128 caracteres.' });
+    }
+    if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      return res.status(400).json({ message: 'La contraseña debe incluir letras y números.' });
+    }
+
+    const usuarioRes = await query(
+      'SELECT "idUsuario", nombre, email FROM public.usuarios WHERE "idUsuario" = $1',
+      [id]
+    );
+    if (usuarioRes.rows.length === 0) {
+      return res.status(404).json({ message: 'Usuario no encontrado.' });
+    }
+    const usuario = usuarioRes.rows[0];
+    const forzar = debeCambiar !== false;
+
+    const hash = await bcrypt.hash(password, 10);
+    await query(
+      'UPDATE public.usuarios SET password = $1, debe_cambiar_password = $2 WHERE "idUsuario" = $3',
+      [hash, forzar, id]
+    );
+
+    // La contraseña anterior deja de servir: se cierran sus sesiones abiertas
+    // (excepto la del propio superadmin si se asigna a sí mismo).
+    await query(
+      `UPDATE public.sesiones SET activo = false, razon_salida = 'password_asignada_admin',
+         duracion_segundos = EXTRACT(EPOCH FROM (NOW() - creado_en))::integer
+       WHERE id_usuario = $1 AND activo = true AND token <> $2`,
+      [id, (req.headers.authorization || '').split(' ')[1] || '']
+    );
+
+    let emailEnviado = false;
+    if (notificar && usuario.email) {
+      emailEnviado = true;
+      const aviso = forzar ? 'Deberás cambiarla al iniciar sesión.' : 'Puedes cambiarla cuando quieras desde tu perfil.';
+      enviarCorreo({
+        destinatario: usuario.email,
+        asunto: 'Se asignó una nueva contraseña a tu cuenta — AgroNet',
+        texto: `Hola ${usuario.nombre},\n\nEl administrador asignó una nueva contraseña a tu cuenta: ${password}\n\n${aviso}`,
+        html: `<p>Hola ${escaparHtml(usuario.nombre)},</p><p>El administrador asignó una nueva contraseña a tu cuenta: <strong>${escaparHtml(password)}</strong></p><p>${aviso}</p>`
+      }).catch((err) => console.error('Error enviando correo de contraseña asignada:', err.message));
+    }
+
+    return res.status(200).json({
+      message: forzar
+        ? 'Contraseña asignada. El usuario deberá cambiarla al iniciar sesión.'
+        : 'Contraseña asignada. El usuario podrá entrar con ella sin cambiarla.',
+      debeCambiar: forzar,
+      emailEnviado
     });
   } catch (error) {
     next(error);

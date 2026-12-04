@@ -81,6 +81,16 @@ export class UsuarioTabComponent implements OnInit, OnChanges, AfterViewInit, On
   // --- Reseteo de contraseña (solo admin/superadmin) ---
   readonly reseteandoPassword = signal(false);
   readonly passwordGenerada = signal<string | null>(null);
+
+  // Asignar contraseña (solo superadmin)
+  readonly asignandoPassword = signal(false);
+  readonly guardandoPassAsignada = signal(false);
+  readonly asignarErrorMsg = signal('');
+  readonly passAsignada = signal('');
+  readonly passAsignada2 = signal('');
+  readonly verPassAsignada = signal(false);
+  readonly debeCambiarAsignada = signal(true);
+  readonly notificarAsignada = signal(false);
   readonly resetErrorMsg = signal('');
   readonly resetSuccessMsg = signal('');
   readonly sessionService = inject(SessionService);
@@ -494,6 +504,69 @@ export class UsuarioTabComponent implements OnInit, OnChanges, AfterViewInit, On
       this.resetErrorMsg.set(error.message || 'No se pudo restablecer la contraseña.');
     } finally {
       this.reseteandoPassword.set(false);
+    }
+  }
+
+  // ==============================================
+  // ASIGNAR CONTRASEÑA (solo superadmin)
+  // ==============================================
+
+  abrirAsignarPassword(): void {
+    this.passAsignada.set('');
+    this.passAsignada2.set('');
+    this.verPassAsignada.set(false);
+    this.debeCambiarAsignada.set(true);
+    this.notificarAsignada.set(false);
+    this.asignarErrorMsg.set('');
+    this.resetErrorMsg.set('');
+    this.resetSuccessMsg.set('');
+    this.passwordGenerada.set(null);
+    this.asignandoPassword.set(true);
+  }
+
+  cerrarAsignarPassword(): void {
+    this.asignandoPassword.set(false);
+    this.passAsignada.set('');
+    this.passAsignada2.set('');
+  }
+
+  async generarPassAsignada(): Promise<void> {
+    try {
+      const res = await fetch(`${this.apiBaseUrl}/usuarios/generar-password`, { headers: this.getAuthHeaders() });
+      const data = await res.json();
+      if (!res.ok || !data.password) throw new Error(data.message || 'No se pudo generar la contraseña.');
+      this.passAsignada.set(data.password);
+      this.passAsignada2.set(data.password);
+      this.verPassAsignada.set(true);
+    } catch (error: any) {
+      this.asignarErrorMsg.set(error.message || 'No se pudo generar la contraseña.');
+    }
+  }
+
+  async guardarPasswordAsignada(): Promise<void> {
+    if (!this.user?.idUsuario) return;
+    const pass = this.passAsignada();
+    this.asignarErrorMsg.set('');
+    if (pass.length < 8) { this.asignarErrorMsg.set('La contraseña debe tener al menos 8 caracteres.'); return; }
+    if (!/[A-Za-z]/.test(pass) || !/[0-9]/.test(pass)) { this.asignarErrorMsg.set('La contraseña debe incluir letras y números.'); return; }
+    if (pass !== this.passAsignada2()) { this.asignarErrorMsg.set('Las contraseñas no coinciden.'); return; }
+
+    this.guardandoPassAsignada.set(true);
+    try {
+      const res = await fetch(`${this.apiBaseUrl}/usuarios/${this.user.idUsuario}/asignar-password`, {
+        method: 'POST',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ password: pass, debeCambiar: this.debeCambiarAsignada(), notificar: this.notificarAsignada() })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'No se pudo asignar la contraseña.');
+      this.passwordGenerada.set(pass);
+      this.resetSuccessMsg.set((data.message || 'Contraseña asignada.') + (data.emailEnviado ? ' Se le envió por correo.' : ''));
+      this.cerrarAsignarPassword();
+    } catch (error: any) {
+      this.asignarErrorMsg.set(error.message || 'No se pudo asignar la contraseña.');
+    } finally {
+      this.guardandoPassAsignada.set(false);
     }
   }
 
