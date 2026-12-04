@@ -329,17 +329,6 @@ export const ensureTablasManejoHato = async () => {
     // Desde cuándo la finca no tiene ganado (descanso de potreros)
     await query('ALTER TABLE public.fincas ADD COLUMN IF NOT EXISTS descanso_desde date');
 
-    // El corregimiento se guarda por NOMBRE (como provincia y distrito): no hay
-    // catálogo de corregimientos y la geocodificación devuelve nombres.
-    await query(`
-      DO $ BEGIN
-        IF EXISTS (SELECT 1 FROM information_schema.columns
-                   WHERE table_schema = 'public' AND table_name = 'fincas'
-                     AND column_name = 'id_corregimiento' AND data_type <> 'text') THEN
-          ALTER TABLE public.fincas ALTER COLUMN id_corregimiento TYPE TEXT USING id_corregimiento::TEXT;
-        END IF;
-      END $`);
-
     await query(`
       CREATE TABLE IF NOT EXISTS public.movimientos_hato (
         id_movimiento bigserial PRIMARY KEY,
@@ -524,5 +513,25 @@ export const ensureTablaConsentimientos = async () => {
     await query('CREATE INDEX IF NOT EXISTS consentimientos_usuario_idx ON public.consentimientos (id_usuario, tipo, version)');
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar la tabla de consentimientos:', error.message);
+  }
+};
+
+/**
+ * fincas.id_corregimiento se guarda por NOMBRE (como provincia y distrito):
+ * no hay catálogo de corregimientos y la geocodificación devuelve nombres.
+ * Función aparte para que un fallo no salte otras inicializaciones.
+ */
+export const ensureCorregimientoTexto = async () => {
+  try {
+    const r = await query(
+      `SELECT data_type FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'fincas' AND column_name = 'id_corregimiento'`
+    );
+    const tipo = r.rows[0]?.data_type;
+    if (!tipo || tipo === 'text') return;
+    await query('ALTER TABLE public.fincas ALTER COLUMN id_corregimiento TYPE TEXT USING id_corregimiento::TEXT');
+    console.log(`[DB Init] ✅ fincas.id_corregimiento convertido de ${tipo} a text.`);
+  } catch (error) {
+    console.error('[DB Init] ❌ No se pudo convertir fincas.id_corregimiento a texto:', error.message);
   }
 };
