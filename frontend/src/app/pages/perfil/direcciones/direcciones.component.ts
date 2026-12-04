@@ -339,6 +339,7 @@ export class DireccionesComponent implements OnInit {
           }
         }
       }
+      if (data.corregimiento) this.actualizarCampo('corregimiento', data.corregimiento);
 
       this.successMsg.set('📍 División política detectada. Revisa los campos y guarda.');
     } catch (error: any) {

@@ -329,6 +329,17 @@ export const ensureTablasManejoHato = async () => {
     // Desde cuándo la finca no tiene ganado (descanso de potreros)
     await query('ALTER TABLE public.fincas ADD COLUMN IF NOT EXISTS descanso_desde date');
 
+    // El corregimiento se guarda por NOMBRE (como provincia y distrito): no hay
+    // catálogo de corregimientos y la geocodificación devuelve nombres.
+    await query(`
+      DO $ BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'fincas'
+                     AND column_name = 'id_corregimiento' AND data_type <> 'text') THEN
+          ALTER TABLE public.fincas ALTER COLUMN id_corregimiento TYPE TEXT USING id_corregimiento::TEXT;
+        END IF;
+      END $`);
+
     await query(`
       CREATE TABLE IF NOT EXISTS public.movimientos_hato (
         id_movimiento bigserial PRIMARY KEY,

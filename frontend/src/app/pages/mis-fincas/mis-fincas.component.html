@@ -417,12 +417,13 @@
             </div>
 
             <div class="form-field">
-              <label>Corregimiento (ID)</label>
-              <input 
-                type="number" 
-                [(ngModel)]="finca.id_corregimiento" 
-                name="id_corregimiento" 
-                placeholder="ID Corregimiento"
+              <label>Corregimiento</label>
+              <input
+                type="text"
+                maxlength="120"
+                [(ngModel)]="finca.id_corregimiento"
+                name="id_corregimiento"
+                placeholder="Ej. Guararé Arriba"
                 [disabled]="!puedeEditarOFormulario() || loading()"
               />
             </div>
@@ -458,7 +459,7 @@
                 (click)="detectarDivisionPolitica()"
                 [disabled]="!puedeEditarOFormulario() || loading() || detectandoDivisionPolitica() || finca.mapa_latitud == null || finca.mapa_logitud == null"
               >
-                {{ detectandoDivisionPolitica() ? '🌎 Detectando...' : '🌎 Detectar País/Provincia/Distrito' }}
+                {{ detectandoDivisionPolitica() ? '🌎 Detectando...' : '🌎 Detectar País/Provincia/Distrito/Corregimiento' }}
               </button>
             </div>
           </div>

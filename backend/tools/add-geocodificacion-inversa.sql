@@ -7,3 +7,7 @@ ALTER TABLE public.fincas
 
 ALTER TABLE public.fincas
   ALTER COLUMN id_distrito TYPE TEXT USING id_distrito::TEXT;
+
+-- Igual para el corregimiento (lo aplica también init-db.helper.js al arrancar).
+ALTER TABLE public.fincas
+  ALTER COLUMN id_corregimiento TYPE TEXT USING id_corregimiento::TEXT;
