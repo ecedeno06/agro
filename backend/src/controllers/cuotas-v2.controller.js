@@ -394,11 +394,20 @@ export const registrarPagoTesoreria = async (req, res, next) => {
   }
 };
 
-/** GET /api/tesoreria/asociados?capitulo= — resumen de cuenta de cada asociado */
-export const asociadosTesoreria = async (req, res, next) => {
-  try {
-    const idCapitulo = capituloTesoreria(req, req.query.capitulo);
-    if (!idCapitulo) return res.status(400).json({ message: 'Seleccione el capítulo.' });
+/**
+ * Situación de las cuotas de un asociado:
+ *  - al_dia: sin deuda vencida
+ *  - mora:   deuda vencida con cargo por mora pendiente
+ *  - atraso: deuda vencida sin mora (aún en días de gracia o capítulo sin mora)
+ */
+export function situacionCuota(resumen, sinCuota) {
+  if (sinCuota) return 'sin_cuota';
+  if (resumen.deuda_vencida <= 0) return 'al_dia';
+  return resumen.mora_pendiente > 0 ? 'mora' : 'atraso';
+}
+
+/** Resumen de cuenta de cada asociado de un capítulo. */
+async function resumenAsociados(idCapitulo) {
     const asociados = await query(
       `SELECT u."idUsuario" AS id_usuario, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre, u.email,
               to_char(MIN(ur.fecha_creacion), 'YYYY-MM-DD') AS inicio
@@ -418,7 +427,7 @@ export const asociadosTesoreria = async (req, res, next) => {
         [idCapitulo]
       )
     ]);
-    const filas = asociados.rows.map(a => {
+    return { configs, filas: asociados.rows.map(a => {
       const propios = pagos.rows.filter(p => Number(p.id_usuario) === Number(a.id_usuario));
       const est = calcularEstadoCuenta({ inicio: a.inicio, configs, pagos: propios.filter(p => p.estado === 'aprobado') });
       const ultimo = propios.filter(p => p.estado === 'aprobado').sort((x, y) => y.fecha_pago.localeCompare(x.fecha_pago))[0];
@@ -430,10 +439,58 @@ export const asociadosTesoreria = async (req, res, next) => {
         ...est.resumen,
         por_verificar: r2(propios.filter(p => p.estado === 'por_verificar').reduce((s, p) => s + p.monto, 0)),
         ultimo_pago: ultimo?.fecha_pago || null,
-        al_dia: !est.sin_cuota && est.resumen.deuda_vencida === 0
+        al_dia: !est.sin_cuota && est.resumen.deuda_vencida === 0,
+        situacion: situacionCuota(est.resumen, est.sin_cuota)
       };
-    });
+    }) };
+}
+
+/** GET /api/tesoreria/asociados?capitulo= — resumen de cuenta de cada asociado */
+export const asociadosTesoreria = async (req, res, next) => {
+  try {
+    const idCapitulo = capituloTesoreria(req, req.query.capitulo);
+    if (!idCapitulo) return res.status(400).json({ message: 'Seleccione el capítulo.' });
+    const { configs, filas } = await resumenAsociados(idCapitulo);
     return res.status(200).json({ sin_config: configs.length === 0, asociados: filas });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/tesoreria/resumen?capitulo=
+ * Estado general de las cuotas (al día / atraso / mora). El tesorero ve su
+ * capítulo; el superadmin, uno concreto o todos los capítulos activos.
+ */
+export const resumenCuotas = async (req, res, next) => {
+  try {
+    const { esGlobal, idCapitulo } = resolverScope(req);
+    const solicitado = entero(req.query.capitulo);
+    const capitulos = esGlobal
+      ? (await query(
+          `SELECT id_capitulo, nombre_capitulo FROM public.capitulo
+           WHERE activo = true AND ($1::bigint IS NULL OR id_capitulo = $1) ORDER BY nombre_capitulo`,
+          [solicitado]
+        )).rows
+      : (await query('SELECT id_capitulo, nombre_capitulo FROM public.capitulo WHERE id_capitulo = $1', [idCapitulo])).rows;
+
+    const totales = { al_dia: 0, atraso: 0, mora: 0, sin_cuota: 0 };
+    const asociados = [];
+    const capitulosSinConfig = [];
+    for (const c of capitulos) {
+      const { configs, filas } = await resumenAsociados(c.id_capitulo);
+      if (!configs.length) capitulosSinConfig.push(c.nombre_capitulo);
+      for (const f of filas) {
+        totales[f.situacion] = (totales[f.situacion] || 0) + 1;
+        asociados.push({ ...f, id_capitulo: Number(c.id_capitulo), nombre_capitulo: c.nombre_capitulo });
+      }
+    }
+    return res.status(200).json({
+      capitulos: capitulos.map(c => ({ id_capitulo: Number(c.id_capitulo), nombre_capitulo: c.nombre_capitulo })),
+      capitulos_sin_config: capitulosSinConfig,
+      totales,
+      asociados
+    });
   } catch (error) {
     next(error);
   }

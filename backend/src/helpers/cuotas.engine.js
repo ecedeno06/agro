@@ -78,7 +78,7 @@ export function calcularEstadoCuenta({ inicio, configs, pagos, hoy = hoyIso(), s
     motivo,
     meses: [],
     pagos: [],
-    resumen: { deuda_vencida: 0, meses_vencidos: 0, mora_total: 0, saldo_favor: 0, total_pagado: 0, proximo: null },
+    resumen: { deuda_vencida: 0, meses_vencidos: 0, mora_total: 0, mora_pendiente: 0, saldo_favor: 0, total_pagado: 0, proximo: null },
     opciones: []
   });
   if (!inicio) return resultadoVacio('No tiene rol de asociado en este capítulo.');
@@ -155,6 +155,7 @@ export function calcularEstadoCuenta({ inicio, configs, pagos, hoy = hoyIso(), s
   let deudaVencida = 0;
   let mesesVencidos = 0;
   let moraTotal = 0;
+  let moraPendiente = 0;
   let proximo = null;
   for (const x of meses) {
     const total = r2(x.cuota + x.mora);
@@ -169,6 +170,8 @@ export function calcularEstadoCuenta({ inicio, configs, pagos, hoy = hoyIso(), s
     else x.estado = clave > mesActual ? 'futuro' : 'por_vencer';
 
     moraTotal = r2(moraTotal + x.mora);
+    // Mora aún no cubierta: los pagos cubren primero la mora y luego la cuota del mes
+    if (x.mora > 0 && x.saldo > 0) moraPendiente = r2(moraPendiente + Math.max(0, x.mora - x.pagado));
     if (vencido && x.saldo > 0) {
       deudaVencida = r2(deudaVencida + x.saldo);
       mesesVencidos++;
@@ -201,6 +204,7 @@ export function calcularEstadoCuenta({ inicio, configs, pagos, hoy = hoyIso(), s
       deuda_vencida: deudaVencida,
       meses_vencidos: mesesVencidos,
       mora_total: moraTotal,
+      mora_pendiente: moraPendiente,
       saldo_favor: saldoFavor,
       total_pagado: totalPagado,
       proximo

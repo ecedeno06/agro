@@ -1,0 +1,114 @@
+<section class="cr-card" *ngIf="visible() && resumen() as r">
+  <div class="cr-head">
+    <div>
+      <h3>Estado de las cuotas</h3>
+      <p class="cr-muted">{{ total() }} asociado(s){{ r.capitulos.length > 1 ? ' · ' + r.capitulos.length + ' capítulos' : (r.capitulos[0] ? ' · ' + r.capitulos[0].nombre_capitulo : '') }}</p>
+    </div>
+    <button type="button" class="cr-link" (click)="abrirDetalle('')">Ver todos</button>
+  </div>
+
+  <p class="cr-muted" *ngIf="total() === 0">No hay asociados con cuota configurada.</p>
+
+  <!-- Barras horizontales: una por estado, con ícono + texto + valor -->
+  <div class="cr-barras" *ngIf="total() > 0" role="list" aria-label="Asociados por estado de cuotas">
+    <button type="button" class="cr-fila" *ngFor="let e of estados" role="listitem"
+            (click)="abrirDetalle(e.clave)" (mouseenter)="hover.set(e.clave)" (mouseleave)="hover.set(null)"
+            (focus)="hover.set(e.clave)" (blur)="hover.set(null)"
+            [attr.aria-label]="e.texto + ': ' + cantidad(e.clave) + ' asociados, ' + porcentaje(e.clave) + ' por ciento. Ver detalle'">
+      <span class="cr-etiqueta">
+        <span class="cr-icono" [style.background]="e.color" [class.cr-icono-oscuro]="e.clave === 'atraso'">{{ e.icono }}</span>
+        {{ e.texto }}
+      </span>
+      <span class="cr-pista">
+        <span class="cr-barra" [style.width.%]="ancho(e.clave)" [style.background]="e.color" [class.cr-cero]="!cantidad(e.clave)"></span>
+      </span>
+      <span class="cr-valor"><strong>{{ cantidad(e.clave) }}</strong> <small>{{ porcentaje(e.clave) }}%</small></span>
+
+      <span class="cr-tooltip" *ngIf="hover() === e.clave" role="tooltip">
+        <span><strong>{{ e.texto }}</strong> · {{ cantidad(e.clave) }} de {{ total() }} ({{ porcentaje(e.clave) }}%)</span>
+        <span class="cr-muted">{{ e.ayuda }}. Clic para ver el detalle.</span>
+      </span>
+    </button>
+  </div>
+
+  <p class="cr-aviso" *ngIf="r.capitulos_sin_config.length">
+    Sin cuota configurada: {{ r.capitulos_sin_config.join(', ') }}<ng-container *ngIf="r.totales.sin_cuota"> ({{ r.totales.sin_cuota }} asociado(s) no se cuentan)</ng-container>.
+  </p>
+</section>
+
+<!-- DETALLE con el filtro de la barra aplicado -->
+<div class="drawer-overlay" *ngIf="detalleAbierto() && resumen() as r" (click)="detalleAbierto.set(false)">
+  <section class="drawer-panel cr-panel" (click)="$event.stopPropagation()">
+    <div class="drawer-header">
+      <div>
+        <h2>
+          <span *ngIf="info(fSituacion()) as e" class="cr-icono cr-icono-titulo" [style.background]="e.color" [class.cr-icono-oscuro]="e.clave === 'atraso'">{{ e.icono }}</span>
+          Asociados{{ info(fSituacion()) ? ' · ' + info(fSituacion())!.texto : (fSituacion() === 'sin_cuota' ? ' · Sin cuota' : '') }}
+        </h2>
+        <p class="cr-muted">{{ detalle().length }} asociado(s) · deuda vencida {{ deudaDetalle() | number:'1.2-2' }}</p>
+      </div>
+      <button type="button" class="drawer-close" (click)="detalleAbierto.set(false)" title="Cerrar (Esc)">&times;</button>
+    </div>
+
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr>
+            <th>Asociado</th>
+            <th *ngIf="r.capitulos.length > 1">Capítulo</th>
+            <th>Situación</th>
+            <th>Meses vencidos</th>
+            <th>Deuda vencida</th>
+            <th>Mora pendiente</th>
+            <th>Último pago</th>
+          </tr>
+          <tr class="ui-filter-row">
+            <th><input class="ui-col-filter" type="text" placeholder="Nombre o correo" [ngModel]="fNombre()" (ngModelChange)="fNombre.set($event)" /></th>
+            <th *ngIf="r.capitulos.length > 1">
+              <select class="ui-col-filter" [ngModel]="fCapitulo()" (ngModelChange)="fCapitulo.set($event)">
+                <option [ngValue]="null">Todos</option>
+                <option *ngFor="let c of r.capitulos" [ngValue]="c.id_capitulo">{{ c.nombre_capitulo }}</option>
+              </select>
+            </th>
+            <th>
+              <select class="ui-col-filter" [ngModel]="fSituacion()" (ngModelChange)="fSituacion.set($event)">
+                <option value="">Todas</option>
+                <option *ngFor="let e of estados" [value]="e.clave">{{ e.texto }}</option>
+                <option value="sin_cuota">Sin cuota</option>
+              </select>
+            </th>
+            <th><input class="ui-col-filter" type="text" placeholder=">2, 0" [ngModel]="fMeses()" (ngModelChange)="fMeses.set($event)" /></th>
+            <th></th>
+            <th></th>
+            <th>
+              <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltros()">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="detalle().length === 0"><td [attr.colspan]="r.capitulos.length > 1 ? 7 : 6" class="empty">Ningún asociado coincide con los filtros.</td></tr>
+          <tr *ngFor="let a of detalle()">
+            <td><div class="cell-strong">{{ a.nombre }}</div><div class="cr-muted">{{ a.email }}</div></td>
+            <td *ngIf="r.capitulos.length > 1">{{ a.nombre_capitulo }}</td>
+            <td>
+              <span class="cr-situacion" *ngIf="info(a.situacion) as e">
+                <span class="cr-icono" [style.background]="e.color" [class.cr-icono-oscuro]="e.clave === 'atraso'">{{ e.icono }}</span>{{ e.texto }}
+              </span>
+              <span class="cr-muted" *ngIf="a.situacion === 'sin_cuota'">Sin cuota</span>
+            </td>
+            <td class="cell-num">{{ a.meses_vencidos }}</td>
+            <td class="cell-num">{{ a.deuda_vencida | number:'1.2-2' }}</td>
+            <td class="cell-num">{{ a.mora_pendiente ? (a.mora_pendiente | number:'1.2-2') : '—' }}</td>
+            <td class="cell-num">{{ a.ultimo_pago || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cr-pie">
+      <a routerLink="/dashboard/tesoreria" class="ui-btn-brand" (click)="detalleAbierto.set(false)">Ir a Tesorería</a>
+    </div>
+  </section>
+</div>

@@ -22,6 +22,7 @@ tesoreriaRouter.get('/pagos/:id/comprobante', C.verComprobante);
 tesoreriaRouter.put('/pagos/:id/aprobar', C.aprobarPago);
 tesoreriaRouter.put('/pagos/:id/rechazar', C.rechazarPago);
 tesoreriaRouter.put('/pagos/:id/anular', C.anularPago);
+tesoreriaRouter.get('/resumen', C.resumenCuotas);
 tesoreriaRouter.get('/asociados', C.asociadosTesoreria);
 tesoreriaRouter.get('/asociados/:id/estado', C.estadoAsociado);
 tesoreriaRouter.get('/config', C.getConfig);

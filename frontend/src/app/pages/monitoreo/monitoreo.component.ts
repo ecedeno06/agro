@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { CuotasResumenComponent } from '../cuotas-resumen/cuotas-resumen.component';
 import { environment } from '../../../environments/environment';
 
 interface FincaResumen {
@@ -13,7 +14,7 @@ interface FincaResumen {
 @Component({
   selector: 'app-monitoreo',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, CuotasResumenComponent],
   templateUrl: './monitoreo.component.html',
   styleUrls: ['./monitoreo.component.scss']
 })
