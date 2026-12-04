@@ -38,7 +38,7 @@
       <button type="button" class="pa-add" *ngIf="!bloqueado()" (click)="agregarPasto()">+ Agregar pasto</button>
     </div>
     <p class="pa-muted" *ngIf="pastos().length === 0">Sin pastos registrados. Sin este dato la finca no puede recibir hatos.</p>
-    <div class="pa-fila" *ngFor="let p of pastos(); let i = index">
+    <div class="pa-fila" *ngFor="let p of pastos(); let i = index; trackBy: porPosicion">
       <select class="pa-input pa-grow" [ngModel]="p.id_pasto" (ngModelChange)="editarPasto(i, 'id_pasto', $event)"
               [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()">
         <option [ngValue]="null" disabled>Tipo de pasto...</option>
@@ -63,7 +63,7 @@
       <button type="button" class="pa-add" *ngIf="!bloqueado()" (click)="agregarFuente()">+ Agregar fuente</button>
     </div>
     <p class="pa-muted" *ngIf="fuentes().length === 0">Sin fuentes de agua registradas.</p>
-    <div class="pa-fila" *ngFor="let f of fuentes(); let i = index">
+    <div class="pa-fila" *ngFor="let f of fuentes(); let i = index; trackBy: porPosicion">
       <select class="pa-input" [ngModel]="f.tipo" (ngModelChange)="editarFuente(i, 'tipo', $event)"
               [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()">
         <option *ngFor="let t of tiposFuente" [value]="t.v">{{ t.t }}</option>

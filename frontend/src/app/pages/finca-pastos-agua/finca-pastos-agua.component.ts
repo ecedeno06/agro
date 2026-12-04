@@ -149,6 +149,9 @@ export class FincaPastosAguaComponent implements OnChanges {
     this.fuentes.set(this.fuentes().filter((_, j) => j !== i));
     this.cambios.set(true);
   }
+  /** Mantiene la misma fila en el DOM al editar (si no, el campo pierde el foco con cada tecla). */
+  readonly porPosicion = (i: number): number => i;
+
   editarFuente(i: number, campo: keyof FilaFuente, valor: any): void {
     this.fuentes.set(this.fuentes().map((f, j) => (j === i ? { ...f, [campo]: valor } : f)));
     this.cambios.set(true);
