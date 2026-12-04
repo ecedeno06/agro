@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import app from './app.js';
-import { ensureSuperadminExists, ensureMenuCapitulos, ensureTablasReses, ensureMenusReses, ensureTablasManejoHato, ensureMenuPastos, ensureTablasCuotas, ensureMenusCuotas } from './helpers/init-db.helper.js';
+import { ensureSuperadminExists, ensureMenuCapitulos, ensureTablasReses, ensureMenusReses, ensureTablasManejoHato, ensureMenuPastos, ensureTablasCuotas, ensureMenusCuotas, ensureTablaConsentimientos } from './helpers/init-db.helper.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -22,6 +22,7 @@ app.listen(PORT, async () => {
   console.log(`=========================================`);
   
   // Auto-creación / verificación del usuario superadmin al arrancar el servidor
+  await ensureTablaConsentimientos();
   await ensureSuperadminExists();
   await ensureMenuCapitulos();
   await ensureTablasReses();

@@ -165,8 +165,8 @@ export class SeguridadComponent implements OnInit {
     try {
       const response = await fetch(`${this.apiBaseUrl}/auth/2fa/setup`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idUsuario: this.user()?.idUsuario })
+        headers: this.headersSesion(),
+        body: JSON.stringify({})
       });
 
       const data = await response.json();
@@ -195,9 +195,8 @@ export class SeguridadComponent implements OnInit {
     try {
       const response = await fetch(`${this.apiBaseUrl}/auth/2fa/enable`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.headersSesion(),
         body: JSON.stringify({
-          idUsuario: this.user()?.idUsuario,
           secret: this.secretKey(),
           code: this.confirmCode().trim()
         })
@@ -238,9 +237,8 @@ export class SeguridadComponent implements OnInit {
     try {
       const response = await fetch(`${this.apiBaseUrl}/auth/2fa/disable`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.headersSesion(),
         body: JSON.stringify({
-          idUsuario: this.user()?.idUsuario,
           code: this.disableCode().trim()
         })
       });
@@ -268,5 +266,11 @@ export class SeguridadComponent implements OnInit {
     this.confirmCode.set('');
     this.disableCode.set('');
     this.error2faMsg.set('');
+  }
+
+  /** Los endpoints de 2FA exigen sesión: el usuario lo determina el token, no el cuerpo. */
+  private headersSesion(): Record<string, string> {
+    const token = localStorage.getItem('agro_session_token');
+    return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   }
 }

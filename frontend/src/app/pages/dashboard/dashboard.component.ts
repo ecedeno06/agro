@@ -8,6 +8,7 @@ import { CommonModule } from '@angular/common';
 import { InactividadComponent } from '../inactividad/inactividad.component';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { SelectorFotoComponent } from '../../core/components/selector-foto/selector-foto.component';
+import { ConsentimientoPrivacidadComponent } from '../privacidad/consentimiento-privacidad.component';
 import { environment } from '../../../environments/environment';
 
 /**
@@ -18,7 +19,7 @@ import { environment } from '../../../environments/environment';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, SidebarComponent, InactividadComponent, SelectorFotoComponent],
+  imports: [CommonModule, RouterOutlet, SidebarComponent, InactividadComponent, SelectorFotoComponent, ConsentimientoPrivacidadComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })

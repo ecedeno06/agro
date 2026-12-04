@@ -492,3 +492,26 @@ export const ensureMenusCuotas = async () => {
     console.error('[DB Init] ❌ Error al asegurar los menús de cuotas:', error.message);
   }
 };
+
+/**
+ * Registro de consentimientos (Ley 81): cada aceptación del aviso de privacidad
+ * con su versión, fecha, IP y navegador; y su revocación.
+ */
+export const ensureTablaConsentimientos = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.consentimientos (
+        id bigserial PRIMARY KEY,
+        id_usuario bigint NOT NULL REFERENCES public.usuarios("idUsuario") ON DELETE CASCADE,
+        tipo varchar(30) NOT NULL DEFAULT 'privacidad',
+        version varchar(20) NOT NULL,
+        aceptado_en timestamptz NOT NULL DEFAULT now(),
+        ip varchar(64),
+        user_agent varchar(300),
+        revocado_en timestamptz
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS consentimientos_usuario_idx ON public.consentimientos (id_usuario, tipo, version)');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar la tabla de consentimientos:', error.message);
+  }
+};

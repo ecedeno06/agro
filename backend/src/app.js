@@ -32,6 +32,8 @@ import razasRoutes from './routes/razas.routes.js';
 import pastosRoutes from './routes/pastos.routes.js';
 import manejoHatoRoutes from './routes/manejo-hato.routes.js';
 import { misCuotasRouter, tesoreriaRouter } from './routes/cuotas-v2.routes.js';
+import privacidadRoutes from './routes/privacidad.routes.js';
+import { encabezadosSeguridad, opcionesCors } from './middlewares/seguridad.middleware.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 
 import path from 'path';
@@ -43,12 +45,14 @@ const __dirname = path.dirname(__filename);
 const app = express();
 
 // Render (y Vercel) sirven detrás de un proxy inverso: sin esto, req.ip
-// devuelve la IP interna del proxy en vez de la IP real del cliente,
-// necesaria para la geolocalización de sesiones (ver helpers/geoip.helper.js).
+// devuelve la IP interna del proxy en vez de la IP real del cliente
+// (auditoría de sesiones y límite de intentos de inicio de sesión).
 app.set('trust proxy', true);
 
 // Middlewares
-app.use(cors());
+app.disable('x-powered-by');
+app.use(encabezadosSeguridad);
+app.use(cors(opcionesCors()));
 // Default de Express es 100kb — insuficiente para el avatar de usuario (hasta
 // 2MB) y los íconos de menú subidos en base64.
 app.use(express.json({ limit: '5mb' }));
@@ -56,6 +60,7 @@ app.use('/assets', express.static(path.join(__dirname, '../public/assets')));
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/privacidad', privacidadRoutes);
 app.use('/api/usuarios', userRoutes);
 app.use('/api/fincas', fincasRoutes);
 app.use('/api/cuotas', cuotasRoutes);

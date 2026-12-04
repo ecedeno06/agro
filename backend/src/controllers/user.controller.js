@@ -778,7 +778,8 @@ export const eliminarRolUsuario = async (req, res, next) => {
  * No permite tocar email, contraseña ni rol (eso pasa por otros flujos).
  */
 export const actualizarPerfilPropio = async (req, res, next) => {
-  const { nombre, telefono, telefono_whatsapp, ocupacion, fecha_nacimiento, tipo_sangre, tipo_persona, dni } = req.body;
+  // tipo_sangre ya no se acepta: es un dato de salud (sensible, Ley 81) sin finalidad necesaria.
+  const { nombre, telefono, telefono_whatsapp, ocupacion, fecha_nacimiento, tipo_persona, dni } = req.body;
   const userId = req.userId;
 
   try {
@@ -793,12 +794,11 @@ export const actualizarPerfilPropio = async (req, res, next) => {
          telefono_whatsapp = $3,
          ocupacion = $4,
          fecha_nacimiento = $5,
-         tipo_sangre = $6,
-         tipo_persona = $7,
-         dni = $8
-       WHERE "idUsuario" = $9
+         tipo_persona = $6,
+         dni = $7
+       WHERE "idUsuario" = $8
        RETURNING "idUsuario", nombre, email, rol, telefono, telefono_whatsapp, direccion, ocupacion,
-                 fecha_nacimiento, tipo_sangre, tipo_persona, dni, activo,
+                 fecha_nacimiento, tipo_persona, dni, activo,
                  debe_cambiar_password, two_factor_enabled, avatar`,
       [
         nombre.trim(),
@@ -806,7 +806,6 @@ export const actualizarPerfilPropio = async (req, res, next) => {
         !!telefono_whatsapp,
         ocupacion || null,
         fecha_nacimiento || null,
-        tipo_sangre || null,
         tipo_persona || null,
         dni || null,
         userId
@@ -831,7 +830,6 @@ export const actualizarPerfilPropio = async (req, res, next) => {
         direccion: usuario.direccion,
         ocupacion: usuario.ocupacion,
         fechaNacimiento: usuario.fecha_nacimiento,
-        tipoSangre: usuario.tipo_sangre,
         tipoPersona: usuario.tipo_persona,
         dni: usuario.dni,
         debeCambiarPassword: usuario.debe_cambiar_password,

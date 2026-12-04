@@ -71,6 +71,14 @@
     >
       💰 Cuotas
     </button>
+    <button
+      type="button"
+      class="profile-tab-btn"
+      [class.active]="activeTab() === 'privacidad'"
+      (click)="abrirPrivacidad()"
+    >
+      🔒 Privacidad
+    </button>
   </nav>
 
   @if (activeTab() === 'perfil') {
@@ -155,14 +163,6 @@
         </label>
 
         <label class="form-field">
-          <span>Tipo de Sangre</span>
-          <select [(ngModel)]="editForm.tipo_sangre" name="editTipoSangre" [disabled]="editLoading()">
-            <option value="">Seleccione...</option>
-            <option *ngFor="let ts of tiposSangre" [value]="ts">{{ ts }}</option>
-          </select>
-        </label>
-
-        <label class="form-field">
           <span>Tipo de Persona</span>
           <select [(ngModel)]="editForm.tipo_persona" name="editTipoPersona" [disabled]="editLoading()">
             <option value="natural">Natural</option>
@@ -200,6 +200,45 @@
 <!-- ============================================== -->
 <!-- SECCIÓN: HISTORIAL DE CUOTAS DE ASOCIADO        -->
 <!-- ============================================== -->
+@if (activeTab() === 'privacidad') {
+<section class="glass-card m-top-md animate-in" style="padding: 1.5rem;">
+  <h2>Privacidad y protección de datos</h2>
+  <p class="section-desc">Ley 81 de 2019 de Protección de Datos Personales.</p>
+  @if (privacidadError()) { <div class="alert danger" style="margin: 0.75rem 0;">{{ privacidadError() }}</div> }
+  @if (privacidad(); as pv) {
+    <p style="margin: 0.75rem 0;">
+      @if (pv.aceptado) {
+        ✅ Aceptó la versión <strong>{{ pv.version_vigente }}</strong> del aviso de privacidad el {{ pv.aceptado_en | date:'dd/MM/yyyy HH:mm' }}.
+      } @else {
+        ⚠️ No ha aceptado la versión vigente ({{ pv.version_vigente }}) del aviso de privacidad.
+      }
+    </p>
+    @if (pv.historial.length > 1) {
+      <details style="margin-bottom: 0.75rem;">
+        <summary class="section-desc" style="cursor: pointer;">Historial de aceptaciones</summary>
+        <ul class="section-desc">
+          @for (h of pv.historial; track h.aceptado_en) {
+            <li>Versión {{ h.version }}: aceptada {{ h.aceptado_en | date:'dd/MM/yyyy' }}@if (h.revocado_en) {, revocada {{ h.revocado_en | date:'dd/MM/yyyy' }}}</li>
+          }
+        </ul>
+      </details>
+    }
+  }
+  <p class="section-desc">Puede corregir sus datos en la pestaña <strong>Perfil</strong>. Para pedir una copia de sus datos o su eliminación, contacte al administrador de su capítulo.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem;">
+    <button type="button" class="action-btn" (click)="verAviso.set(!verAviso())">{{ verAviso() ? 'Ocultar aviso' : 'Ver aviso de privacidad' }}</button>
+    <button type="button" class="action-btn" style="border-color: rgba(225, 29, 72, 0.5); color: #e11d48;" (click)="revocarConsentimiento()" [disabled]="revocando()">
+      {{ revocando() ? 'Revocando...' : 'Revocar consentimiento' }}
+    </button>
+  </div>
+  @if (verAviso()) {
+    <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-color);">
+      <app-aviso-privacidad></app-aviso-privacidad>
+    </div>
+  }
+</section>
+}
+
 @if (activeTab() === 'cuotas') {
 <section class="glass-card m-top-md animate-in" style="text-align: center; padding: 2rem;">
   <h2>Las cuotas ahora tienen su propia sección</h2>

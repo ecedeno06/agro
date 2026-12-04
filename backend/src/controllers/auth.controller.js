@@ -8,6 +8,7 @@ import { obtenerIpCliente } from '../helpers/geoip.helper.js';
 import { esSuperadmin } from '../security/superuser.service.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { enviarCorreo, escaparHtml } from '../utils/correo.js';
+import { emitirTicket, ticketValido, consumirTicket } from '../security/ticket-login.js';
 
 // Encriptación simétrica para guardar el secret key del 2FA de forma segura
 const ALGORITHM = 'aes-256-cbc';
@@ -154,6 +155,8 @@ export const login = async (req, res, next) => {
         message: 'Se requiere verificación de doble factor (2FA).',
         requires2FA: true,
         idUsuario: usuario.idUsuario,
+        // Prueba de que la contraseña ya se verificó; exigida por /2fa/verify-login
+        ticket: emitirTicket(usuario.idUsuario, 'password'),
         usuario: {
           idUsuario: usuario.idUsuario,
           nombre: usuario.nombre,
@@ -176,7 +179,9 @@ export const login = async (req, res, next) => {
         requiresRolSelection: true,
         idUsuario: usuario.idUsuario,
         roles: userRoles,
-        isSuperadmin
+        isSuperadmin,
+        // Prueba de autenticación completa; exigida por /select-rol
+        ticket: emitirTicket(usuario.idUsuario, 'completo')
       });
     }
 
@@ -218,7 +223,7 @@ export const me = async (req, res, next) => {
   try {
     const result = await query(
       `SELECT "idUsuario", nombre, email, rol, telefono, telefono_whatsapp, activo, debe_cambiar_password, two_factor_enabled, avatar,
-              direccion, ocupacion, fecha_nacimiento, tipo_sangre, tipo_persona, dni
+              direccion, ocupacion, fecha_nacimiento, tipo_persona, dni
        FROM usuarios WHERE "idUsuario" = $1 AND activo = true`,
       [req.userId]
     );
@@ -246,7 +251,6 @@ export const me = async (req, res, next) => {
         direccion: usuario.direccion,
         ocupacion: usuario.ocupacion,
         fechaNacimiento: usuario.fecha_nacimiento,
-        tipoSangre: usuario.tipo_sangre,
         tipoPersona: usuario.tipo_persona,
         dni: usuario.dni,
         debeCambiarPassword: usuario.debe_cambiar_password,
@@ -261,11 +265,8 @@ export const me = async (req, res, next) => {
 };
 
 export const setup2FA = async (req, res, next) => {
-  const { idUsuario } = req.body;
-
-  if (!idUsuario) {
-    return res.status(400).json({ message: 'El ID de usuario es requerido' });
-  }
+  // Requiere sesión (authMiddleware): se usa el usuario autenticado, no el del body.
+  const idUsuario = req.userId;
 
   try {
     const userResult = await query(
@@ -302,13 +303,20 @@ export const setup2FA = async (req, res, next) => {
 };
 
 export const enable2FA = async (req, res, next) => {
-  const { idUsuario, secret, code } = req.body;
+  const idUsuario = req.userId;
+  const { secret, code } = req.body;
 
-  if (!idUsuario || !secret || !code) {
-    return res.status(400).json({ message: 'ID de usuario, secreto y código de verificación son requeridos' });
+  if (!secret || !code) {
+    return res.status(400).json({ message: 'El secreto y el código de verificación son requeridos' });
   }
 
   try {
+    // No se puede reemplazar un 2FA activo: primero debe desactivarse con un código válido.
+    const actual = await query('SELECT two_factor_enabled FROM public.usuarios WHERE "idUsuario" = $1', [idUsuario]);
+    if (actual.rows[0]?.two_factor_enabled) {
+      return res.status(409).json({ message: 'El doble factor ya está activo. Desactívelo primero para configurarlo de nuevo.' });
+    }
+
     // Validar el código TOTP ingresado
     const isValid = authenticator.check(code, secret);
 
@@ -332,10 +340,11 @@ export const enable2FA = async (req, res, next) => {
 };
 
 export const disable2FA = async (req, res, next) => {
-  const { idUsuario, code } = req.body;
+  const idUsuario = req.userId;
+  const { code } = req.body;
 
-  if (!idUsuario || !code) {
-    return res.status(400).json({ message: 'El ID de usuario y el código de verificación son requeridos' });
+  if (!code) {
+    return res.status(400).json({ message: 'El código de verificación es requerido' });
   }
 
   try {
@@ -377,10 +386,14 @@ export const disable2FA = async (req, res, next) => {
 };
 
 export const verifyLogin2FA = async (req, res, next) => {
-  const { idUsuario, code } = req.body;
+  const { idUsuario, code, ticket } = req.body;
 
   if (!idUsuario || !code) {
     return res.status(400).json({ message: 'ID de usuario y código son requeridos' });
+  }
+  // Sin el ticket emitido al validar la contraseña, el código 2FA no basta.
+  if (!ticketValido(ticket, idUsuario, 'password')) {
+    return res.status(401).json({ message: 'La verificación expiró. Inicie sesión nuevamente.' });
   }
 
   try {
@@ -409,7 +422,10 @@ export const verifyLogin2FA = async (req, res, next) => {
       return res.status(400).json({ message: 'Código de verificación incorrecto' });
     }
 
-    // Código válido: verificar si tiene múltiples roles
+    // Código válido: el ticket de contraseña ya no sirve
+    consumirTicket(ticket);
+
+    // Verificar si tiene múltiples roles
     const userRoles = await getUserRoles(user.idUsuario);
 
     // Verificar identidad firmada si tiene rol SUPERADMIN
@@ -421,7 +437,8 @@ export const verifyLogin2FA = async (req, res, next) => {
         requiresRolSelection: true,
         idUsuario: user.idUsuario,
         roles: userRoles,
-        isSuperadmin
+        isSuperadmin,
+        ticket: emitirTicket(user.idUsuario, 'completo')
       });
     }
 
@@ -459,10 +476,14 @@ export const verifyLogin2FA = async (req, res, next) => {
 };
 
 export const selectRol = async (req, res, next) => {
-  const { idUsuario, rol, idRegistro, idCapitulo } = req.body;
+  const { idUsuario, rol, idRegistro, idCapitulo, ticket } = req.body;
 
   if (!idUsuario) {
     return res.status(400).json({ message: 'El ID de usuario es requerido.' });
+  }
+  // Solo quien ya pasó contraseña (y 2FA si aplica) puede elegir rol y obtener sesión.
+  if (!ticketValido(ticket, idUsuario, 'completo')) {
+    return res.status(401).json({ message: 'La verificación expiró. Inicie sesión nuevamente.' });
   }
 
   try {
@@ -509,6 +530,7 @@ export const selectRol = async (req, res, next) => {
 
     // El capítulo se toma del rol seleccionado en usuario_rol, nunca del body,
     // para evitar que el cliente pueda escalar a otro capítulo.
+    consumirTicket(ticket);
     const { token, expiresIn } = await createSession(
       usuario.idUsuario,
       chosenRoleCode,

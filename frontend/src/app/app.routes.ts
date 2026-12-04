@@ -23,10 +23,12 @@ import { RazasComponent } from './pages/razas/razas.component';
 import { PastosComponent } from './pages/pastos/pastos.component';
 import { MisCuotasComponent } from './pages/mis-cuotas/mis-cuotas.component';
 import { TesoreriaComponent } from './pages/tesoreria/tesoreria.component';
+import { PrivacidadPublicaComponent } from './pages/privacidad/privacidad-publica.component';
 import { authGuard, publicGuard, adminGuard, superadminGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent, canActivate: [publicGuard] },
+  { path: 'privacidad', component: PrivacidadPublicaComponent },
   {
     path: 'dashboard',
     component: DashboardComponent, // shell: sidebar + topbar + <router-outlet>

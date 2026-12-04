@@ -1,5 +1,9 @@
 import { query } from '../db.js';
 import { esRolGlobal } from '../security/scope.helper.js';
+import { AVISO_VERSION } from '../security/privacidad.js';
+
+/** Rutas que se pueden usar sin haber aceptado el aviso de privacidad vigente. */
+const RUTAS_SIN_CONSENTIMIENTO = ['/api/privacidad', '/api/auth', '/api/navigation', '/api/usuarios/cambiar-password'];
 
 /**
  * Middleware que valida el token de sesión en la base de datos (como en Mascotas).
@@ -27,12 +31,17 @@ export default async function authMiddleware(req, res, next) {
 
     // Consultar validez de la sesión activa (incluye el capítulo del rol activo)
     const result = await query(
-      `SELECT s.id_usuario, s.rol_codigo, s.id_capitulo, r.idrol AS rol_id, u.debe_cambiar_password
+      `SELECT s.id_usuario, s.rol_codigo, s.id_capitulo, r.idrol AS rol_id, u.debe_cambiar_password,
+              EXISTS (
+                SELECT 1 FROM public.consentimientos c
+                WHERE c.id_usuario = s.id_usuario AND c.tipo = 'privacidad'
+                  AND c.version = $2 AND c.revocado_en IS NULL
+              ) AS tiene_consentimiento
        FROM public.sesiones s
        JOIN public.usuarios u ON u."idUsuario" = s.id_usuario
        LEFT JOIN public.catalogo_rol r ON r.codigo = s.rol_codigo
        WHERE s.token = $1 AND s.activo = true AND s.expira_en > NOW()`,
-      [token]
+      [token, AVISO_VERSION]
     );
 
     if (result.rowCount === 0) {
@@ -49,6 +58,16 @@ export default async function authMiddleware(req, res, next) {
       return res.status(403).json({
         message: 'Debe cambiar su contraseña obligatoriamente para poder continuar.',
         requiresPasswordChange: true
+      });
+    }
+
+    // Ley 81: sin aceptar el aviso de privacidad vigente no se tratan datos.
+    const rutaExenta = RUTAS_SIN_CONSENTIMIENTO.some(r => req.originalUrl.startsWith(r));
+    if (!sessionUser.tiene_consentimiento && !rutaExenta) {
+      return res.status(403).json({
+        message: 'Debe aceptar el aviso de privacidad para continuar.',
+        requiresPrivacyConsent: true,
+        version: AVISO_VERSION
       });
     }
 

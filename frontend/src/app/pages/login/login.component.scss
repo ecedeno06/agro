@@ -747,3 +747,5 @@
 .auth-main, .auth-hero, .auth-panel, .login-container, .login-card { min-width: 0; max-width: 100%; }
 .auth-hero-title { overflow-wrap: break-word; }
 .auth-topbar-brand { min-width: 0; }
+
+.auth-footer-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

@@ -2,13 +2,13 @@ import { Component, signal, computed, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ThemeService } from '../../core/services/theme.service';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })
@@ -110,6 +110,8 @@ export class LoginComponent implements OnInit {
 
   readonly canConfirmarRol = computed(() => this.rolSeleccionado() !== null);
   readonly idUsuario = signal('');
+  /** Ticket de un solo uso que prueba los factores ya verificados (contraseña / 2FA). */
+  private readonly ticketLogin = signal('');
 
   async ngOnInit(): Promise<void> {
     this.cargarConfiguracionSimilitud();
@@ -244,6 +246,7 @@ export class LoginComponent implements OnInit {
       const data = await this.handleJsonResponse(response);
 
       this.idUsuario.set(data.idUsuario || (data.usuario && data.usuario.idUsuario) || '');
+      this.ticketLogin.set(data.ticket || '');
 
       // Manejo de flujos especiales (similar a mascotas)
       if (data.requires2FA) {
@@ -275,11 +278,13 @@ export class LoginComponent implements OnInit {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           idUsuario: this.idUsuario(),
-          code: this.otp().trim()
+          code: this.otp().trim(),
+          ticket: this.ticketLogin()
         })
       });
 
       const data = await this.handleJsonResponse(response);
+      this.ticketLogin.set(data.ticket || '');
 
       if (data.requiresRolSelection) {
         this.rolesDisponibles.set(data.roles ?? []);
@@ -300,7 +305,7 @@ export class LoginComponent implements OnInit {
     try {
       const response = await fetch(`${this.apiBaseUrl}/auth/2fa/setup`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.headersSesion(),
         body: JSON.stringify({ idUsuario: this.idUsuario() })
       });
       const data = await this.handleJsonResponse(response);
@@ -323,7 +328,7 @@ export class LoginComponent implements OnInit {
     try {
       const response = await fetch(`${this.apiBaseUrl}/auth/2fa/enable`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.headersSesion(),
         body: JSON.stringify({
           idUsuario: this.idUsuario(),
           secret: this.secretKey(),
@@ -360,7 +365,7 @@ export class LoginComponent implements OnInit {
     try {
       const response = await fetch(`${this.apiBaseUrl}/auth/2fa/disable`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: this.headersSesion(),
         body: JSON.stringify({
           idUsuario: this.idUsuario(),
           code: this.disableCode().trim()
@@ -388,6 +393,12 @@ export class LoginComponent implements OnInit {
     }
   }
 
+  /** Encabezados con el token de la sesión en curso (los endpoints de 2FA exigen sesión). */
+  private headersSesion(): Record<string, string> {
+    const token = this.activeSessionData()?.token || localStorage.getItem('agro_session_token');
+    return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  }
+
   private finalizarYGuardarSesion(token: string, usuario: any, expiresIn?: number): void {
     localStorage.setItem('agro_session_token', token);
     localStorage.setItem('agro_session_user', JSON.stringify(usuario));
@@ -411,6 +422,10 @@ export class LoginComponent implements OnInit {
     }
     const data = await response.json();
     if (!response.ok) {
+      if (response.status === 401 && /expiró/i.test(data.message || '')) {
+        this.ticketLogin.set('');
+        this.currentStep.set('login');
+      }
       throw new Error(data.message || data.mensaje || 'Error en el servidor');
     }
     return data;
@@ -441,7 +456,8 @@ export class LoginComponent implements OnInit {
           idUsuario: this.idUsuario(),
           rol: rol.rol,
           idRegistro: rol.idRegistro,
-          idCapitulo: rol.idCapitulo
+          idCapitulo: rol.idCapitulo,
+          ticket: this.ticketLogin()
         })
       });
       const data = await this.handleJsonResponse(response);

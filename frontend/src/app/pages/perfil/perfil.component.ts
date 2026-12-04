@@ -1,6 +1,7 @@
 import { Component, signal, computed, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { AvisoPrivacidadComponent } from '../privacidad/aviso-privacidad.component';
 import { FormsModule } from '@angular/forms';
 import { SessionService } from '../../core/services/session.service';
 import { DireccionesComponent } from './direcciones/direcciones.component';
@@ -15,7 +16,7 @@ type OcupacionOpcion = { id: number; categoria_id: number; nombre_es: string; re
 @Component({
   selector: 'app-perfil',
   standalone: true,
-  imports: [CommonModule, FormsModule, DireccionesComponent, SelectorFotoComponent, RouterLink],
+  imports: [CommonModule, FormsModule, DireccionesComponent, SelectorFotoComponent, RouterLink, AvisoPrivacidadComponent],
   templateUrl: './perfil.component.html',
   styleUrls: ['./perfil.component.scss']
 })
@@ -65,7 +66,45 @@ export class PerfilComponent implements OnInit {
   };
 
   // --- Pestañas de la página de perfil ---
-  readonly activeTab = signal<'perfil' | 'direcciones' | 'cuotas'>('perfil');
+  readonly activeTab = signal<'perfil' | 'direcciones' | 'cuotas' | 'privacidad'>('perfil');
+
+  // ---------- Privacidad (Ley 81) ----------
+  readonly privacidad = signal<{ version_vigente: string; aceptado: boolean; aceptado_en: string | null; historial: { version: string; aceptado_en: string; revocado_en: string | null }[] } | null>(null);
+  readonly verAviso = signal(false);
+  readonly revocando = signal(false);
+  readonly privacidadError = signal('');
+
+  async abrirPrivacidad(): Promise<void> {
+    this.activeTab.set('privacidad');
+    this.privacidadError.set('');
+    try {
+      const token = localStorage.getItem('agro_session_token');
+      const res = await fetch(`${this.apiBaseUrl}/privacidad/estado`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo consultar el estado de privacidad.');
+      this.privacidad.set(data);
+    } catch (e: any) {
+      this.privacidadError.set(e.message || 'Error de conexión.');
+    }
+  }
+
+  async revocarConsentimiento(): Promise<void> {
+    if (!confirm('¿Revocar su consentimiento al aviso de privacidad?\n\nSin consentimiento no podrá seguir usando la plataforma: se cerrará su sesión y deberá aceptarlo de nuevo para entrar. La revocación no borra los datos ya registrados; para pedir su eliminación contacte al administrador de su capítulo.')) return;
+    this.revocando.set(true);
+    this.privacidadError.set('');
+    try {
+      const token = localStorage.getItem('agro_session_token');
+      const res = await fetch(`${this.apiBaseUrl}/privacidad/revocar`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo revocar.');
+      ['agro_session_token', 'agro_session_user', 'agro_session_start_time', 'agro_session_expires_in', 'agro_session_expires_at']
+        .forEach(k => localStorage.removeItem(k));
+      location.href = '/login';
+    } catch (e: any) {
+      this.privacidadError.set(e.message || 'Error de conexión.');
+      this.revocando.set(false);
+    }
+  }
 
   // --- Edición de datos personales (ahora inline en la pestaña "Perfil", sin modal) ---
   readonly editLoading = signal(false);
@@ -97,12 +136,10 @@ export class PerfilComponent implements OnInit {
     telefono_whatsapp: false,
     ocupacion: '',
     fecha_nacimiento: '',
-    tipo_sangre: '',
     tipo_persona: 'natural',
     dni: ''
   };
 
-  readonly tiposSangre = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
   /** Carga (o recarga) el formulario con los datos actuales de la sesión. */
   inicializarFormularioPerfil(): void {
@@ -114,7 +151,6 @@ export class PerfilComponent implements OnInit {
     this.editForm.telefono_whatsapp = !!u?.telefonoWhatsapp;
     this.editForm.ocupacion = u?.ocupacion || '';
     this.editForm.fecha_nacimiento = (u?.fechaNacimiento || '').toString().substring(0, 10);
-    this.editForm.tipo_sangre = u?.tipoSangre || '';
     this.editForm.tipo_persona = u?.tipoPersona || 'natural';
     this.editForm.dni = u?.dni || '';
     this.sincronizarOcupacionForm();
