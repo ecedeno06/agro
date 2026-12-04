@@ -130,15 +130,16 @@ export class FincaProduccionComponent implements OnInit, OnChanges {
   }
 
   async cargarCategorias(): Promise<void> {
-    const res = await fetch(`${this.apiBaseUrl}/categorias-producto`, {
+    // Lista de referencia (solo lectura, categorías activas): no exige el permiso
+    // "ver" de Productos, así el asociado también puede elegir la categoría.
+    const res = await fetch(`${this.apiBaseUrl}/categorias-producto/referencia`, {
       headers: this.getAuthHeaders()
     });
     if (res.ok) {
-      const data: CategoriaOption[] = await res.json();
-      // Filtrar subcategorías (hijas de la raíz Productos)
-      const raiz = data.find(c => c.categoria_padre_id === null);
-      const hijas = data.filter(c => c.activo && (raiz ? c.categoria_padre_id === raiz.id : c.categoria_padre_id != null));
-      this.categorias.set(hijas);
+      const data: { id: number; nombre: string; icono: string | null }[] = await res.json();
+      this.categorias.set(data.map(c => ({ ...c, id: Number(c.id), categoria_padre_id: null, activo: true })));
+    } else {
+      this.errorMsg.set('No se pudieron cargar las categorías de producción.');
     }
   }
 
