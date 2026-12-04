@@ -16,7 +16,7 @@ export function encabezadosSeguridad(req, res, next) {
 }
 
 /**
- * Orígenes permitidos: FRONTEND_URL + CORS_ORIGINS (separados por coma) + desarrollo local.
+ * Orígenes permitidos: FRONTEND_URL + CORS_ORIGINS (separados por coma) + desarrollo local + app móvil.
  * Peticiones sin cabecera Origin (curl, servidor a servidor) se permiten: CORS
  * solo aplica a navegadores y la API exige token de sesión de todas formas.
  */
@@ -27,7 +27,10 @@ export function opcionesCors() {
       process.env.FRONTEND_URL || '',
       ...(process.env.CORS_ORIGINS || '').split(','),
       'http://localhost:4200',
-      'http://localhost:4201'
+      'http://localhost:4201',
+      // App móvil (Capacitor): Android sirve la app desde https://localhost, iOS desde capacitor://localhost
+      'https://localhost',
+      'capacitor://localhost'
     ]
       .map(o => o.trim().replace(/\/+$/, ''))
       .filter(Boolean)
