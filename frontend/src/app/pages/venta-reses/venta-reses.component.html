@@ -239,7 +239,7 @@
           </table>
           <p class="vr-sub" *ngIf="d.forma_pago === 'credito'">Crédito · vence {{ d.fecha_vencimiento }} · saldo pendiente B/. {{ d.saldo | number:'1.2-2' }} (los abonos llegan en la próxima fase).</p>
           <div class="vr-acciones">
-            <button type="button" class="vr-cancelar" (click)="descargarComprobante(d.id_venta)">📄 Comprobante PDF</button>
+            <button type="button" class="vr-cancelar" (click)="descargarComprobante(d.id_venta)">📄 Ver comprobante</button>
             <button type="button" class="vr-anular" *ngIf="d.estado === 'activa' && !d.soy_comprador" (click)="anular(v)">Anular venta</button>
           </div>
         </div>

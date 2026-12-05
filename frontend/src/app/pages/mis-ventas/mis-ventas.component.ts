@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../../core/avisos/avisos';
-import { DatosVenta, descargarComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { DatosVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 import { GRADIENTE_CALOR, agruparPorZoom, crearMapaCalor, dibujarFoco } from '../../core/geo/mapa-calor.util';
 import { leerPoligono } from '../../core/geo/potreros-geo';
 
@@ -544,7 +544,7 @@ export class MisVentasComponent implements OnInit, OnDestroy {
       const res = await fetch(`${environment.apiUrl}/ventas/${v.id_venta}`, { headers: this.headers(), cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo cargar la venta.');
-      await descargarComprobanteVenta(data as DatosVenta);
+      await verComprobanteVenta(data as DatosVenta);
     } catch (e: any) {
       avisar(e.message || 'No se pudo generar el comprobante.', 'error');
     }

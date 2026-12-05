@@ -164,7 +164,7 @@
         </small>
       </div>
       <span class="pv-venta-monto">{{ v.total_neto | number:'1.2-2' }}</span>
-      <button type="button" class="pv-chip" (click)="descargarComprobante(v.id_venta)" title="Comprobante PDF">📄</button>
+      <button type="button" class="pv-chip" (click)="descargarComprobante(v.id_venta)" title="Ver comprobante">📄</button>
       <button type="button" class="pv-chip pv-chip-rojo" *ngIf="!readOnly && v.estado === 'activa' && !v.soy_comprador" (click)="anularVenta(v)">Anular</button>
     </div>
   </section>

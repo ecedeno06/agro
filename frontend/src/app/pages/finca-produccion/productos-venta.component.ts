@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
-import { DatosVenta, descargarComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { DatosVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 
 export interface ProductoFinca { id_finca_producto: number; producto: string; categoria: string | null; icono: string | null; unidad: string | null; precio: number; stock: number; activo: boolean; }
 interface Linea { id_finca_producto: number | null; cantidad: number | null; precio: number | null; }
@@ -298,7 +298,7 @@ export class ProductosVentaComponent implements OnChanges {
       this.panel.set(null);
       await Promise.all([this.cargarProductos(), this.cargarVentas()]);
       this.cambio.emit();
-      if (await confirmar(`${data.message}\n¿Descargar el comprobante?`, { titulo: 'Venta registrada', aceptar: 'Descargar comprobante' })) {
+      if (await confirmar(`${data.message}\n¿Ver el comprobante?`, { titulo: 'Venta registrada', aceptar: 'Ver comprobante' })) {
         await this.descargarComprobante(data.id_venta);
       }
     } catch (e: any) {
@@ -313,7 +313,7 @@ export class ProductosVentaComponent implements OnChanges {
       const res = await fetch(`${environment.apiUrl}/ventas/${id}`, { headers: this.headers(), cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo cargar la venta.');
-      await descargarComprobanteVenta(data as DatosVenta);
+      await verComprobanteVenta(data as DatosVenta);
     } catch (e: any) {
       avisar(e.message || 'No se pudo generar el comprobante.', 'error');
     }

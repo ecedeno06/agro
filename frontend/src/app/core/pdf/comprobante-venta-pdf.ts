@@ -47,6 +47,22 @@ export async function descargarComprobanteVenta(d: DatosVenta): Promise<void> {
   pdfMake.createPdf(documento(d)).download(`Venta-${numeroVenta(d.id_venta)}.pdf`);
 }
 
+/** Comprobante en memoria (para verlo en el visor sin descargarlo). */
+export async function blobComprobanteVenta(d: DatosVenta): Promise<Blob> {
+  const pdfMake = await cargarPdfMake();
+  return new Promise<Blob>(resolver => pdfMake.createPdf(documento(d)).getBlob((b: Blob) => resolver(b)));
+}
+
+/** Abre el comprobante en el visor de PDF de la app. */
+export async function verComprobanteVenta(d: DatosVenta): Promise<void> {
+  const { abrirVisorPdf } = await import('./visor-pdf');
+  abrirVisorPdf({
+    titulo: `Comprobante de venta ${numeroVenta(d.id_venta)}`,
+    nombreArchivo: `Venta-${numeroVenta(d.id_venta)}.pdf`,
+    blob: await blobComprobanteVenta(d)
+  });
+}
+
 function documento(d: DatosVenta): TDocumentDefinitions {
   const valida = d.estado === 'activa';
   const fila = (l: string, v: string, extra: Partial<TableCell> = {}): TableCell[] =>

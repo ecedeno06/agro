@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
-import { DatosVenta, descargarComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { DatosVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 
 export interface ResVenta {
   id_res: number;
@@ -223,7 +223,7 @@ export class VentaResesComponent implements OnInit {
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo registrar la venta.');
       this.actualizado.emit();
-      if (await confirmar(`${data.message}\n¿Descargar el comprobante de venta?`, { titulo: 'Venta registrada', aceptar: 'Descargar comprobante' })) {
+      if (await confirmar(`${data.message}\n¿Ver el comprobante de venta?`, { titulo: 'Venta registrada', aceptar: 'Ver comprobante' })) {
         await this.descargarComprobante(data.id_venta);
       }
       this.cerrar.emit();
@@ -269,7 +269,7 @@ export class VentaResesComponent implements OnInit {
   async descargarComprobante(id: number): Promise<void> {
     try {
       const v = await this.leerVenta(id);
-      await descargarComprobanteVenta(v as DatosVenta);
+      await verComprobanteVenta(v as DatosVenta);
     } catch (e: any) {
       avisar(e.message || 'No se pudo generar el comprobante.', 'error');
     }
