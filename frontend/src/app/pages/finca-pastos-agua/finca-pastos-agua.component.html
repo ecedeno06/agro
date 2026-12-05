@@ -61,30 +61,38 @@
     </p>
 
     <p class="pa-muted" *ngIf="potreros().length === 0">Sin potreros registrados. Sin este dato la finca no puede recibir hatos.</p>
-    <div class="pa-fila" *ngFor="let p of potreros(); trackBy: porClave"
+    <div class="pa-fila pa-potrero" *ngFor="let p of potreros(); trackBy: porClave"
          [class.pa-sel]="seleccionado() === p.clave" [style.border-left-color]="colorDe(p)">
-      <button type="button" class="pa-color" [style.background]="p.color" (click)="alternarPaleta(p)" [disabled]="bloqueado()"
-              title="Color del potrero en el mapa" aria-label="Elegir color del potrero"></button>
-      <input class="pa-input pa-nombre" type="text" maxlength="80" placeholder="Nombre" [ngModel]="p.nombre"
-             (ngModelChange)="editarPotrero(p, 'nombre', $event)" [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()" />
-      <select class="pa-input pa-grow" [ngModel]="p.id_pasto" (ngModelChange)="editarPotrero(p, 'id_pasto', $event)"
-              [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()">
-        <option [ngValue]="null" disabled>Tipo de pasto...</option>
-        <option *ngFor="let c of catalogo()" [ngValue]="c.id">{{ c.nombre }}</option>
-      </select>
-      <div class="pa-ha">
-        <input class="pa-input" type="number" min="0" step="0.1" placeholder="ha" [ngModel]="p.hectareas"
-               (ngModelChange)="editarPotrero(p, 'hectareas', $event)" [ngModelOptions]="{ standalone: true }"
-               [disabled]="bloqueado() || p.puntos.length >= 3"
-               [title]="p.puntos.length >= 3 ? 'Calculado del dibujo' : ''" />
-        <span>ha</span>
+      <div class="pa-linea">
+        <input class="pa-input pa-nombre" type="text" maxlength="80" placeholder="Nombre" [ngModel]="p.nombre"
+               (ngModelChange)="editarPotrero(p, 'nombre', $event)" [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()" />
+        <select class="pa-input pa-pasto" [ngModel]="p.id_pasto" (ngModelChange)="editarPotrero(p, 'id_pasto', $event)"
+                [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()">
+          <option [ngValue]="null" disabled>Tipo de pasto...</option>
+          <option *ngFor="let c of catalogo()" [ngValue]="c.id">{{ c.nombre }}</option>
+        </select>
+        <div class="pa-ha">
+          <input class="pa-input" type="number" min="0" step="0.1" placeholder="ha" [ngModel]="p.hectareas"
+                 (ngModelChange)="editarPotrero(p, 'hectareas', $event)" [ngModelOptions]="{ standalone: true }"
+                 [disabled]="bloqueado() || p.puntos.length >= 3"
+                 [title]="p.puntos.length >= 3 ? 'Calculado del dibujo' : ''" />
+          <span>ha</span>
+        </div>
+        <div class="pa-acciones-fila">
+          <button type="button" class="pa-chip pa-chip-color" (click)="alternarPaleta(p)" [disabled]="bloqueado()"
+                  [class.activo]="paletaAbierta() === p.clave" title="Color del potrero en el mapa">
+            <i [style.background]="p.color"></i> Color
+          </button>
+          <button type="button" class="pa-chip" *ngIf="p.puntos.length >= 3" (click)="seleccionar(p)" title="Ver en el mapa">📍 Ver</button>
+          <button type="button" class="pa-chip" *ngIf="!bloqueado()" (click)="empezarDibujo(p)" [disabled]="dibujando() != null">
+            ✏️ {{ p.puntos.length >= 3 ? 'Redibujar' : 'Dibujar' }}
+          </button>
+          <button type="button" class="pa-chip pa-chip-icono" *ngIf="!bloqueado() && p.puntos.length >= 3" (click)="quitarDibujo(p)"
+                  title="Quitar el dibujo" aria-label="Quitar el dibujo">⌫</button>
+          <button type="button" class="pa-chip pa-chip-icono pa-chip-borrar" *ngIf="!bloqueado()" (click)="quitarPotrero(p)"
+                  title="Eliminar potrero" aria-label="Eliminar potrero">✕</button>
+        </div>
       </div>
-      <button type="button" class="pa-chip" *ngIf="p.puntos.length >= 3" (click)="seleccionar(p)" title="Ver en el mapa">📍 Ver</button>
-      <button type="button" class="pa-chip" *ngIf="!bloqueado()" (click)="empezarDibujo(p)" [disabled]="dibujando() != null">
-        ✏️ {{ p.puntos.length >= 3 ? 'Redibujar' : 'Dibujar' }}
-      </button>
-      <button type="button" class="pa-chip" *ngIf="!bloqueado() && p.puntos.length >= 3" (click)="quitarDibujo(p)" title="Quitar el dibujo">⌫</button>
-      <button type="button" class="ui-icon-btn h-rose" title="Eliminar potrero" *ngIf="!bloqueado()" (click)="quitarPotrero(p)">✕</button>
       <div class="pa-paleta" *ngIf="paletaAbierta() === p.clave && !bloqueado()">
         <span class="pa-muted">Color en el mapa:</span>
         <button type="button" *ngFor="let c of paleta" class="pa-color" [class.activo]="p.color === c.color"
