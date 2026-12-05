@@ -30,7 +30,7 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const fechaValida = (v) => FECHA_RE.test(v) && !Number.isNaN(Date.parse(v));
 
 /** Asociados activos de un capítulo (posibles compradores). */
-async function asociadosDelCapitulo(idCapitulo) {
+export async function asociadosDelCapitulo(idCapitulo) {
   const r = await query(
     `SELECT DISTINCT u."idUsuario" AS id_usuario, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre
      FROM public.usuario_rol ur
@@ -274,10 +274,12 @@ const SELECT_VENTA = `
          v.total_reses, v.total_kg::float AS total_kg, v.total_bruto::float AS total_bruto, v.gastos,
          v.total_gastos::float AS total_gastos, v.total_neto::float AS total_neto, v.forma_pago,
          to_char(v.fecha_vencimiento, 'YYYY-MM-DD') AS fecha_vencimiento, v.saldo::float AS saldo,
-         v.guia_movilizacion, v.notas, v.estado, v.motivo_anulacion, v.creado_en,
+         v.guia_movilizacion, v.notas, v.estado, v.motivo_anulacion, v.creado_en, v.tipo, v.id_finca,
+         fv.nombre_finca AS nombre_finca_venta,
          TRIM(CONCAT(uv.nombre, ' ', COALESCE(uv.apellidos, ''))) AS nombre_vendedor
   FROM public.ventas v
-  LEFT JOIN public.usuarios uv ON uv."idUsuario" = v.id_vendedor`;
+  LEFT JOIN public.usuarios uv ON uv."idUsuario" = v.id_vendedor
+  LEFT JOIN public.fincas fv ON fv.id_finca = v.id_finca`;
 
 /** GET /api/ventas — últimas 300 */
 export const getVentas = async (req, res, next) => {
@@ -286,7 +288,12 @@ export const getVentas = async (req, res, next) => {
     const params = [];
     const cond = condicionVentas(req, params);
     if (!cond) return res.status(200).json([]);
-    const r = await query(`${SELECT_VENTA} WHERE ${cond} ORDER BY v.fecha DESC, v.id_venta DESC LIMIT 300`, params);
+    // Filtros opcionales: ?tipo=reses|productos y ?finca_id= (ventas de productos de una finca)
+    let extra = '';
+    if (['reses', 'productos'].includes(req.query.tipo)) { params.push(req.query.tipo); extra += ` AND v.tipo = $${params.length}`; }
+    const idFinca = entero(req.query.finca_id);
+    if (idFinca) { params.push(idFinca); extra += ` AND v.id_finca = $${params.length}`; }
+    const r = await query(`${SELECT_VENTA} WHERE ${cond}${extra} ORDER BY v.fecha DESC, v.id_venta DESC LIMIT 300`, params);
     return res.status(200).json(r.rows.map(v => ({ ...v, soy_comprador: Number(v.id_comprador) === Number(req.userId) })));
   } catch (error) {
     next(error);
@@ -314,7 +321,13 @@ export const getVenta = async (req, res, next) => {
        WHERE vr.id_venta = $1 ORDER BY r.arete NULLS LAST, vr.id_res`,
       [id]
     );
-    return res.status(200).json({ ...venta, soy_comprador: esComprador, reses: reses.rows });
+    const productos = await query(
+      `SELECT id_finca_producto, producto, unidad, cantidad::float AS cantidad, precio_unitario::float AS precio_unitario,
+              total::float AS total, gasto::float AS gasto, neto::float AS neto
+       FROM public.venta_productos WHERE id_venta = $1 ORDER BY producto`,
+      [id]
+    );
+    return res.status(200).json({ ...venta, soy_comprador: esComprador, reses: reses.rows, productos: productos.rows });
   } catch (error) {
     next(error);
   }
@@ -372,13 +385,21 @@ export const anularVenta = async (req, res, next) => {
           );
         }
       }
+      // Venta de productos: la cantidad vuelve a la existencia
+      await tx(
+        `UPDATE public.finca_productos fp SET stock = fp.stock + vp.cantidad, actualizado_en = now()
+         FROM public.venta_productos vp WHERE vp.id_venta = $1 AND vp.id_finca_producto = fp.id`,
+        [id]
+      );
       await tx(
         `UPDATE public.ventas SET estado = 'anulada', saldo = 0, motivo_anulacion = $2, anulado_por = $3, anulado_en = now() WHERE id_venta = $1`,
         [id, motivo, req.userId]
       );
     });
     auditar(req, 'VENTA_ANULADA', `Venta #${id} anulada${motivo ? ': ' + motivo : ''}`);
-    return res.status(200).json({ message: `Venta #${id} anulada: ${detalle.rowCount} res(es) volvieron a su dueño como activas.` });
+    return res.status(200).json({ message: detalle.rowCount
+      ? `Venta #${id} anulada: ${detalle.rowCount} res(es) volvieron a su dueño como activas.`
+      : `Venta #${id} anulada: los productos volvieron a la existencia.` });
   } catch (error) {
     next(error);
   }

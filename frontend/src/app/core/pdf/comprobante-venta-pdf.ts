@@ -27,6 +27,9 @@ export interface DatosVenta {
   guia_movilizacion: string | null;
   notas: string | null;
   estado: 'activa' | 'anulada';
+  tipo?: 'reses' | 'productos';
+  nombre_finca_venta?: string | null;
+  productos?: { producto: string; unidad: string | null; cantidad: number; precio_unitario: number; total: number; gasto: number; neto: number }[];
   reses: { id_res: number; arete: string | null; nombre: string | null; sexo?: string | null; categoria?: string | null; peso: number | null; precio: number; gasto: number; neto: number }[];
 }
 
@@ -50,9 +53,10 @@ function documento(d: DatosVenta): TDocumentDefinitions {
     [{ text: l, style: 'label', fillColor: PDF_GREY }, { text: v || '—', style: 'valor', ...extra } as TableCell];
   const th = (t: string): TableCell => ({ text: t, style: 'th' });
   const porKg = d.modalidad === 'kg';
+  const esProductos = d.tipo === 'productos';
 
   const contenido: Content[] = [
-    encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: 'Comprobante de venta de ganado' }),
+    encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: esProductos ? 'Comprobante de venta de productos' : 'Comprobante de venta de ganado' }),
     tituloPdf('Comprobante de venta'),
     {
       columns: [
@@ -84,8 +88,10 @@ function documento(d: DatosVenta): TDocumentDefinitions {
           fila('Comprador', d.comprador_nombre + (d.comprador_tipo === 'asociado' ? ' (asociado)' : ''), { bold: true }),
           ...(d.comprador_documento ? [fila('Cédula / RUC', d.comprador_documento)] : []),
           ...(d.comprador_telefono ? [fila('Teléfono', d.comprador_telefono)] : []),
-          fila('Modalidad', porKg ? `En pie por kg (${dinero(d.precio_kg || 0)}/kg)` : 'Por cabeza'),
-          fila('Reses', `${d.total_reses}${d.total_kg ? ' · ' + Number(d.total_kg).toLocaleString('en-US') + ' kg' : ''}`),
+          ...(esProductos
+            ? [fila('Finca', d.nombre_finca_venta || '')]
+            : [fila('Modalidad', porKg ? `En pie por kg (${dinero(d.precio_kg || 0)}/kg)` : 'Por cabeza'),
+               fila('Reses', `${d.total_reses}${d.total_kg ? ' · ' + Number(d.total_kg).toLocaleString('en-US') + ' kg' : ''}`)]),
           fila('Forma de pago', d.forma_pago === 'credito' ? `Crédito · vence ${fechaLarga(d.fecha_vencimiento)}` : 'Contado'),
           ...(d.forma_pago === 'credito' && valida ? [fila('Saldo pendiente', dinero(d.saldo), { bold: true, color: PDF_ROJO })] : []),
           ...(d.guia_movilizacion ? [fila('Guía de movilización', d.guia_movilizacion)] : []),
@@ -94,8 +100,8 @@ function documento(d: DatosVenta): TDocumentDefinitions {
       },
       layout: lineasPdf,
     },
-    { text: 'Detalle de reses', style: 'seccion' },
-    {
+    { text: esProductos ? 'Detalle de productos' : 'Detalle de reses', style: 'seccion' },
+    esProductos ? tablaProductos(d) : {
       table: {
         headerRows: 1,
         widths: ['*', 55, 70, 60, 70],
@@ -135,7 +141,7 @@ function documento(d: DatosVenta): TDocumentDefinitions {
         },
         layout: lineasPdf,
       },
-      { text: 'Los gastos se reparten entre las reses según el precio de cada una.', style: 'nota', margin: [0, 4, 0, 0] },
+      { text: esProductos ? 'Los gastos se reparten entre los productos según el total de cada uno.' : 'Los gastos se reparten entre las reses según el precio de cada una.', style: 'nota', margin: [0, 4, 0, 0] },
     );
   }
 
@@ -162,5 +168,34 @@ function documento(d: DatosVenta): TDocumentDefinitions {
     footer: pieDePaginaPdf,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9.5 },
+  };
+}
+
+function tablaProductos(d: DatosVenta): Content {
+  const th = (t: string): TableCell => ({ text: t, style: 'th' });
+  const ps = d.productos || [];
+  return {
+    table: {
+      headerRows: 1,
+      widths: ['*', 60, 65, 70, 60, 70],
+      body: [
+        [th('Producto'), th('Cantidad'), th('Precio unit.'), th('Total'), th('Gastos'), th('Neto')],
+        ...ps.map((p): TableCell[] => [
+          { text: p.producto, style: 'td' },
+          { text: Number(p.cantidad).toLocaleString('en-US') + (p.unidad ? ' ' + p.unidad : ''), style: 'tdDerecha' },
+          { text: dinero(p.precio_unitario), style: 'tdDerecha' },
+          { text: dinero(p.total), style: 'tdDerecha' },
+          { text: dinero(p.gasto), style: 'tdDerecha' },
+          { text: dinero(p.neto), style: 'tdDerecha' },
+        ]),
+        [
+          { text: 'TOTAL', style: 'td', bold: true, fillColor: PDF_LIGHT }, { text: '', fillColor: PDF_LIGHT }, { text: '', fillColor: PDF_LIGHT },
+          { text: dinero(d.total_bruto), style: 'tdDerecha', bold: true, fillColor: PDF_LIGHT },
+          { text: dinero(d.total_gastos), style: 'tdDerecha', bold: true, fillColor: PDF_LIGHT },
+          { text: dinero(d.total_neto), style: 'tdDerecha', bold: true, fillColor: PDF_LIGHT },
+        ],
+      ],
+    },
+    layout: lineasPdf,
   };
 }

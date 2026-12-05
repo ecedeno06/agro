@@ -63,10 +63,12 @@ export const getFincaProductos = async (req, res, next) => {
          c.nombre AS nombre_categoria,
          c.icono AS icono_categoria,
          cp.nombre AS nombre_subproducto,
-         cp.codigo AS codigo_subproducto
+         cp.codigo AS codigo_subproducto,
+         COALESCE(um.abrev, um.nombre) AS unidad
        FROM public.finca_productos fp
        LEFT JOIN public.categorias c ON fp.categoria_producto = c.id
        LEFT JOIN public.catalogo_productos cp ON (fp.subproducto_id = cp.id OR fp.producto_id = cp.id)
+       LEFT JOIN public.unidades_medida um ON um.id = cp.unidad_medida_id
        WHERE fp.finca_id = $1
        ORDER BY fp.activo DESC, fp.id DESC`,
       [finca_id]
@@ -143,8 +145,9 @@ export const addFincaProducto = async (req, res, next) => {
         area_produccion != null && area_produccion !== '' ? Number(area_produccion) : null,
         desde || null,
         hasta || null,
-        precio != null && precio !== '' ? Number(precio) : 0,
-        stock != null && stock !== '' ? Number(stock) : 0,
+        // Si el formulario no los envía se conservan (la existencia la mueven producción y ventas)
+        precio != null && precio !== '' ? Number(precio) : null,
+        stock != null && stock !== '' ? Number(stock) : null,
         activo !== false,
         ver_mapa === true
       ]
@@ -205,8 +208,8 @@ export const updateFincaProducto = async (req, res, next) => {
            area_produccion = $4,
            desde = $5,
            hasta = $6,
-           precio = $7,
-           stock = $8,
+           precio = COALESCE($7, precio),
+           stock = COALESCE($8, stock),
            activo = $9,
            ver_mapa = $10,
            actualizado_en = NOW()

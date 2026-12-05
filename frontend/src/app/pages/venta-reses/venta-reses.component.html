@@ -182,18 +182,19 @@
       <p class="vr-sub" *ngIf="!cargandoLista() && !ventas().length">Aún no hay ventas registradas.</p>
       <div class="vr-venta" *ngFor="let v of ventas()" [class.anulada]="v.estado === 'anulada'">
         <div class="vr-venta-linea" (click)="verVenta(v)">
-          <span class="vr-venta-icono">{{ v.soy_comprador ? '🛒' : '💰' }}</span>
+          <span class="vr-venta-icono">{{ v.tipo === 'productos' ? '📦' : v.soy_comprador ? '🛒' : '💰' }}</span>
           <div class="vr-venta-info">
             <div>
               <strong>{{ numeroVenta(v.id_venta) }} · {{ v.soy_comprador ? 'Compra a ' + (v.nombre_vendedor || '') : v.comprador_nombre }}</strong>
               <span class="vr-badge vr-b-anulada" *ngIf="v.estado === 'anulada'">Anulada</span>
-              <span class="vr-badge vr-b-asociado" *ngIf="v.comprador_tipo === 'asociado' && v.estado === 'activa'">Transferida</span>
+              <span class="vr-badge vr-b-asociado" *ngIf="v.tipo !== 'productos' && v.comprador_tipo === 'asociado' && v.estado === 'activa'">Transferida</span>
               <span class="vr-badge" [class.vr-b-vencida]="vencida(v)" [class.vr-b-credito]="!vencida(v)"
                     *ngIf="v.estado === 'activa' && v.forma_pago === 'credito' && v.saldo > 0">
                 {{ vencida(v) ? 'Crédito vencido' : 'Crédito' }} · saldo {{ v.saldo | number:'1.2-2' }}
               </span>
             </div>
-            <small>{{ v.fecha }} · {{ v.total_reses }} reses{{ v.total_kg ? ' · ' + (v.total_kg | number) + ' kg' : '' }} · {{ v.modalidad === 'kg' ? 'por kg' : 'por cabeza' }}</small>
+            <small *ngIf="v.tipo !== 'productos'">{{ v.fecha }} · {{ v.total_reses }} reses{{ v.total_kg ? ' · ' + (v.total_kg | number) + ' kg' : '' }} · {{ v.modalidad === 'kg' ? 'por kg' : 'por cabeza' }}</small>
+            <small *ngIf="v.tipo === 'productos'">{{ v.fecha }} · venta de productos{{ v.nombre_finca_venta ? ' · ' + v.nombre_finca_venta : '' }}</small>
           </div>
           <span class="vr-venta-monto">{{ v.total_neto | number:'1.2-2' }}</span>
         </div>
@@ -218,10 +219,23 @@
                 </ng-container>
               </tr>
             </tbody>
-            <tfoot *ngIf="!d.soy_comprador">
+            <tfoot *ngIf="!d.soy_comprador && d.reses?.length">
               <tr><td colspan="6">Ganancia de la venta</td>
                 <td class="num" [class.vr-pos]="gananciaVenta(d) >= 0" [class.vr-neg]="gananciaVenta(d) < 0"><strong>{{ gananciaVenta(d) | number:'1.2-2' }}</strong></td></tr>
             </tfoot>
+          </table>
+          <table *ngIf="d.productos?.length">
+            <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let p of d.productos">
+                <td>{{ p.producto }}</td>
+                <td class="num">{{ p.cantidad | number:'1.0-2' }} {{ p.unidad || '' }}</td>
+                <td class="num">{{ p.precio_unitario | number:'1.2-4' }}</td>
+                <td class="num">{{ p.total | number:'1.2-2' }}</td>
+                <td class="num">{{ p.gasto | number:'1.2-2' }}</td>
+                <td class="num">{{ p.neto | number:'1.2-2' }}</td>
+              </tr>
+            </tbody>
           </table>
           <p class="vr-sub" *ngIf="d.forma_pago === 'credito'">Crédito · vence {{ d.fecha_vencimiento }} · saldo pendiente B/. {{ d.saldo | number:'1.2-2' }} (los abonos llegan en la próxima fase).</p>
           <div class="vr-acciones">

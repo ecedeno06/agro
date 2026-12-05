@@ -1,0 +1,171 @@
+<div class="pv" (keydown.enter)="$event.preventDefault()">
+  <!-- Existencias -->
+  <div class="pv-existencias" *ngIf="mostrarExistencias && productos().length">
+    <div class="pv-exist" *ngFor="let p of productos()" [class.inactivo]="!p.activo">
+      <span class="pv-exist-nombre">{{ p.icono || '📦' }} {{ p.producto }}</span>
+      <span class="pv-exist-valor">{{ p.stock | number:'1.0-2' }} <small>{{ p.unidad || 'unid.' }}</small></span>
+      <small class="pv-exist-precio" *ngIf="p.precio">último precio B/. {{ p.precio | number:'1.2-2' }}</small>
+      <div class="pv-exist-acciones" *ngIf="!readOnly">
+        <button type="button" (click)="abrirProduccion(p.id_finca_producto)" title="Registrar lo producido (suma a la existencia)">📥 Producción</button>
+        <button type="button" (click)="abrirVenta(p.id_finca_producto)" title="Vender este producto" [disabled]="!p.stock">💰 Vender</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="alert danger" *ngIf="error()">{{ error() }}</div>
+
+  <!-- ============ PRODUCCIÓN ============ -->
+  <section class="pv-panel" *ngIf="panel() === 'produccion' && prodActual() as p">
+    <div class="pv-panel-head">
+      <h4>📥 Producción · {{ p.producto }}</h4>
+      <button type="button" class="pv-cerrar" (click)="cerrarPanel()" title="Cerrar">✕</button>
+    </div>
+    <div class="pv-kpis">
+      <div><span>Existencia</span><strong>{{ p.stock | number:'1.0-2' }} {{ p.unidad || '' }}</strong></div>
+      <div><span>Producido este mes</span><strong>{{ totalMes() | number:'1.0-2' }} {{ p.unidad || '' }}</strong></div>
+    </div>
+    <div class="pv-fila">
+      <label class="pv-campo"><span>Fecha</span>
+        <input type="date" [max]="hoy" [ngModel]="regFecha()" (ngModelChange)="regFecha.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo"><span>Cantidad ({{ p.unidad || 'unidades' }}) *</span>
+        <input type="number" min="0" step="0.01" placeholder="Ej. 12" [ngModel]="regCantidad()" (ngModelChange)="regCantidad.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo pv-ancho"><span>Notas</span>
+        <input type="text" maxlength="500" placeholder="Ej. ordeño de la mañana, galpón 2" [ngModel]="regNotas()" (ngModelChange)="regNotas.set($event)" [ngModelOptions]="so" /></label>
+      <button type="button" class="ui-btn-brand" (click)="registrarProduccion()" [disabled]="guardandoReg() || !(regCantidad()! > 0)">
+        {{ guardandoReg() ? 'Guardando…' : '+ Sumar a la existencia' }}
+      </button>
+    </div>
+    <div class="pv-tabla" *ngIf="registros().length">
+      <table>
+        <thead><tr><th>Fecha</th><th class="num">Cantidad</th><th>Notas</th><th></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let r of registros()">
+            <td>{{ r.fecha }}</td>
+            <td class="num">{{ r.cantidad | number:'1.0-2' }}</td>
+            <td>{{ r.notas || '—' }}</td>
+            <td class="num"><button type="button" class="pv-x" *ngIf="!readOnly" (click)="quitarRegistro(r)" title="Quitar registro">✕</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="pv-nota" *ngIf="!registros().length">Aún no hay producción registrada de este producto.</p>
+  </section>
+
+  <!-- ============ VENTA ============ -->
+  <section class="pv-panel" *ngIf="panel() === 'venta'">
+    <div class="pv-panel-head">
+      <h4>💰 Venta de productos</h4>
+      <button type="button" class="pv-cerrar" (click)="cerrarPanel()" title="Cerrar">✕</button>
+    </div>
+
+    <span class="pv-label">Comprador</span>
+    <div class="pv-seg">
+      <button type="button" [class.active]="compradorTipo() === 'externo'" (click)="cambiarTipoComprador('externo')">Externo</button>
+      <button type="button" [class.active]="compradorTipo() === 'asociado'" (click)="cambiarTipoComprador('asociado')">Asociado del capítulo</button>
+    </div>
+    <div class="pv-fila" *ngIf="compradorTipo() === 'externo'">
+      <label class="pv-campo pv-ancho"><span>Nombre *</span>
+        <input type="text" maxlength="160" placeholder="Nombre o negocio" [ngModel]="compradorNombre()" (ngModelChange)="compradorNombre.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo"><span>Cédula / RUC</span>
+        <input type="text" maxlength="40" [ngModel]="compradorDocumento()" (ngModelChange)="compradorDocumento.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo"><span>Teléfono</span>
+        <input type="tel" maxlength="30" [ngModel]="compradorTelefono()" (ngModelChange)="compradorTelefono.set($event)" [ngModelOptions]="so" /></label>
+    </div>
+    <div class="pv-fila" *ngIf="compradorTipo() === 'asociado'">
+      <label class="pv-campo pv-ancho"><span>Asociado *</span>
+        <select [ngModel]="idComprador()" (ngModelChange)="idComprador.set($event)" [ngModelOptions]="so">
+          <option [ngValue]="null" disabled>Seleccione…</option>
+          <option *ngFor="let a of compradores()" [ngValue]="a.id_usuario">{{ a.nombre }}</option>
+        </select></label>
+    </div>
+
+    <span class="pv-label">Productos</span>
+    <div class="pv-linea" *ngFor="let l of lineas(); let i = index; trackBy: porPosicion">
+      <select class="pv-prod" [ngModel]="l.id_finca_producto" (ngModelChange)="editarLinea(i, 'id_finca_producto', $event)" [ngModelOptions]="so">
+        <option [ngValue]="null" disabled>Producto…</option>
+        <option *ngFor="let p of productos()" [ngValue]="p.id_finca_producto">{{ p.producto }} ({{ p.stock | number:'1.0-2' }} {{ p.unidad || '' }})</option>
+      </select>
+      <input class="pv-num" type="number" min="0" step="0.01" placeholder="Cantidad" [ngModel]="l.cantidad" (ngModelChange)="editarLinea(i, 'cantidad', $event)" [ngModelOptions]="so" />
+      <span class="pv-unidad">{{ infoProducto(l.id_finca_producto)?.unidad || '' }}</span>
+      <div class="pv-monto"><em>B/.</em>
+        <input type="text" appMonto placeholder="precio unit." [ngModel]="l.precio" (ngModelChange)="editarLinea(i, 'precio', $event)" [ngModelOptions]="so" /></div>
+      <button type="button" class="pv-x" (click)="quitarLinea(i)" title="Quitar" *ngIf="lineas().length > 1">✕</button>
+    </div>
+    <button type="button" class="pv-chip" (click)="agregarLinea()">+ Otro producto</button>
+
+    <span class="pv-label pv-mt">Gastos de la venta (se descuentan)</span>
+    <div class="pv-chips">
+      <button type="button" class="pv-chip" *ngFor="let c of conceptosRapidos" (click)="agregarGasto(c)">+ {{ c }}</button>
+      <button type="button" class="pv-chip" (click)="agregarGasto('')">+ Otro</button>
+    </div>
+    <div class="pv-linea" *ngFor="let g of gastos(); let i = index; trackBy: porPosicion">
+      <input class="pv-prod" type="text" maxlength="80" placeholder="Concepto" [ngModel]="g.concepto" (ngModelChange)="editarGasto(i, 'concepto', $event)" [ngModelOptions]="so" />
+      <div class="pv-monto"><em>B/.</em>
+        <input type="text" appMonto placeholder="0.00" [ngModel]="g.monto" (ngModelChange)="editarGasto(i, 'monto', $event)" [ngModelOptions]="so" /></div>
+      <button type="button" class="pv-x" (click)="quitarGasto(i)">✕</button>
+    </div>
+
+    <span class="pv-label pv-mt">Pago</span>
+    <div class="pv-fila">
+      <div class="pv-seg">
+        <button type="button" [class.active]="formaPago() === 'contado'" (click)="formaPago.set('contado')">Contado</button>
+        <button type="button" [class.active]="formaPago() === 'credito'" (click)="formaPago.set('credito')">Crédito</button>
+      </div>
+      <label class="pv-campo" *ngIf="formaPago() === 'credito'"><span>Vence el *</span>
+        <input type="date" [min]="fecha()" [ngModel]="vence()" (ngModelChange)="vence.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo"><span>Fecha</span>
+        <input type="date" [max]="hoy" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo pv-ancho"><span>Notas</span>
+        <input type="text" maxlength="1000" [ngModel]="notas()" (ngModelChange)="notas.set($event)" [ngModelOptions]="so" /></label>
+    </div>
+
+    <div class="alert danger" *ngIf="errorCalculo()">{{ errorCalculo() }}</div>
+    <ng-container *ngIf="calculo() as c">
+      <div class="pv-tabla">
+        <table>
+          <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let f of c.filas" [class.pv-falta]="f.sin_existencia">
+              <td>{{ f.producto }}<small *ngIf="f.sin_existencia"> · solo hay {{ f.existencia | number:'1.0-2' }}</small></td>
+              <td class="num">{{ f.cantidad | number:'1.0-2' }} {{ f.unidad || '' }}</td>
+              <td class="num">{{ f.precio_unitario | number:'1.2-4' }}</td>
+              <td class="num">{{ f.total | number:'1.2-2' }}</td>
+              <td class="num">{{ f.gasto | number:'1.2-2' }}</td>
+              <td class="num"><strong>{{ f.neto | number:'1.2-2' }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pv-kpis">
+        <div><span>Total vendido</span><strong>B/. {{ c.bruto | number:'1.2-2' }}</strong></div>
+        <div><span>Gastos</span><strong>− B/. {{ c.totalGastos | number:'1.2-2' }}</strong></div>
+        <div class="pv-neto"><span>Neto a recibir</span><strong>B/. {{ c.neto | number:'1.2-2' }}</strong></div>
+      </div>
+      <p class="pv-aviso" *ngIf="faltaExistencia()">⚠️ No alcanza la existencia: registre la producción antes de vender.</p>
+    </ng-container>
+
+    <div class="pv-acciones">
+      <button type="button" class="ui-btn-brand" (click)="guardarVenta()" [disabled]="guardando() || !calculo() || faltaExistencia()">
+        {{ guardando() ? 'Registrando…' : 'Registrar venta' }}
+      </button>
+      <button type="button" class="pv-chip" (click)="cerrarPanel()">Cancelar</button>
+    </div>
+  </section>
+
+  <!-- ============ VENTAS DE LA FINCA ============ -->
+  <section class="pv-ventas" *ngIf="ventas().length">
+    <span class="pv-label">Ventas de productos de esta finca</span>
+    <div class="pv-venta" *ngFor="let v of ventas()" [class.anulada]="v.estado === 'anulada'">
+      <div class="pv-venta-info">
+        <strong>{{ numeroVenta(v.id_venta) }} · {{ v.comprador_nombre }}</strong>
+        <small>{{ v.fecha }}
+          <ng-container *ngIf="v.estado === 'anulada'"> · <span class="pv-tag pv-tag-roja">Anulada</span></ng-container>
+          <ng-container *ngIf="v.estado === 'activa' && v.forma_pago === 'credito' && v.saldo > 0"> · <span class="pv-tag">Crédito · saldo {{ v.saldo | number:'1.2-2' }}</span></ng-container>
+        </small>
+      </div>
+      <span class="pv-venta-monto">{{ v.total_neto | number:'1.2-2' }}</span>
+      <button type="button" class="pv-chip" (click)="descargarComprobante(v.id_venta)" title="Comprobante PDF">📄</button>
+      <button type="button" class="pv-chip pv-chip-rojo" *ngIf="!readOnly && v.estado === 'activa' && !v.soy_comprador" (click)="anularVenta(v)">Anular</button>
+    </div>
+  </section>
+</div>

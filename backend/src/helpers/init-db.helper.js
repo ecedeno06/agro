@@ -737,3 +737,44 @@ export const ensureVentas = async () => {
     console.error('[DB Init] ❌ Error al asegurar las ventas:', error.message);
   }
 };
+
+/**
+ * Producción y venta de productos de la finca (huevos, leche, cosechas):
+ *  - produccion_registros: lo producido (suma a finca_productos.stock).
+ *  - ventas.tipo 'productos' con detalle en venta_productos (descuenta stock).
+ */
+export const ensureVentaProductos = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.produccion_registros (
+        id bigserial PRIMARY KEY,
+        id_finca_producto integer NOT NULL REFERENCES public.finca_productos(id) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        cantidad numeric(12,2) NOT NULL CHECK (cantidad > 0),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS produccion_registros_fp_idx ON public.produccion_registros (id_finca_producto, fecha DESC)');
+
+    await query("ALTER TABLE public.ventas ADD COLUMN IF NOT EXISTS tipo varchar(10) NOT NULL DEFAULT 'reses'");
+    await query('ALTER TABLE public.ventas ADD COLUMN IF NOT EXISTS id_finca bigint');
+    await query('ALTER TABLE public.ventas DROP CONSTRAINT IF EXISTS ventas_modalidad_check');
+    await query("ALTER TABLE public.ventas ADD CONSTRAINT ventas_modalidad_check CHECK (modalidad IN ('kg', 'cabeza', 'unidad'))");
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.venta_productos (
+        id_venta bigint NOT NULL REFERENCES public.ventas(id_venta) ON DELETE CASCADE,
+        id_finca_producto integer NOT NULL REFERENCES public.finca_productos(id) ON DELETE RESTRICT,
+        producto varchar(160) NOT NULL,
+        unidad varchar(30),
+        cantidad numeric(12,2) NOT NULL CHECK (cantidad > 0),
+        precio_unitario numeric(12,4) NOT NULL,
+        total numeric(12,2) NOT NULL,
+        gasto numeric(12,2) NOT NULL DEFAULT 0,
+        neto numeric(12,2) NOT NULL,
+        PRIMARY KEY (id_venta, id_finca_producto)
+      )`);
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar la venta de productos:', error.message);
+  }
+};

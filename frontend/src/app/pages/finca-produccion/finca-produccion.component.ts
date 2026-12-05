@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
+import { ProductosVentaComponent } from './productos-venta.component';
 
 export interface FincaProductoItem {
   id: number;
@@ -23,6 +24,7 @@ export interface FincaProductoItem {
   icono_categoria?: string;
   nombre_subproducto?: string;
   codigo_subproducto?: string;
+  unidad?: string | null;
 }
 
 export interface CategoriaOption {
@@ -42,7 +44,7 @@ export interface SubproductoOption {
 @Component({
   selector: 'app-finca-produccion',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ProductosVentaComponent],
   templateUrl: './finca-produccion.component.html',
   styleUrls: ['./finca-produccion.component.scss']
 })
