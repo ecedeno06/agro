@@ -40,10 +40,11 @@ type Pestana = 'verificar' | 'asociados' | 'config';
  * reportados, estado de cuenta por asociado, registro de pagos recibidos
  * y configuración de la cuota (monto con vigencia, vencimiento y mora).
  */
+import { MontoDirective } from '../../core/directives/monto.directive';
 @Component({
   selector: 'app-tesoreria',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [MontoDirective, CommonModule, FormsModule],
   templateUrl: './tesoreria.component.html',
   styleUrls: ['./tesoreria.component.scss', '../mis-cuotas/mis-cuotas.component.scss']
 })

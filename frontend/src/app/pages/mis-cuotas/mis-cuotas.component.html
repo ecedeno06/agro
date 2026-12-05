@@ -261,7 +261,7 @@
 
         <label class="mc-field mc-monto">
           <span>Monto pagado *</span>
-          <input type="number" name="monto" min="0.01" step="0.01" placeholder="0.00" [ngModel]="monto()" (ngModelChange)="cambiarMonto($event)" [disabled]="enviando()" />
+          <input type="text" appMonto name="monto" placeholder="0.00" [ngModel]="monto()" (ngModelChange)="cambiarMonto($event)" [disabled]="enviando()" />
         </label>
 
         <!-- Vista previa -->

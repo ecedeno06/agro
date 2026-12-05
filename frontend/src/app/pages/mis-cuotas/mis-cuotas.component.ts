@@ -16,10 +16,11 @@ interface CapituloAso { id_capitulo: number; nombre_capitulo: string; inicio: st
  * parciales y por adelantado, vista previa de cómo se aplica un pago y
  * reporte de pagos con comprobante (quedan por verificar del tesorero).
  */
+import { MontoDirective } from '../../core/directives/monto.directive';
 @Component({
   selector: 'app-mis-cuotas',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [MontoDirective, CommonModule, FormsModule, RouterLink],
   templateUrl: './mis-cuotas.component.html',
   styleUrls: ['./mis-cuotas.component.scss']
 })

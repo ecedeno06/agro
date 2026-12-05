@@ -177,7 +177,7 @@
           <input type="month" [ngModel]="cfDesde()" (ngModelChange)="cfDesde.set($event)" [disabled]="guardandoCfg()" />
         </label>
         <label class="mc-field"><span>Monto mensual *</span>
-          <input type="number" min="0.01" step="0.01" placeholder="0.00" [ngModel]="cfMonto()" (ngModelChange)="cfMonto.set($event)" [disabled]="guardandoCfg()" />
+          <input type="text" appMonto placeholder="0.00" [ngModel]="cfMonto()" (ngModelChange)="cfMonto.set($event)" [disabled]="guardandoCfg()" />
         </label>
         <label class="mc-field"><span>Día de vencimiento (1-28) *</span>
           <input type="number" min="1" max="28" step="1" [ngModel]="cfDia()" (ngModelChange)="cfDia.set($event)" [disabled]="guardandoCfg()" />
@@ -190,7 +190,7 @@
           </select>
         </label>
         <label class="mc-field" *ngIf="cfMoraTipo() !== 'ninguno'"><span>{{ cfMoraTipo() === 'porcentaje' ? 'Porcentaje (%)' : 'Monto de mora' }}</span>
-          <input type="number" min="0" step="0.01" [ngModel]="cfMoraValor()" (ngModelChange)="cfMoraValor.set($event)" [disabled]="guardandoCfg()" />
+          <input type="text" appMonto placeholder="0.00" [ngModel]="cfMoraValor()" (ngModelChange)="cfMoraValor.set($event)" [disabled]="guardandoCfg()" />
         </label>
         <label class="mc-field" *ngIf="cfMoraTipo() !== 'ninguno'"><span>Días de gracia</span>
           <input type="number" min="0" max="90" step="1" [ngModel]="cfGracia()" (ngModelChange)="cfGracia.set($event)" [disabled]="guardandoCfg()" />
@@ -345,7 +345,7 @@
             <p class="mc-muted">Para pagos entregados directamente a tesorería (efectivo, cheque…). Queda aprobado y se aplica de inmediato.</p>
             <div class="ts-grid">
               <label class="mc-field"><span>Monto *</span>
-                <input type="number" min="0.01" step="0.01" placeholder="0.00" [ngModel]="rpMonto()" (ngModelChange)="rpMonto.set($event)" [disabled]="procesando()" />
+                <input type="text" appMonto placeholder="0.00" [ngModel]="rpMonto()" (ngModelChange)="rpMonto.set($event)" [disabled]="procesando()" />
               </label>
               <label class="mc-field"><span>Método *</span>
                 <select [ngModel]="rpMetodo()" (ngModelChange)="rpMetodo.set($event)" [disabled]="procesando()">
