@@ -204,12 +204,12 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th *ngFor="let c of columnas" class="th-ordenable" (click)="ordenarPor(c.clave)" [class.num]="c.num">
+          <th *ngFor="let c of columnasLista(); trackBy: porClaveCol" class="th-ordenable" (click)="ordenarPor(c.clave)" [class.num]="c.num">
             {{ c.texto }} <span class="orden">{{ iconoOrden(c.clave) }}</span>
           </th>
         </tr>
         <tr class="fila-filtros">
-          <th *ngFor="let c of columnas">
+          <th *ngFor="let c of columnasLista(); trackBy: porClaveCol">
             <input class="input filtro-col" type="search" [placeholder]="'Filtrar'"
                    [ngModel]="filtrosCol()[c.clave] || ''" (ngModelChange)="filtrarCol(c.clave, $event)"
                    [attr.aria-label]="'Filtrar ' + c.texto" />

@@ -354,8 +354,12 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
     { clave: 'agua', texto: 'Agua' }
   ];
   /** Con la ubicación del usuario se agrega la columna de distancia. */
+  // computed: devuelve el mismo arreglo mientras no cambie la ubicación (un getter creaba
+  // uno nuevo en cada ciclo, *ngFor recreaba los filtros y la página entraba en un bucle)
+  private readonly colDistancia = { clave: 'distancia' as ColLista, texto: 'Distancia', num: true };
+  columnasLista = computed(() => (this.miUbicacion() ? [...this.columnasBase, this.colDistancia] : this.columnasBase));
   get columnas(): { clave: ColLista; texto: string; num?: boolean }[] {
-    return this.miUbicacion() ? [...this.columnasBase, { clave: 'distancia', texto: 'Distancia', num: true }] : this.columnasBase;
+    return this.columnasLista();
   }
   busqueda = signal('');
   filtrosCol = signal<Partial<Record<ColLista, string>>>({});
@@ -414,6 +418,8 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
   private normalizar(t: string): string {
     return (t || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
   }
+
+  readonly porClaveCol = (_: number, c: { clave: ColLista }) => c.clave;
 
   filtrarCol(col: ColLista, valor: string): void {
     this.filtrosCol.set({ ...this.filtrosCol(), [col]: valor });
