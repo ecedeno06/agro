@@ -842,9 +842,19 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
   // Compartir
   // ---------------------------------------------------------------------------
 
+  /** Celular o tableta (pantalla táctil): ahí sí conviene el menú de compartir del sistema. */
+  private esMovil(): boolean {
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.matchMedia?.('(pointer: coarse)').matches;
+  }
+
+  /**
+   * Celular: menú de compartir del teléfono. Computadora: abre WhatsApp Web con
+   * el mensaje. La ventana se abre en el mismo clic (antes de cualquier await);
+   * si no, el navegador la bloquea como ventana emergente.
+   */
   private async compartirTexto(titulo: string, texto: string): Promise<void> {
     const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
-    if (nav.share) {
+    if (this.esMovil() && nav.share) {
       try {
         await nav.share({ title: titulo, text: texto });
         return;
@@ -852,11 +862,23 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
         if (e?.name === 'AbortError') return; // el usuario canceló
       }
     }
+    const url = this.esMovil()
+      ? `https://wa.me/?text=${encodeURIComponent(texto)}`
+      : `https://web.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+    const ventana = window.open(url, '_blank');
+    if (ventana) ventana.opener = null;
+    let copiado = false;
     try {
       await navigator.clipboard.writeText(texto);
-      avisar('Copiado al portapapeles. También se abrió WhatsApp para enviarlo.', 'exito', 5000);
+      copiado = true;
     } catch { /* sin portapapeles */ }
-    window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+    if (ventana) {
+      avisar(`Se abrió WhatsApp con el mensaje.${copiado ? ' También quedó copiado por si prefiere pegarlo.' : ''}`, 'exito', 5000);
+    } else {
+      avisar(copiado
+        ? 'El navegador bloqueó la ventana de WhatsApp. El mensaje quedó copiado: péguelo en WhatsApp (o permita ventanas emergentes para este sitio).'
+        : 'El navegador bloqueó la ventana de WhatsApp. Permita ventanas emergentes para este sitio.', 'error', 8000);
+    }
   }
 
   compartirFinca(f: FincaMapa): void {
