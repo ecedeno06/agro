@@ -1025,15 +1025,18 @@ async function cargarEntrega(req, ids) {
 /** Fincas del dueño de las reses, con la distancia desde el origen. */
 async function fincasDelDueno(idDueno, origen) {
   const r = await query(
-    `SELECT id_finca, nombre_finca, mapa_latitud::float AS lat, mapa_logitud::float AS lng
-     FROM public.fincas WHERE (id_propietario = $1 OR id_propietario_legal = $1) AND id_finca <> $2
-     ORDER BY nombre_finca`,
+    // Solo fincas que el dueño de las reses administra (id_propietario), no las que figura como propietario legal
+    `SELECT f.id_finca, f.nombre_finca, f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng,
+            TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_dueno
+     FROM public.fincas f LEFT JOIN public.usuarios u ON u."idUsuario" = f.id_propietario
+     WHERE f.id_propietario = $1 AND f.id_finca <> $2
+     ORDER BY f.nombre_finca`,
     [idDueno, origen.id_finca]
   );
   return r.rows.map(f => {
     const recta = f.lat != null && f.lng != null && origen.lat != null && origen.lng != null
       ? distanciaKm(origen.lat, origen.lng, f.lat, f.lng) : null;
-    return { id_finca: Number(f.id_finca), nombre_finca: f.nombre_finca, distancia_recta_km: recta == null ? null : redondear(recta) };
+    return { id_finca: Number(f.id_finca), nombre_finca: f.nombre_finca, nombre_dueno: f.nombre_dueno, distancia_recta_km: recta == null ? null : redondear(recta) };
   });
 }
 

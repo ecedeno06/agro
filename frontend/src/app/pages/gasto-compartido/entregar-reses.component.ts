@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../../core/avisos/avisos';
 
-interface Destino { id_finca: number; nombre_finca: string; distancia_recta_km: number | null; }
+interface Destino { id_finca: number; nombre_finca: string; nombre_dueno?: string | null; distancia_recta_km: number | null; }
 
 /**
  * Entregar al dueño: el dueño del terreno saca reses ajenas (p. ej. vendidas a
@@ -36,7 +36,7 @@ interface Destino { id_finca: number; nombre_finca: string; distancia_recta_km: 
           <div class="en-lista">
             <button type="button" *ngFor="let f of fincas()" class="en-opcion" [class.active]="destino() === f.id_finca" (click)="destino.set(f.id_finca)">
               <strong>{{ f.nombre_finca }}</strong>
-              <small>{{ f.distancia_recta_km != null ? (f.distancia_recta_km | number:'1.0-1') + ' km en línea recta' : 'sin coordenadas' }}</small>
+              <small>de {{ f.nombre_dueno || dueno() }} · {{ f.distancia_recta_km != null ? (f.distancia_recta_km | number:'1.0-1') + ' km en línea recta' : 'sin coordenadas' }}</small>
             </button>
           </div>
 
