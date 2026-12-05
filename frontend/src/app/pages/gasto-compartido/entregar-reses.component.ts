@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../../core/avisos/avisos';
 
-interface Destino { id_finca: number; nombre_finca: string; nombre_dueno?: string | null; distancia_recta_km: number | null; }
+interface Destino { id_finca: number; nombre_finca: string; nombre_dueno?: string | null; email_dueno?: string | null; nombre_legal?: string | null; distancia_recta_km: number | null; }
 
 /**
  * Entregar al dueño: el dueño del terreno saca reses ajenas (p. ej. vendidas a
@@ -20,7 +20,7 @@ interface Destino { id_finca: number; nombre_finca: string; nombre_dueno?: strin
         <div class="drawer-header">
           <div>
             <h2>📦 Entregar al dueño</h2>
-            <p class="en-sub" *ngIf="dueno()">{{ reses.length }} res(es) de <strong>{{ dueno() }}</strong> · salen de <strong>{{ origen() }}</strong></p>
+            <p class="en-sub" *ngIf="dueno()">{{ reses.length }} res(es) de <strong>{{ dueno() }}</strong>{{ emailDueno() ? ' (' + emailDueno() + ')' : '' }} · salen de <strong>{{ origen() }}</strong></p>
           </div>
           <button type="button" class="drawer-close" (click)="cerrar.emit()" [disabled]="guardando()" title="Cerrar (Esc)">&times;</button>
         </div>
@@ -36,7 +36,9 @@ interface Destino { id_finca: number; nombre_finca: string; nombre_dueno?: strin
           <div class="en-lista">
             <button type="button" *ngFor="let f of fincas()" class="en-opcion" [class.active]="destino() === f.id_finca" (click)="destino.set(f.id_finca)">
               <strong>{{ f.nombre_finca }}</strong>
-              <small>de {{ f.nombre_dueno || dueno() }} · {{ f.distancia_recta_km != null ? (f.distancia_recta_km | number:'1.0-1') + ' km en línea recta' : 'sin coordenadas' }}</small>
+              <small>Registrada por {{ f.nombre_dueno || dueno() }}{{ f.email_dueno ? ' (' + f.email_dueno + ')' : '' }}</small>
+              <small *ngIf="f.nombre_legal">Propietario legal: {{ f.nombre_legal }}</small>
+              <small>{{ f.distancia_recta_km != null ? (f.distancia_recta_km | number:'1.0-1') + ' km en línea recta' : 'sin coordenadas' }}</small>
             </button>
           </div>
 
@@ -51,6 +53,7 @@ interface Destino { id_finca: number; nombre_finca: string; nombre_dueno?: strin
               <input type="text" maxlength="500" placeholder="Opcional" [ngModel]="notas()" (ngModelChange)="notas.set($event)" /></label>
           </div>
           <p class="en-sub">Queda registrado como un traslado; el dueño lo verá en su historial de movimientos.</p>
+          <p class="en-sub">Si estas fincas no son de este dueño, revise el comprador elegido en la venta (puede haber dos usuarios con el mismo nombre) o quién registró cada finca.</p>
 
           <div class="en-acciones">
             <button type="button" class="ui-btn-brand" (click)="entregar()" [disabled]="guardando() || !destino()">
@@ -95,6 +98,7 @@ export class EntregarResesComponent implements OnInit {
   hoy = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   fincas = signal<Destino[]>([]);
   dueno = signal('');
+  emailDueno = signal('');
   origen = signal('');
   destino = signal<number | null>(null);
   medio = signal<'pie' | 'camion'>('pie');
@@ -126,6 +130,7 @@ export class EntregarResesComponent implements OnInit {
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudieron cargar las fincas del dueño.');
       this.dueno.set(data.dueno?.nombre || 'el dueño');
+      this.emailDueno.set(data.dueno?.email || '');
       this.origen.set(data.origen?.nombre_finca || '');
       this.fincas.set(data.fincas || []);
       if (this.fincas().length === 1) this.destino.set(this.fincas()[0].id_finca);

@@ -994,7 +994,7 @@ async function cargarEntrega(req, ids) {
     `SELECT r.id_res, r.arete, r.nombre, r.estado, r.id_finca, r.id_propietario AS id_dueno, r.peso_actual,
             f.id_propietario AS dueno_finca, f.id_propietario_legal, f.nombre_finca,
             f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng,
-            TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_dueno
+            TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_dueno, u.email AS email_dueno
      FROM public.reses r JOIN public.fincas f ON f.id_finca = r.id_finca
      LEFT JOIN public.usuarios u ON u."idUsuario" = r.id_propietario
      WHERE r.id_res = ANY($1::bigint[])`,
@@ -1018,6 +1018,7 @@ async function cargarEntrega(req, ids) {
     reses: r.rows,
     idDueno: Number(o.id_dueno),
     nombreDueno: o.nombre_dueno,
+    emailDueno: o.email_dueno,
     origen: { id_finca: Number(o.id_finca), nombre_finca: o.nombre_finca, lat: o.lat, lng: o.lng }
   };
 }
@@ -1027,8 +1028,10 @@ async function fincasDelDueno(idDueno, origen) {
   const r = await query(
     // Solo fincas que el dueño de las reses administra (id_propietario), no las que figura como propietario legal
     `SELECT f.id_finca, f.nombre_finca, f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng,
-            TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_dueno
+            TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_dueno, u.email AS email_dueno,
+            TRIM(CONCAT(ul.nombre, ' ', COALESCE(ul.apellidos, ''))) AS nombre_legal
      FROM public.fincas f LEFT JOIN public.usuarios u ON u."idUsuario" = f.id_propietario
+     LEFT JOIN public.usuarios ul ON ul."idUsuario" = f.id_propietario_legal
      WHERE f.id_propietario = $1 AND f.id_finca <> $2
      ORDER BY f.nombre_finca`,
     [idDueno, origen.id_finca]
@@ -1036,7 +1039,7 @@ async function fincasDelDueno(idDueno, origen) {
   return r.rows.map(f => {
     const recta = f.lat != null && f.lng != null && origen.lat != null && origen.lng != null
       ? distanciaKm(origen.lat, origen.lng, f.lat, f.lng) : null;
-    return { id_finca: Number(f.id_finca), nombre_finca: f.nombre_finca, nombre_dueno: f.nombre_dueno, distancia_recta_km: recta == null ? null : redondear(recta) };
+    return { id_finca: Number(f.id_finca), nombre_finca: f.nombre_finca, nombre_dueno: f.nombre_dueno, email_dueno: f.email_dueno, nombre_legal: f.nombre_legal || null, distancia_recta_km: recta == null ? null : redondear(recta) };
   });
 }
 
@@ -1047,7 +1050,7 @@ export const destinosEntrega = async (req, res, next) => {
     const carga = await cargarEntrega(req, req.query.reses);
     if (carga.error) return res.status(400).json({ message: carga.error });
     return res.status(200).json({
-      dueno: { id_usuario: carga.idDueno, nombre: carga.nombreDueno },
+      dueno: { id_usuario: carga.idDueno, nombre: carga.nombreDueno, email: carga.emailDueno },
       origen: { id_finca: carga.origen.id_finca, nombre_finca: carga.origen.nombre_finca },
       fincas: await fincasDelDueno(carga.idDueno, carga.origen)
     });
