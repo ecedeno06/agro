@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, ViewChild, computed, inject } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { cerrarVisorPdf, pdfAbierto } from './visor-pdf';
+import { avisar } from '../avisos/avisos';
 
 /**
  * Ventana para ver un PDF sin descargarlo. En celulares, donde el navegador no
@@ -16,6 +17,7 @@ import { cerrarVisorPdf, pdfAbierto } from './visor-pdf';
           <div class="vp-cabecera">
             <strong>📄 {{ p.titulo }}</strong>
             <div class="vp-botones">
+              <button type="button" (click)="compartir()">📤 Compartir</button>
               <button type="button" (click)="descargar()">⬇ Descargar</button>
               @if (!esMovil) { <button type="button" (click)="imprimir()">🖨 Imprimir</button> }
               @if (esMovil) { <button type="button" (click)="abrirPestana()">↗ Abrir</button> }
@@ -78,6 +80,26 @@ export class VisorPdfComponent {
     a.href = p.url;
     a.download = p.nombreArchivo;
     a.click();
+  }
+
+  /**
+   * Comparte el PDF: en celular (y navegadores que lo permiten) con el menú de
+   * compartir del sistema, adjuntando el archivo; si no, descarga el PDF y abre
+   * WhatsApp Web para enviarlo. Todo en el mismo clic (si no, se bloquea la ventana).
+   */
+  compartir(): void {
+    const p = this.pdf();
+    if (!p) return;
+    const archivo = new File([p.blob], p.nombreArchivo, { type: 'application/pdf' });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.share && nav.canShare?.({ files: [archivo] })) {
+      nav.share({ files: [archivo], title: p.titulo }).catch(() => {});
+      return;
+    }
+    const ventana = window.open(`https://web.whatsapp.com/send?text=${encodeURIComponent(p.titulo + ' (adjunto el PDF)')}`, '_blank');
+    if (ventana) ventana.opener = null;
+    this.descargar();
+    avisar('Se descargó el PDF y se abrió WhatsApp: adjúntelo con el clip 📎 en el chat.', 'info', 7000);
   }
 
   imprimir(): void {

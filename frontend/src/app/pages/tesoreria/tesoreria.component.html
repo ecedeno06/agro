@@ -271,7 +271,7 @@
           </ng-container>
           <p class="mc-muted" *ngIf="aplicacionRevision() === null">No se pudo calcular el reparto.</p>
         </ng-container>
-        <button type="button" class="ts-btn-recibo" (click)="descargarRecibo(p)" [disabled]="generandoRecibo()">{{ generandoRecibo() ? 'Generando...' : (p.estado === 'aprobado' ? '📄 Descargar recibo (PDF)' : '📄 Constancia (PDF)') }}</button>
+        <button type="button" class="ts-btn-recibo" (click)="descargarRecibo(p)" [disabled]="generandoRecibo()">{{ generandoRecibo() ? 'Generando...' : (p.estado === 'aprobado' ? '📄 Ver recibo' : '📄 Ver constancia') }}</button>
         <ng-template #noAplicado>
           <p class="mc-muted">{{ p.estado === 'por_verificar' ? 'Se aplicará a las cuotas cuando se apruebe.' : 'No afecta ninguna cuota (' + estadoPago[p.estado].t.toLowerCase() + ').' }}</p>
         </ng-template>

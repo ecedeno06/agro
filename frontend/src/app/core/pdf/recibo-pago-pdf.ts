@@ -153,3 +153,15 @@ function documento(d: DatosRecibo): TDocumentDefinitions {
     defaultStyle: { fontSize: 9.5 },
   };
 }
+
+/** Abre un PDF guardado (data URL base64) en el visor de la app. */
+export async function verDataUrlPdf(dataUrl: string, nombre: string): Promise<void> {
+  const { abrirVisorPdf } = await import('./visor-pdf');
+  const blob = await (await fetch(dataUrl)).blob();
+  abrirVisorPdf({ titulo: nombre.replace(/\.pdf$/i, ''), nombreArchivo: nombre, blob: new Blob([blob], { type: 'application/pdf' }) });
+}
+
+/** Genera el recibo y lo abre en el visor (sin descargarlo). */
+export async function verReciboPago(d: DatosRecibo): Promise<void> {
+  await verDataUrlPdf(await reciboBase64(d), `Recibo-${numeroRecibo(d.id_pago)}.pdf`);
+}

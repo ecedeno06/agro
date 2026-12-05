@@ -19,7 +19,7 @@ interface CapituloAso { id_capitulo: number; nombre_capitulo: string; inicio: st
  * reporte de pagos con comprobante (quedan por verificar del tesorero).
  */
 import { MontoDirective } from '../../core/directives/monto.directive';
-import { descargarDataUrl, descargarReciboPago, numeroRecibo } from '../../core/pdf/recibo-pago-pdf';
+import { numeroRecibo, verDataUrlPdf, verReciboPago } from '../../core/pdf/recibo-pago-pdf';
 @Component({
   selector: 'app-mis-cuotas',
   standalone: true,
@@ -167,9 +167,9 @@ export class MisCuotasComponent implements OnInit {
         const res = await fetch(`${this.api}/pagos/${p.id_pago}/recibo`, { headers: authHeaders(), cache: 'no-store' });
         const data = await res.json().catch(() => null);
         if (!res.ok) throw new Error(data?.message || 'No se pudo obtener el recibo.');
-        descargarDataUrl(data.recibo, `Recibo-${numeroRecibo(p.id_pago)}.pdf`);
+        verDataUrlPdf(data.recibo, `Recibo-${numeroRecibo(p.id_pago)}.pdf`);
       } else {
-        await descargarReciboPago(datosRecibo(p));
+        await verReciboPago(datosRecibo(p));
       }
     }
     catch (e: any) { this.error.set(e?.message || 'No se pudo generar el recibo.'); }
