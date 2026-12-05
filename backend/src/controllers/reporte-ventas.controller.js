@@ -44,6 +44,7 @@ export const getReporteVentas = async (req, res, next) => {
               v.total_bruto::float AS total_bruto, v.total_gastos::float AS total_gastos, v.total_neto::float AS total_neto,
               v.forma_pago, to_char(v.fecha_vencimiento, 'YYYY-MM-DD') AS fecha_vencimiento, v.saldo::float AS saldo,
               f.id_finca, f.nombre_finca, COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS region,
+              f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng, f.ubicacion_mapa AS poligono_finca,
               TRIM(CONCAT(uv.nombre, ' ', COALESCE(uv.apellidos, ''))) AS nombre_vendedor
        FROM public.ventas v
        LEFT JOIN public.fincas f ON f.id_finca = v.id_finca

@@ -1,9 +1,12 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, signal } from '@angular/core';
+import * as L from 'leaflet';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../../core/avisos/avisos';
 import { DatosVenta, descargarComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { GRADIENTE_CALOR, agruparPorZoom, crearMapaCalor, dibujarFoco } from '../../core/geo/mapa-calor.util';
+import { leerPoligono } from '../../core/geo/potreros-geo';
 
 interface Item {
   tipo: 'res' | 'producto'; producto: string; descripcion: string; cantidad: number; unidad: string | null;
@@ -15,7 +18,10 @@ interface Venta {
   total_reses: number; total_kg: number | null; total_bruto: number; total_gastos: number; total_neto: number;
   forma_pago: 'contado' | 'credito'; fecha_vencimiento: string | null; saldo: number;
   id_finca: number | null; nombre_finca: string | null; region: string; nombre_vendedor: string; items: Item[];
+  lat: number | null; lng: number | null; poligono_finca: any;
 }
+interface PuntoFinca { id_finca: number; finca: string; region: string; lat: number; lng: number; valor: number; ventas: number; neto: number; kg: number; }
+type Medida = 'neto' | 'ventas' | 'kg';
 type Col = 'fecha' | 'numero' | 'tipo' | 'comprador' | 'productos' | 'region' | 'pago' | 'neto' | 'estado';
 interface Barra { etiqueta: string; valor: number; x: number; y: number; w: number; h: number; d: string; }
 
@@ -34,7 +40,7 @@ const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).t
   templateUrl: './mis-ventas.component.html',
   styleUrls: ['./mis-ventas.component.scss']
 })
-export class MisVentasComponent implements OnInit {
+export class MisVentasComponent implements OnInit, OnDestroy {
   readonly numeroVenta = numeroVenta;
   readonly periodos = [
     { v: 'mes', t: 'Este mes' }, { v: '30', t: 'Últimos 30 días' }, { v: '90', t: 'Últimos 90 días' },
@@ -68,6 +74,48 @@ export class MisVentasComponent implements OnInit {
 
   // Gráfico: punto bajo el mouse
   hover = signal<{ grafico: string; i: number } | null>(null);
+
+  // Pestañas y mapa de calor
+  pestana = signal<'resumen' | 'mapa'>('resumen');
+  medida = signal<Medida>('neto');
+  fincaElegida = signal<number | null>(null);
+  maximizado = signal(false);
+  readonly gradiente = GRADIENTE_CALOR;
+  private mapa: L.Map | null = null;
+  private capa: L.LayerGroup | null = null;
+  private cajaMapa?: ElementRef<HTMLDivElement>;
+
+  /** El contenedor del mapa aparece al abrir la pestaña: ahí se crea el mapa. */
+  @ViewChild('mapaCalor') set contenedorMapa(el: ElementRef<HTMLDivElement> | undefined) {
+    if (el && !this.mapa) {
+      const r = crearMapaCalor(el.nativeElement);
+      this.mapa = r.mapa;
+      this.capa = r.capa;
+      this.mapa.on('zoomend', () => this.dibujarFocos());
+      setTimeout(() => { this.encuadrar(); this.dibujarFocos(); }, 250);
+    } else if (!el && this.mapa) {
+      this.mapa.remove();
+      this.mapa = null;
+      this.capa = null;
+    }
+  }
+  @ViewChild('cajaMapa') set refCaja(el: ElementRef<HTMLDivElement> | undefined) { this.cajaMapa = el; }
+
+  constructor() {
+    // Redibujar los focos cuando cambian los filtros o la medida
+    effect(() => {
+      this.puntosFincas();
+      this.medida();
+      this.fincaElegida();
+      if (this.mapa) setTimeout(() => this.dibujarFocos());
+    });
+  }
+
+  ngOnDestroy(): void {
+    document.body.classList.remove('pa-mapa-abierto');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    this.mapa?.remove();
+  }
 
   // ---------------------------------------------------------------------------
   ngOnInit(): void {
@@ -347,6 +395,141 @@ export class MisVentasComponent implements OnInit {
   /** Eje: 1.2k, 15k… para que no se amontone. */
   corto(n: number): string {
     return n >= 1000 ? (n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + 'k' : String(Math.round(n));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mapa de calor por finca / región
+  // ---------------------------------------------------------------------------
+  readonly medidas: { v: Medida; t: string }[] = [
+    { v: 'neto', t: 'Monto neto' }, { v: 'ventas', t: 'N.º de ventas' }, { v: 'kg', t: 'Kilos de ganado' }
+  ];
+
+  /** Ventas activas filtradas, agrupadas por la finca de origen (con su ubicación). */
+  puntosFincas = computed<PuntoFinca[]>(() => {
+    const m = new Map<number, PuntoFinca>();
+    for (const v of this.filtradas()) {
+      if (v.estado !== 'activa' || !v.id_finca) continue;
+      let lat = v.lat, lng = v.lng;
+      if (lat == null || lng == null) {
+        const pol = leerPoligono(v.poligono_finca);
+        if (pol.length >= 3) { lat = pol.reduce((a, p) => a + p[0], 0) / pol.length; lng = pol.reduce((a, p) => a + p[1], 0) / pol.length; }
+      }
+      if (lat == null || lng == null) continue;
+      const p = m.get(v.id_finca) || { id_finca: v.id_finca, finca: v.nombre_finca || 'Finca', region: v.region, lat, lng, valor: 0, ventas: 0, neto: 0, kg: 0 };
+      p.ventas++;
+      p.neto += this.netoVisible(v);
+      p.kg += v.items.filter(i => i.tipo === 'res' && (!this.fProducto() || i.producto === this.fProducto())).reduce((a, i) => a + (i.peso || 0), 0);
+      m.set(v.id_finca, p);
+    }
+    const med = this.medida();
+    return [...m.values()].map(p => ({ ...p, valor: med === 'neto' ? p.neto : med === 'ventas' ? p.ventas : p.kg })).filter(p => p.valor > 0);
+  });
+
+  /** Ventas sin ubicación (su finca no tiene punto ni área en el mapa). */
+  sinUbicacion = computed(() => this.filtradas().filter(v => v.estado === 'activa' && (!v.id_finca ||
+    ((v.lat == null || v.lng == null) && leerPoligono(v.poligono_finca).length < 3))).length);
+
+  /** Ranking por región con la medida elegida. */
+  rankingRegiones = computed(() => {
+    const m = new Map<string, { region: string; valor: number; ventas: number; fincas: Set<number> }>();
+    for (const p of this.puntosFincas()) {
+      const r = m.get(p.region) || { region: p.region, valor: 0, ventas: 0, fincas: new Set<number>() };
+      r.valor += p.valor; r.ventas += p.ventas; r.fincas.add(p.id_finca);
+      m.set(p.region, r);
+    }
+    const filas = [...m.values()].sort((a, b) => b.valor - a.valor);
+    const max = Math.max(0, ...filas.map(f => f.valor));
+    return filas.map(f => ({ region: f.region, valor: f.valor, ventas: f.ventas, fincas: f.fincas.size, pct: max ? (f.valor / max) * 100 : 0 }));
+  });
+
+  rankingFincas = computed(() => [...this.puntosFincas()].sort((a, b) => b.valor - a.valor));
+
+  valorMedida(n: number): string {
+    const med = this.medida();
+    return med === 'neto' ? 'B/. ' + this.dinero(n) : med === 'kg' ? Math.round(n).toLocaleString('en-US') + ' kg' : String(n);
+  }
+
+  cambiarPestana(p: 'resumen' | 'mapa'): void {
+    this.pestana.set(p);
+  }
+
+  private encuadrar(): void {
+    const pts = this.puntosFincas();
+    if (!this.mapa || !pts.length) return;
+    this.mapa.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng] as L.LatLngTuple)), { padding: [50, 50], maxZoom: 12 });
+  }
+
+  private dibujarFocos(): void {
+    if (!this.mapa || !this.capa) return;
+    this.capa.clearLayers();
+    const focos = agruparPorZoom(this.mapa, this.puntosFincas());
+    const max = Math.max(0, ...focos.map(f => f.valor));
+    const elegida = this.fincaElegida();
+    for (const f of focos) {
+      const unica = f.miembros.length === 1 ? f.miembros[0] : null;
+      const etiqueta = this.valorCorto(f.valor);
+      const detalle = (unica
+        ? `<b>${this.esc(unica.finca)}</b><br>${this.esc(unica.region)}`
+        : `<b>${f.miembros.length} fincas</b><br>${this.esc([...new Set(f.miembros.map(m => m.region))].join(', '))}`) +
+        `<br>Ventas: ${f.miembros.reduce((a, m) => a + m.ventas, 0)}<br>Neto: B/. ${this.dinero(f.miembros.reduce((a, m) => a + m.neto, 0))}` +
+        (f.miembros.some(m => m.kg) ? `<br>Kilos: ${Math.round(f.miembros.reduce((a, m) => a + m.kg, 0)).toLocaleString('en-US')}` : '') +
+        (unica ? '' : '<br><i>Acerque el mapa para separar las fincas.</i>');
+      dibujarFoco(this.capa, [f.lat, f.lng], max ? f.valor / max : 0, etiqueta, detalle,
+        !!unica && unica.id_finca === elegida,
+        () => {
+          if (unica) this.fincaElegida.set(unica.id_finca);
+          else this.mapa?.setView([f.lat, f.lng], Math.min((this.mapa?.getZoom() || 7) + 2, 16));
+        });
+    }
+  }
+
+  private valorCorto(n: number): string {
+    const med = this.medida();
+    if (med === 'ventas') return String(n);
+    const t = n >= 1000 ? (n / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + 'k' : Math.round(n).toLocaleString('en-US');
+    return med === 'neto' ? 'B/. ' + t : t + ' kg';
+  }
+
+  private esc(t: string): string {
+    return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  }
+
+  /** Lleva el mapa a una finca o región de las listas. */
+  irAFinca(p: PuntoFinca): void {
+    this.fincaElegida.set(p.id_finca);
+    this.mapa?.setView([p.lat, p.lng], 13);
+  }
+  irARegion(region: string): void {
+    const pts = this.puntosFincas().filter(p => p.region === region);
+    if (this.mapa && pts.length) this.mapa.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng] as L.LatLngTuple)), { padding: [50, 50], maxZoom: 12 });
+  }
+  verTodo(): void {
+    this.fincaElegida.set(null);
+    this.encuadrar();
+  }
+
+  /** Pantalla completa del navegador; si no existe (iPhone), con CSS. */
+  async alternarMaximizado(): Promise<void> {
+    const caja = this.cajaMapa?.nativeElement;
+    if (document.fullscreenElement) { await document.exitFullscreen().catch(() => {}); return; }
+    if (!this.maximizado() && caja?.requestFullscreen) {
+      try { await caja.requestFullscreen(); return; } catch { /* respaldo CSS */ }
+    }
+    this.fijarMaximizado(!this.maximizado());
+  }
+  private fijarMaximizado(v: boolean): void {
+    this.maximizado.set(v);
+    document.body.classList.toggle('pa-mapa-abierto', v && !document.fullscreenElement);
+    setTimeout(() => { this.mapa?.invalidateSize(); this.dibujarFocos(); }, 120);
+  }
+  @HostListener('document:fullscreenchange')
+  alCambiarPantallaCompleta(): void {
+    const caja = this.cajaMapa?.nativeElement;
+    if (caja) this.fijarMaximizado(document.fullscreenElement === caja);
+  }
+  @HostListener('document:keydown.escape')
+  alEscape(): void {
+    if (this.maximizado() && !document.fullscreenElement) this.fijarMaximizado(false);
   }
 
   // ---------------------------------------------------------------------------

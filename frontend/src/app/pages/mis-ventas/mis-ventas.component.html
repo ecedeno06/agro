@@ -82,8 +82,59 @@
     </button>
   </div>
 
+  <!-- Pestañas -->
+  <div class="mv-tabs">
+    <button type="button" [class.active]="pestana() === 'resumen'" (click)="cambiarPestana('resumen')">📊 Resumen</button>
+    <button type="button" [class.active]="pestana() === 'mapa'" (click)="cambiarPestana('mapa')">🗺️ Mapa por región</button>
+  </div>
+
+  <!-- ============ MAPA DE CALOR ============ -->
+  <div class="mv-mapa-grid" *ngIf="pestana() === 'mapa'">
+    <div class="glass-card mv-panel">
+      <div class="mv-panel-titulo">
+        <h2>Mapa de calor de ventas</h2>
+        <div class="mv-seg">
+          <button type="button" *ngFor="let m of medidas" [class.active]="medida() === m.v" (click)="medida.set(m.v)">{{ m.t }}</button>
+        </div>
+      </div>
+      <div class="mv-mapa-caja" #cajaMapa [class.mv-max]="maximizado()">
+        <div #mapaCalor class="mv-mapa"></div>
+        <div class="mv-mapa-botones">
+          <button type="button" (click)="alternarMaximizado()" [title]="maximizado() ? 'Minimizar (Esc)' : 'Maximizar mapa'">{{ maximizado() ? '🗗' : '⛶' }}</button>
+          <button type="button" (click)="verTodo()" title="Ver todas las fincas">⊡</button>
+        </div>
+      </div>
+      <div class="mv-leyenda">
+        <span class="mv-sub">Menos</span><span class="mv-barra-calor" [style.background]="gradiente"></span><span class="mv-sub">Más</span>
+        <span class="mv-sub">· {{ medida() === 'neto' ? 'monto neto (B/.)' : medida() === 'ventas' ? 'cantidad de ventas' : 'kilos de ganado vendidos' }} por finca de origen</span>
+      </div>
+      <p class="mv-sub mv-nota" *ngIf="sinUbicacion()">{{ sinUbicacion() }} venta(s) sin ubicación (la finca no tiene punto ni área en el mapa): no salen en el mapa.</p>
+      <p class="mv-sub mv-nota">Las fincas cercanas se juntan en un foco; acerque el mapa (rueda o +) para separarlas. Toque un foco para ver su detalle. Los filtros de arriba también cambian el mapa.</p>
+    </div>
+
+    <div class="glass-card mv-panel">
+      <div class="mv-panel-titulo"><h2>Por región</h2><span class="mv-sub">toque para ubicar</span></div>
+      <div class="mv-hbarras">
+        <button type="button" class="mv-hfila" *ngFor="let r of rankingRegiones()" (click)="irARegion(r.region)"
+                [title]="r.region + ': ' + valorMedida(r.valor) + ' · ' + r.ventas + ' venta(s) · ' + r.fincas + ' finca(s)'">
+          <span class="mv-hetiqueta">{{ r.region }}</span>
+          <span class="mv-hpista"><i [style.width.%]="r.pct"></i></span>
+          <span class="mv-hvalor">{{ valorMedida(r.valor) }}</span>
+        </button>
+        <p class="mv-sub" *ngIf="!rankingRegiones().length">Sin ventas ubicadas con estos filtros.</p>
+      </div>
+      <div class="mv-panel-titulo mv-mt"><h2>Por finca</h2></div>
+      <div class="mv-fincas">
+        <button type="button" class="mv-finca" *ngFor="let p of rankingFincas()" [class.activa]="fincaElegida() === p.id_finca" (click)="irAFinca(p)">
+          <span><strong>{{ p.finca }}</strong><small>{{ p.region }} · {{ p.ventas }} venta(s)</small></span>
+          <span class="mv-hvalor">{{ valorMedida(p.valor) }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Gráficos -->
-  <div class="mv-graficos" *ngIf="!cargando() || ventas().length">
+  <div class="mv-graficos" *ngIf="pestana() === 'resumen' && (!cargando() || ventas().length)">
     <!-- Por mes -->
     <div class="glass-card mv-panel mv-panel-ancho">
       <div class="mv-panel-titulo">
