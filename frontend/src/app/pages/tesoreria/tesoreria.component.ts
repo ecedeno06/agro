@@ -41,7 +41,7 @@ type Pestana = 'verificar' | 'asociados' | 'config';
  * y configuración de la cuota (monto con vigencia, vencimiento y mora).
  */
 import { MontoDirective } from '../../core/directives/monto.directive';
-import { descargarReciboPago, numeroRecibo } from '../../core/pdf/recibo-pago-pdf';
+import { descargarDataUrl, descargarReciboPago, numeroRecibo, reciboBase64 } from '../../core/pdf/recibo-pago-pdf';
 @Component({
   selector: 'app-tesoreria',
   standalone: true,
@@ -258,14 +258,43 @@ export class TesoreriaComponent implements OnInit {
   async descargarRecibo(p: PagoCuota): Promise<void> {
     this.generandoRecibo.set(true);
     try {
+      if (p.tiene_recibo) {
+        const { recibo } = await this.pedir<{ recibo: string }>(`${this.api}/pagos/${p.id_pago}/recibo`);
+        descargarDataUrl(recibo, `Recibo-${numeroRecibo(p.id_pago)}.pdf`);
+        return;
+      }
       const est = await this.pedir<EstadoCuenta>(`${this.api}/asociados/${p.id_usuario}/estado?capitulo=${p.id_capitulo}`);
       const pago = (est.pagos_detalle || []).find(x => String(x.id_pago) === String(p.id_pago)) || p;
+      if (pago.estado === 'aprobado') {
+        const recibo = await this.guardarRecibo(pago);
+        if (recibo) { descargarDataUrl(recibo, `Recibo-${numeroRecibo(p.id_pago)}.pdf`); return; }
+      }
       await descargarReciboPago(datosRecibo(pago));
     } catch (e: any) {
       avisar(e.message || 'No se pudo generar el recibo.', 'error');
     } finally {
       this.generandoRecibo.set(false);
     }
+  }
+
+  /** Genera el recibo PDF y lo guarda en el historial de pagos del asociado. */
+  private async guardarRecibo(pago: PagoCuota): Promise<string | null> {
+    try {
+      const recibo = await reciboBase64(datosRecibo(pago));
+      await this.pedir(`${this.api}/pagos/${pago.id_pago}/recibo`, { method: 'PUT', body: JSON.stringify({ recibo }) });
+      return recibo;
+    } catch (e: any) {
+      avisar('El pago quedó aplicado, pero no se pudo guardar su recibo: ' + (e?.message || 'error'), 'error');
+      return null;
+    }
+  }
+
+  /** Tras aprobar o registrar: recibo con las cuotas que cubrió. */
+  private async reciboDePago(idUsuario: number, idCapitulo: number, idPago: number): Promise<{ pago: PagoCuota; recibo: string | null } | null> {
+    const est = await this.pedir<EstadoCuenta>(`${this.api}/asociados/${idUsuario}/estado?capitulo=${idCapitulo}`);
+    const pago = (est.pagos_detalle || []).find(x => String(x.id_pago) === String(idPago));
+    if (!pago || pago.estado !== 'aprobado') return null;
+    return { pago, recibo: await this.guardarRecibo(pago) };
   }
 
   cerrarRevision(): void {
@@ -297,9 +326,10 @@ export class TesoreriaComponent implements OnInit {
         method: 'PUT',
         body: JSON.stringify({ motivo: this.motivo() })
       });
+      if (accion === 'aprobar') await this.reciboDePago(p.id_usuario, p.id_capitulo, p.id_pago).catch(() => null);
       this.procesando.set(false);
       this.cerrarRevision();
-      this.exito.set(data.message);
+      this.exito.set(data.message + (accion === 'aprobar' ? ' Recibo guardado en el historial del asociado.' : ''));
       await Promise.all([this.cargarPagos(), this.cargarAsociados()]);
       const sel = this.asociadoSel();
       if (sel) await this.cargarEstadoAsociado(sel.id_usuario);
@@ -410,9 +440,13 @@ export class TesoreriaComponent implements OnInit {
       this.rpComprobante.set(null);
       this.rpComprobanteNombre.set('');
       await Promise.all([this.cargarEstadoAsociado(a.id_usuario), this.cargarAsociados(), this.cargarPagos()]);
-      const nuevo = this.estadoSel()?.pagos_detalle?.find(x => String(x.id_pago) === String(data.id_pago));
-      if (nuevo && await confirmar(`Pago registrado (${numeroRecibo(nuevo.id_pago)}). ¿Descargar el recibo en PDF?`, { titulo: 'Recibo de pago', aceptar: 'Descargar recibo' })) {
-        await descargarReciboPago(datosRecibo(nuevo));
+      const r = await this.reciboDePago(a.id_usuario, Number(this.idCapitulo()), data.id_pago).catch(() => null);
+      if (r) {
+        this.cargarPagos();
+        if (await confirmar(`Pago registrado. El recibo ${numeroRecibo(r.pago.id_pago)} quedó en el historial de pagos del asociado. ¿Descargarlo ahora?`, { titulo: 'Recibo de pago', aceptar: 'Descargar recibo' })) {
+          if (r.recibo) descargarDataUrl(r.recibo, `Recibo-${numeroRecibo(r.pago.id_pago)}.pdf`);
+          else await descargarReciboPago(datosRecibo(r.pago));
+        }
       }
     } catch (e: any) {
       this.errorPanel.set(e.message);

@@ -39,6 +39,22 @@ export async function descargarReciboPago(d: DatosRecibo): Promise<void> {
   pdfMake.createPdf(documento(d)).download(`Recibo-${numeroRecibo(d.id_pago)}.pdf`);
 }
 
+/** PDF del recibo como data URL (data:application/pdf;base64,...) para guardarlo. */
+export async function reciboBase64(d: DatosRecibo): Promise<string> {
+  const pdfMake = await cargarPdfMake();
+  return new Promise<string>(ok => pdfMake.createPdf(documento(d)).getBase64((b64: string) => ok('data:application/pdf;base64,' + b64)));
+}
+
+/** Descarga un recibo ya guardado (data URL). */
+export function descargarDataUrl(dataUrl: string, nombre: string): void {
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 function documento(d: DatosRecibo): TDocumentDefinitions {
   const valido = d.estado === 'aprobado';
   const fila = (l: string, v: string, extra: Partial<TableCell> = {}): TableCell[] =>

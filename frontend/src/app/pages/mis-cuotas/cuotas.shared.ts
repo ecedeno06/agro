@@ -28,6 +28,8 @@ export interface PagoCuota {
   motivo_rechazo: string | null;
   observaciones: string | null;
   tiene_comprobante: boolean;
+  tiene_recibo?: boolean;
+  recibo_generado_en?: string | null;
   comprobante_tipo: string | null;
   nombre_asociado?: string;
   email_asociado?: string;

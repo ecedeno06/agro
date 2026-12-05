@@ -11,6 +11,7 @@ misCuotasRouter.post('/simular', C.simular);
 misCuotasRouter.post('/pagos', C.reportarPago);
 misCuotasRouter.put('/pagos/:id/anular', C.anularMiPago);
 misCuotasRouter.get('/pagos/:id/comprobante', C.verComprobante);
+misCuotasRouter.get('/pagos/:id/recibo', C.verRecibo);
 
 /** Rutas de tesorería: /api/tesoreria (tesorero del capítulo o superadmin) */
 export const tesoreriaRouter = Router();
@@ -19,6 +20,8 @@ tesoreriaRouter.get('/capitulos', C.capitulosTesoreria);
 tesoreriaRouter.get('/pagos', C.pagosTesoreria);
 tesoreriaRouter.post('/pagos', C.registrarPagoTesoreria);
 tesoreriaRouter.get('/pagos/:id/comprobante', C.verComprobante);
+tesoreriaRouter.get('/pagos/:id/recibo', C.verRecibo);
+tesoreriaRouter.put('/pagos/:id/recibo', C.guardarRecibo);
 tesoreriaRouter.put('/pagos/:id/aprobar', C.aprobarPago);
 tesoreriaRouter.put('/pagos/:id/rechazar', C.rechazarPago);
 tesoreriaRouter.put('/pagos/:id/anular', C.anularPago);

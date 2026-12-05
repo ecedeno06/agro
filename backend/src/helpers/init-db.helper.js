@@ -535,3 +535,13 @@ export const ensureCorregimientoTexto = async () => {
     console.error('[DB Init] ❌ No se pudo convertir fincas.id_corregimiento a texto:', error.message);
   }
 };
+
+/** Recibo PDF (base64) de cada pago aprobado, para el historial del asociado. */
+export const ensureReciboPagos = async () => {
+  try {
+    await query('ALTER TABLE public.cuota_pagos ADD COLUMN IF NOT EXISTS recibo TEXT');
+    await query('ALTER TABLE public.cuota_pagos ADD COLUMN IF NOT EXISTS recibo_generado_en TIMESTAMPTZ');
+  } catch (error) {
+    console.error('[DB Init] ❌ No se pudo agregar el recibo a cuota_pagos:', error.message);
+  }
+};

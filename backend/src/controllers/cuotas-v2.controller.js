@@ -73,6 +73,7 @@ const SELECT_PAGOS = `
          to_char(p.fecha_pago, 'YYYY-MM-DD') AS fecha_pago, p.metodo, p.referencia, p.canal, p.estado,
          p.motivo_rechazo, p.observaciones, p.creado_en, p.revisado_en,
          (p.comprobante IS NOT NULL) AS tiene_comprobante, p.comprobante_tipo,
+         (p.recibo IS NOT NULL) AS tiene_recibo, p.recibo_generado_en,
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_asociado,
          u.email AS email_asociado,
          TRIM(CONCAT(rv.nombre, ' ', COALESCE(rv.apellidos, ''))) AS nombre_revisor,
@@ -282,6 +283,41 @@ export const verComprobante = async (req, res, next) => {
   }
 };
 
+const MAX_RECIBO = 3 * 1024 * 1024;
+
+/** GET /api/mis-cuotas/pagos/:id/recibo y /api/tesoreria/pagos/:id/recibo */
+export const verRecibo = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    const r = await query('SELECT id_usuario, id_capitulo, recibo FROM public.cuota_pagos WHERE id_pago = $1', [id]);
+    const p = r.rows[0];
+    if (!p || !p.recibo) return res.status(404).json({ message: 'Recibo no encontrado.' });
+    const propio = Number(p.id_usuario) === Number(req.userId);
+    if (!propio && !tesoreroPuede(req, p.id_capitulo)) return res.status(403).json({ message: 'Acceso denegado.' });
+    return res.status(200).json({ recibo: p.recibo });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/tesoreria/pagos/:id/recibo — guarda el PDF del recibo (base64) de un pago aprobado */
+export const guardarRecibo = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    const recibo = String(req.body?.recibo || '');
+    if (!recibo.startsWith('data:application/pdf;base64,') || /[^A-Za-z0-9+/=]/.test(recibo.slice(28))) return res.status(400).json({ message: 'El recibo debe ser un PDF en base64.' });
+    if (recibo.length > MAX_RECIBO) return res.status(400).json({ message: 'El recibo es demasiado grande.' });
+    const actual = await query('SELECT id_capitulo, estado FROM public.cuota_pagos WHERE id_pago = $1', [id]);
+    const p = actual.rows[0];
+    if (!p || !tesoreroPuede(req, p.id_capitulo)) return res.status(404).json({ message: 'Pago no encontrado.' });
+    if (p.estado !== 'aprobado') return res.status(409).json({ message: 'Solo los pagos aprobados tienen recibo.' });
+    await query('UPDATE public.cuota_pagos SET recibo = $2, recibo_generado_en = now() WHERE id_pago = $1', [id, recibo]);
+    return res.status(200).json({ message: 'Recibo guardado.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ===========================================================================
 // TESORERÍA: /api/tesoreria
 // ===========================================================================
@@ -354,7 +390,9 @@ async function cambiarEstadoPago(req, res, { desde, hacia, evento, exigirMotivo 
 
   await query(
     `UPDATE public.cuota_pagos SET estado = $2, revisado_por = $3, revisado_en = now(),
-            motivo_rechazo = CASE WHEN $4 = '' THEN motivo_rechazo ELSE $4 END
+            motivo_rechazo = CASE WHEN $4 = '' THEN motivo_rechazo ELSE $4 END,
+            recibo = CASE WHEN $2 = 'aprobado' THEN recibo ELSE NULL END,
+            recibo_generado_en = CASE WHEN $2 = 'aprobado' THEN recibo_generado_en ELSE NULL END
      WHERE id_pago = $1`,
     [id, hacia, req.userId, motivo]
   );
