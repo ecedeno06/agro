@@ -765,18 +765,33 @@ export const getMovimientosRes = async (req, res, next) => {
     }
     const idRes = entero(req.params.id);
     if (!idRes || !(await resAccesible(req, idRes, 'ver'))) return res.status(404).json({ message: 'Res no encontrada.' });
+    // Cada traslado pertenece al dueño que tenía la res en ese momento: si después
+    // hubo una venta a otro asociado, el traslado es del vendedor (dueño anterior).
+    // El asociado solo ve los traslados de cuando la res era suya (no los del dueño anterior).
+    const soloPropios = esAsociado(req) && !resolverScope(req).esGlobal;
     const r = await query(
-      `SELECT m.id_movimiento, to_char(m.fecha, 'YYYY-MM-DD') AS fecha, m.medio, m.epoca, m.total_reses,
-              m.distancia_km::float AS distancia_km, m.horas::float AS horas, m.jornadas, m.viajes,
-              m.costo_transporte::float AS costo_transporte, m.notas, mr.peso::float AS peso,
-              fo.nombre_finca AS finca_origen, fd.nombre_finca AS finca_destino
-       FROM public.movimiento_reses mr
-       JOIN public.movimientos_hato m ON m.id_movimiento = mr.id_movimiento
-       JOIN public.fincas fo ON fo.id_finca = m.id_finca_origen
-       JOIN public.fincas fd ON fd.id_finca = m.id_finca_destino
-       WHERE mr.id_res = $1
-       ORDER BY m.fecha DESC, m.id_movimiento DESC`,
-      [idRes]
+      `SELECT * FROM (
+         SELECT m.id_movimiento, to_char(m.fecha, 'YYYY-MM-DD') AS fecha, m.medio, m.epoca, m.total_reses,
+                m.distancia_km::float AS distancia_km, m.horas::float AS horas, m.jornadas, m.viajes,
+                m.costo_transporte::float AS costo_transporte, m.notas, mr.peso::float AS peso,
+                fo.nombre_finca AS finca_origen, fd.nombre_finca AS finca_destino, m.fecha AS fecha_orden,
+                COALESCE((
+                  SELECT vr.id_propietario_anterior FROM public.venta_reses vr
+                  JOIN public.ventas v ON v.id_venta = vr.id_venta
+                  WHERE vr.id_res = mr.id_res AND v.estado = 'activa' AND v.comprador_tipo = 'asociado'
+                    AND v.creado_en > m.creado_en
+                  ORDER BY v.creado_en ASC LIMIT 1
+                ), r.id_propietario) AS dueno_en_fecha
+         FROM public.movimiento_reses mr
+         JOIN public.movimientos_hato m ON m.id_movimiento = mr.id_movimiento
+         JOIN public.reses r ON r.id_res = mr.id_res
+         JOIN public.fincas fo ON fo.id_finca = m.id_finca_origen
+         JOIN public.fincas fd ON fd.id_finca = m.id_finca_destino
+         WHERE mr.id_res = $1
+       ) t
+       ${soloPropios ? 'WHERE t.dueno_en_fecha = $2' : ''}
+       ORDER BY t.fecha_orden DESC, t.id_movimiento DESC`,
+      soloPropios ? [idRes, req.userId] : [idRes]
     );
     return res.status(200).json(r.rows);
   } catch (error) {

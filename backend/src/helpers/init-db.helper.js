@@ -723,6 +723,16 @@ export const ensureVentas = async () => {
     // Costo de la res al venderla (para la ganancia): precio de compra y gastos acumulados del vendedor
     await query('ALTER TABLE public.venta_reses ADD COLUMN IF NOT EXISTS precio_compra numeric(12,2)');
     await query('ALTER TABLE public.venta_reses ADD COLUMN IF NOT EXISTS gastos_previos numeric(12,2) NOT NULL DEFAULT 0');
+    // Datos de la res antes de transferirla (para restaurarlos al anular)
+    await query('ALTER TABLE public.venta_reses ADD COLUMN IF NOT EXISTS origen_anterior varchar(20)');
+    await query('ALTER TABLE public.venta_reses ADD COLUMN IF NOT EXISTS fecha_ingreso_anterior date');
+    // Reses ya transferidas antes de este cambio: para el comprador son "compradas" al precio de la venta
+    await query(`
+      UPDATE public.reses r SET origen = 'comprada', precio_compra = vr.precio, fecha_ingreso = v.fecha
+      FROM public.venta_reses vr JOIN public.ventas v ON v.id_venta = vr.id_venta
+      WHERE vr.id_res = r.id_res AND v.estado = 'activa' AND v.comprador_tipo = 'asociado'
+        AND r.id_propietario = v.id_comprador AND vr.origen_anterior IS NULL
+        AND (r.origen IS DISTINCT FROM 'comprada' OR r.precio_compra IS DISTINCT FROM vr.precio)`);
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar las ventas:', error.message);
   }

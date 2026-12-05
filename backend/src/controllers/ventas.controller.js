@@ -216,15 +216,20 @@ export const crearVenta = async (req, res, next) => {
         const r = porId.get(f.id_res);
         await tx(
           `INSERT INTO public.venta_reses (id_venta, id_res, peso_venta, precio, gasto, neto, estado_anterior,
-             id_propietario_anterior, fecha_baja_anterior, motivo_baja_anterior, precio_compra, gastos_previos)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-          [id, f.id_res, f.peso, f.precio, f.gasto, f.neto, r.estado, r.id_dueno, r.fecha_baja, r.motivo_baja, f.precio_compra, f.gastos_previos]
+             id_propietario_anterior, fecha_baja_anterior, motivo_baja_anterior, precio_compra, gastos_previos,
+             origen_anterior, fecha_ingreso_anterior)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+          [id, f.id_res, f.peso, f.precio, f.gasto, f.neto, r.estado, r.id_dueno, r.fecha_baja, r.motivo_baja, f.precio_compra, f.gastos_previos,
+           r.origen, r.fecha_ingreso]
         );
         if (tipo === 'asociado') {
           // Pasa al comprador: sigue activa, ahora con nuevo dueño (pastando en la finca del vendedor hasta moverla)
+          // Para el comprador es una res comprada: su precio de compra es el de esta venta
           await tx(
-            `UPDATE public.reses SET id_propietario = $2, peso_actual = COALESCE($3, peso_actual), actualizado_en = now() WHERE id_res = $1`,
-            [f.id_res, idComprador, f.peso]
+            `UPDATE public.reses SET id_propietario = $2, peso_actual = COALESCE($3, peso_actual),
+                    origen = 'comprada', precio_compra = $4, fecha_ingreso = $5, actualizado_en = now()
+             WHERE id_res = $1`,
+            [f.id_res, idComprador, f.peso, f.precio, fecha]
           );
         } else {
           await tx(
@@ -359,6 +364,13 @@ export const anularVenta = async (req, res, next) => {
            WHERE id_res = $1`,
           [d.id_res, d.estado_anterior, d.id_propietario_anterior, d.fecha_baja_anterior, d.motivo_baja_anterior]
         );
+        // Transferencia a asociado: vuelven el origen, precio de compra y fecha de ingreso del vendedor
+        if (venta.comprador_tipo === 'asociado' && d.origen_anterior) {
+          await tx(
+            'UPDATE public.reses SET origen = $2, precio_compra = $3, fecha_ingreso = $4 WHERE id_res = $1',
+            [d.id_res, d.origen_anterior, d.precio_compra, d.fecha_ingreso_anterior]
+          );
+        }
       }
       await tx(
         `UPDATE public.ventas SET estado = 'anulada', saldo = 0, motivo_anulacion = $2, anulado_por = $3, anulado_en = now() WHERE id_venta = $1`,
