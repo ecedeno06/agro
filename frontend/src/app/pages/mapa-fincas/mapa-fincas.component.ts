@@ -198,6 +198,13 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     return list;
   });
 
+  /** Fincas del filtro que no se pueden mostrar por no tener ubicación. */
+  fincasSinUbicacion = computed(() =>
+    this.fincasFiltradas().filter(f => f.mapa_latitud == null || f.mapa_logitud == null)
+  );
+
+  nombresSinUbicacion = computed(() => this.fincasSinUbicacion().map(f => f.nombre_finca).join(', '));
+
   fincasConUbicacion = computed(() =>
     this.fincasFiltradas().filter(f => f.mapa_latitud != null && f.mapa_logitud != null)
   );
@@ -410,6 +417,14 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
         mapa_logitud: (f.mapa_logitud != null && f.mapa_logitud !== '') ? Number(f.mapa_logitud) : null,
         poligono: this.leerPoligono(f.ubicacion_mapa)
       })) : [];
+
+      // Sin punto fijado pero con área dibujada: se ubica en el centro del área
+      normalizadas.forEach(f => {
+        if ((f.mapa_latitud == null || f.mapa_logitud == null) && f.poligono && f.poligono.length >= 3) {
+          f.mapa_latitud = f.poligono.reduce((s, p) => s + p[0], 0) / f.poligono.length;
+          f.mapa_logitud = f.poligono.reduce((s, p) => s + p[1], 0) / f.poligono.length;
+        }
+      });
 
       this.fincas.set(normalizadas);
     } catch (error: any) {

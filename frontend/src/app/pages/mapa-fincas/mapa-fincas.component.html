@@ -13,6 +13,12 @@
 
     <div *ngIf="errorMsg()" class="alert danger animate-in">{{ errorMsg() }}</div>
 
+    <div *ngIf="fincasSinUbicacion().length" class="alert info">
+      📍 Sin ubicación (no aparecen en el mapa):
+      <strong>{{ nombresSinUbicacion() }}</strong>.
+      Fíjela en Mis Fincas → la finca → pestaña Mapa.
+    </div>
+
     <div class="filtro-bar">
       <div class="form-field">
         <label>Filtrar por</label>

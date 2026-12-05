@@ -186,10 +186,11 @@ export const getFincas = async (req, res, next) => {
       );
     }
 
-    // Regla del Mapa de Fincas: el superadmin ve todo el ecosistema; el resto de
-    // roles, además del alcance de arriba, solo ve fincas con al menos una
-    // producción activa marcada "ver_mapa" = true.
-    if (esParaMapa && !esGlobal) {
+    // Regla del Mapa de Fincas: el superadmin ve todo el ecosistema y el asociado
+    // ve siempre sus propias fincas. Los roles de capítulo (adm/tes), además del
+    // alcance de arriba, solo ven fincas con al menos una producción activa
+    // marcada "ver_mapa" = true (el dueño decide qué se muestra a los demás).
+    if (esParaMapa && !esGlobal && !esAsociadoUser) {
       conditions.push(
         `EXISTS (SELECT 1 FROM public.finca_productos fpm WHERE fpm.finca_id = f.id_finca AND fpm.activo = true AND fpm.ver_mapa = true)`
       );
