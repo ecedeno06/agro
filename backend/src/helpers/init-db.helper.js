@@ -720,6 +720,9 @@ export const ensureVentas = async () => {
         PRIMARY KEY (id_venta, id_res)
       )`);
     await query('CREATE INDEX IF NOT EXISTS venta_reses_res_idx ON public.venta_reses (id_res)');
+    // Costo de la res al venderla (para la ganancia): precio de compra y gastos acumulados del vendedor
+    await query('ALTER TABLE public.venta_reses ADD COLUMN IF NOT EXISTS precio_compra numeric(12,2)');
+    await query('ALTER TABLE public.venta_reses ADD COLUMN IF NOT EXISTS gastos_previos numeric(12,2) NOT NULL DEFAULT 0');
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar las ventas:', error.message);
   }

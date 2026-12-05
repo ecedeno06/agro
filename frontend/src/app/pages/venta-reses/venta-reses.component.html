@@ -87,6 +87,7 @@
             </tbody>
           </table>
         </div>
+        <p class="vr-nota">El costo de cada res suma su precio de compra (si fue comprada) y los gastos que tiene registrados: alimento, vacunas, transporte…</p>
         <p class="vr-nota" *ngIf="modalidad() === 'cabeza'">El precio por cabeza se aplica a todas; cambie el de una res si fue distinto.</p>
       </section>
 
@@ -129,7 +130,15 @@
         <ng-container *ngIf="calculo() as c">
           <div class="vr-tabla">
             <table>
-              <thead><tr><th>Res</th><th class="num">Peso</th><th class="num">Precio</th><th class="num">Gastos</th><th class="num">Neto</th><th class="num" *ngIf="ganancia()">Compra</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Res</th><th class="num">Peso</th><th class="num">Precio</th>
+                  <th class="num" title="Gastos de esta venta: transporte, comisión, guía...">Gastos venta</th>
+                  <th class="num">Neto</th>
+                  <th class="num" title="Precio de compra (si fue comprada) + gastos registrados en la res: alimento, vacunas, transporte...">Costo</th>
+                  <th class="num">Ganancia</th>
+                </tr>
+              </thead>
               <tbody>
                 <tr *ngFor="let f of c.filas">
                   <td>{{ identificador(f) }}</td>
@@ -137,7 +146,11 @@
                   <td class="num">{{ f.precio | number:'1.2-2' }}</td>
                   <td class="num">{{ f.gasto | number:'1.2-2' }}</td>
                   <td class="num"><strong>{{ f.neto | number:'1.2-2' }}</strong></td>
-                  <td class="num" *ngIf="ganancia()">{{ f.precio_compra != null ? (f.precio_compra | number:'1.2-2') : 'nacida' }}</td>
+                  <td class="num vr-costo" [title]="(f.precio_compra != null ? 'Compra ' + (f.precio_compra | number:'1.2-2') : 'Nacida en el hato') + ' + gastos ' + (f.gastos_previos | number:'1.2-2')">
+                    {{ f.costo | number:'1.2-2' }}
+                    <small>{{ f.precio_compra != null ? 'compra + gastos' : 'gastos' }}</small>
+                  </td>
+                  <td class="num" [class.vr-pos]="f.ganancia >= 0" [class.vr-neg]="f.ganancia < 0"><strong>{{ f.ganancia | number:'1.2-2' }}</strong></td>
                 </tr>
               </tbody>
             </table>
@@ -147,8 +160,9 @@
             <div *ngIf="c.totalKg"><span>Kilos</span><strong>{{ c.totalKg | number }} kg</strong></div>
             <div><span>Gastos</span><strong>− B/. {{ c.totalGastos | number:'1.2-2' }}</strong></div>
             <div class="vr-neto"><span>Neto a recibir</span><strong>B/. {{ c.neto | number:'1.2-2' }}</strong></div>
-            <div *ngIf="ganancia() as g" [class.vr-ganancia]="g.monto >= 0" [class.vr-perdida]="g.monto < 0">
-              <span>Sobre precio de compra ({{ g.reses }} compradas)</span><strong>{{ g.monto >= 0 ? '+' : '−' }} B/. {{ (g.monto < 0 ? -g.monto : g.monto) | number:'1.2-2' }}</strong>
+            <div><span>Costo de las reses</span><strong>B/. {{ c.totalCosto | number:'1.2-2' }}</strong></div>
+            <div [class.vr-ganancia]="c.ganancia >= 0" [class.vr-perdida]="c.ganancia < 0">
+              <span>Ganancia</span><strong>{{ c.ganancia >= 0 ? '+' : '−' }} B/. {{ (c.ganancia < 0 ? -c.ganancia : c.ganancia) | number:'1.2-2' }}</strong>
             </div>
           </div>
         </ng-container>
@@ -185,7 +199,12 @@
         </div>
         <div class="vr-detalle" *ngIf="abierta()?.id_venta === v.id_venta && abierta() as d">
           <table *ngIf="d.reses?.length">
-            <thead><tr><th>Res</th><th class="num">Peso</th><th class="num">Precio</th><th class="num">Gastos</th><th class="num">Neto</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Res</th><th class="num">Peso</th><th class="num">Precio</th><th class="num">Gastos venta</th><th class="num">Neto</th>
+                <ng-container *ngIf="!d.soy_comprador"><th class="num">Costo</th><th class="num">Ganancia</th></ng-container>
+              </tr>
+            </thead>
             <tbody>
               <tr *ngFor="let r of d.reses">
                 <td>{{ identificador(r) }}</td>
@@ -193,8 +212,16 @@
                 <td class="num">{{ r.precio | number:'1.2-2' }}</td>
                 <td class="num">{{ r.gasto | number:'1.2-2' }}</td>
                 <td class="num">{{ r.neto | number:'1.2-2' }}</td>
+                <ng-container *ngIf="!d.soy_comprador">
+                  <td class="num">{{ costoVendida(r) | number:'1.2-2' }}</td>
+                  <td class="num" [class.vr-pos]="r.neto - costoVendida(r) >= 0" [class.vr-neg]="r.neto - costoVendida(r) < 0">{{ r.neto - costoVendida(r) | number:'1.2-2' }}</td>
+                </ng-container>
               </tr>
             </tbody>
+            <tfoot *ngIf="!d.soy_comprador">
+              <tr><td colspan="6">Ganancia de la venta</td>
+                <td class="num" [class.vr-pos]="gananciaVenta(d) >= 0" [class.vr-neg]="gananciaVenta(d) < 0"><strong>{{ gananciaVenta(d) | number:'1.2-2' }}</strong></td></tr>
+            </tfoot>
           </table>
           <p class="vr-sub" *ngIf="d.forma_pago === 'credito'">Crédito · vence {{ d.fecha_vencimiento }} · saldo pendiente B/. {{ d.saldo | number:'1.2-2' }} (los abonos llegan en la próxima fase).</p>
           <div class="vr-acciones">

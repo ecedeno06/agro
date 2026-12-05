@@ -104,3 +104,8 @@ table {
   &.vr-b-vencida { background: rgba(225, 29, 72, 0.2); color: #f43f5e; }
 }
 .vr-detalle { padding: 0.5rem 0.75rem 0.75rem; border-top: 1px dashed var(--border-color); display: flex; flex-direction: column; gap: 0.5rem; }
+
+.vr-costo small { display: block; font-size: 0.62rem; color: var(--text-muted); }
+.vr-pos { color: #10b981; }
+.vr-neg { color: #f43f5e; }
+tfoot td { font-weight: 700; background: var(--surface-raised); }

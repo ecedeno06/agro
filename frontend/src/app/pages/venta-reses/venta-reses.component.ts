@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostListener, Input, OnInit, Output, computed, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, OnInit, Output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -16,9 +16,15 @@ export interface ResVenta {
 }
 interface Item { id_res: number; peso: number | null; precio: number | null; }
 interface Gasto { concepto: string; monto: number | null; }
-interface FilaCalc { id_res: number; arete: string | null; nombre: string | null; nombre_finca: string | null; peso: number | null; precio: number; gasto: number; neto: number; precio_compra: number | null; }
-interface Calculo { filas: FilaCalc[]; bruto: number; totalGastos: number; neto: number; totalKg: number; }
-interface VentaLista extends Omit<DatosVenta, 'reses'> { soy_comprador: boolean; reses?: DatosVenta['reses']; }
+interface FilaCalc {
+  id_res: number; arete: string | null; nombre: string | null; nombre_finca: string | null; peso: number | null;
+  precio: number; gasto: number; neto: number;
+  /** Costo de la res: precio de compra (si fue comprada) + gastos registrados (alimento, vacunas...). */
+  precio_compra: number | null; gastos_previos: number; costo: number; ganancia: number;
+}
+interface Calculo { filas: FilaCalc[]; bruto: number; totalGastos: number; neto: number; totalKg: number; totalCosto: number; ganancia: number; }
+type ResVendida = DatosVenta['reses'][number] & { precio_compra?: number | null; gastos_previos?: number | null };
+interface VentaLista extends Omit<DatosVenta, 'reses'> { soy_comprador: boolean; reses?: ResVendida[]; }
 
 /**
  * Venta de reses: por kg en pie o por cabeza; a un comprador externo (las reses
@@ -74,14 +80,6 @@ export class VentaResesComponent implements OnInit {
   ventas = signal<VentaLista[]>([]);
   cargandoLista = signal(false);
   abierta = signal<VentaLista | null>(null);
-
-  ganancia = computed(() => {
-    const c = this.calculo();
-    if (!c) return null;
-    const compradas = c.filas.filter(f => f.precio_compra != null);
-    if (!compradas.length) return null;
-    return { reses: compradas.length, monto: compradas.reduce((s, f) => s + (f.neto - (f.precio_compra || 0)), 0) };
-  });
 
   ngOnInit(): void {
     this.items.set(this.reses.map(r => ({ id_res: r.id_res, peso: r.peso_actual ? Number(r.peso_actual) : null, precio: null })));
@@ -290,6 +288,15 @@ export class VentaResesComponent implements OnInit {
     } catch (e: any) {
       avisar(e.message || 'Error de conexión.', 'error');
     }
+  }
+
+  /** Costo y ganancia de una res ya vendida (solo el vendedor los ve). */
+  costoVendida(r: ResVendida): number {
+    return (Number(r.precio_compra) || 0) + (Number(r.gastos_previos) || 0);
+  }
+
+  gananciaVenta(d: VentaLista): number {
+    return (d.reses || []).reduce((s, r) => s + r.neto - this.costoVendida(r), 0);
   }
 
   vencida(v: VentaLista): boolean {

@@ -103,7 +103,10 @@ function calcularVenta(reses, body) {
     }
     filas.push({
       id_res: Number(r.id_res), arete: r.arete || null, nombre: r.nombre || null, nombre_finca: r.nombre_finca || null,
-      peso: peso > 0 ? r2(peso) : null, precio, precio_compra: r.precio_compra != null ? Number(r.precio_compra) : null
+      peso: peso > 0 ? r2(peso) : null, precio,
+      precio_compra: r.precio_compra != null ? Number(r.precio_compra) : null,
+      // Gastos registrados en la res por su dueño actual (alimento, vacunas, transporte...)
+      gastos_previos: r2(Number(r.monto_gastos) || 0)
     });
   }
 
@@ -115,7 +118,12 @@ function calcularVenta(reses, body) {
   const bruto = r2(filas.reduce((s, f) => s + f.precio, 0));
   if (totalGastos > bruto) return { error: 'Los gastos de la venta no pueden ser mayores que el total vendido.' };
   const partes = repartirExacto(totalGastos, filas.map(f => f.precio));
-  filas.forEach((f, i) => { f.gasto = partes[i]; f.neto = r2(f.precio - partes[i]); });
+  filas.forEach((f, i) => {
+    f.gasto = partes[i];
+    f.neto = r2(f.precio - partes[i]);
+    f.costo = r2((f.precio_compra || 0) + f.gastos_previos);
+    f.ganancia = r2(f.neto - f.costo);
+  });
 
   return {
     modalidad,
@@ -125,6 +133,8 @@ function calcularVenta(reses, body) {
     totalGastos,
     bruto,
     neto: r2(bruto - totalGastos),
+    totalCosto: r2(filas.reduce((s, f) => s + f.costo, 0)),
+    ganancia: r2(filas.reduce((s, f) => s + f.ganancia, 0)),
     totalKg: r2(filas.reduce((s, f) => s + (f.peso || 0), 0))
   };
 }
@@ -206,9 +216,9 @@ export const crearVenta = async (req, res, next) => {
         const r = porId.get(f.id_res);
         await tx(
           `INSERT INTO public.venta_reses (id_venta, id_res, peso_venta, precio, gasto, neto, estado_anterior,
-             id_propietario_anterior, fecha_baja_anterior, motivo_baja_anterior)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-          [id, f.id_res, f.peso, f.precio, f.gasto, f.neto, r.estado, r.id_dueno, r.fecha_baja, r.motivo_baja]
+             id_propietario_anterior, fecha_baja_anterior, motivo_baja_anterior, precio_compra, gastos_previos)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [id, f.id_res, f.peso, f.precio, f.gasto, f.neto, r.estado, r.id_dueno, r.fecha_baja, r.motivo_baja, f.precio_compra, f.gastos_previos]
         );
         if (tipo === 'asociado') {
           // Pasa al comprador: sigue activa, ahora con nuevo dueño (pastando en la finca del vendedor hasta moverla)
@@ -292,7 +302,9 @@ export const getVenta = async (req, res, next) => {
     const esComprador = Number(venta.id_comprador) === Number(req.userId);
     const reses = await query(
       `SELECT vr.id_res, vr.peso_venta::float AS peso, vr.precio::float AS precio, vr.gasto::float AS gasto, vr.neto::float AS neto,
-              r.arete, r.nombre, r.sexo, r.categoria, ${esComprador ? 'NULL' : 'r.precio_compra::float'} AS precio_compra, f.nombre_finca
+              r.arete, r.nombre, r.sexo, r.categoria, f.nombre_finca,
+              ${esComprador ? 'NULL' : 'vr.precio_compra::float'} AS precio_compra,
+              ${esComprador ? 'NULL' : 'vr.gastos_previos::float'} AS gastos_previos
        FROM public.venta_reses vr JOIN public.reses r ON r.id_res = vr.id_res JOIN public.fincas f ON f.id_finca = r.id_finca
        WHERE vr.id_venta = $1 ORDER BY r.arete NULLS LAST, vr.id_res`,
       [id]
