@@ -1,0 +1,166 @@
+// -----------------------------------------------------------------------------
+// Comprobante de venta de reses (PDF con pdfmake), mismo estilo que el recibo de cuotas.
+// -----------------------------------------------------------------------------
+import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+import { cargarPdfMake, encabezadoPdf, ESTILOS_PDF, lineasPdf, pieDePaginaPdf, PDF_GREY, PDF_LIGHT, PDF_PRIMARY, PDF_ROJO, tituloPdf } from './pdfmake.util';
+import { montoEnLetras } from './numero-letras';
+
+export interface DatosVenta {
+  id_venta: number;
+  fecha: string;
+  nombre_vendedor: string | null;
+  comprador_tipo: 'externo' | 'asociado';
+  comprador_nombre: string;
+  comprador_documento: string | null;
+  comprador_telefono: string | null;
+  modalidad: 'kg' | 'cabeza';
+  precio_kg: number | null;
+  total_reses: number;
+  total_kg: number | null;
+  total_bruto: number;
+  gastos: { concepto: string; monto: number }[];
+  total_gastos: number;
+  total_neto: number;
+  forma_pago: 'contado' | 'credito';
+  fecha_vencimiento: string | null;
+  saldo: number;
+  guia_movilizacion: string | null;
+  notas: string | null;
+  estado: 'activa' | 'anulada';
+  reses: { id_res: number; arete: string | null; nombre: string | null; sexo?: string | null; categoria?: string | null; peso: number | null; precio: number; gasto: number; neto: number }[];
+}
+
+export const numeroVenta = (id: number): string => `V-${String(id).padStart(6, '0')}`;
+
+const dinero = (n: number): string => 'B/. ' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fechaLarga = (iso: string | null): string => {
+  if (!iso) return '';
+  const [a, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(a, m - 1, d).toLocaleDateString('es-PA', { day: 'numeric', month: 'long', year: 'numeric' });
+};
+
+export async function descargarComprobanteVenta(d: DatosVenta): Promise<void> {
+  const pdfMake = await cargarPdfMake();
+  pdfMake.createPdf(documento(d)).download(`Venta-${numeroVenta(d.id_venta)}.pdf`);
+}
+
+function documento(d: DatosVenta): TDocumentDefinitions {
+  const valida = d.estado === 'activa';
+  const fila = (l: string, v: string, extra: Partial<TableCell> = {}): TableCell[] =>
+    [{ text: l, style: 'label', fillColor: PDF_GREY }, { text: v || '—', style: 'valor', ...extra } as TableCell];
+  const th = (t: string): TableCell => ({ text: t, style: 'th' });
+  const porKg = d.modalidad === 'kg';
+
+  const contenido: Content[] = [
+    encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: 'Comprobante de venta de ganado' }),
+    tituloPdf('Comprobante de venta'),
+    {
+      columns: [
+        { text: [{ text: 'Venta N.º ', color: 'grey' }, { text: numeroVenta(d.id_venta), bold: true }], fontSize: 11 },
+        { text: [{ text: 'Fecha: ', color: 'grey' }, { text: fechaLarga(d.fecha), bold: true }], fontSize: 11, alignment: 'right' },
+      ],
+      margin: [0, 10, 0, 10],
+    },
+    {
+      table: {
+        widths: ['*'],
+        body: [[{
+          stack: [
+            { text: 'TOTAL NETO DE LA VENTA', fontSize: 8, bold: true, color: PDF_PRIMARY },
+            { text: dinero(d.total_neto), fontSize: 22, bold: true, color: PDF_PRIMARY, margin: [0, 2, 0, 2] },
+            { text: montoEnLetras(d.total_neto), fontSize: 8.5, italics: true },
+          ],
+          fillColor: PDF_LIGHT, margin: [10, 8, 10, 8],
+        }]],
+      },
+      layout: 'noBorders',
+    },
+    { text: 'Datos de la venta', style: 'seccion' },
+    {
+      table: {
+        widths: [120, '*'],
+        body: [
+          fila('Vendedor', d.nombre_vendedor || ''),
+          fila('Comprador', d.comprador_nombre + (d.comprador_tipo === 'asociado' ? ' (asociado)' : ''), { bold: true }),
+          ...(d.comprador_documento ? [fila('Cédula / RUC', d.comprador_documento)] : []),
+          ...(d.comprador_telefono ? [fila('Teléfono', d.comprador_telefono)] : []),
+          fila('Modalidad', porKg ? `En pie por kg (${dinero(d.precio_kg || 0)}/kg)` : 'Por cabeza'),
+          fila('Reses', `${d.total_reses}${d.total_kg ? ' · ' + Number(d.total_kg).toLocaleString('en-US') + ' kg' : ''}`),
+          fila('Forma de pago', d.forma_pago === 'credito' ? `Crédito · vence ${fechaLarga(d.fecha_vencimiento)}` : 'Contado'),
+          ...(d.forma_pago === 'credito' && valida ? [fila('Saldo pendiente', dinero(d.saldo), { bold: true, color: PDF_ROJO })] : []),
+          ...(d.guia_movilizacion ? [fila('Guía de movilización', d.guia_movilizacion)] : []),
+          ...(d.notas ? [fila('Notas', d.notas)] : []),
+        ],
+      },
+      layout: lineasPdf,
+    },
+    { text: 'Detalle de reses', style: 'seccion' },
+    {
+      table: {
+        headerRows: 1,
+        widths: ['*', 55, 70, 60, 70],
+        body: [
+          [th('Res'), th('Peso (kg)'), th('Precio'), th('Gastos'), th('Neto')],
+          ...d.reses.map((r): TableCell[] => [
+            { text: (r.arete || r.nombre || '#' + r.id_res) + (r.arete && r.nombre ? ' · ' + r.nombre : ''), style: 'td' },
+            { text: r.peso != null ? Number(r.peso).toLocaleString('en-US') : '—', style: 'tdDerecha' },
+            { text: dinero(r.precio), style: 'tdDerecha' },
+            { text: dinero(r.gasto), style: 'tdDerecha' },
+            { text: dinero(r.neto), style: 'tdDerecha' },
+          ]),
+          [
+            { text: 'TOTAL', style: 'td', bold: true, fillColor: PDF_LIGHT },
+            { text: d.total_kg ? Number(d.total_kg).toLocaleString('en-US') : '', style: 'tdDerecha', bold: true, fillColor: PDF_LIGHT },
+            { text: dinero(d.total_bruto), style: 'tdDerecha', bold: true, fillColor: PDF_LIGHT },
+            { text: dinero(d.total_gastos), style: 'tdDerecha', bold: true, fillColor: PDF_LIGHT },
+            { text: dinero(d.total_neto), style: 'tdDerecha', bold: true, fillColor: PDF_LIGHT },
+          ],
+        ],
+      },
+      layout: lineasPdf,
+    },
+  ];
+
+  if (d.gastos?.length) {
+    contenido.push(
+      { text: 'Gastos de la venta', style: 'seccion' },
+      {
+        table: {
+          headerRows: 1,
+          widths: ['*', 110],
+          body: [
+            [th('Concepto'), th('Monto')],
+            ...d.gastos.map((g): TableCell[] => [{ text: g.concepto, style: 'td' }, { text: dinero(g.monto), style: 'tdDerecha' }]),
+          ],
+        },
+        layout: lineasPdf,
+      },
+      { text: 'Los gastos se reparten entre las reses según el precio de cada una.', style: 'nota', margin: [0, 4, 0, 0] },
+    );
+  }
+
+  if (!valida) {
+    contenido.push({ text: 'Esta venta fue ANULADA: el documento no es válido.', color: PDF_ROJO, bold: true, fontSize: 10, margin: [0, 14, 0, 0] });
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const firma = (titulo: string, nombre: string): any => ({
+    width: 200, stack: [
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 200, y2: 0, lineWidth: 0.7, lineColor: '#555' }], margin: [0, 50, 0, 4] },
+      { text: nombre, alignment: 'center', fontSize: 9, bold: true },
+      { text: titulo, alignment: 'center', fontSize: 8, color: 'grey' },
+    ],
+  });
+  contenido.push({ columns: [firma('Vendedor', d.nombre_vendedor || ''), { width: '*', text: '' }, firma('Comprador', d.comprador_nombre)] });
+
+  return {
+    pageSize: 'LETTER',
+    pageMargins: [40, 36, 40, 40],
+    info: { title: `Venta ${numeroVenta(d.id_venta)}`, author: 'AgroAzuero' },
+    ...(valida ? {} : { watermark: { text: 'ANULADA', color: PDF_ROJO, opacity: 0.12, bold: true } }),
+    content: contenido,
+    footer: pieDePaginaPdf,
+    styles: ESTILOS_PDF,
+    defaultStyle: { fontSize: 9.5 },
+  };
+}

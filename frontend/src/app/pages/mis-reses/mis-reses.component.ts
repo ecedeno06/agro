@@ -7,6 +7,7 @@ import { confirmar } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { GastoCompartidoComponent } from '../gasto-compartido/gasto-compartido.component';
 import { AsignarPotreroComponent } from '../gasto-compartido/asignar-potrero.component';
+import { VentaResesComponent } from '../venta-reses/venta-reses.component';
 
 export interface Res {
   id_res: number;
@@ -40,6 +41,7 @@ export interface Res {
   total_gastos?: number;
   id_potrero?: number | null;
   nombre_potrero?: string | null;
+  precio_compra?: number | null;
   id_dueno?: number | null;
   nombre_dueno?: string | null;
   en_finca_ajena?: boolean;
@@ -91,6 +93,7 @@ interface FormRes {
   id_padre: number | null;
   peso_actual: number | null;
   origen: string;
+  precio_compra: number | null;
   fecha_ingreso: string;
   estado: string;
   fecha_baja: string;
@@ -124,7 +127,7 @@ interface TrasladoRes {
 @Component({
   selector: 'app-mis-reses',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective, GastoCompartidoComponent, AsignarPotreroComponent],
+  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective, GastoCompartidoComponent, AsignarPotreroComponent, VentaResesComponent],
   templateUrl: './mis-reses.component.html',
   styleUrls: ['./mis-reses.component.scss']
 })
@@ -335,6 +338,18 @@ export class MisResesComponent implements OnInit {
   // Potreros, atajos de selección y gasto compartido
   // ---------------------------------------------------------------------------
   gastoCompartido = signal<'nuevo' | 'lista' | null>(null);
+  venta = signal<'nueva' | 'lista' | null>(null);
+
+  abrirVenta(vista: 'nueva' | 'lista'): void {
+    if (vista === 'nueva' && !this.resesSeleccionadas().length) return;
+    this.errorMsg.set('');
+    this.venta.set(vista);
+  }
+
+  async trasVenta(): Promise<void> {
+    this.limpiarSeleccion();
+    await this.cargar();
+  }
   asignarPotreroAbierto = signal(false);
 
   /** Potreros con reses (para el filtro), de la finca filtrada si hay una. */
@@ -472,7 +487,7 @@ export class MisResesComponent implements OnInit {
       arete: '', nombre: '', sexo: '', id_raza: null, fecha_nacimiento: '',
       categoria: '', proposito: '', color: '', hierro: '',
       id_madre: null, id_padre: null, peso_actual: null,
-      origen: 'nacida', fecha_ingreso: '', estado: 'activa', fecha_baja: '', motivo_baja: '', notas: ''
+      origen: 'nacida', precio_compra: null, fecha_ingreso: '', estado: 'activa', fecha_baja: '', motivo_baja: '', notas: ''
     };
   }
 
@@ -611,6 +626,7 @@ export class MisResesComponent implements OnInit {
       id_padre: r.id_padre ?? null,
       peso_actual: r.peso_actual ?? null,
       origen: r.origen || 'nacida',
+      precio_compra: r.precio_compra ?? null,
       fecha_ingreso: r.fecha_ingreso || '',
       estado: r.estado || 'activa',
       fecha_baja: r.fecha_baja || '',

@@ -14,6 +14,13 @@
             [title]="resesSeleccionadas().length ? 'Buscar la mejor finca destino para las reses seleccionadas' : 'Seleccione reses activas en la tabla'">
       🚚 <span>Mover hato{{ resesSeleccionadas().length ? ' (' + resesSeleccionadas().length + ')' : '' }}</span>
     </button>
+    <button type="button" class="res-btn-sec" (click)="abrirVenta('lista')" title="Ventas y compras de reses registradas">
+      🧾 <span>Ventas</span>
+    </button>
+    <button type="button" class="res-btn-sec res-btn-vender" (click)="abrirVenta('nueva')" [disabled]="!resesSeleccionadas().length"
+            [title]="resesSeleccionadas().length ? 'Vender las reses seleccionadas (por kg o por cabeza)' : 'Seleccione reses activas en la tabla'">
+      💰 <span>Vender{{ resesSeleccionadas().length ? ' (' + resesSeleccionadas().length + ')' : '' }}</span>
+    </button>
     <button type="button" class="res-btn-sec" (click)="abrirGastoCompartido('lista')" title="Compras repartidas entre varias reses (alimento, vacunas, transporte)">
       🧾 <span>Gastos compartidos</span>
     </button>
@@ -347,6 +354,12 @@
           </select>
         </label>
 
+        <label class="res-field" *ngIf="form().origen === 'comprada'">
+          <span>Precio de compra</span>
+          <input type="text" appMonto name="precio_compra" placeholder="0.00" title="Para calcular la ganancia al venderla"
+                 [ngModel]="form().precio_compra" (ngModelChange)="actualizarCampo('precio_compra', $event)" [disabled]="guardando()" />
+        </label>
+
         <label class="res-field">
           <span>Fecha de ingreso</span>
           <input type="date" name="ingreso"
@@ -590,6 +603,14 @@
   </div>
 
   <!-- MOVER HATO / HISTORIAL -->
+  <app-venta-reses
+    *ngIf="venta() as vista"
+    [reses]="vista === 'nueva' ? resesSeleccionadas() : []"
+    [vistaInicial]="vista"
+    (cerrar)="venta.set(null)"
+    (actualizado)="trasVenta()"
+  ></app-venta-reses>
+
   <app-gasto-compartido
     *ngIf="gastoCompartido() as vista"
     [reses]="vista === 'nuevo' ? resesSeleccionadas() : []"

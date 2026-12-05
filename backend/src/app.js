@@ -32,6 +32,7 @@ import razasRoutes from './routes/razas.routes.js';
 import pastosRoutes from './routes/pastos.routes.js';
 import manejoHatoRoutes from './routes/manejo-hato.routes.js';
 import gastosCompartidosRoutes from './routes/gastos-compartidos.routes.js';
+import ventasRoutes from './routes/ventas.routes.js';
 import { misCuotasRouter, tesoreriaRouter } from './routes/cuotas-v2.routes.js';
 import privacidadRoutes from './routes/privacidad.routes.js';
 import { encabezadosSeguridad, opcionesCors } from './middlewares/seguridad.middleware.js';
@@ -93,6 +94,7 @@ app.use('/api/razas', razasRoutes);
 app.use('/api/pastos', pastosRoutes);
 app.use('/api/manejo-hato', manejoHatoRoutes);
 app.use('/api/gastos-compartidos', gastosCompartidosRoutes);
+app.use('/api/ventas', ventasRoutes);
 app.use('/api/mis-cuotas', misCuotasRouter);
 app.use('/api/tesoreria', tesoreriaRouter);
 

@@ -646,3 +646,81 @@ export const ensureGastosCompartidos = async () => {
     console.error('[DB Init] ❌ Error al asegurar los gastos compartidos:', error.message);
   }
 };
+
+/**
+ * Ventas de reses: documento de venta (comprador externo o asociado), con
+ * detalle por res. A un asociado la res se le transfiere (pasa a ser su dueño);
+ * a un externo la res queda "vendida". También:
+ *  - reses.precio_compra (reses que llegaron compradas, para la ganancia);
+ *  - res_gastos.id_propietario: dueño al momento del gasto, para que el
+ *    comprador no vea los costos del vendedor (se llena solo con un trigger).
+ */
+export const ensureVentas = async () => {
+  try {
+    await query('ALTER TABLE public.reses ADD COLUMN IF NOT EXISTS precio_compra numeric(12,2) CHECK (precio_compra IS NULL OR precio_compra >= 0)');
+
+    await query('ALTER TABLE public.res_gastos ADD COLUMN IF NOT EXISTS id_propietario bigint');
+    await query(`UPDATE public.res_gastos g SET id_propietario = r.id_propietario
+                 FROM public.reses r WHERE r.id_res = g.id_res AND g.id_propietario IS NULL`);
+    await query(`
+      CREATE OR REPLACE FUNCTION public.res_gastos_dueno() RETURNS trigger AS $$
+      BEGIN
+        IF NEW.id_propietario IS NULL THEN
+          SELECT id_propietario INTO NEW.id_propietario FROM public.reses WHERE id_res = NEW.id_res;
+        END IF;
+        RETURN NEW;
+      END $$ LANGUAGE plpgsql`);
+    await query('DROP TRIGGER IF EXISTS res_gastos_dueno_trg ON public.res_gastos');
+    await query('CREATE TRIGGER res_gastos_dueno_trg BEFORE INSERT ON public.res_gastos FOR EACH ROW EXECUTE FUNCTION public.res_gastos_dueno()');
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.ventas (
+        id_venta bigserial PRIMARY KEY,
+        fecha date NOT NULL,
+        id_vendedor bigint NOT NULL,
+        comprador_tipo varchar(10) NOT NULL CHECK (comprador_tipo IN ('externo', 'asociado')),
+        id_comprador bigint,
+        comprador_nombre varchar(160) NOT NULL,
+        comprador_documento varchar(40),
+        comprador_telefono varchar(30),
+        modalidad varchar(10) NOT NULL CHECK (modalidad IN ('kg', 'cabeza')),
+        precio_kg numeric(10,4),
+        total_reses integer NOT NULL,
+        total_kg numeric(12,2),
+        total_bruto numeric(12,2) NOT NULL,
+        gastos jsonb NOT NULL DEFAULT '[]',
+        total_gastos numeric(12,2) NOT NULL DEFAULT 0,
+        total_neto numeric(12,2) NOT NULL,
+        forma_pago varchar(10) NOT NULL CHECK (forma_pago IN ('contado', 'credito')),
+        fecha_vencimiento date,
+        saldo numeric(12,2) NOT NULL DEFAULT 0,
+        guia_movilizacion varchar(60),
+        notas varchar(1000),
+        estado varchar(10) NOT NULL DEFAULT 'activa' CHECK (estado IN ('activa', 'anulada')),
+        motivo_anulacion varchar(300),
+        anulado_por bigint,
+        anulado_en timestamptz,
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS ventas_vendedor_idx ON public.ventas (id_vendedor, fecha DESC)');
+    await query('CREATE INDEX IF NOT EXISTS ventas_comprador_idx ON public.ventas (id_comprador)');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.venta_reses (
+        id_venta bigint NOT NULL REFERENCES public.ventas(id_venta) ON DELETE CASCADE,
+        id_res bigint NOT NULL REFERENCES public.reses(id_res) ON DELETE CASCADE,
+        peso_venta numeric(8,2),
+        precio numeric(12,2) NOT NULL,
+        gasto numeric(12,2) NOT NULL DEFAULT 0,
+        neto numeric(12,2) NOT NULL,
+        estado_anterior varchar(20) NOT NULL,
+        id_propietario_anterior bigint,
+        fecha_baja_anterior date,
+        motivo_baja_anterior varchar(300),
+        PRIMARY KEY (id_venta, id_res)
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS venta_reses_res_idx ON public.venta_reses (id_res)');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar las ventas:', error.message);
+  }
+};

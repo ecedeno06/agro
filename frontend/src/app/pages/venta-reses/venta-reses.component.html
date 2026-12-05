@@ -1,0 +1,208 @@
+<div class="drawer-overlay" (click)="!guardando() && cerrar.emit()">
+  <section class="drawer-panel vr-panel" (click)="$event.stopPropagation()" (keydown.enter)="$event.preventDefault()">
+    <div class="drawer-header">
+      <div>
+        <h2>💰 Venta de reses</h2>
+        <p class="vr-sub">Por kg en pie o por cabeza · a un comprador externo o a otro asociado</p>
+      </div>
+      <button type="button" class="drawer-close" (click)="cerrar.emit()" [disabled]="guardando()" title="Cerrar (Esc)">&times;</button>
+    </div>
+
+    <div class="vr-tabs">
+      <button type="button" [class.active]="vista() === 'nueva'" [disabled]="!reses.length" (click)="cambiarVista('nueva')"
+              [title]="reses.length ? '' : 'Seleccione reses en la tabla para venderlas'">
+        Nueva venta{{ reses.length ? ' (' + reses.length + ' reses)' : '' }}
+      </button>
+      <button type="button" [class.active]="vista() === 'lista'" (click)="cambiarVista('lista')">Ventas registradas</button>
+    </div>
+
+    <div *ngIf="error()" class="alert danger">{{ error() }}</div>
+
+    <!-- ===================== NUEVA ===================== -->
+    <ng-container *ngIf="vista() === 'nueva'">
+      <!-- Comprador -->
+      <section class="vr-bloque">
+        <span class="vr-label">Comprador</span>
+        <div class="vr-seg">
+          <button type="button" [class.active]="compradorTipo() === 'externo'" (click)="cambiarTipoComprador('externo')">Externo</button>
+          <button type="button" [class.active]="compradorTipo() === 'asociado'" (click)="cambiarTipoComprador('asociado')">Asociado del capítulo</button>
+        </div>
+        <div class="vr-grid" *ngIf="compradorTipo() === 'externo'">
+          <label class="vr-campo vr-ancho"><span>Nombre *</span>
+            <input type="text" maxlength="160" placeholder="Nombre o empresa" [ngModel]="compradorNombre()" (ngModelChange)="compradorNombre.set($event)" /></label>
+          <label class="vr-campo"><span>Cédula / RUC</span>
+            <input type="text" maxlength="40" [ngModel]="compradorDocumento()" (ngModelChange)="compradorDocumento.set($event)" /></label>
+          <label class="vr-campo"><span>Teléfono</span>
+            <input type="tel" maxlength="30" [ngModel]="compradorTelefono()" (ngModelChange)="compradorTelefono.set($event)" /></label>
+        </div>
+        <div class="vr-grid" *ngIf="compradorTipo() === 'asociado'">
+          <label class="vr-campo vr-ancho"><span>Asociado *</span>
+            <select [ngModel]="idComprador()" (ngModelChange)="idComprador.set($event)">
+              <option [ngValue]="null" disabled>Seleccione…</option>
+              <option *ngFor="let a of compradores()" [ngValue]="a.id_usuario">{{ a.nombre }}</option>
+            </select></label>
+          <p class="vr-nota">Las reses pasarán a ser del comprador (con su historial). Seguirán en su finca hasta que él las mueva.</p>
+        </div>
+      </section>
+
+      <!-- Precio -->
+      <section class="vr-bloque">
+        <span class="vr-label">Precio</span>
+        <div class="vr-fila">
+          <div class="vr-seg">
+            <button type="button" [class.active]="modalidad() === 'kg'" (click)="modalidad.set('kg'); recalcular()">Por kg en pie</button>
+            <button type="button" [class.active]="modalidad() === 'cabeza'" (click)="modalidad.set('cabeza'); recalcular()">Por cabeza</button>
+          </div>
+          <label class="vr-campo vr-monto" *ngIf="modalidad() === 'kg'"><span>Precio por kg *</span>
+            <div class="vr-monto-campo"><em>B/.</em>
+              <input type="text" appMonto placeholder="0.00" [ngModel]="precioKg()" (ngModelChange)="precioKg.set($event); recalcular()" /></div></label>
+          <label class="vr-campo vr-monto" *ngIf="modalidad() === 'cabeza'"><span>Precio por cabeza</span>
+            <div class="vr-monto-campo"><em>B/.</em>
+              <input type="text" appMonto placeholder="0.00" [ngModel]="precioCabeza()" (ngModelChange)="precioCabeza.set($event); aplicarPrecioCabezaATodas()" /></div></label>
+          <label class="vr-campo"><span>Fecha</span>
+            <input type="date" [max]="hoy" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" /></label>
+        </div>
+
+        <div class="vr-tabla">
+          <table>
+            <thead>
+              <tr>
+                <th>Res</th><th>Finca</th>
+                <th class="num">{{ modalidad() === 'kg' ? 'Peso de venta (kg)' : 'Peso' }}</th>
+                <th class="num" *ngIf="modalidad() === 'cabeza'">Precio (B/.)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let it of items(); let i = index">
+                <td>{{ identificador(datosRes(it.id_res) || it) }}</td>
+                <td>{{ datosRes(it.id_res)?.nombre_finca || '—' }}</td>
+                <td class="num">
+                  <input class="vr-mini" type="number" min="0" step="0.5" placeholder="kg" [ngModel]="it.peso" (ngModelChange)="editarItem(i, 'peso', $event)" />
+                </td>
+                <td class="num" *ngIf="modalidad() === 'cabeza'">
+                  <input class="vr-mini" type="text" appMonto [placeholder]="precioCabeza() ? (precioCabeza()! | number:'1.2-2') : '0.00'"
+                         [ngModel]="it.precio" (ngModelChange)="editarItem(i, 'precio', $event)" />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="vr-nota" *ngIf="modalidad() === 'cabeza'">El precio por cabeza se aplica a todas; cambie el de una res si fue distinto.</p>
+      </section>
+
+      <!-- Gastos de la venta -->
+      <section class="vr-bloque">
+        <span class="vr-label">Gastos de la venta (se descuentan)</span>
+        <div class="vr-chips">
+          <button type="button" class="vr-chip" *ngFor="let c of conceptosRapidos" (click)="agregarGasto(c)">+ {{ c }}</button>
+          <button type="button" class="vr-chip" (click)="agregarGasto('')">+ Otro</button>
+        </div>
+        <div class="vr-gasto" *ngFor="let g of gastos(); let i = index">
+          <input type="text" maxlength="80" placeholder="Concepto" [ngModel]="g.concepto" (ngModelChange)="editarGasto(i, 'concepto', $event)" />
+          <div class="vr-monto-campo vr-gasto-monto"><em>B/.</em>
+            <input type="text" appMonto placeholder="0.00" [ngModel]="g.monto" (ngModelChange)="editarGasto(i, 'monto', $event)" /></div>
+          <button type="button" class="ui-icon-btn h-rose" title="Quitar" (click)="quitarGasto(i)">✕</button>
+        </div>
+      </section>
+
+      <!-- Pago -->
+      <section class="vr-bloque">
+        <span class="vr-label">Pago</span>
+        <div class="vr-fila">
+          <div class="vr-seg">
+            <button type="button" [class.active]="formaPago() === 'contado'" (click)="formaPago.set('contado')">Contado</button>
+            <button type="button" [class.active]="formaPago() === 'credito'" (click)="formaPago.set('credito')">Crédito</button>
+          </div>
+          <label class="vr-campo" *ngIf="formaPago() === 'credito'"><span>Vence el *</span>
+            <input type="date" [min]="fecha()" [ngModel]="vence()" (ngModelChange)="vence.set($event)" /></label>
+          <label class="vr-campo"><span>Guía de movilización</span>
+            <input type="text" maxlength="60" placeholder="N.º de guía" [ngModel]="guia()" (ngModelChange)="guia.set($event)" /></label>
+          <label class="vr-campo vr-ancho"><span>Notas</span>
+            <input type="text" maxlength="1000" [ngModel]="notas()" (ngModelChange)="notas.set($event)" /></label>
+        </div>
+      </section>
+
+      <!-- Resumen -->
+      <section class="vr-resumen">
+        <div class="alert danger" *ngIf="errorCalculo()">{{ errorCalculo() }}</div>
+        <p class="vr-sub" *ngIf="calculando()">Calculando…</p>
+        <ng-container *ngIf="calculo() as c">
+          <div class="vr-tabla">
+            <table>
+              <thead><tr><th>Res</th><th class="num">Peso</th><th class="num">Precio</th><th class="num">Gastos</th><th class="num">Neto</th><th class="num" *ngIf="ganancia()">Compra</th></tr></thead>
+              <tbody>
+                <tr *ngFor="let f of c.filas">
+                  <td>{{ identificador(f) }}</td>
+                  <td class="num">{{ f.peso ? (f.peso | number) + ' kg' : '—' }}</td>
+                  <td class="num">{{ f.precio | number:'1.2-2' }}</td>
+                  <td class="num">{{ f.gasto | number:'1.2-2' }}</td>
+                  <td class="num"><strong>{{ f.neto | number:'1.2-2' }}</strong></td>
+                  <td class="num" *ngIf="ganancia()">{{ f.precio_compra != null ? (f.precio_compra | number:'1.2-2') : 'nacida' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="vr-totales">
+            <div><span>Total vendido</span><strong>B/. {{ c.bruto | number:'1.2-2' }}</strong></div>
+            <div *ngIf="c.totalKg"><span>Kilos</span><strong>{{ c.totalKg | number }} kg</strong></div>
+            <div><span>Gastos</span><strong>− B/. {{ c.totalGastos | number:'1.2-2' }}</strong></div>
+            <div class="vr-neto"><span>Neto a recibir</span><strong>B/. {{ c.neto | number:'1.2-2' }}</strong></div>
+            <div *ngIf="ganancia() as g" [class.vr-ganancia]="g.monto >= 0" [class.vr-perdida]="g.monto < 0">
+              <span>Sobre precio de compra ({{ g.reses }} compradas)</span><strong>{{ g.monto >= 0 ? '+' : '−' }} B/. {{ (g.monto < 0 ? -g.monto : g.monto) | number:'1.2-2' }}</strong>
+            </div>
+          </div>
+        </ng-container>
+      </section>
+
+      <div class="vr-acciones">
+        <button type="button" class="ui-btn-brand" (click)="guardar()" [disabled]="guardando() || calculando() || !calculo()">
+          {{ guardando() ? 'Registrando…' : 'Registrar venta' }}
+        </button>
+        <button type="button" class="vr-cancelar" (click)="cerrar.emit()" [disabled]="guardando()">Cancelar</button>
+      </div>
+    </ng-container>
+
+    <!-- ===================== LISTA ===================== -->
+    <ng-container *ngIf="vista() === 'lista'">
+      <p class="vr-sub" *ngIf="cargandoLista()">Cargando…</p>
+      <p class="vr-sub" *ngIf="!cargandoLista() && !ventas().length">Aún no hay ventas registradas.</p>
+      <div class="vr-venta" *ngFor="let v of ventas()" [class.anulada]="v.estado === 'anulada'">
+        <div class="vr-venta-linea" (click)="verVenta(v)">
+          <span class="vr-venta-icono">{{ v.soy_comprador ? '🛒' : '💰' }}</span>
+          <div class="vr-venta-info">
+            <div>
+              <strong>{{ numeroVenta(v.id_venta) }} · {{ v.soy_comprador ? 'Compra a ' + (v.nombre_vendedor || '') : v.comprador_nombre }}</strong>
+              <span class="vr-badge vr-b-anulada" *ngIf="v.estado === 'anulada'">Anulada</span>
+              <span class="vr-badge vr-b-asociado" *ngIf="v.comprador_tipo === 'asociado' && v.estado === 'activa'">Transferida</span>
+              <span class="vr-badge" [class.vr-b-vencida]="vencida(v)" [class.vr-b-credito]="!vencida(v)"
+                    *ngIf="v.estado === 'activa' && v.forma_pago === 'credito' && v.saldo > 0">
+                {{ vencida(v) ? 'Crédito vencido' : 'Crédito' }} · saldo {{ v.saldo | number:'1.2-2' }}
+              </span>
+            </div>
+            <small>{{ v.fecha }} · {{ v.total_reses }} reses{{ v.total_kg ? ' · ' + (v.total_kg | number) + ' kg' : '' }} · {{ v.modalidad === 'kg' ? 'por kg' : 'por cabeza' }}</small>
+          </div>
+          <span class="vr-venta-monto">{{ v.total_neto | number:'1.2-2' }}</span>
+        </div>
+        <div class="vr-detalle" *ngIf="abierta()?.id_venta === v.id_venta && abierta() as d">
+          <table *ngIf="d.reses?.length">
+            <thead><tr><th>Res</th><th class="num">Peso</th><th class="num">Precio</th><th class="num">Gastos</th><th class="num">Neto</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let r of d.reses">
+                <td>{{ identificador(r) }}</td>
+                <td class="num">{{ r.peso ? (r.peso | number) + ' kg' : '—' }}</td>
+                <td class="num">{{ r.precio | number:'1.2-2' }}</td>
+                <td class="num">{{ r.gasto | number:'1.2-2' }}</td>
+                <td class="num">{{ r.neto | number:'1.2-2' }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="vr-sub" *ngIf="d.forma_pago === 'credito'">Crédito · vence {{ d.fecha_vencimiento }} · saldo pendiente B/. {{ d.saldo | number:'1.2-2' }} (los abonos llegan en la próxima fase).</p>
+          <div class="vr-acciones">
+            <button type="button" class="vr-cancelar" (click)="descargarComprobante(d.id_venta)">📄 Comprobante PDF</button>
+            <button type="button" class="vr-anular" *ngIf="d.estado === 'activa' && !d.soy_comprador" (click)="anular(v)">Anular venta</button>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  </section>
+</div>

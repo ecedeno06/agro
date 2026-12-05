@@ -27,7 +27,7 @@ export const SELECT_RESES = `
   SELECT r.id_res, r.id_finca, r.arete, r.nombre, r.sexo, r.id_raza,
          to_char(r.fecha_nacimiento, 'YYYY-MM-DD') AS fecha_nacimiento,
          r.categoria, r.proposito, r.color, r.hierro, r.id_madre, r.id_padre,
-         r.peso_actual::float AS peso_actual, r.origen,
+         r.peso_actual::float AS peso_actual, r.origen, r.precio_compra::float AS precio_compra,
          to_char(r.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso,
          r.estado,
          to_char(r.fecha_baja, 'YYYY-MM-DD') AS fecha_baja,
@@ -43,8 +43,8 @@ export const SELECT_RESES = `
          m.arete AS arete_madre, m.nombre AS nombre_madre,
          p.arete AS arete_padre, p.nombre AS nombre_padre,
          (SELECT COUNT(*) FROM public.reses h WHERE h.id_madre = r.id_res OR h.id_padre = r.id_res)::int AS total_crias,
-         (SELECT COUNT(*) FROM public.res_gastos g WHERE g.id_res = r.id_res)::int AS total_gastos,
-         (SELECT COALESCE(SUM(g.monto), 0) FROM public.res_gastos g WHERE g.id_res = r.id_res)::float AS monto_gastos
+         (SELECT COUNT(*) FROM public.res_gastos g WHERE g.id_res = r.id_res AND g.id_propietario IS NOT DISTINCT FROM r.id_propietario)::int AS total_gastos,
+         (SELECT COALESCE(SUM(g.monto), 0) FROM public.res_gastos g WHERE g.id_res = r.id_res AND g.id_propietario IS NOT DISTINCT FROM r.id_propietario)::float AS monto_gastos
   FROM public.reses r
   JOIN public.fincas f ON f.id_finca = r.id_finca
   LEFT JOIN public.potreros po ON po.id_potrero = r.id_potrero
@@ -177,6 +177,7 @@ function normalizar(body) {
     id_padre: entero(body.id_padre),
     peso_actual: body.peso_actual === '' || body.peso_actual == null ? null : Number(body.peso_actual),
     origen: texto(body.origen, 'origen') || 'nacida',
+    precio_compra: body.precio_compra === '' || body.precio_compra == null ? null : Number(body.precio_compra),
     fecha_ingreso: fecha(body.fecha_ingreso),
     estado: texto(body.estado, 'estado') || 'activa',
     fecha_baja: fecha(body.fecha_baja),
@@ -197,6 +198,10 @@ function normalizar(body) {
   if (datos.categoria && !CATEGORIAS.includes(datos.categoria)) return { error: 'Categoría inválida.' };
   if (datos.proposito && !PROPOSITOS.includes(datos.proposito)) return { error: 'Propósito inválido.' };
   if (!ORIGENES.includes(datos.origen)) return { error: 'Origen inválido.' };
+  if (datos.origen !== 'comprada') datos.precio_compra = null;
+  if (datos.precio_compra !== null && (!Number.isFinite(datos.precio_compra) || datos.precio_compra < 0 || datos.precio_compra > 9999999999)) {
+    return { error: 'El precio de compra debe ser un número mayor o igual a 0.' };
+  }
   if (!ESTADOS.includes(datos.estado)) return { error: 'Estado inválido.' };
   if (datos.peso_actual !== null && (!Number.isFinite(datos.peso_actual) || datos.peso_actual < 0 || datos.peso_actual > 5000)) {
     return { error: 'El peso debe ser un número entre 0 y 5000 kg.' };
@@ -240,7 +245,7 @@ async function validarRelaciones(req, datos, idPropietario, idResActual = null) 
 
 const COLUMNAS = [
   'id_finca', 'arete', 'nombre', 'sexo', 'id_raza', 'fecha_nacimiento', 'categoria', 'proposito',
-  'color', 'hierro', 'id_madre', 'id_padre', 'peso_actual', 'origen', 'fecha_ingreso', 'estado',
+  'color', 'hierro', 'id_madre', 'id_padre', 'peso_actual', 'origen', 'precio_compra', 'fecha_ingreso', 'estado',
   'fecha_baja', 'motivo_baja', 'foto_url', 'notas'
 ];
 
@@ -451,7 +456,12 @@ export const getGastos = async (req, res, next) => {
   try {
     const r = await resParaGastos(req, res, 'ver');
     if (!r) return;
-    const g = await query(`${SELECT_GASTOS} WHERE g.id_res = $1 ORDER BY g.fecha DESC, g.id_gasto DESC`, [r.id_res]);
+    const soloPropios = esAsociado(req) && !resolverScope(req).esGlobal;
+    const g = await query(
+      `${SELECT_GASTOS} WHERE g.id_res = $1 ${soloPropios ? 'AND (g.id_propietario = $2 OR g.id_propietario IS NULL)' : ''}
+       ORDER BY g.fecha DESC, g.id_gasto DESC`,
+      soloPropios ? [r.id_res, req.userId] : [r.id_res]
+    );
     return res.status(200).json(g.rows);
   } catch (error) {
     next(error);

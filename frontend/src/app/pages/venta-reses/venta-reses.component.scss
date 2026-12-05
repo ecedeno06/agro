@@ -1,0 +1,106 @@
+:host { display: contents; }
+
+.vr-panel { width: min(960px, 100vw); max-width: 100vw; }
+.vr-sub { margin: 0.25rem 0 0; font-size: 0.8rem; color: var(--text-muted); }
+.vr-label { display: block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 0.45rem; }
+.vr-nota { flex-basis: 100%; margin: 0.3rem 0 0; font-size: 0.74rem; color: var(--text-muted); }
+
+.vr-tabs {
+  display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border-color); margin-bottom: 1rem; flex-wrap: wrap;
+  button {
+    padding: 0.6rem 0.9rem; border: none; background: none; color: var(--text-muted);
+    font-size: 0.875rem; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    &.active { color: var(--brand-600); border-bottom-color: var(--brand-600); }
+    &:disabled { opacity: 0.5; cursor: not-allowed; }
+  }
+}
+
+.vr-bloque { margin-bottom: 1.1rem; }
+.vr-seg {
+  display: inline-flex; border: 1px solid var(--border-color); border-radius: 0.6rem; overflow: hidden; margin-bottom: 0.6rem;
+  button {
+    padding: 0.5rem 0.85rem; border: none; background: var(--surface-raised); color: var(--text-muted); font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    & + button { border-left: 1px solid var(--border-color); }
+    &.active { background: var(--brand-600); color: #fff; }
+  }
+}
+.vr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.7rem; }
+.vr-fila { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-bottom: 0.6rem; .vr-seg { margin-bottom: 0; } }
+.vr-campo {
+  display: flex; flex-direction: column; gap: 0.3rem; min-width: 0;
+  > span { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); }
+  input, select {
+    padding: 0.5rem 0.65rem; border-radius: 0.55rem; border: 1px solid var(--border-color);
+    background: var(--surface-color); color: var(--text-main); font-size: 0.85rem; min-width: 0;
+    &:focus { outline: none; border-color: var(--brand-600); }
+  }
+}
+.vr-ancho { grid-column: span 2; flex: 1 1 14rem; }
+@media (max-width: 560px) { .vr-ancho { grid-column: span 1; } }
+.vr-monto-campo {
+  display: flex; align-items: center; border: 2px solid var(--brand-600); border-radius: 0.55rem; background: var(--surface-color);
+  em { font-style: normal; font-weight: 700; padding: 0 0.5rem; color: var(--text-muted); font-size: 0.85rem; }
+  input { border: none; flex: 1; min-width: 0; font-size: 1rem; font-weight: 700; padding: 0.45rem 0.6rem 0.45rem 0; background: transparent; color: var(--text-main); outline: none; }
+}
+.vr-monto { min-width: 10rem; }
+
+.vr-tabla { max-height: 16rem; overflow: auto; border: 1px solid var(--border-color); border-radius: 0.6rem; }
+table {
+  width: 100%; border-collapse: collapse; font-size: 0.8rem;
+  th { text-align: left; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);
+       padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border-color); position: sticky; top: 0; background: var(--surface-raised); }
+  td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border-color); color: var(--text-main); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+}
+.vr-mini {
+  width: 6.5rem; padding: 0.3rem 0.45rem; border-radius: 0.45rem; border: 1px solid var(--border-color);
+  background: var(--surface-color); color: var(--text-main); font-size: 0.8rem; text-align: right;
+}
+
+.vr-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
+.vr-chip {
+  padding: 0.3rem 0.65rem; border-radius: 999px; border: 1px dashed var(--brand-600); background: transparent;
+  color: var(--brand-700); font-size: 0.74rem; font-weight: 600; cursor: pointer;
+  &:hover { background: var(--brand-50); }
+}
+.vr-gasto {
+  display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem;
+  > input { flex: 1; padding: 0.45rem 0.6rem; border-radius: 0.5rem; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); }
+}
+.vr-gasto-monto { width: 10rem; }
+
+.vr-resumen { margin-bottom: 1rem; }
+.vr-totales {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.5rem; margin-top: 0.6rem;
+  > div { display: flex; flex-direction: column; padding: 0.55rem 0.75rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: var(--surface-raised); }
+  span { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+  .vr-neto { border-color: var(--brand-600); strong { color: var(--brand-600); font-size: 1.2rem; } }
+  .vr-ganancia strong { color: #10b981; }
+  .vr-perdida strong { color: #f43f5e; }
+}
+
+.vr-acciones { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.vr-cancelar {
+  padding: 0.5rem 0.95rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: transparent;
+  color: var(--text-main); font-weight: 600; cursor: pointer;
+}
+.vr-anular {
+  padding: 0.5rem 0.95rem; border-radius: 0.6rem; border: 1px solid #e11d48; background: transparent; color: #e11d48; font-weight: 700; cursor: pointer;
+  &:hover { background: rgba(225, 29, 72, 0.1); }
+}
+.ui-btn-brand:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.vr-venta { border: 1px solid var(--border-color); border-radius: 0.7rem; margin-bottom: 0.5rem; overflow: hidden; &.anulada { opacity: 0.6; } }
+.vr-venta-linea { display: flex; align-items: center; gap: 0.65rem; padding: 0.6rem 0.75rem; cursor: pointer; &:hover { background: var(--surface-raised); } }
+.vr-venta-icono { font-size: 1.2rem; }
+.vr-venta-info { flex: 1; min-width: 0; font-size: 0.85rem; small { color: var(--text-muted); font-size: 0.74rem; } }
+.vr-venta-monto { font-weight: 800; font-variant-numeric: tabular-nums; }
+.vr-badge {
+  margin-left: 0.35rem; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.66rem; font-weight: 700;
+  &.vr-b-anulada { background: rgba(225, 29, 72, 0.15); color: #f43f5e; }
+  &.vr-b-asociado { background: rgba(37, 99, 235, 0.15); color: #60a5fa; }
+  &.vr-b-credito { background: rgba(217, 119, 6, 0.15); color: #f59e0b; }
+  &.vr-b-vencida { background: rgba(225, 29, 72, 0.2); color: #f43f5e; }
+}
+.vr-detalle { padding: 0.5rem 0.75rem 0.75rem; border-top: 1px dashed var(--border-color); display: flex; flex-direction: column; gap: 0.5rem; }

@@ -1,0 +1,361 @@
+import { query, withTransaction } from '../db.js';
+import { resolverScope } from '../security/scope.helper.js';
+import { registrarAuditoria } from '../security/auditoria.service.js';
+import { tienePermiso, resAccesible, esAsociado } from './reses.controller.js';
+import { repartirExacto } from '../helpers/reparto.helper.js';
+
+/**
+ * Ventas de reses, por kg en pie o por cabeza, con gastos de la venta
+ * (transporte, comisión, guía...) repartidos según el precio de cada res.
+ *  - Comprador asociado: la res se le transfiere (pasa a ser su dueño).
+ *  - Comprador externo: la res queda "vendida" (baja).
+ * Contado o crédito (el saldo queda pendiente; los abonos son otra fase).
+ */
+
+const auditar = (req, evento, descripcion) =>
+  registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
+
+const entero = (v) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+const textoCorto = (v, max) => {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  return s ? s.slice(0, max) : null;
+};
+const r2 = (n) => Math.round(Number(n) * 100) / 100;
+const hoyISO = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const fechaValida = (v) => FECHA_RE.test(v) && !Number.isNaN(Date.parse(v));
+
+/** Asociados activos de un capítulo (posibles compradores). */
+async function asociadosDelCapitulo(idCapitulo) {
+  const r = await query(
+    `SELECT DISTINCT u."idUsuario" AS id_usuario, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre
+     FROM public.usuario_rol ur
+     JOIN public.catalogo_rol cr ON cr.idrol = ur.id_rol
+     JOIN public.usuarios u ON u."idUsuario" = ur.id_usuario
+     WHERE ur.activo = true AND LOWER(cr.codigo) IN ('aso', 'asociado')
+       ${idCapitulo != null ? 'AND ur.id_capitulo = $1' : ''}
+     ORDER BY nombre`,
+    idCapitulo != null ? [idCapitulo] : []
+  );
+  return r.rows.map(x => ({ id_usuario: Number(x.id_usuario), nombre: x.nombre }));
+}
+
+/** GET /api/ventas/compradores — asociados del capítulo (sin el propio usuario). */
+export const getCompradores = async (req, res, next) => {
+  try {
+    const { esGlobal, idCapitulo } = resolverScope(req);
+    if (!esGlobal && idCapitulo == null) return res.status(200).json([]);
+    const lista = await asociadosDelCapitulo(esGlobal ? null : idCapitulo);
+    return res.status(200).json(lista.filter(a => a.id_usuario !== Number(req.userId)));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Reses activas que la sesión puede vender, todas del mismo dueño. */
+async function cargarReses(req, items) {
+  const lista = Array.isArray(items) ? items : [];
+  const ids = [...new Set(lista.map(i => entero(i?.id_res)).filter(Boolean))];
+  if (!ids.length) return { error: 'Seleccione al menos una res.' };
+  if (ids.length > 2000) return { error: 'Demasiadas reses en una venta (máximo 2000).' };
+  const reses = [];
+  for (const id of ids) {
+    const r = await resAccesible(req, id, 'editar');
+    if (!r) return { error: `La res #${id} no existe o usted no es su dueño.` };
+    if (r.estado !== 'activa') return { error: `La res ${r.arete || '#' + id} no está activa (${r.estado}).` };
+    reses.push(r);
+  }
+  const duenos = new Set(reses.map(r => Number(r.id_dueno)));
+  if (duenos.size > 1) return { error: 'Todas las reses de una venta deben ser del mismo dueño.' };
+  return { reses, idVendedor: [...duenos][0] };
+}
+
+/**
+ * Calcula precio, gasto y neto de cada res.
+ *  - kg: precio = peso de venta × precio por kg.
+ *  - cabeza: precio indicado por res (o el precio por cabeza general).
+ * Los gastos de la venta se reparten en proporción al precio de cada res.
+ */
+function calcularVenta(reses, body) {
+  const modalidad = body.modalidad === 'cabeza' ? 'cabeza' : 'kg';
+  const porId = new Map((Array.isArray(body.items) ? body.items : []).map(i => [Number(i.id_res), i]));
+  const precioKg = Number(body.precio_kg);
+  const precioCabeza = Number(body.precio_cabeza);
+  if (modalidad === 'kg' && !(precioKg > 0)) return { error: 'Indique el precio por kg.' };
+
+  const filas = [];
+  for (const r of reses) {
+    const item = porId.get(Number(r.id_res)) || {};
+    const peso = item.peso != null && item.peso !== '' ? Number(item.peso) : Number(r.peso_actual) || null;
+    const nombre = r.arete || r.nombre || `#${r.id_res}`;
+    let precio;
+    if (modalidad === 'kg') {
+      if (!(peso > 0) || peso > 5000) return { error: `Indique el peso de venta de la res ${nombre}.` };
+      precio = r2(peso * precioKg);
+    } else {
+      precio = item.precio != null && item.precio !== '' ? Number(item.precio) : precioCabeza;
+      if (!(precio > 0)) return { error: `Indique el precio de la res ${nombre}.` };
+      precio = r2(precio);
+    }
+    filas.push({
+      id_res: Number(r.id_res), arete: r.arete || null, nombre: r.nombre || null, nombre_finca: r.nombre_finca || null,
+      peso: peso > 0 ? r2(peso) : null, precio, precio_compra: r.precio_compra != null ? Number(r.precio_compra) : null
+    });
+  }
+
+  const gastos = (Array.isArray(body.gastos) ? body.gastos : [])
+    .map(g => ({ concepto: textoCorto(g?.concepto, 80) || 'Gasto', monto: r2(Number(g?.monto) || 0) }))
+    .filter(g => g.monto > 0)
+    .slice(0, 20);
+  const totalGastos = r2(gastos.reduce((s, g) => s + g.monto, 0));
+  const bruto = r2(filas.reduce((s, f) => s + f.precio, 0));
+  if (totalGastos > bruto) return { error: 'Los gastos de la venta no pueden ser mayores que el total vendido.' };
+  const partes = repartirExacto(totalGastos, filas.map(f => f.precio));
+  filas.forEach((f, i) => { f.gasto = partes[i]; f.neto = r2(f.precio - partes[i]); });
+
+  return {
+    modalidad,
+    precioKg: modalidad === 'kg' ? precioKg : null,
+    filas,
+    gastos,
+    totalGastos,
+    bruto,
+    neto: r2(bruto - totalGastos),
+    totalKg: r2(filas.reduce((s, f) => s + (f.peso || 0), 0))
+  };
+}
+
+/** POST /api/ventas/previsualizar */
+export const previsualizarVenta = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: 'Su rol no tiene permiso para vender reses.' });
+    const carga = await cargarReses(req, req.body?.items);
+    if (carga.error) return res.status(400).json({ message: carga.error });
+    const calc = calcularVenta(carga.reses, req.body || {});
+    if (calc.error) return res.status(400).json({ message: calc.error });
+    return res.status(200).json(calc);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /api/ventas */
+export const crearVenta = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: 'Su rol no tiene permiso para vender reses.' });
+    const body = req.body || {};
+    const fecha = body.fecha ? String(body.fecha).slice(0, 10) : hoyISO();
+    if (!fechaValida(fecha) || fecha > hoyISO()) return res.status(400).json({ message: 'La fecha de venta no es válida o es futura.' });
+
+    const carga = await cargarReses(req, body.items);
+    if (carga.error) return res.status(400).json({ message: carga.error });
+    const calc = calcularVenta(carga.reses, body);
+    if (calc.error) return res.status(400).json({ message: calc.error });
+
+    // Comprador
+    const tipo = body.comprador_tipo === 'asociado' ? 'asociado' : 'externo';
+    let idComprador = null;
+    let compradorNombre = textoCorto(body.comprador_nombre, 160);
+    if (tipo === 'asociado') {
+      idComprador = entero(body.id_comprador);
+      const { esGlobal, idCapitulo } = resolverScope(req);
+      const posibles = await asociadosDelCapitulo(esGlobal ? null : idCapitulo);
+      const comprador = posibles.find(a => a.id_usuario === idComprador);
+      if (!comprador) return res.status(400).json({ message: 'Seleccione un asociado comprador de su capítulo.' });
+      if (idComprador === carga.idVendedor) return res.status(400).json({ message: 'El comprador no puede ser el mismo dueño de las reses.' });
+      compradorNombre = comprador.nombre;
+      // El comprador no puede tener otra res activa con el mismo arete
+      const aretes = carga.reses.map(r => r.arete).filter(Boolean).map(a => a.toLowerCase());
+      if (aretes.length) {
+        const choque = await query(
+          `SELECT arete FROM public.reses WHERE id_propietario = $1 AND estado = 'activa' AND lower(arete) = ANY($2::text[]) LIMIT 1`,
+          [idComprador, aretes]
+        );
+        if (choque.rows[0]) return res.status(409).json({ message: `El comprador ya tiene una res activa con el arete ${choque.rows[0].arete}.` });
+      }
+    } else if (!compradorNombre) {
+      return res.status(400).json({ message: 'Indique el nombre del comprador.' });
+    }
+
+    const formaPago = body.forma_pago === 'credito' ? 'credito' : 'contado';
+    let vence = null;
+    if (formaPago === 'credito') {
+      vence = body.fecha_vencimiento ? String(body.fecha_vencimiento).slice(0, 10) : null;
+      if (!vence || !fechaValida(vence) || vence < fecha) return res.status(400).json({ message: 'Indique la fecha en que vence el crédito (igual o posterior a la venta).' });
+    }
+
+    const idVenta = await withTransaction(async (tx) => {
+      const ins = await tx(
+        `INSERT INTO public.ventas
+           (fecha, id_vendedor, comprador_tipo, id_comprador, comprador_nombre, comprador_documento, comprador_telefono,
+            modalidad, precio_kg, total_reses, total_kg, total_bruto, gastos, total_gastos, total_neto,
+            forma_pago, fecha_vencimiento, saldo, guia_movilizacion, notas, creado_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id_venta`,
+        [fecha, carga.idVendedor, tipo, idComprador, compradorNombre, textoCorto(body.comprador_documento, 40),
+         textoCorto(body.comprador_telefono, 30), calc.modalidad, calc.precioKg, calc.filas.length, calc.totalKg || null,
+         calc.bruto, JSON.stringify(calc.gastos), calc.totalGastos, calc.neto, formaPago, vence,
+         formaPago === 'credito' ? calc.neto : 0, textoCorto(body.guia_movilizacion, 60), textoCorto(body.notas, 1000), req.userId]
+      );
+      const id = ins.rows[0].id_venta;
+      const porId = new Map(carga.reses.map(r => [Number(r.id_res), r]));
+      for (const f of calc.filas) {
+        const r = porId.get(f.id_res);
+        await tx(
+          `INSERT INTO public.venta_reses (id_venta, id_res, peso_venta, precio, gasto, neto, estado_anterior,
+             id_propietario_anterior, fecha_baja_anterior, motivo_baja_anterior)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [id, f.id_res, f.peso, f.precio, f.gasto, f.neto, r.estado, r.id_dueno, r.fecha_baja, r.motivo_baja]
+        );
+        if (tipo === 'asociado') {
+          // Pasa al comprador: sigue activa, ahora con nuevo dueño (pastando en la finca del vendedor hasta moverla)
+          await tx(
+            `UPDATE public.reses SET id_propietario = $2, peso_actual = COALESCE($3, peso_actual), actualizado_en = now() WHERE id_res = $1`,
+            [f.id_res, idComprador, f.peso]
+          );
+        } else {
+          await tx(
+            `UPDATE public.reses SET estado = 'vendida', fecha_baja = $2, motivo_baja = $3, id_potrero = NULL,
+                    peso_actual = COALESCE($4, peso_actual), actualizado_en = now()
+             WHERE id_res = $1`,
+            [f.id_res, fecha, `Venta #${id} a ${compradorNombre}`.slice(0, 300), f.peso]
+          );
+        }
+      }
+      return id;
+    });
+
+    auditar(req, 'VENTA_RESES', `Venta #${idVenta}: ${calc.filas.length} res(es) a ${compradorNombre} (${tipo}) por ${calc.neto} neto, ${formaPago}`);
+    return res.status(201).json({
+      message: tipo === 'asociado'
+        ? `Venta #${idVenta} registrada: ${calc.filas.length} res(es) pasaron a ${compradorNombre}.`
+        : `Venta #${idVenta} registrada: ${calc.filas.length} res(es) quedaron como vendidas.`,
+      id_venta: idVenta
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** Ventas visibles: las propias (como vendedor o comprador); capítulo: las de sus asociados. */
+function condicionVentas(req, params) {
+  const { esGlobal, idCapitulo } = resolverScope(req);
+  if (esGlobal) return 'TRUE';
+  if (esAsociado(req)) {
+    params.push(req.userId);
+    return `(v.id_vendedor = $${params.length} OR v.id_comprador = $${params.length} OR v.creado_por = $${params.length})`;
+  }
+  if (idCapitulo == null) return null;
+  params.push(idCapitulo);
+  return `v.id_vendedor IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${params.length})`;
+}
+
+const SELECT_VENTA = `
+  SELECT v.id_venta, to_char(v.fecha, 'YYYY-MM-DD') AS fecha, v.id_vendedor, v.comprador_tipo, v.id_comprador,
+         v.comprador_nombre, v.comprador_documento, v.comprador_telefono, v.modalidad, v.precio_kg::float AS precio_kg,
+         v.total_reses, v.total_kg::float AS total_kg, v.total_bruto::float AS total_bruto, v.gastos,
+         v.total_gastos::float AS total_gastos, v.total_neto::float AS total_neto, v.forma_pago,
+         to_char(v.fecha_vencimiento, 'YYYY-MM-DD') AS fecha_vencimiento, v.saldo::float AS saldo,
+         v.guia_movilizacion, v.notas, v.estado, v.motivo_anulacion, v.creado_en,
+         TRIM(CONCAT(uv.nombre, ' ', COALESCE(uv.apellidos, ''))) AS nombre_vendedor
+  FROM public.ventas v
+  LEFT JOIN public.usuarios uv ON uv."idUsuario" = v.id_vendedor`;
+
+/** GET /api/ventas — últimas 300 */
+export const getVentas = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver ventas.' });
+    const params = [];
+    const cond = condicionVentas(req, params);
+    if (!cond) return res.status(200).json([]);
+    const r = await query(`${SELECT_VENTA} WHERE ${cond} ORDER BY v.fecha DESC, v.id_venta DESC LIMIT 300`, params);
+    return res.status(200).json(r.rows.map(v => ({ ...v, soy_comprador: Number(v.id_comprador) === Number(req.userId) })));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** GET /api/ventas/:id — venta con sus reses (el comprador asociado no ve precio de compra). */
+export const getVenta = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver ventas.' });
+    const id = entero(req.params.id);
+    const params = [id];
+    const cond = id ? condicionVentas(req, params) : null;
+    if (!cond) return res.status(404).json({ message: 'Venta no encontrada.' });
+    const v = await query(`${SELECT_VENTA} WHERE v.id_venta = $1 AND ${cond}`, params);
+    const venta = v.rows[0];
+    if (!venta) return res.status(404).json({ message: 'Venta no encontrada.' });
+    const esComprador = Number(venta.id_comprador) === Number(req.userId);
+    const reses = await query(
+      `SELECT vr.id_res, vr.peso_venta::float AS peso, vr.precio::float AS precio, vr.gasto::float AS gasto, vr.neto::float AS neto,
+              r.arete, r.nombre, r.sexo, r.categoria, ${esComprador ? 'NULL' : 'r.precio_compra::float'} AS precio_compra, f.nombre_finca
+       FROM public.venta_reses vr JOIN public.reses r ON r.id_res = vr.id_res JOIN public.fincas f ON f.id_finca = r.id_finca
+       WHERE vr.id_venta = $1 ORDER BY r.arete NULLS LAST, vr.id_res`,
+      [id]
+    );
+    return res.status(200).json({ ...venta, soy_comprador: esComprador, reses: reses.rows });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/ventas/:id/anular { motivo } — devuelve las reses a como estaban.
+ * Si la res ya cambió después (el comprador la movió de dueño, la vendió o la dio de baja), no se puede.
+ */
+export const anularVenta = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: 'Su rol no tiene permiso para anular ventas.' });
+    const id = entero(req.params.id);
+    const v = id ? await query('SELECT id_venta, estado, comprador_tipo, id_comprador, id_vendedor, creado_por FROM public.ventas WHERE id_venta = $1', [id]) : { rows: [] };
+    const venta = v.rows[0];
+    if (!venta) return res.status(404).json({ message: 'Venta no encontrada.' });
+    const esGlobal = resolverScope(req).esGlobal;
+    if (!esGlobal && Number(venta.creado_por) !== Number(req.userId) && Number(venta.id_vendedor) !== Number(req.userId)) {
+      return res.status(403).json({ message: 'Solo el vendedor puede anular la venta.' });
+    }
+    if (venta.estado === 'anulada') return res.status(409).json({ message: 'La venta ya está anulada.' });
+
+    const detalle = await query(
+      `SELECT vr.*, r.estado AS estado_actual, r.id_propietario AS dueno_actual, r.arete,
+              EXISTS (SELECT 1 FROM public.venta_reses x JOIN public.ventas y ON y.id_venta = x.id_venta
+                      WHERE x.id_res = vr.id_res AND y.estado = 'activa' AND y.id_venta > vr.id_venta) AS vendida_despues
+       FROM public.venta_reses vr JOIN public.reses r ON r.id_res = vr.id_res WHERE vr.id_venta = $1`,
+      [id]
+    );
+    for (const d of detalle.rows) {
+      const nombre = d.arete || `#${d.id_res}`;
+      if (d.vendida_despues) return res.status(409).json({ message: `La res ${nombre} se volvió a vender después; anule primero esa venta.` });
+      if (venta.comprador_tipo === 'asociado') {
+        if (Number(d.dueno_actual) !== Number(venta.id_comprador) || d.estado_actual !== 'activa') {
+          return res.status(409).json({ message: `La res ${nombre} ya no está activa con el comprador; no se puede anular la venta.` });
+        }
+      } else if (d.estado_actual !== 'vendida') {
+        return res.status(409).json({ message: `La res ${nombre} cambió de estado después de la venta; corríjala antes de anular.` });
+      }
+    }
+
+    const motivo = textoCorto(req.body?.motivo, 300);
+    await withTransaction(async (tx) => {
+      for (const d of detalle.rows) {
+        await tx(
+          `UPDATE public.reses SET estado = $2, id_propietario = $3, fecha_baja = $4, motivo_baja = $5, actualizado_en = now()
+           WHERE id_res = $1`,
+          [d.id_res, d.estado_anterior, d.id_propietario_anterior, d.fecha_baja_anterior, d.motivo_baja_anterior]
+        );
+      }
+      await tx(
+        `UPDATE public.ventas SET estado = 'anulada', saldo = 0, motivo_anulacion = $2, anulado_por = $3, anulado_en = now() WHERE id_venta = $1`,
+        [id, motivo, req.userId]
+      );
+    });
+    auditar(req, 'VENTA_ANULADA', `Venta #${id} anulada${motivo ? ': ' + motivo : ''}`);
+    return res.status(200).json({ message: `Venta #${id} anulada: ${detalle.rowCount} res(es) volvieron a su dueño como activas.` });
+  } catch (error) {
+    next(error);
+  }
+};
