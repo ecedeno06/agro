@@ -152,6 +152,7 @@ export class MisCuotasComponent implements OnInit {
   // ---------- Pago ----------
 
   abrirPago(monto?: number): void {
+    if (!this.estado()?.puede_reportar) return;
     this.monto.set(monto ?? this.estado()?.opciones?.[0]?.monto ?? this.estado()?.config?.monto_mensual ?? null);
     this.metodo.set('transferencia');
     this.fechaPago.set(this.hoy);

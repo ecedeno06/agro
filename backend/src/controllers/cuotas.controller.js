@@ -43,6 +43,12 @@ export const getCuotas = async (req, res, next) => {
  * Registrar un nuevo pago de cuota (Solo los Asociados 'aso' pueden registrar sus pagos, o Tesoreros/Admins)
  */
 export const registrarPagoCuota = async (req, res, next) => {
+  // Ruta antigua: el usuario se registraba a sí mismo un pago ya aprobado.
+  // Los pagos los aplica solo Tesorería (/api/tesoreria/pagos).
+  return res.status(403).json({ message: 'Los pagos de cuotas solo los registra el tesorero del capítulo desde Tesorería.' });
+}
+
+export const registrarPagoCuotaAntiguo = async (req, res, next) => {
   const userId = req.userId;
 
   try {

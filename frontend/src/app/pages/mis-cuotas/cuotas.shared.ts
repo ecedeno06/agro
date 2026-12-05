@@ -49,6 +49,9 @@ export interface EstadoCuenta {
   inicio: string | null;
   sin_cuota: boolean;
   motivo?: string;
+  /** false mientras solo Tesorería aplica pagos (sin pasarela). */
+  puede_reportar?: boolean;
+  aviso_pagos?: string | null;
   config: { monto_mensual: number; dia_vencimiento: number; mora_tipo: string; mora_valor: number; dias_gracia: number } | null;
   meses: MesCuota[];
   pagos_detalle: PagoCuota[];

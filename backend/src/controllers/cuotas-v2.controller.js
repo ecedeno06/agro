@@ -33,6 +33,13 @@ const auditar = (req, evento, descripcion) =>
 
 const esTesorero = (req) => String(req.userRol || '').trim().toLowerCase() === 'tes';
 
+/**
+ * Mientras no exista la pasarela de pagos, solo Tesorería aplica pagos: el asociado
+ * no puede reportarlos. Se reactiva con CUOTAS_ASOCIADO_PUEDE_REPORTAR=true.
+ */
+const asociadoPuedeReportar = () => String(process.env.CUOTAS_ASOCIADO_PUEDE_REPORTAR || '').trim().toLowerCase() === 'true';
+const MSG_SOLO_TESORERO = 'Por ahora los pagos solo los registra el tesorero de su capítulo. Entréguele su pago o comprobante y él lo aplicará.';
+
 // ---------------------------------------------------------------------------
 // Datos base
 // ---------------------------------------------------------------------------
@@ -190,7 +197,7 @@ export const miEstado = async (req, res, next) => {
   try {
     const idCapitulo = await capituloDelAsociado(req, res, req.query.capitulo);
     if (!idCapitulo) return;
-    return res.status(200).json(await estadoDe(req.userId, idCapitulo));
+    return res.status(200).json({ ...(await estadoDe(req.userId, idCapitulo)), puede_reportar: asociadoPuedeReportar(), aviso_pagos: asociadoPuedeReportar() ? null : MSG_SOLO_TESORERO });
   } catch (error) {
     next(error);
   }
@@ -214,6 +221,7 @@ export const simular = async (req, res, next) => {
 /** POST /api/mis-cuotas/pagos — el asociado reporta un pago (queda por verificar) */
 export const reportarPago = async (req, res, next) => {
   try {
+    if (!asociadoPuedeReportar()) return res.status(403).json({ message: MSG_SOLO_TESORERO });
     const idCapitulo = await capituloDelAsociado(req, res, req.body?.id_capitulo);
     if (!idCapitulo) return;
     const { datos, error } = validarPago(req.body || {});
