@@ -653,3 +653,6 @@ table:has(> tbody > tr > td:last-child button) > thead > tr > th:last-child {
   border-color: #ffffff;
 }
 .leaflet-marker-icon.poly-vertex.leaflet-marker-draggable { cursor: move; }
+
+/* Mapa de potreros maximizado: sin scroll de fondo */
+body.pa-mapa-abierto { overflow: hidden; }

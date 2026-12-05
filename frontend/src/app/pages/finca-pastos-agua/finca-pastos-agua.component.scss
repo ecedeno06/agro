@@ -77,3 +77,16 @@
   box-shadow: none; padding: 0.1rem 0.4rem;
   &::before { display: none; }
 }
+
+.pa-max-btn {
+  position: absolute; top: 0.6rem; left: 3.2rem; z-index: 500;
+  width: 2.1rem; height: 2.1rem; display: grid; place-items: center;
+  border-radius: 0.4rem; border: 2px solid rgba(0, 0, 0, 0.2); background: #fff; color: #111827;
+  font-size: 1.05rem; line-height: 1; cursor: pointer;
+  &:hover { background: #f3f4f6; }
+}
+.pa-mapa-caja.pa-max, .pa-mapa-caja:fullscreen {
+  position: fixed; inset: 0; z-index: 2000; border-radius: 0; border: none;
+  display: flex; flex-direction: column; background: #111827;
+  .pa-mapa { flex: 1; height: auto; }
+}

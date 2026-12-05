@@ -38,8 +38,12 @@
       <button type="button" class="pa-add" *ngIf="!bloqueado()" (click)="agregarPotrero()">+ Agregar potrero</button>
     </div>
 
-    <div class="pa-mapa-caja" [class.pa-dibujando]="dibujando() != null">
+    <div #caja class="pa-mapa-caja" [class.pa-dibujando]="dibujando() != null" [class.pa-max]="maximizado()">
       <div #mapa class="pa-mapa"></div>
+      <button type="button" class="pa-max-btn" (click)="alternarMaximizado()"
+              [title]="maximizado() ? 'Minimizar mapa (Esc)' : 'Maximizar mapa'" [attr.aria-label]="maximizado() ? 'Minimizar mapa' : 'Maximizar mapa'">
+        {{ maximizado() ? '🗗' : '⛶' }}
+      </button>
       <div class="pa-barra" *ngIf="dibujando() != null">
         <span>Toque el mapa para marcar las esquinas del potrero ({{ trazo().length }} punto{{ trazo().length === 1 ? '' : 's' }}).</span>
         <div class="pa-barra-btns">

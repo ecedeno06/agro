@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild, computed, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
@@ -39,6 +39,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   @Input() idFinca!: number;
   @Input() readOnly = false;
   @ViewChild('mapa') mapaRef?: ElementRef<HTMLDivElement>;
+  @ViewChild('caja') cajaRef?: ElementRef<HTMLDivElement>;
 
   readonly tiposFuente = [
     { v: 'rio', t: 'Río' }, { v: 'quebrada', t: 'Quebrada' }, { v: 'pozo', t: 'Pozo' },
@@ -68,6 +69,8 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   /** Potrero que se está dibujando y sus puntos provisionales. */
   dibujando = signal<number | null>(null);
   trazo = signal<LatLng[]>([]);
+  /** Mapa a pantalla completa. */
+  maximizado = signal(false);
 
   bloqueado = computed(() => this.readOnly || !this.puedeEditar() || this.guardando());
 
@@ -115,7 +118,45 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     this.iniciarMapa();
   }
 
+  /**
+   * Maximiza el mapa con la pantalla completa del navegador; si no está
+   * disponible (p. ej. iPhone), lo extiende sobre la ventana con CSS.
+   */
+  async alternarMaximizado(): Promise<void> {
+    const caja = this.cajaRef?.nativeElement;
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (!this.maximizado() && caja?.requestFullscreen) {
+      try {
+        await caja.requestFullscreen();
+        return; // el estado se sincroniza en fullscreenchange
+      } catch { /* sigue con el respaldo CSS */ }
+    }
+    this.fijarMaximizado(!this.maximizado());
+  }
+
+  private fijarMaximizado(valor: boolean): void {
+    this.maximizado.set(valor);
+    document.body.classList.toggle('pa-mapa-abierto', valor && !document.fullscreenElement);
+    setTimeout(() => this.mapa?.invalidateSize(), 80);
+  }
+
+  @HostListener('document:fullscreenchange')
+  alCambiarPantallaCompleta(): void {
+    const caja = this.cajaRef?.nativeElement;
+    this.fijarMaximizado(!!caja && document.fullscreenElement === caja);
+  }
+
+  @HostListener('document:keydown.escape')
+  alEscape(): void {
+    if (this.maximizado() && !document.fullscreenElement) this.fijarMaximizado(false);
+  }
+
   ngOnDestroy(): void {
+    document.body.classList.remove('pa-mapa-abierto');
+    if (document.fullscreenElement === this.cajaRef?.nativeElement) document.exitFullscreen().catch(() => {});
     this.mapa?.remove();
     this.mapa = null;
   }
