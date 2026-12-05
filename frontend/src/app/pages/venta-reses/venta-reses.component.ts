@@ -124,6 +124,10 @@ export class VentaResesComponent implements OnInit {
 
   // --- Cálculo -------------------------------------------------------------
 
+  /** Mantienen la misma fila en pantalla al escribir (si no, el campo pierde el cursor en cada tecla). */
+  readonly porRes = (_: number, it: Item): number => it.id_res;
+  readonly porPosicion = (i: number): number => i;
+
   editarItem(i: number, campo: 'peso' | 'precio', valor: any): void {
     this.items.set(this.items().map((x, j) => (j === i ? { ...x, [campo]: valor === '' || valor == null ? null : Number(valor) } : x)));
     this.recalcular();

@@ -73,7 +73,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let it of items(); let i = index">
+              <tr *ngFor="let it of items(); let i = index; trackBy: porRes">
                 <td>{{ identificador(datosRes(it.id_res) || it) }}</td>
                 <td>{{ datosRes(it.id_res)?.nombre_finca || '—' }}</td>
                 <td class="num">
@@ -98,7 +98,7 @@
           <button type="button" class="vr-chip" *ngFor="let c of conceptosRapidos" (click)="agregarGasto(c)">+ {{ c }}</button>
           <button type="button" class="vr-chip" (click)="agregarGasto('')">+ Otro</button>
         </div>
-        <div class="vr-gasto" *ngFor="let g of gastos(); let i = index">
+        <div class="vr-gasto" *ngFor="let g of gastos(); let i = index; trackBy: porPosicion">
           <input type="text" maxlength="80" placeholder="Concepto" [ngModel]="g.concepto" (ngModelChange)="editarGasto(i, 'concepto', $event)" />
           <div class="vr-monto-campo vr-gasto-monto"><em>B/.</em>
             <input type="text" appMonto placeholder="0.00" [ngModel]="g.monto" (ngModelChange)="editarGasto(i, 'monto', $event)" /></div>
