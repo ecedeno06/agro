@@ -1,10 +1,11 @@
-import { AfterViewInit, Component, OnInit, effect, signal, computed } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, effect, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
 import { colorPotrero, leerPoligono as leerPoligonoGeo } from '../../core/geo/potreros-geo';
 import { estadoPotrero } from '../../core/geo/potrero-estado';
+import { avisar } from '../../core/avisos/avisos';
 
 type PotreroCapa = {
   id_potrero: number; id_finca: number; nombre: string; pasto: string; hectareas: number;
@@ -42,7 +43,7 @@ type FincaMapa = {
   poligono?: [number, number][];
 };
 
-type ColLista = 'finca' | 'asociado' | 'provincia' | 'ha' | 'produccion' | 'pastos' | 'potreros' | 'agua';
+type ColLista = 'finca' | 'asociado' | 'provincia' | 'ha' | 'produccion' | 'pastos' | 'potreros' | 'agua' | 'distancia';
 
 type Criterio = 'ninguno' | 'asociado' | 'tipo_produccion' | 'subproducto' | 'pais' | 'provincia' | 'estado' | 'tamano'
   | 'pasto' | 'agua' | 'descanso' | 'produccion';
@@ -54,7 +55,17 @@ type Criterio = 'ninguno' | 'asociado' | 'tipo_produccion' | 'subproducto' | 'pa
   templateUrl: './mapa-fincas.component.html',
   styleUrls: ['./mapa-fincas.component.scss']
 })
-export class MapaFincasComponent implements OnInit, AfterViewInit {
+export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
+  @ViewChild('cajaMapa') cajaMapaRef?: ElementRef<HTMLDivElement>;
+  /** Mapa a pantalla completa. */
+  maximizado = signal(false);
+  /** Ubicación del usuario (para distancias y "cómo llegar"). */
+  miUbicacion = signal<{ lat: number; lng: number; precision: number } | null>(null);
+  ubicando = signal(false);
+  private marcadorYo: L.LayerGroup | null = null;
+  private capaTrafico: L.TileLayer | null = null;
+  private refrescoTrafico: ReturnType<typeof setInterval> | null = null;
+
   private readonly apiBaseUrl = environment.apiUrl;
   private map: L.Map | null = null;
   private markers: L.Marker[] = [];
@@ -332,7 +343,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
   // ---------------------------------------------------------------------------
   // Lista (estilo ISE): búsqueda, filtros por columna y orden
   // ---------------------------------------------------------------------------
-  readonly columnas: { clave: ColLista; texto: string; num?: boolean }[] = [
+  private readonly columnasBase: { clave: ColLista; texto: string; num?: boolean }[] = [
     { clave: 'finca', texto: 'Finca' },
     { clave: 'asociado', texto: 'Asociado' },
     { clave: 'provincia', texto: 'Provincia' },
@@ -342,6 +353,10 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     { clave: 'potreros', texto: 'Potreros / estado' },
     { clave: 'agua', texto: 'Agua' }
   ];
+  /** Con la ubicación del usuario se agrega la columna de distancia. */
+  get columnas(): { clave: ColLista; texto: string; num?: boolean }[] {
+    return this.miUbicacion() ? [...this.columnasBase, { clave: 'distancia', texto: 'Distancia', num: true }] : this.columnasBase;
+  }
   busqueda = signal('');
   filtrosCol = signal<Partial<Record<ColLista, string>>>({});
   orden = signal<{ col: ColLista; dir: 1 | -1 } | null>(null);
@@ -354,6 +369,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
   /** Filas de la lista con los textos de cada columna. */
   private filas = computed(() => {
     this.capasVersion();
+    this.miUbicacion();
     return this.fincasFiltradas().map(f => {
       const potreros = this.potrerosPorFinca.get(f.id_finca) || [];
       const fuentes = this.fuentesPorFinca.get(f.id_finca) || [];
@@ -367,7 +383,8 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
         produccion: this.produccionesDe(f).join(', '),
         pastos: [...new Set(potreros.map(p => p.pasto))].join(', '),
         potreros: potreros.map(p => `${p.nombre} ${p.estado} ${this.textoEstadoBusqueda[p.tipoEstado] || ''}`).join(' '),
-        agua: fuentes.map(x => (TIPOS_FUENTE[x.tipo] || x.tipo) + (x.nombre ? ' ' + x.nombre : '') + (x.permanente ? '' : ' (invierno)')).join(', ')
+        agua: fuentes.map(x => (TIPOS_FUENTE[x.tipo] || x.tipo) + (x.nombre ? ' ' + x.nombre : '') + (x.permanente ? '' : ' (invierno)')).join(', '),
+        distancia: this.distanciaKm(f) ?? Number.POSITIVE_INFINITY
       };
       return fila;
     });
@@ -657,8 +674,21 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
       layers: [mapaCalles]
     });
 
+    // Calles con tráfico en tiempo real (Google); se refresca cada 2 minutos mientras está activa
+    this.capaTrafico = L.tileLayer('https://{s}.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}', {
+      maxZoom: 20,
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+      attribution: 'Tráfico &copy; Google Maps'
+    });
+    this.capaTrafico.on('add', () => {
+      this.detenerRefrescoTrafico();
+      this.refrescoTrafico = setInterval(() => this.capaTrafico?.redraw(), 120000);
+    });
+    this.capaTrafico.on('remove', () => this.detenerRefrescoTrafico());
+
     const baseMaps = {
       '🗺️ Vista Mapa de Calles': mapaCalles,
+      '🚦 Calles con tráfico en tiempo real': this.capaTrafico,
       '🛰️ Vista Satelital (Google)': mapaSatelitalGoogle,
       '🌍 Vista Satelital (Esri)': mapaSatelitalEsri
     };
@@ -673,8 +703,181 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     this.map.on('zoomend', actualizarEtiquetas);
     actualizarEtiquetas();
 
+    // Botón "Compartir" dentro de la ficha de cada finca
+    this.map.on('popupopen', (e: L.PopupEvent) => {
+      const boton = e.popup.getElement()?.querySelector<HTMLButtonElement>('.mf-compartir');
+      const id = Number(boton?.dataset['id']);
+      const finca = this.fincas().find(x => x.id_finca === id);
+      if (boton && finca) boton.onclick = () => this.compartirFinca(finca);
+    });
+
     this.vistaInicializada = true;
     this.dibujarMarcadores(this.fincasConUbicacion());
+  }
+
+  ngOnDestroy(): void {
+    this.detenerRefrescoTrafico();
+    document.body.classList.remove('pa-mapa-abierto');
+    if (document.fullscreenElement === this.cajaMapaRef?.nativeElement) document.exitFullscreen().catch(() => {});
+    this.map?.remove();
+    this.map = null;
+  }
+
+  private detenerRefrescoTrafico(): void {
+    if (this.refrescoTrafico) clearInterval(this.refrescoTrafico);
+    this.refrescoTrafico = null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Maximizar / minimizar
+  // ---------------------------------------------------------------------------
+
+  /** Pantalla completa del navegador; si no existe (iPhone), se extiende con CSS. */
+  async alternarMaximizado(): Promise<void> {
+    const caja = this.cajaMapaRef?.nativeElement;
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (!this.maximizado() && caja?.requestFullscreen) {
+      try {
+        await caja.requestFullscreen();
+        return;
+      } catch { /* respaldo CSS */ }
+    }
+    this.fijarMaximizado(!this.maximizado());
+  }
+
+  private fijarMaximizado(valor: boolean): void {
+    this.maximizado.set(valor);
+    document.body.classList.toggle('pa-mapa-abierto', valor && !document.fullscreenElement);
+    setTimeout(() => this.map?.invalidateSize(), 80);
+  }
+
+  @HostListener('document:fullscreenchange')
+  alCambiarPantallaCompleta(): void {
+    const caja = this.cajaMapaRef?.nativeElement;
+    if (caja) this.fijarMaximizado(document.fullscreenElement === caja);
+  }
+
+  @HostListener('document:keydown.escape')
+  alEscape(): void {
+    if (this.maximizado() && !document.fullscreenElement) this.fijarMaximizado(false);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mi ubicación y distancias
+  // ---------------------------------------------------------------------------
+
+  ubicarme(): void {
+    if (!navigator.geolocation) {
+      avisar('Este navegador no permite obtener su ubicación.', 'error');
+      return;
+    }
+    this.ubicando.set(true);
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        this.ubicando.set(false);
+        const yo = { lat: pos.coords.latitude, lng: pos.coords.longitude, precision: pos.coords.accuracy };
+        this.miUbicacion.set(yo);
+        this.dibujarYo();
+        this.orden.set({ col: 'distancia', dir: 1 });
+        const cercana = this.lista().find(r => Number.isFinite(r.distancia));
+        avisar(cercana ? `Finca más cercana: ${cercana.f.nombre_finca} (${this.textoDistancia(cercana.distancia)}).` : 'Ubicación encontrada.', 'exito', 5000);
+      },
+      err => {
+        this.ubicando.set(false);
+        avisar(err.code === err.PERMISSION_DENIED
+          ? 'Permita el acceso a la ubicación en el navegador para ver las distancias.'
+          : 'No se pudo obtener su ubicación.', 'error', 6000);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+    );
+  }
+
+  private dibujarYo(): void {
+    const yo = this.miUbicacion();
+    if (!this.map || !yo) return;
+    this.marcadorYo?.remove();
+    this.marcadorYo = L.layerGroup([
+      L.circle([yo.lat, yo.lng], { radius: Math.min(yo.precision, 2000), color: '#2563eb', weight: 1, fillOpacity: 0.12, interactive: false }),
+      L.circleMarker([yo.lat, yo.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 })
+        .bindTooltip('Usted está aquí', { direction: 'top', offset: [0, -8] })
+    ]).addTo(this.map);
+    const puntos: L.LatLngTuple[] = [[yo.lat, yo.lng], ...this.fincasConUbicacion().map(f => [Number(f.mapa_latitud), Number(f.mapa_logitud)] as L.LatLngTuple)];
+    this.map.fitBounds(L.latLngBounds(puntos), { padding: [40, 40], maxZoom: 15 });
+  }
+
+  /** Distancia en línea recta (km) desde el usuario hasta la finca. */
+  distanciaKm(f: FincaMapa): number | null {
+    const yo = this.miUbicacion();
+    if (!yo || f.mapa_latitud == null || f.mapa_logitud == null) return null;
+    const R = 6371;
+    const rad = (g: number) => (g * Math.PI) / 180;
+    const dLat = rad(Number(f.mapa_latitud) - yo.lat);
+    const dLon = rad(Number(f.mapa_logitud) - yo.lng);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(yo.lat)) * Math.cos(rad(Number(f.mapa_latitud))) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+
+  textoDistancia(km: number | null | undefined): string {
+    if (km == null || !Number.isFinite(km)) return '—';
+    return km < 1 ? `${Math.round(km * 1000)} m` : `${km.toLocaleString('es-PA', { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
+  }
+
+  /** Enlace a Google Maps con la ruta (incluye el tráfico en tiempo real). */
+  private urlComoLlegar(f: FincaMapa): string {
+    const yo = this.miUbicacion();
+    const origen = yo ? `&origin=${yo.lat},${yo.lng}` : '';
+    return `https://www.google.com/maps/dir/?api=1${origen}&destination=${f.mapa_latitud},${f.mapa_logitud}&travelmode=driving`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Compartir
+  // ---------------------------------------------------------------------------
+
+  private async compartirTexto(titulo: string, texto: string): Promise<void> {
+    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+    if (nav.share) {
+      try {
+        await nav.share({ title: titulo, text: texto });
+        return;
+      } catch (e: any) {
+        if (e?.name === 'AbortError') return; // el usuario canceló
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(texto);
+      avisar('Copiado al portapapeles. También se abrió WhatsApp para enviarlo.', 'exito', 5000);
+    } catch { /* sin portapapeles */ }
+    window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+  }
+
+  compartirFinca(f: FincaMapa): void {
+    const potreros = this.potrerosPorFinca.get(f.id_finca) || [];
+    const lineas = [
+      `🏡 ${f.nombre_finca}${f.tamano ? ' · ' + f.tamano + ' ha' : ''}`,
+      potreros.length ? `🌿 ${potreros.length} potrero(s): ${[...new Set(potreros.map(p => p.pasto))].join(', ')}` : '',
+      `📍 https://www.google.com/maps?q=${f.mapa_latitud},${f.mapa_logitud}`
+    ].filter(Boolean);
+    this.compartirTexto(f.nombre_finca, lineas.join('\n'));
+  }
+
+  /** Comparte la finca elegida o, si no hay, las fincas visibles (máx. 15). */
+  compartir(): void {
+    const elegida = this.fincas().find(x => x.id_finca === this.fincaElegida());
+    if (elegida && elegida.mapa_latitud != null) {
+      this.compartirFinca(elegida);
+      return;
+    }
+    const fincas = this.fincasConUbicacion();
+    if (!fincas.length) {
+      avisar('No hay fincas en el mapa para compartir.', 'error');
+      return;
+    }
+    const lineas = fincas.slice(0, 15).map(x => `• ${x.nombre_finca}: https://www.google.com/maps?q=${x.mapa_latitud},${x.mapa_logitud}`);
+    if (fincas.length > 15) lineas.push(`… y ${fincas.length - 15} más`);
+    this.compartirTexto('Fincas', `🗺️ Fincas (${fincas.length})\n` + lineas.join('\n'));
   }
 
   private getAuthHeaders(): Record<string, string> {
@@ -769,7 +972,8 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
           fillColor: '#14b8a6',
           fillOpacity: 0.25
         })
-          .bindPopup(this.crearPopup(f))
+          .bindPopup(() => this.crearPopup(f))
+          .on('click', () => this.fincaElegida.set(f.id_finca))
           .addTo(this.map as L.Map);
         this.poligonos.push(poligono);
         this.poligonosPorFinca.set(f.id_finca, poligono);
@@ -782,7 +986,8 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
         title: f.nombre_finca,
         riseOnHover: true
       })
-        .bindPopup(this.crearPopup(f), { offset: [0, -34] })
+        .bindPopup(() => this.crearPopup(f), { offset: [0, -34] })
+        .on('click', () => this.fincaElegida.set(f.id_finca))
         .on('dblclick', () => this.abrirEnGoogleMaps(lat, lng));
 
       marker.addTo(this.map as L.Map);
@@ -795,6 +1000,14 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
 
     const bounds = L.latLngBounds(puntos);
     this.map.fitBounds(bounds, { padding: [40, 40] });
+    this.dibujarYoSinAjustar();
+  }
+
+  /** Vuelve a poner el punto del usuario tras redibujar (sin mover el mapa). */
+  private dibujarYoSinAjustar(): void {
+    const yo = this.miUbicacion();
+    if (!this.map || !yo || !this.marcadorYo) return;
+    if (!this.map.hasLayer(this.marcadorYo)) this.marcadorYo.addTo(this.map);
   }
 
   /** Lee fincas.ubicacion_mapa (GeoJSON Polygon) y devuelve el anillo como [lat, lng][]. */
@@ -852,7 +1065,12 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
         ${ubicacionTexto !== '-' ? `🌎 ${ubicacionTexto}<br>` : ''}
         ${f.estado ? `📌 ${f.estado}<br>` : ''}
         ${this.resumenManejo(f)}
-        <a href="${urlMaps}" target="_blank" rel="noopener">📍 Abrir en Google Maps</a>
+        ${this.miUbicacion() ? `📏 A ${this.textoDistancia(this.distanciaKm(f))} de usted (en línea recta)<br>` : ''}
+        <div class="mf-popup-acciones">
+          <a href="${urlMaps}" target="_blank" rel="noopener">📍 Google Maps</a>
+          <a href="${this.urlComoLlegar(f)}" target="_blank" rel="noopener">🚗 Cómo llegar</a>
+          <button type="button" class="mf-compartir" data-id="${f.id_finca}">📤 Compartir</button>
+        </div>
       </div>
     `;
   }

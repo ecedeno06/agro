@@ -121,9 +121,16 @@
         <h2>Mapa</h2>
         <span class="text-muted text-sm">{{ fincasConUbicacion().length }} de {{ lista().length }} finca(s) en el mapa</span>
       </div>
-      <div class="mapa-wrap">
+      <div class="mapa-wrap" #cajaMapa [class.mf-max]="maximizado()">
         <div *ngIf="loading()" class="loading-state">Cargando fincas...</div>
         <div id="mapa-fincas-container" class="mapa-leaflet"></div>
+        <div class="mapa-botones">
+          <button type="button" (click)="alternarMaximizado()" [title]="maximizado() ? 'Minimizar mapa (Esc)' : 'Maximizar mapa'"
+                  [attr.aria-label]="maximizado() ? 'Minimizar mapa' : 'Maximizar mapa'">{{ maximizado() ? '🗗' : '⛶' }}</button>
+          <button type="button" (click)="ubicarme()" [disabled]="ubicando()" [class.activo]="miUbicacion()"
+                  title="Mi ubicación: distancia a cada finca" aria-label="Mi ubicación">{{ ubicando() ? '…' : '📍' }}</button>
+          <button type="button" (click)="compartir()" title="Compartir la finca elegida o las fincas del mapa" aria-label="Compartir">📤</button>
+        </div>
       </div>
       <div class="leyenda">
         <span><i style="background:#d97706"></i>Con ganado</span>
@@ -137,7 +144,7 @@
         Fíjela en Mis Fincas → la finca → pestaña Mapa.
       </p>
       <p class="text-sm text-muted nota">
-        Toca una finca para ver su ficha, o una fila de la lista para ubicarla en el mapa. Las capas de potreros y agua se activan en el botón de capas.
+        Toca una finca para ver su ficha, o una fila de la lista para ubicarla en el mapa. En el botón de capas están las calles con tráfico en tiempo real y las capas de potreros y agua. Con 📍 ve la distancia desde donde está; con 📤 comparte.
         Los filtros, las pastillas y la búsqueda también cambian el mapa.
       </p>
     </div>
@@ -225,6 +232,7 @@
             </span>
           </td>
           <td>{{ r.agua || 'Sin fuente' }}</td>
+          <td class="num" *ngIf="miUbicacion()">{{ textoDistancia(r.distancia) }}</td>
         </tr>
         <tr *ngIf="!lista().length">
           <td [attr.colspan]="columnas.length" class="empty-state">{{ loading() ? 'Cargando...' : 'No hay fincas con estos filtros.' }}</td>

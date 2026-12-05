@@ -694,3 +694,14 @@ body.pa-mapa-abierto { overflow: hidden; }
   border-top: 9px solid var(--mf-color, #0d9488);
 }
 .leaflet-marker-icon.mf-pin:hover .mf-pastilla { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+
+/* Ficha de finca en el mapa: acciones */
+.mf-popup-acciones {
+  display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; align-items: center;
+  a { font-weight: 600; }
+  .mf-compartir {
+    border: 1px solid #0d9488; background: #f0fdfa; color: #0f766e; border-radius: 999px;
+    padding: 2px 9px; font: 600 12px system-ui, sans-serif; cursor: pointer;
+    &:hover { background: #ccfbf1; }
+  }
+}
