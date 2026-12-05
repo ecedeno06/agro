@@ -1,25 +1,16 @@
-<div class="mapa-fincas-container animate-in">
-
-  <section class="mapa-header-card glass-card">
-    <div class="card-header flex-header">
-      <div>
-        <h2>🗺️ Mapa de Fincas</h2>
-        <p class="subtitle">Ubicación geográfica de las fincas registradas. Usa el filtro para acotar la vista.</p>
-      </div>
-      <div class="contador-fincas">
-        📍 {{ fincasConUbicacion().length }} de {{ fincasFiltradas().length }} fincas con ubicación
-      </div>
+<div class="mf-pagina animate-in">
+  <!-- Encabezado (estilo ISE) -->
+  <div class="page-header">
+    <div>
+      <h1>🗺️ Mapa de Fincas</h1>
+      <div class="desc">Dónde están las fincas, con sus potreros, pastos, fuentes de agua y estado del ganado. Filtra con el selector, las pastillas o la lista.</div>
     </div>
+  </div>
 
-    <div *ngIf="errorMsg()" class="alert danger animate-in">{{ errorMsg() }}</div>
+  <div *ngIf="errorMsg()" class="alert danger animate-in">{{ errorMsg() }}</div>
 
-    <div *ngIf="fincasSinUbicacion().length" class="alert info">
-      📍 Sin ubicación (no aparecen en el mapa):
-      <strong>{{ nombresSinUbicacion() }}</strong>.
-      Fíjela en Mis Fincas → la finca → pestaña Mapa.
-    </div>
-
-    <div class="filtro-bar">
+  <!-- Filtros -->
+  <div class="glass-card filtros-reporte">
       <div class="form-field">
         <label>Filtrar por</label>
         <select [ngModel]="criterio()" (ngModelChange)="cambiarCriterio($event)">
@@ -121,70 +112,124 @@
           <input type="number" [ngModel]="tamanoMax()" (ngModelChange)="tamanoMax.set($event)" placeholder="Ej. 100" />
         </div>
       </ng-container>
-    </div>
+  </div>
 
-    <div class="mp-pastillas" *ngIf="pastillas().length > 1">
-      <button type="button" *ngFor="let p of pastillas()" class="mp-pastilla {{ p.clase }}"
-              [class.elegida]="pastilla() === p.clave" (click)="elegirPastilla(p.clave)"
-              [attr.aria-pressed]="pastilla() === p.clave">
-        {{ p.texto }}: <strong>{{ p.total }}</strong>
-      </button>
-    </div>
-  </section>
-
-  <section class="mapa-card glass-card">
-    <div *ngIf="loading()" class="loading-state">Cargando fincas...</div>
-    <div id="mapa-fincas-container" class="mapa-leaflet"></div>
-    <div *ngIf="!loading() && fincasConUbicacion().length === 0" class="empty-state">
-      No hay fincas con coordenadas registradas para el filtro seleccionado.
-    </div>
-  </section>
-
-  <section class="detalle-filtro-card glass-card">
-    <div class="card-header flex-header">
-      <div>
-        <h3>📋 Detalle del Filtro</h3>
-        <p class="subtitle">Fincas que coinciden con el criterio seleccionado.</p>
+  <div class="reporte-grid">
+    <!-- Mapa -->
+    <div class="glass-card panel">
+      <div class="panel-titulo">
+        <h2>Mapa</h2>
+        <span class="text-muted text-sm">{{ fincasConUbicacion().length }} de {{ lista().length }} finca(s) en el mapa</span>
       </div>
+      <div class="mapa-wrap">
+        <div *ngIf="loading()" class="loading-state">Cargando fincas...</div>
+        <div id="mapa-fincas-container" class="mapa-leaflet"></div>
+      </div>
+      <div class="leyenda">
+        <span><i style="background:#d97706"></i>Con ganado</span>
+        <span><i style="background:#2563eb"></i>En descanso</span>
+        <span><i style="background:#059669"></i>Potreros listos</span>
+        <span><i style="background:#0d9488"></i>Sin registros</span>
+        <span>💧 agua · 🌿 potreros</span>
+      </div>
+      <p class="text-sm text-muted nota" *ngIf="fincasSinUbicacion().length">
+        {{ fincasSinUbicacion().length }} finca(s) sin ubicación (no salen en el mapa): <strong>{{ nombresSinUbicacion() }}</strong>.
+        Fíjela en Mis Fincas → la finca → pestaña Mapa.
+      </p>
+      <p class="text-sm text-muted nota">
+        Toca una finca para ver su ficha, o una fila de la lista para ubicarla en el mapa. Las capas de potreros y agua se activan en el botón de capas.
+        Los filtros, las pastillas y la búsqueda también cambian el mapa.
+      </p>
     </div>
 
-    <div *ngIf="!loading() && fincasFiltradas().length === 0" class="empty-state">
-      No hay fincas que coincidan con el filtro seleccionado.
-    </div>
+    <!-- Resumen -->
+    <div class="glass-card panel">
+      <div class="panel-titulo">
+        <h2>Resumen</h2>
+        <span class="text-muted text-sm">Toca una pastilla o un pasto para filtrar</span>
+      </div>
+      <div class="mp-pastillas">
+        <button type="button" *ngFor="let p of pastillas()" class="mp-pastilla {{ p.clase }}"
+                [class.elegida]="pastilla() === p.clave" (click)="elegirPastilla(p.clave)"
+                [attr.aria-pressed]="pastilla() === p.clave">
+          {{ p.texto }}: <strong>{{ p.total }}</strong>
+        </button>
+      </div>
 
-    <div class="table-scroll-container" *ngIf="fincasFiltradas().length > 0">
-      <table class="usuarios-table">
-        <thead>
-          <tr>
-            <th>Finca</th>
-            <th>Propietario</th>
-            <th>País</th>
-            <th>Provincia</th>
-            <th>Estado</th>
-            <th>Criterio</th>
-            <th>Valor</th>
-            <th>Tamaño</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            *ngFor="let f of fincasFiltradas()"
-            [class.row-clickable]="f.mapa_latitud != null && f.mapa_logitud != null"
-            [title]="f.mapa_latitud != null && f.mapa_logitud != null ? 'Ver en el mapa' : 'Esta finca no tiene coordenadas registradas'"
-            (click)="enfocarFinca(f)"
-          >
-            <td><strong>{{ f.nombre_finca }}</strong></td>
-            <td>{{ f.nombre_propietario || '-' }}</td>
-            <td>{{ f.nombre_pais || '-' }}</td>
-            <td>{{ f.id_privincia ?? '-' }}</td>
-            <td>{{ f.estado || '-' }}</td>
-            <td>{{ criterioLabel() }}</td>
-            <td>{{ valorParaFinca(f) }}</td>
-            <td>{{ f.tamano }} Ha</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="tabla-resumen" *ngIf="resumenPastos().length; else sinPastos">
+        <table class="data-table">
+          <thead>
+            <tr><th>Tipo de pasto</th><th class="num">Potreros</th><th class="num">Hectáreas</th><th class="num">Fincas</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of resumenPastos()" class="fila-clic" [class.row-selected]="pastilla() === 'pasto:' + r.pasto"
+                (click)="elegirPastilla('pasto:' + r.pasto)">
+              <td>🌿 {{ r.pasto }}</td>
+              <td class="num">{{ r.potreros }}</td>
+              <td class="num">{{ r.hectareas | number:'1.0-2' }}</td>
+              <td class="num"><span class="celda-calor">{{ r.fincas }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ng-template #sinPastos>
+        <div class="empty-state">Las fincas del filtro no tienen potreros registrados.</div>
+      </ng-template>
     </div>
-  </section>
+  </div>
 
+  <!-- Búsqueda y lista -->
+  <div class="barra-busqueda">
+    <div class="buscador">
+      <span class="lupa">🔍</span>
+      <input class="input" type="search" placeholder="Buscar en cualquier columna: Tanzania, Chitré, con ganado, quebrada..."
+             [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
+    </div>
+    <button type="button" class="link" *ngIf="hayFiltrosLista()" (click)="limpiarFiltrosLista()">Limpiar búsqueda y filtros</button>
+  </div>
+  <div class="panel-titulo">
+    <h2>Fincas ({{ lista().length }})</h2>
+    <span class="chip-seleccion" *ngIf="pastillaTexto() as t">
+      {{ t }} <button type="button" aria-label="Quitar filtro" (click)="pastilla.set('')">&times;</button>
+    </span>
+  </div>
+  <div class="glass-card table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th *ngFor="let c of columnas" class="th-ordenable" (click)="ordenarPor(c.clave)" [class.num]="c.num">
+            {{ c.texto }} <span class="orden">{{ iconoOrden(c.clave) }}</span>
+          </th>
+        </tr>
+        <tr class="fila-filtros">
+          <th *ngFor="let c of columnas">
+            <input class="input filtro-col" type="search" [placeholder]="'Filtrar'"
+                   [ngModel]="filtrosCol()[c.clave] || ''" (ngModelChange)="filtrarCol(c.clave, $event)"
+                   [attr.aria-label]="'Filtrar ' + c.texto" />
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let r of lista()" class="fila-clic" [class.row-selected]="fincaElegida() === r.f.id_finca"
+            [title]="r.f.mapa_latitud != null ? 'Ver en el mapa' : 'Esta finca no tiene ubicación'" (click)="enfocarFinca(r.f)">
+          <td><strong>{{ r.finca }}</strong></td>
+          <td>{{ r.asociado || '—' }}</td>
+          <td>{{ r.provincia || '—' }}</td>
+          <td class="num">{{ r.ha | number:'1.0-2' }}</td>
+          <td>{{ r.produccion || '—' }}</td>
+          <td>{{ r.pastos || '—' }}</td>
+          <td>
+            <span *ngIf="!r.f_potreros.length" class="text-muted">—</span>
+            <span *ngFor="let p of r.f_potreros" class="badge-potrero" [style.border-color]="p.color" [title]="p.nombre + ' · ' + p.pasto">
+              {{ p.nombre }}<ng-container *ngIf="p.estado"> {{ p.estado }}</ng-container>
+            </span>
+          </td>
+          <td>{{ r.agua || 'Sin fuente' }}</td>
+        </tr>
+        <tr *ngIf="!lista().length">
+          <td [attr.colspan]="columnas.length" class="empty-state">{{ loading() ? 'Cargando...' : 'No hay fincas con estos filtros.' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </div>

@@ -1,159 +1,49 @@
-.mapa-fincas-container {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
+/* Mapa de Fincas con la distribución de los reportes de ISE:
+   encabezado, filtros, mapa + resumen lado a lado, búsqueda y lista. */
+.mf-pagina { display: flex; flex-direction: column; gap: 16px; }
+.text-muted { color: var(--text-muted, #94a3b8); }
+.text-sm { font-size: 12.5px; }
 
-.mapa-header-card {
-  padding: 1.5rem;
-}
-
-.contador-fincas {
-  font-size: 0.9rem;
-  color: var(--text-muted, #94a3b8);
-  white-space: nowrap;
-}
-
-.filtro-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-top: 1.25rem;
-  align-items: flex-end;
+/* Filtros */
+.filtros-reporte {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 14px 16px;
 
   .form-field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-width: 220px;
-
-    label {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--text-muted, #94a3b8);
-    }
-
-    select,
-    input {
-      padding: 0.55rem 0.75rem;
-      border-radius: 8px;
+    display: flex; flex-direction: column; gap: 0.35rem; min-width: 200px;
+    label { font-size: 12px; font-weight: 600; color: var(--text-muted, #94a3b8); }
+    select, input {
+      padding: 0.5rem 0.7rem; border-radius: 8px; height: 38px;
       border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
-      background: var(--surface-color, #06151a);
-      color: inherit;
+      background: var(--surface-color, #06151a); color: inherit;
     }
   }
 }
 
-.mapa-card {
-  padding: 1rem;
-  position: relative;
+/* Mapa + resumen */
+.reporte-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .reporte-grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { padding: 14px 16px; min-width: 0; }
+.panel-titulo {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;
+  h2 { font-size: 15px; margin: 0; }
 }
-
-.detalle-filtro-card {
-  padding: 1.5rem;
-
-  .table-scroll-container {
-    max-height: 360px;
-    overflow-y: auto;
-    border-radius: 10px;
-    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
-
-    &::-webkit-scrollbar {
-      width: 6px;
-    }
-    &::-webkit-scrollbar-track {
-      background: rgba(0, 0, 0, 0.1);
-    }
-    &::-webkit-scrollbar-thumb {
-      background: var(--glass-border, rgba(255, 255, 255, 0.15));
-      border-radius: 3px;
-    }
-  }
-
-  table {
-    width: 100%;
-    table-layout: fixed;
-    border-collapse: collapse;
-    font-size: 0.82rem;
-  }
-
-  th, td {
-    padding: 0.5rem 0.85rem;
-    text-align: left;
-    vertical-align: middle;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  th:nth-child(1), td:nth-child(1) { width: 17%; }
-  th:nth-child(2), td:nth-child(2) { width: 17%; }
-  th:nth-child(3), td:nth-child(3) { width: 9%; }
-  th:nth-child(4), td:nth-child(4) { width: 9%; }
-  th:nth-child(5), td:nth-child(5) { width: 12%; }
-  th:nth-child(6), td:nth-child(6) { width: 13%; }
-  th:nth-child(7), td:nth-child(7) { width: 12%; }
-  th:nth-child(8), td:nth-child(8) { width: 11%; text-align: right; }
-
-  thead th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--surface-color, #06151a);
-    color: var(--text-muted, #94a3b8);
-    font-weight: 500;
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    border-bottom: 1px solid var(--glass-border, rgba(255, 255, 255, 0.1));
-  }
-
-  tbody td {
-    font-weight: 400;
-    color: var(--text-main);
-  }
-
-  tbody td strong {
-    font-weight: 500;
-  }
-
-  tbody tr {
-    transition: background 0.15s ease;
-  }
-
-  tbody tr:nth-child(odd) {
-    background: transparent;
-  }
-
-  tbody tr:nth-child(even) {
-    background: rgba(128, 128, 128, 0.12);
-  }
-
-  .row-clickable {
-    cursor: pointer;
-  }
-
-  .row-clickable:hover {
-    background: rgba(16, 185, 129, 0.12) !important;
-  }
+.mapa-wrap { position: relative; }
+.mapa-leaflet { width: 100%; height: 480px; border-radius: 8px; overflow: hidden; z-index: 0; border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12)); }
+@media (max-width: 640px) { .mapa-leaflet { height: 340px; } }
+.loading-state {
+  position: absolute; inset: 0; z-index: 500; display: grid; place-items: center;
+  background: rgba(15, 23, 42, 0.45); color: #fff; font-weight: 600; border-radius: 8px;
 }
-
-.mapa-leaflet {
-  width: 100%;
-  height: 600px;
-  border-radius: 12px;
-  overflow: hidden;
+.empty-state { text-align: center; padding: 1.5rem; color: var(--text-muted, #94a3b8); }
+.leyenda {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; font-size: 12px; color: var(--text-muted, #94a3b8);
+  span { display: inline-flex; align-items: center; gap: 5px; }
+  i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
 }
-
-.loading-state,
-.empty-state {
-  text-align: center;
-  padding: 2rem;
-  color: var(--text-muted, #94a3b8);
-}
+.nota { margin: 6px 0 0; }
 
 /* Pastillas de resumen (estilo ISE): conteos que filtran el mapa */
-.mp-pastillas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0.9rem; }
+.mp-pastillas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .mp-pastilla {
   padding: 4px 11px; border-radius: 999px; border: 1px solid transparent; cursor: pointer;
   font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap;
@@ -169,4 +59,46 @@
   &.mp-produccion { background: rgba(202, 138, 4, 0.18); color: #facc15; }
   &.mp-pasto { background: rgba(101, 163, 13, 0.18); color: #a3e635; }
   &.mp-gris { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); }
+}
+
+/* Tablas */
+.data-table {
+  width: 100%; border-collapse: collapse; font-size: 13px;
+  th {
+    text-align: left; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--text-muted, #94a3b8); padding: 8px 10px; border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+    white-space: nowrap; background: var(--surface-color, transparent);
+  }
+  td { padding: 8px 10px; border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08)); color: var(--text-main); vertical-align: top; }
+  .num { text-align: right; }
+}
+.tabla-resumen { max-height: 420px; overflow: auto; }
+.fila-clic { cursor: pointer; &:hover td { background: rgba(148, 163, 184, 0.08); } }
+.row-selected td { background: rgba(13, 148, 136, 0.16) !important; }
+.celda-calor {
+  display: inline-block; min-width: 32px; padding: 2px 8px; border-radius: 6px; font-weight: 700; text-align: center;
+  background: rgba(101, 163, 13, 0.2); color: #a3e635;
+}
+
+/* Búsqueda y lista */
+.barra-busqueda { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.buscador {
+  position: relative; flex: 1 1 320px; max-width: 560px;
+  .lupa { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 13px; pointer-events: none; }
+  .input { padding-left: 32px; width: 100%; height: 38px; }
+}
+.link { background: none; border: none; padding: 0; color: #14b8a6; cursor: pointer; text-decoration: underline; font: inherit; font-size: 13px; }
+.chip-seleccion {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 3px 10px; border-radius: 999px; font-size: 13px;
+  background: rgba(148, 163, 184, 0.15); border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+  button { border: 0; background: none; cursor: pointer; font-size: 16px; line-height: 1; color: var(--text-muted); }
+}
+.table-wrap { padding: 0; overflow: auto; max-height: 560px; }
+.table-wrap thead { position: sticky; top: 0; z-index: 1; }
+.th-ordenable { cursor: pointer; user-select: none; .orden { font-size: 10px; } }
+.fila-filtros th { padding-top: 4px; padding-bottom: 6px; text-transform: none; }
+.filtro-col { height: 28px; padding: 2px 8px; font-size: 12px; min-width: 70px; }
+.badge-potrero {
+  display: inline-block; margin: 1px 4px 1px 0; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; white-space: nowrap;
+  border: 2px solid; background: rgba(148, 163, 184, 0.1);
 }

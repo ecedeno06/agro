@@ -42,6 +42,8 @@ type FincaMapa = {
   poligono?: [number, number][];
 };
 
+type ColLista = 'finca' | 'asociado' | 'provincia' | 'ha' | 'produccion' | 'pastos' | 'potreros' | 'agua';
+
 type Criterio = 'ninguno' | 'asociado' | 'tipo_produccion' | 'subproducto' | 'pais' | 'provincia' | 'estado' | 'tamano'
   | 'pasto' | 'agua' | 'descanso' | 'produccion';
 
@@ -327,8 +329,125 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
 
   nombresSinUbicacion = computed(() => this.fincasSinUbicacion().map(f => f.nombre_finca).join(', '));
 
+  // ---------------------------------------------------------------------------
+  // Lista (estilo ISE): búsqueda, filtros por columna y orden
+  // ---------------------------------------------------------------------------
+  readonly columnas: { clave: ColLista; texto: string; num?: boolean }[] = [
+    { clave: 'finca', texto: 'Finca' },
+    { clave: 'asociado', texto: 'Asociado' },
+    { clave: 'provincia', texto: 'Provincia' },
+    { clave: 'ha', texto: 'Ha', num: true },
+    { clave: 'produccion', texto: 'Producción' },
+    { clave: 'pastos', texto: 'Pastos' },
+    { clave: 'potreros', texto: 'Potreros / estado' },
+    { clave: 'agua', texto: 'Agua' }
+  ];
+  busqueda = signal('');
+  filtrosCol = signal<Partial<Record<ColLista, string>>>({});
+  orden = signal<{ col: ColLista; dir: 1 | -1 } | null>(null);
+  fincaElegida = signal<number | null>(null);
+
+  private readonly textoEstadoBusqueda: Record<string, string> = {
+    ocupado: 'con ganado ocupado', descanso: 'en descanso', listo: 'listo', sin: 'sin registro'
+  };
+
+  /** Filas de la lista con los textos de cada columna. */
+  private filas = computed(() => {
+    this.capasVersion();
+    return this.fincasFiltradas().map(f => {
+      const potreros = this.potrerosPorFinca.get(f.id_finca) || [];
+      const fuentes = this.fuentesPorFinca.get(f.id_finca) || [];
+      const fila = {
+        f,
+        f_potreros: potreros,
+        finca: f.nombre_finca || '',
+        asociado: f.nombre_propietario || '',
+        provincia: f.id_privincia || '',
+        ha: Number(f.tamano) || 0,
+        produccion: this.produccionesDe(f).join(', '),
+        pastos: [...new Set(potreros.map(p => p.pasto))].join(', '),
+        potreros: potreros.map(p => `${p.nombre} ${p.estado} ${this.textoEstadoBusqueda[p.tipoEstado] || ''}`).join(' '),
+        agua: fuentes.map(x => (TIPOS_FUENTE[x.tipo] || x.tipo) + (x.nombre ? ' ' + x.nombre : '') + (x.permanente ? '' : ' (invierno)')).join(', ')
+      };
+      return fila;
+    });
+  });
+
+  lista = computed(() => {
+    const texto = this.normalizar(this.busqueda());
+    const filtros = Object.entries(this.filtrosCol()).filter(([, v]) => v && v.trim()) as [ColLista, string][];
+    let filas = this.filas().filter(r => {
+      if (texto) {
+        const todo = this.normalizar(this.columnas.map(c => String(r[c.clave] ?? '')).join(' '));
+        if (!texto.split(/\s+/).every(t => todo.includes(t))) return false;
+      }
+      return filtros.every(([col, v]) => this.normalizar(String(r[col] ?? '')).includes(this.normalizar(v)));
+    });
+    const o = this.orden();
+    if (o) {
+      filas = [...filas].sort((a, b) => {
+        const va = a[o.col], vb = b[o.col];
+        const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'es');
+        return cmp * o.dir;
+      });
+    }
+    return filas;
+  });
+
+  private normalizar(t: string): string {
+    return (t || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+  }
+
+  filtrarCol(col: ColLista, valor: string): void {
+    this.filtrosCol.set({ ...this.filtrosCol(), [col]: valor });
+  }
+
+  ordenarPor(col: ColLista): void {
+    const o = this.orden();
+    if (!o || o.col !== col) this.orden.set({ col, dir: 1 });
+    else if (o.dir === 1) this.orden.set({ col, dir: -1 });
+    else this.orden.set(null);
+  }
+
+  iconoOrden(col: ColLista): string {
+    const o = this.orden();
+    return o?.col === col ? (o.dir === 1 ? '▲' : '▼') : '';
+  }
+
+  hayFiltrosLista = computed(() => !!this.busqueda().trim() || Object.values(this.filtrosCol()).some(v => v && v.trim()));
+
+  limpiarFiltrosLista(): void {
+    this.busqueda.set('');
+    this.filtrosCol.set({});
+  }
+
+  /** Texto de la pastilla elegida (para el chip sobre la lista). */
+  pastillaTexto = computed(() => {
+    const clave = this.pastilla();
+    if (!clave) return '';
+    return this.pastillas().find(p => p.clave === clave)?.texto || '';
+  });
+
+  /** Resumen por tipo de pasto de las fincas del criterio. */
+  resumenPastos = computed(() => {
+    this.capasVersion();
+    const mapa = new Map<string, { pasto: string; potreros: number; hectareas: number; fincas: Set<number> }>();
+    for (const f of this.fincasPorCriterio()) {
+      for (const p of this.potrerosPorFinca.get(f.id_finca) || []) {
+        const r = mapa.get(p.pasto) || { pasto: p.pasto, potreros: 0, hectareas: 0, fincas: new Set<number>() };
+        r.potreros++;
+        r.hectareas += p.hectareas;
+        r.fincas.add(f.id_finca);
+        mapa.set(p.pasto, r);
+      }
+    }
+    return [...mapa.values()]
+      .map(r => ({ pasto: r.pasto, potreros: r.potreros, hectareas: r.hectareas, fincas: r.fincas.size }))
+      .sort((a, b) => b.hectareas - a.hectareas);
+  });
+
   fincasConUbicacion = computed(() =>
-    this.fincasFiltradas().filter(f => f.mapa_latitud != null && f.mapa_logitud != null)
+    this.lista().map(r => r.f).filter(f => f.mapa_latitud != null && f.mapa_logitud != null)
   );
 
   criterioLabel = computed(() => {
@@ -695,6 +814,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
   }
 
   enfocarFinca(f: FincaMapa): void {
+    this.fincaElegida.set(f.id_finca);
     if (!this.map || f.mapa_latitud == null || f.mapa_logitud == null) return;
 
     const poligono = this.poligonosPorFinca.get(f.id_finca);
