@@ -705,3 +705,10 @@ body.pa-mapa-abierto { overflow: hidden; }
     &:hover { background: #ccfbf1; }
   }
 }
+
+/* Etiquetas que no tapan: el nombre de potrero chico solo aparece al pasar el mouse
+   (no lo oculta el zoom bajo cuando está fijo); con 🏷️ apagado la pastilla queda en un punto */
+.mf-sin-etiquetas .leaflet-tooltip.mf-etiqueta-potrero.mf-etiqueta-siempre:not(.leaflet-tooltip-center) { display: block; }
+.mf-sin-leyendas .mf-pastilla { padding: 3px; gap: 0; b, .mf-chip { display: none; } }
+.mf-sin-leyendas .mf-pin:hover .mf-pastilla { padding: 4px 9px 4px 7px; gap: 5px; b, .mf-chip { display: inline; } }
+.mf-pastilla { opacity: 0.95; }

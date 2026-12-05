@@ -130,6 +130,9 @@
           <button type="button" (click)="ubicarme()" [disabled]="ubicando()" [class.activo]="miUbicacion()"
                   title="Mi ubicación: distancia a cada finca" aria-label="Mi ubicación">{{ ubicando() ? '…' : '📍' }}</button>
           <button type="button" (click)="compartir()" title="Compartir la finca elegida o las fincas del mapa" aria-label="Compartir">📤</button>
+          <button type="button" (click)="alternarEtiquetas()" [class.activo]="!etiquetasVisibles()"
+                  [title]="etiquetasVisibles() ? 'Ocultar etiquetas para ver el área' : 'Mostrar etiquetas'"
+                  [attr.aria-label]="etiquetasVisibles() ? 'Ocultar etiquetas' : 'Mostrar etiquetas'">🏷️</button>
         </div>
       </div>
       <div class="leyenda">

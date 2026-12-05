@@ -76,6 +76,9 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Capas activables: potreros y fuentes de agua. */
   private capaPotreros = L.layerGroup();
   private capaFuentes = L.layerGroup();
+  private poligonosPotrero: L.Polygon[] = [];
+  /** Mostrar u ocultar todas las etiquetas (pastillas y nombres de potreros). */
+  etiquetasVisibles = signal(true);
   private potrerosPorFinca = new Map<number, PotreroCapa[]>();
   private fuentesPorFinca = new Map<number, FuenteCapa[]>();
 
@@ -568,11 +571,14 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Dibuja potreros y fuentes de las fincas mostradas (respeta el filtro). */
   private dibujarCapas(fincas: FincaMapa[]): void {
     this.capaPotreros.clearLayers();
+    this.poligonosPotrero = [];
     this.capaFuentes.clearLayers();
     for (const f of fincas) {
       for (const p of this.potrerosPorFinca.get(f.id_finca) || []) {
         if (p.puntos.length < 3) continue;
-        L.polygon(p.puntos, { color: p.color, weight: 3, fillColor: p.color, fillOpacity: 0.35 })
+        const capaPot = L.polygon(p.puntos, { color: p.color, weight: 3, fillColor: p.color, fillOpacity: 0.35 });
+        this.poligonosPotrero.push(capaPot);
+        capaPot
           .bindTooltip(`${esc(p.nombre)} · ${esc(p.pasto)}${p.estado ? ' · ' + esc(p.estado) : ''}`,
             { permanent: true, direction: 'center', className: 'mf-etiqueta-potrero' })
           .bindPopup(() => `
@@ -710,8 +716,10 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
     L.control.layers(baseMaps, { '🌿 Potreros y pastos': this.capaPotreros, '💧 Fuentes de agua': this.capaFuentes }).addTo(this.map);
 
     // Nombres de potreros solo con suficiente zoom (si no, se amontonan)
-    const actualizarEtiquetas = () =>
+    const actualizarEtiquetas = () => {
       this.map?.getContainer().classList.toggle('mf-sin-etiquetas', (this.map?.getZoom() ?? 0) < ZOOM_ETIQUETAS);
+      this.ajustarEtiquetasPotreros();
+    };
     this.map.on('zoomend', actualizarEtiquetas);
     actualizarEtiquetas();
 
@@ -739,6 +747,35 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
     if (document.fullscreenElement === this.cajaMapaRef?.nativeElement) document.exitFullscreen().catch(() => {});
     this.map?.remove();
     this.map = null;
+  }
+
+  /**
+   * El nombre de un potrero solo se muestra si el potrero es más grande que la
+   * etiqueta en pantalla; si no, taparía el área (se ve al pasar el mouse).
+   */
+  private ajustarEtiquetasPotreros(): void {
+    const mapa = this.map;
+    if (!mapa) return;
+    for (const capa of this.poligonosPotrero) {
+      const tip = capa.getTooltip();
+      if (!tip) continue;
+      const b = capa.getBounds();
+      const a = mapa.latLngToContainerPoint(b.getNorthWest());
+      const z = mapa.latLngToContainerPoint(b.getSouthEast());
+      const cabe = this.etiquetasVisibles() && Math.abs(z.x - a.x) > 140 && Math.abs(z.y - a.y) > 50;
+      const permanente = !!tip.options.permanent;
+      if (cabe === permanente) continue;
+      const contenido = tip.getContent() as string;
+      capa.unbindTooltip();
+      capa.bindTooltip(contenido, { permanent: cabe, direction: cabe ? 'center' : 'top', sticky: !cabe, className: 'mf-etiqueta-potrero mf-etiqueta-siempre' });
+      if (cabe && mapa.hasLayer(capa)) capa.openTooltip();
+    }
+  }
+
+  alternarEtiquetas(): void {
+    this.etiquetasVisibles.set(!this.etiquetasVisibles());
+    this.map?.getContainer().classList.toggle('mf-sin-leyendas', !this.etiquetasVisibles());
+    this.ajustarEtiquetasPotreros();
   }
 
   private detenerRefrescoTrafico(): void {
@@ -1055,8 +1092,14 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
         f.poligono.forEach(p => puntos.push(p));
       }
 
-      // Pastilla con información (estilo ISE): nombre, hectáreas, potreros, agua y ganado
-      const marker = L.marker([lat, lng], {
+      // Pastilla con información (estilo ISE). Con área dibujada se pone en el borde
+      // superior (la cola apunta al área) para no taparla.
+      let posPastilla: L.LatLngTuple = [lat, lng];
+      if (f.poligono && f.poligono.length >= 3) {
+        const b = L.latLngBounds(f.poligono);
+        posPastilla = [b.getNorth(), b.getCenter().lng];
+      }
+      const marker = L.marker(posPastilla, {
         icon: this.iconoPastilla(f),
         title: f.nombre_finca,
         riseOnHover: true
@@ -1072,6 +1115,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
 
     // Después de las fincas para que los potreros queden encima y reciban los clics
     this.dibujarCapas(fincas);
+    setTimeout(() => this.ajustarEtiquetasPotreros());
 
     const bounds = L.latLngBounds(puntos);
     this.map.fitBounds(bounds, { padding: [40, 40] });
