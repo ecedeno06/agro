@@ -20,7 +20,8 @@ interface Venta {
   id_finca: number | null; nombre_finca: string | null; region: string; nombre_vendedor: string; items: Item[];
   lat: number | null; lng: number | null; poligono_finca: any;
 }
-interface PuntoFinca { id_finca: number; finca: string; region: string; lat: number; lng: number; valor: number; ventas: number; neto: number; kg: number; }
+interface ProdFinca { producto: string; unidad: string | null; cantidad: number; neto: number; kg: number; }
+interface PuntoFinca { id_finca: number; finca: string; region: string; lat: number; lng: number; valor: number; ventas: number; neto: number; kg: number; productos: ProdFinca[]; }
 type Medida = 'neto' | 'ventas' | 'kg';
 type Col = 'fecha' | 'numero' | 'tipo' | 'comprador' | 'productos' | 'region' | 'pago' | 'neto' | 'estado';
 interface Barra { etiqueta: string; valor: number; x: number; y: number; w: number; h: number; d: string; }
@@ -415,7 +416,14 @@ export class MisVentasComponent implements OnInit, OnDestroy {
         if (pol.length >= 3) { lat = pol.reduce((a, p) => a + p[0], 0) / pol.length; lng = pol.reduce((a, p) => a + p[1], 0) / pol.length; }
       }
       if (lat == null || lng == null) continue;
-      const p = m.get(v.id_finca) || { id_finca: v.id_finca, finca: v.nombre_finca || 'Finca', region: v.region, lat, lng, valor: 0, ventas: 0, neto: 0, kg: 0 };
+      const p = m.get(v.id_finca) || { id_finca: v.id_finca, finca: v.nombre_finca || 'Finca', region: v.region, lat, lng, valor: 0, ventas: 0, neto: 0, kg: 0, productos: [] as ProdFinca[] };
+      // Qué se vendió en esta finca (para la etiqueta del foco)
+      for (const i of v.items) {
+        if (this.fProducto() && i.producto !== this.fProducto()) continue;
+        let pr = p.productos.find(x => x.producto === i.producto);
+        if (!pr) { pr = { producto: i.producto, unidad: i.tipo === 'res' ? 'cab.' : i.unidad, cantidad: 0, neto: 0, kg: 0 }; p.productos.push(pr); }
+        pr.cantidad += i.cantidad; pr.neto += i.neto; pr.kg += i.peso || 0;
+      }
       p.ventas++;
       p.neto += this.netoVisible(v);
       p.kg += v.items.filter(i => i.tipo === 'res' && (!this.fProducto() || i.producto === this.fProducto())).reduce((a, i) => a + (i.peso || 0), 0);
@@ -467,7 +475,7 @@ export class MisVentasComponent implements OnInit, OnDestroy {
     const elegida = this.fincaElegida();
     for (const f of focos) {
       const unica = f.miembros.length === 1 ? f.miembros[0] : null;
-      const etiqueta = this.valorCorto(f.valor);
+      const etiqueta = this.etiquetaFoco(f.miembros, f.valor);
       const detalle = (unica
         ? `<b>${this.esc(unica.finca)}</b><br>${this.esc(unica.region)}`
         : `<b>${f.miembros.length} fincas</b><br>${this.esc([...new Set(f.miembros.map(m => m.region))].join(', '))}`) +
@@ -481,6 +489,25 @@ export class MisVentasComponent implements OnInit, OnDestroy {
           else this.mapa?.setView([f.lat, f.lng], Math.min((this.mapa?.getZoom() || 7) + 2, 16));
         });
     }
+  }
+
+  /** Etiqueta del foco: finca (o cantidad de fincas), lo vendido y el total. */
+  private etiquetaFoco(miembros: PuntoFinca[], valor: number): string {
+    const titulo = miembros.length === 1 ? this.esc(miembros[0].finca) : `${miembros.length} fincas`;
+    const prods = new Map<string, ProdFinca>();
+    for (const m of miembros) for (const p of m.productos) {
+      const x = prods.get(p.producto) || { producto: p.producto, unidad: p.unidad, cantidad: 0, neto: 0, kg: 0 };
+      x.cantidad += p.cantidad; x.neto += p.neto; x.kg += p.kg;
+      prods.set(p.producto, x);
+    }
+    const lista = [...prods.values()].sort((a, b) => b.neto - a.neto);
+    const lineas = lista.slice(0, 3).map(p => {
+      const cant = p.cantidad.toLocaleString('en-US', { maximumFractionDigits: 2 }) + (p.unidad ? ' ' + p.unidad : '');
+      const kg = p.kg ? ` · ${Math.round(p.kg).toLocaleString('en-US')} kg` : '';
+      return `<span class="tc-prod">${this.esc(p.producto)}: ${this.esc(cant)}${kg}</span>`;
+    });
+    if (lista.length > 3) lineas.push(`<span class="tc-prod">+${lista.length - 3} producto(s) más</span>`);
+    return `<strong class="tc-titulo">${titulo}</strong>${lineas.join('')}<span class="tc-valor">${this.valorCorto(valor)}</span>`;
   }
 
   private valorCorto(n: number): string {
