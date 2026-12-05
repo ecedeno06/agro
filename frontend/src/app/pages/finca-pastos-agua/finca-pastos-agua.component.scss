@@ -45,3 +45,35 @@
   }
 }
 .pa-acciones { display: flex; gap: 0.5rem; .ui-btn-brand:disabled { opacity: 0.5; cursor: not-allowed; } }
+
+.pa-mapa-caja {
+  position: relative; border-radius: 0.75rem; overflow: hidden; border: 1px solid var(--border-color);
+  &.pa-dibujando { border-color: #facc15; box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.35); .pa-mapa { cursor: crosshair; } }
+}
+.pa-mapa { height: 22rem; width: 100%; z-index: 0; }
+.pa-barra {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem;
+  padding: 0.5rem 0.75rem; background: #1f2937; color: #fff; font-size: 0.78rem;
+}
+.pa-barra-btns { display: flex; gap: 0.4rem;
+  button {
+    padding: 0.35rem 0.7rem; border-radius: 0.45rem; border: 1px solid rgba(255,255,255,0.35);
+    background: transparent; color: #fff; font-size: 0.75rem; font-weight: 600; cursor: pointer;
+    &:disabled { opacity: 0.45; cursor: not-allowed; }
+  }
+  .pa-ok-btn { background: #16a34a; border-color: #16a34a; }
+}
+.pa-fila { border-left-width: 4px; }
+.pa-sel { background: var(--brand-50); }
+.pa-nombre { width: 10rem; }
+.pa-chip {
+  padding: 0.35rem 0.6rem; border-radius: 999px; border: 1px solid var(--border-color);
+  background: var(--surface-color); color: var(--text-main); font-size: 0.72rem; font-weight: 600; cursor: pointer;
+  &:hover:not(:disabled) { border-color: var(--brand-600); }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+:host ::ng-deep .pa-etiqueta {
+  background: rgba(17, 24, 39, 0.75); border: none; color: #fff; font-size: 0.7rem; font-weight: 600;
+  box-shadow: none; padding: 0.1rem 0.4rem;
+  &::before { display: none; }
+}

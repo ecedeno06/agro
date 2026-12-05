@@ -82,7 +82,7 @@ async function tienePermisoEnMatriz(rolId, userId, codigoPermiso) {
  * de al menos 4 posiciones (3 vértices + cierre). Devuelve el JSON listo para
  * guardar en fincas.ubicacion_mapa, o null si no es válido.
  */
-const validarPoligono = (valor) => {
+export const validarPoligono = (valor) => {
   let geo = valor;
   if (typeof geo === 'string') {
     try { geo = JSON.parse(geo); } catch { return null; }

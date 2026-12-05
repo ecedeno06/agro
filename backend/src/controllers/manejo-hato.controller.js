@@ -2,6 +2,8 @@ import { query, withTransaction } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { tienePermiso, esAsociado, resAccesible } from './reses.controller.js';
+import { validarPoligono } from './fincas.controller.js';
+import { anilloDe, areaAnilloM2, areaInterseccionM2, m2AHa } from '../helpers/geo.helper.js';
 
 /**
  * Manejo de hatos: pastos y fuentes hídricas por finca, recomendación de la
@@ -125,7 +127,7 @@ async function puedeVerFinca(req, idFinca) {
 // ---------------------------------------------------------------------------
 
 async function leerManejoFinca(idFinca) {
-  const [pastos, fuentes, finca, ocupacion] = await Promise.all([
+  const [pastos, fuentes, finca, ocupacion, potreros] = await Promise.all([
     query(
       `SELECT fp.id_pasto, fp.hectareas::float AS hectareas, cp.nombre, cp.carga_ua_ha::float AS carga_ua_ha,
               cp.dias_descanso, cp.calidad, cp.apto_leche
@@ -139,7 +141,8 @@ async function leerManejoFinca(idFinca) {
       [idFinca]
     ),
     query(
-      `SELECT id_finca, nombre_finca, tamano::float AS tamano, to_char(descanso_desde, 'YYYY-MM-DD') AS descanso_desde
+      `SELECT id_finca, nombre_finca, tamano::float AS tamano, to_char(descanso_desde, 'YYYY-MM-DD') AS descanso_desde,
+              ubicacion_mapa AS poligono_finca, mapa_latitud::float AS mapa_latitud, mapa_logitud::float AS mapa_longitud
        FROM public.fincas WHERE id_finca = $1`,
       [idFinca]
     ),
@@ -148,12 +151,20 @@ async function leerManejoFinca(idFinca) {
               COALESCE(SUM(COALESCE(NULLIF(peso_actual, 0), $2)), 0)::float / $3 AS ua
        FROM public.reses WHERE id_finca = $1 AND estado = 'activa'`,
       [idFinca, PARAMETROS.PESO_DEFECTO_KG, PARAMETROS.KG_POR_UA]
+    ),
+    query(
+      `SELECT p.id_potrero, p.nombre, p.id_pasto, p.hectareas::float AS hectareas, p.poligono,
+              cp.nombre AS pasto, cp.carga_ua_ha::float AS carga_ua_ha, cp.dias_descanso, cp.calidad, cp.apto_leche
+       FROM public.potreros p JOIN public.cat_pasto cp ON cp.id = p.id_pasto
+       WHERE p.id_finca = $1 ORDER BY p.nombre`,
+      [idFinca]
     )
   ]);
   if (finca.rowCount === 0) return null;
   return {
     ...finca.rows[0],
     pastos: pastos.rows,
+    potreros: potreros.rows,
     fuentes: fuentes.rows,
     reses_actuales: ocupacion.rows[0].reses,
     ua_actuales: redondear(ocupacion.rows[0].ua)
@@ -173,7 +184,79 @@ export const getManejoFinca = async (req, res, next) => {
   }
 };
 
-/** PUT /api/manejo-hato/fincas/:id  { pastos:[{id_pasto,hectareas}], fuentes:[...], descanso_desde } */
+/**
+ * Valida la lista de potreros de una finca. Devuelve { error } o { lista }.
+ * Con polígono, las hectáreas se calculan del dibujo; el polígono debe quedar
+ * dentro de la finca (si la finca tiene el suyo) y no montarse sobre otro potrero.
+ */
+async function validarPotreros(idFinca, potreros) {
+  if (potreros.length > 300) return { error: 'Demasiados potreros (máximo 300).' };
+  const fincaR = await query('SELECT tamano::float AS tamano, ubicacion_mapa FROM public.fincas WHERE id_finca = $1', [idFinca]);
+  const finca = fincaR.rows[0] || {};
+  const anilloFinca = anilloDe(finca.ubicacion_mapa);
+  const areaFinca = anilloFinca ? areaAnilloM2(anilloFinca) : 0;
+
+  const catalogo = await query('SELECT id FROM public.cat_pasto');
+  const pastosValidos = new Set(catalogo.rows.map(r => Number(r.id)));
+  const existentes = await query('SELECT id_potrero FROM public.potreros WHERE id_finca = $1', [idFinca]);
+  const idsExistentes = new Set(existentes.rows.map(r => Number(r.id_potrero)));
+
+  const lista = [];
+  const nombres = new Set();
+  for (const p of potreros) {
+    const nombre = String(p?.nombre || '').trim().slice(0, 80);
+    if (!nombre) return { error: 'Todos los potreros necesitan un nombre.' };
+    const clave = nombre.toLowerCase();
+    if (nombres.has(clave)) return { error: `Hay dos potreros llamados "${nombre}".` };
+    nombres.add(clave);
+
+    const idPasto = entero(p.id_pasto);
+    if (!idPasto || !pastosValidos.has(idPasto)) return { error: `Seleccione el tipo de pasto del potrero "${nombre}".` };
+
+    const idPotrero = entero(p.id_potrero);
+    if (idPotrero && !idsExistentes.has(idPotrero)) return { error: `El potrero "${nombre}" no pertenece a esta finca.` };
+
+    let poligono = null;
+    let anillo = null;
+    let ha = Number(p.hectareas);
+    if (p.poligono) {
+      poligono = validarPoligono(p.poligono);
+      if (!poligono) return { error: `El dibujo del potrero "${nombre}" no es válido.` };
+      anillo = anilloDe(poligono);
+      const m2 = areaAnilloM2(anillo);
+      if (m2 < 1) return { error: `El dibujo del potrero "${nombre}" no tiene área.` };
+      if (anilloFinca && areaInterseccionM2(anillo, anilloFinca) < m2 * 0.98) {
+        return { error: `El potrero "${nombre}" se sale del límite de la finca.` };
+      }
+      ha = m2AHa(m2);
+      if (ha <= 0) ha = 0.01;
+    }
+    if (!Number.isFinite(ha) || ha <= 0 || ha > 100000) return { error: `Las hectáreas del potrero "${nombre}" deben ser mayores que 0.` };
+    lista.push({ idPotrero, nombre, idPasto, ha: redondear(ha), poligono, anillo });
+  }
+
+  // Sin solapes entre potreros dibujados (tolerancia 1 % del menor)
+  const dibujados = lista.filter(p => p.anillo);
+  for (let i = 0; i < dibujados.length; i++) {
+    for (let j = i + 1; j < dibujados.length; j++) {
+      const a = dibujados[i], b = dibujados[j];
+      const menor = Math.min(areaAnilloM2(a.anillo), areaAnilloM2(b.anillo));
+      if (areaInterseccionM2(a.anillo, b.anillo) > menor * 0.01) {
+        return { error: `Los potreros "${a.nombre}" y "${b.nombre}" se montan uno sobre otro.` };
+      }
+    }
+  }
+
+  // La suma no puede pasar el tamaño de la finca (2 % de tolerancia)
+  const limite = Math.max(Number(finca.tamano) || 0, m2AHa(areaFinca));
+  const total = lista.reduce((s, p) => s + p.ha, 0);
+  if (limite > 0 && total > limite * 1.02) {
+    return { error: `Los potreros suman ${redondear(total)} ha y la finca mide ${redondear(limite)} ha.` };
+  }
+  return { lista };
+}
+
+/** PUT /api/manejo-hato/fincas/:id  { potreros:[{id_potrero?,nombre,id_pasto,hectareas,poligono?}], fuentes:[...], descanso_desde } */
 export const guardarManejoFinca = async (req, res, next) => {
   try {
     const id = entero(req.params.id);
@@ -183,20 +266,11 @@ export const guardarManejoFinca = async (req, res, next) => {
     }
 
     const body = req.body || {};
-    const pastos = Array.isArray(body.pastos) ? body.pastos : [];
     const fuentes = Array.isArray(body.fuentes) ? body.fuentes : [];
-
-    const pastosOk = [];
-    const vistos = new Set();
-    for (const p of pastos) {
-      const idPasto = entero(p.id_pasto);
-      const ha = Number(p.hectareas);
-      if (!idPasto) return res.status(400).json({ message: 'Seleccione el tipo de pasto en todas las filas.' });
-      if (!Number.isFinite(ha) || ha <= 0 || ha > 100000) return res.status(400).json({ message: 'Las hectáreas de cada pasto deben ser mayores que 0.' });
-      if (vistos.has(idPasto)) return res.status(400).json({ message: 'Hay un tipo de pasto repetido.' });
-      vistos.add(idPasto);
-      pastosOk.push([idPasto, redondear(ha)]);
-    }
+    if (!Array.isArray(body.potreros)) return res.status(400).json({ message: 'Falta la lista de potreros.' });
+    const validacion = await validarPotreros(id, body.potreros);
+    if (validacion.error) return res.status(400).json({ message: validacion.error });
+    const potrerosOk = validacion.lista;
 
     const fuentesOk = [];
     for (const f of fuentes) {
@@ -222,10 +296,32 @@ export const guardarManejoFinca = async (req, res, next) => {
     }
 
     await withTransaction(async (tx) => {
-      await tx('DELETE FROM public.finca_pastos WHERE id_finca = $1', [id]);
-      for (const [idPasto, ha] of pastosOk) {
-        await tx('INSERT INTO public.finca_pastos (id_finca, id_pasto, hectareas) VALUES ($1, $2, $3)', [id, idPasto, ha]);
+      // Potreros: se conservan los ids (las reses se asignarán a potreros)
+      const conservar = potrerosOk.filter(p => p.idPotrero).map(p => p.idPotrero);
+      await tx('DELETE FROM public.potreros WHERE id_finca = $1 AND NOT (id_potrero = ANY($2::bigint[]))', [id, conservar]);
+      // Nombres temporales para no chocar con el índice único al renombrar
+      await tx("UPDATE public.potreros SET nombre = '~' || id_potrero WHERE id_finca = $1", [id]);
+      for (const p of potrerosOk) {
+        if (p.idPotrero) {
+          await tx(
+            `UPDATE public.potreros SET nombre = $3, id_pasto = $4, hectareas = $5, poligono = $6::json, actualizado_en = now()
+             WHERE id_potrero = $1 AND id_finca = $2`,
+            [p.idPotrero, id, p.nombre, p.idPasto, p.ha, p.poligono]
+          );
+        } else {
+          await tx(
+            'INSERT INTO public.potreros (id_finca, nombre, id_pasto, hectareas, poligono) VALUES ($1, $2, $3, $4, $5::json)',
+            [id, p.nombre, p.idPasto, p.ha, p.poligono]
+          );
+        }
       }
+      // Resumen por tipo de pasto (lo usa la recomendación de "Mover hato")
+      await tx('DELETE FROM public.finca_pastos WHERE id_finca = $1', [id]);
+      await tx(
+        `INSERT INTO public.finca_pastos (id_finca, id_pasto, hectareas)
+         SELECT id_finca, id_pasto, SUM(hectareas) FROM public.potreros WHERE id_finca = $1 GROUP BY id_finca, id_pasto`,
+        [id]
+      );
       await tx('DELETE FROM public.finca_fuentes_hidricas WHERE id_finca = $1', [id]);
       for (const [tipo, nombre, permanente, lat, lng] of fuentesOk) {
         await tx(
@@ -237,8 +333,8 @@ export const guardarManejoFinca = async (req, res, next) => {
       await tx('UPDATE public.fincas SET descanso_desde = $2 WHERE id_finca = $1', [id, descanso]);
     });
 
-    auditar(req, 'FINCA_PASTOS_AGUA', `Finca #${id}: ${pastosOk.length} pasto(s), ${fuentesOk.length} fuente(s) hídrica(s)`);
-    return res.status(200).json({ message: 'Pastos y fuentes de agua guardados.', ...(await leerManejoFinca(id)) });
+    auditar(req, 'FINCA_PASTOS_AGUA', `Finca #${id}: ${potrerosOk.length} potrero(s), ${fuentesOk.length} fuente(s) hídrica(s)`);
+    return res.status(200).json({ message: 'Potreros y fuentes de agua guardados.', ...(await leerManejoFinca(id)) });
   } catch (error) {
     next(error);
   }

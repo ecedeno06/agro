@@ -57,7 +57,10 @@
             "styles": [
               "src/styles.scss"
             ],
-            "scripts": []
+            "scripts": [],
+            "allowedCommonJsDependencies": [
+              "polygon-clipping"
+            ]
           },
           "configurations": {
             "production": {
@@ -65,7 +68,7 @@
                 {
                   "type": "initial",
                   "maximumWarning": "600kB",
-                  "maximumError": "1.5MB"
+                  "maximumError": "1.6MB"
                 },
                 {
                   "type": "anyComponentStyle",

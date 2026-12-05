@@ -545,3 +545,37 @@ export const ensureReciboPagos = async () => {
     console.error('[DB Init] ❌ No se pudo agregar el recibo a cuota_pagos:', error.message);
   }
 };
+
+/**
+ * Potreros: divisiones de la finca, cada uno con un tipo de pasto, sus
+ * hectáreas y (opcional) su polígono dibujado dentro de la finca.
+ * finca_pastos queda como el resumen por tipo de pasto (lo usa "Mover hato").
+ * Migración: las fincas que tenían pastos y aún no tienen potreros reciben
+ * un potrero por cada tipo de pasto.
+ */
+export const ensurePotreros = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.potreros (
+        id_potrero bigserial PRIMARY KEY,
+        id_finca bigint NOT NULL REFERENCES public.fincas(id_finca) ON DELETE CASCADE,
+        nombre varchar(80) NOT NULL,
+        id_pasto integer NOT NULL REFERENCES public.cat_pasto(id) ON DELETE RESTRICT,
+        hectareas numeric(10,2) NOT NULL CHECK (hectareas > 0),
+        poligono json,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS potreros_id_finca_idx ON public.potreros (id_finca)');
+    await query('CREATE UNIQUE INDEX IF NOT EXISTS potreros_finca_nombre_uq ON public.potreros (id_finca, lower(nombre))');
+    const r = await query(`
+      INSERT INTO public.potreros (id_finca, nombre, id_pasto, hectareas)
+      SELECT fp.id_finca, left('Potrero ' || cp.nombre, 80), fp.id_pasto, fp.hectareas
+      FROM public.finca_pastos fp
+      JOIN public.cat_pasto cp ON cp.id = fp.id_pasto
+      WHERE NOT EXISTS (SELECT 1 FROM public.potreros p WHERE p.id_finca = fp.id_finca)`);
+    if (r.rowCount) console.log(`[DB Init] ✅ ${r.rowCount} potrero(s) creados a partir de los pastos de las fincas.`);
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar la tabla de potreros:', error.message);
+  }
+};

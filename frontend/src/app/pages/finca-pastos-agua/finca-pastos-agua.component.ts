@@ -1,14 +1,29 @@
-import { Component, Input, OnChanges, SimpleChanges, computed, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
+import { LatLng, aGeoJSON, areaM2, leerPoligono, m2AHa, recortarPotrero } from '../../core/geo/potreros-geo';
+import { avisar, confirmar } from '../../core/avisos/avisos';
 
 interface PastoCatalogo { id: number; nombre: string; carga_ua_ha: number; dias_descanso: number; calidad: number; apto_leche: boolean; }
-interface FilaPasto { id_pasto: number | null; hectareas: number | null; }
+interface FilaPotrero {
+  id_potrero: number | null;
+  nombre: string;
+  id_pasto: number | null;
+  hectareas: number | null;
+  /** Polígono dibujado [lat, lng]; vacío si el potrero no está dibujado. */
+  puntos: LatLng[];
+  /** Identificador estable en pantalla (para trackBy y colores). */
+  clave: number;
+}
 interface FilaFuente { tipo: string; nombre: string; permanente: boolean; latitud: number | null; longitud: number | null; }
 
+const COLORES = ['#16a34a', '#2563eb', '#d97706', '#9333ea', '#0891b2', '#dc2626', '#65a30d', '#db2777', '#4f46e5', '#ca8a04'];
+
 /**
- * Pastos, fuentes hídricas y descanso de una finca (sub-pestaña de Mis Fincas).
+ * Potreros, fuentes hídricas y descanso de una finca (sub-pestaña de Mis Fincas).
+ * Cada potrero tiene un tipo de pasto y se puede dibujar dentro de la finca.
  * Son los datos que usa la recomendación de "Mover hato".
  * Nota: se renderiza dentro del <form> de la finca, por eso no usa <form> propio
  * y bloquea Enter para no enviar el formulario padre.
@@ -20,9 +35,10 @@ interface FilaFuente { tipo: string; nombre: string; permanente: boolean; latitu
   templateUrl: './finca-pastos-agua.component.html',
   styleUrls: ['./finca-pastos-agua.component.scss']
 })
-export class FincaPastosAguaComponent implements OnChanges {
+export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() idFinca!: number;
   @Input() readOnly = false;
+  @ViewChild('mapa') mapaRef?: ElementRef<HTMLDivElement>;
 
   readonly tiposFuente = [
     { v: 'rio', t: 'Río' }, { v: 'quebrada', t: 'Quebrada' }, { v: 'pozo', t: 'Pozo' },
@@ -31,13 +47,15 @@ export class FincaPastosAguaComponent implements OnChanges {
   ];
 
   catalogo = signal<PastoCatalogo[]>([]);
-  pastos = signal<FilaPasto[]>([]);
+  potreros = signal<FilaPotrero[]>([]);
   fuentes = signal<FilaFuente[]>([]);
   descansoDesde = signal('');
   resesActuales = signal(0);
   uaActuales = signal(0);
   tamano = signal<number | null>(null);
   puedeEditar = signal(false);
+  poligonoFinca = signal<LatLng[]>([]);
+  private centroFinca: LatLng | null = null;
 
   cargando = signal(false);
   guardando = signal(false);
@@ -45,18 +63,28 @@ export class FincaPastosAguaComponent implements OnChanges {
   exito = signal('');
   cambios = signal(false);
 
+  /** Potrero seleccionado (resaltado en el mapa). */
+  seleccionado = signal<number | null>(null);
+  /** Potrero que se está dibujando y sus puntos provisionales. */
+  dibujando = signal<number | null>(null);
+  trazo = signal<LatLng[]>([]);
+
   bloqueado = computed(() => this.readOnly || !this.puedeEditar() || this.guardando());
 
-  totalHectareas = computed(() => this.pastos().reduce((s, p) => s + (Number(p.hectareas) || 0), 0));
+  totalHectareas = computed(() => this.potreros().reduce((s, p) => s + (Number(p.hectareas) || 0), 0));
+  hectareasFinca = computed(() => {
+    const poli = this.poligonoFinca();
+    return Math.max(this.tamano() || 0, poli.length >= 3 ? m2AHa(areaM2(poli)) : 0) || null;
+  });
   /** Capacidad en UA (invierno) y verano (×0.7). */
-  capacidad = computed(() => this.pastos().reduce((s, p) => {
+  capacidad = computed(() => this.potreros().reduce((s, p) => {
     const c = this.catalogo().find(x => x.id === p.id_pasto);
     return s + (c ? c.carga_ua_ha * (Number(p.hectareas) || 0) : 0);
   }, 0));
   diasRequeridos = computed(() => {
     const ha = this.totalHectareas();
     if (!ha) return 0;
-    return Math.round(this.pastos().reduce((s, p) => {
+    return Math.round(this.potreros().reduce((s, p) => {
       const c = this.catalogo().find(x => x.id === p.id_pasto);
       return s + (c ? c.dias_descanso * (Number(p.hectareas) || 0) : 0);
     }, 0) / ha);
@@ -68,11 +96,28 @@ export class FincaPastosAguaComponent implements OnChanges {
   });
   hoy = new Date().toISOString().slice(0, 10);
 
+  private siguienteClave = 1;
+  private mapa: L.Map | null = null;
+  private capas: L.LayerGroup | null = null;
+  private vistaLista = false;
+  private ajustado = false;
+
   ngOnChanges(ch: SimpleChanges): void {
     if (ch['idFinca'] && this.idFinca) {
+      this.ajustado = false;
       this.cargarCatalogo();
       this.cargar();
     }
+  }
+
+  ngAfterViewInit(): void {
+    this.vistaLista = true;
+    this.iniciarMapa();
+  }
+
+  ngOnDestroy(): void {
+    this.mapa?.remove();
+    this.mapa = null;
   }
 
   private headers(): Record<string, string> {
@@ -95,7 +140,7 @@ export class FincaPastosAguaComponent implements OnChanges {
     try {
       const res = await fetch(`${environment.apiUrl}/manejo-hato/fincas/${this.idFinca}`, { headers: this.headers(), cache: 'no-store' });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.message || 'No se pudieron cargar los pastos de la finca.');
+      if (!res.ok) throw new Error(data?.message || 'No se pudieron cargar los potreros de la finca.');
       this.aplicar(data);
     } catch (e: any) {
       this.error.set(e.message || 'Error de conexión.');
@@ -105,7 +150,10 @@ export class FincaPastosAguaComponent implements OnChanges {
   }
 
   private aplicar(data: any): void {
-    this.pastos.set((data.pastos || []).map((p: any) => ({ id_pasto: Number(p.id_pasto), hectareas: Number(p.hectareas) })));
+    this.potreros.set((data.potreros || []).map((p: any) => ({
+      id_potrero: Number(p.id_potrero), nombre: p.nombre || '', id_pasto: Number(p.id_pasto),
+      hectareas: Number(p.hectareas), puntos: leerPoligono(p.poligono), clave: this.siguienteClave++
+    })));
     this.fuentes.set((data.fuentes || []).map((f: any) => ({
       tipo: f.tipo, nombre: f.nombre || '', permanente: f.permanente !== false,
       latitud: f.latitud != null ? Number(f.latitud) : null, longitud: f.longitud != null ? Number(f.longitud) : null
@@ -114,32 +162,181 @@ export class FincaPastosAguaComponent implements OnChanges {
     this.resesActuales.set(Number(data.reses_actuales || 0));
     this.uaActuales.set(Number(data.ua_actuales || 0));
     this.tamano.set(data.tamano != null ? Number(data.tamano) : null);
+    this.poligonoFinca.set(leerPoligono(data.poligono_finca));
+    this.centroFinca = data.mapa_latitud != null && data.mapa_longitud != null
+      ? [Number(data.mapa_latitud), Number(data.mapa_longitud)] : null;
     if (data.puede_editar !== undefined) this.puedeEditar.set(!!data.puede_editar);
     this.cambios.set(false);
+    this.dibujando.set(null);
+    this.trazo.set([]);
+    this.iniciarMapa();
   }
+
+  // ---------------------------------------------------------------------------
+  // Mapa
+  // ---------------------------------------------------------------------------
+
+  private iniciarMapa(): void {
+    if (!this.vistaLista || !this.mapaRef) return;
+    if (!this.mapa) {
+      const satelite = L.tileLayer('https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', {
+        maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], attribution: 'Imágenes &copy; Google Maps'
+      });
+      const calles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+      this.mapa = L.map(this.mapaRef.nativeElement, { center: [7.945, -80.412], zoom: 15, layers: [satelite] });
+      L.control.layers({ '🛰️ Satélite': satelite, '🗺️ Calles': calles }).addTo(this.mapa);
+      this.capas = L.layerGroup().addTo(this.mapa);
+      this.mapa.on('click', (e: L.LeafletMouseEvent) => this.clicMapa(e));
+      setTimeout(() => this.mapa?.invalidateSize(), 150);
+    }
+    this.dibujar();
+    if (!this.ajustado) this.ajustarVista();
+  }
+
+  private ajustarVista(): void {
+    if (!this.mapa) return;
+    const todos: LatLng[] = [...this.poligonoFinca(), ...this.potreros().flatMap(p => p.puntos)];
+    if (todos.length >= 2) {
+      this.mapa.fitBounds(L.latLngBounds(todos), { padding: [20, 20] });
+      this.ajustado = true;
+    } else if (this.centroFinca) {
+      this.mapa.setView(this.centroFinca, 16);
+      this.ajustado = true;
+    }
+  }
+
+  colorDe(p: FilaPotrero): string {
+    const i = this.potreros().indexOf(p);
+    return COLORES[(i < 0 ? 0 : i) % COLORES.length];
+  }
+
+  /** Redibuja la finca, los potreros y el trazo en curso. */
+  private dibujar(): void {
+    if (!this.mapa || !this.capas) return;
+    this.capas.clearLayers();
+    const finca = this.poligonoFinca();
+    if (finca.length >= 3) {
+      L.polygon(finca, { color: '#ffffff', weight: 2, dashArray: '6 6', fillOpacity: 0.05, interactive: false }).addTo(this.capas);
+    }
+    const editando = this.dibujando();
+    for (const p of this.potreros()) {
+      if (p.puntos.length < 3 || p.clave === editando) continue;
+      const color = this.colorDe(p);
+      const sel = this.seleccionado() === p.clave;
+      const capa = L.polygon(p.puntos, { color, weight: sel ? 4 : 2, fillColor: color, fillOpacity: sel ? 0.45 : 0.3 })
+        .bindTooltip(`${p.nombre || 'Potrero'} · ${p.hectareas ?? 0} ha`, { permanent: true, direction: 'center', className: 'pa-etiqueta' })
+        .addTo(this.capas);
+      capa.on('click', (e: L.LeafletMouseEvent) => {
+        if (this.dibujando() != null) return; // en dibujo, el clic agrega un punto (lo maneja el mapa)
+        L.DomEvent.stopPropagation(e);
+        this.seleccionar(p);
+      });
+    }
+    const t = this.trazo();
+    if (editando != null && t.length) {
+      if (t.length >= 3) L.polygon(t, { color: '#facc15', weight: 2, dashArray: '5 5', fillOpacity: 0.15, interactive: false }).addTo(this.capas);
+      else L.polyline(t, { color: '#facc15', weight: 2, dashArray: '5 5', interactive: false }).addTo(this.capas);
+      t.forEach(pt => L.circleMarker(pt, { radius: 5, color: '#facc15', fillColor: '#fff', fillOpacity: 1, weight: 2, interactive: false }).addTo(this.capas!));
+    }
+  }
+
+  private clicMapa(e: L.LeafletMouseEvent): void {
+    if (this.dibujando() == null) return;
+    this.trazo.set([...this.trazo(), [e.latlng.lat, e.latlng.lng]]);
+    this.dibujar();
+  }
+
+  seleccionar(p: FilaPotrero): void {
+    this.seleccionado.set(this.seleccionado() === p.clave ? null : p.clave);
+    if (this.seleccionado() != null && p.puntos.length >= 3 && this.mapa) {
+      this.mapa.fitBounds(L.latLngBounds(p.puntos), { padding: [40, 40], maxZoom: 18 });
+    }
+    this.dibujar();
+  }
+
+  empezarDibujo(p: FilaPotrero): void {
+    if (this.bloqueado()) return;
+    this.dibujando.set(p.clave);
+    this.seleccionado.set(p.clave);
+    this.trazo.set([]);
+    this.mapaRef?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    this.dibujar();
+  }
+
+  deshacerPunto(): void {
+    this.trazo.set(this.trazo().slice(0, -1));
+    this.dibujar();
+  }
+
+  cancelarDibujo(): void {
+    this.dibujando.set(null);
+    this.trazo.set([]);
+    this.dibujar();
+  }
+
+  async terminarDibujo(): Promise<void> {
+    const clave = this.dibujando();
+    const t = this.trazo();
+    if (clave == null) return;
+    if (t.length < 3) {
+      avisar('Marque al menos 3 puntos en el mapa para cerrar el potrero.', 'error');
+      return;
+    }
+    const otros = this.potreros().filter(p => p.clave !== clave && p.puntos.length >= 3).map(p => p.puntos);
+    const r = await recortarPotrero(t, this.poligonoFinca(), otros);
+    if (!r) {
+      avisar('El dibujo quedó fuera de la finca o encima de otros potreros. Dibújelo de nuevo.', 'error');
+      return;
+    }
+    const ha = m2AHa(areaM2(r.puntos)) || 0.01;
+    this.potreros.set(this.potreros().map(p => (p.clave === clave ? { ...p, puntos: r.puntos, hectareas: ha } : p)));
+    this.dibujando.set(null);
+    this.trazo.set([]);
+    this.cambios.set(true);
+    this.dibujar();
+    if (r.piezas > 1) avisar(`El dibujo quedó partido en ${r.piezas} pedazos; se conservó el más grande (${ha} ha).`, 'info', 6000);
+    else if (r.recortado) avisar(`Se recortó lo que salía de la finca o pisaba otro potrero. Quedó en ${ha} ha.`, 'info', 5000);
+  }
+
+  async quitarDibujo(p: FilaPotrero): Promise<void> {
+    if (!(await confirmar(`¿Quitar el dibujo del potrero "${p.nombre || 'sin nombre'}"? Se conservan sus hectáreas.`, { aceptar: 'Quitar dibujo' }))) return;
+    this.potreros.set(this.potreros().map(x => (x.clave === p.clave ? { ...x, puntos: [] } : x)));
+    this.cambios.set(true);
+    this.dibujar();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Potreros y fuentes
+  // ---------------------------------------------------------------------------
 
   nombrePasto(id: number | null): PastoCatalogo | undefined {
     return this.catalogo().find(x => x.id === id);
   }
 
-  /** Pastos aún no usados en otras filas (más el de la fila actual). */
-  opcionesPasto(fila: FilaPasto): PastoCatalogo[] {
-    const usados = new Set(this.pastos().filter(p => p !== fila).map(p => p.id_pasto));
-    return this.catalogo().filter(c => !usados.has(c.id));
+  agregarPotrero(): void {
+    const n = this.potreros().length + 1;
+    let nombre = `Potrero ${n}`;
+    const usados = new Set(this.potreros().map(p => p.nombre.trim().toLowerCase()));
+    for (let i = n; usados.has(nombre.toLowerCase()); i++) nombre = `Potrero ${i + 1}`;
+    this.potreros.set([...this.potreros(), { id_potrero: null, nombre, id_pasto: null, hectareas: null, puntos: [], clave: this.siguienteClave++ }]);
+    this.cambios.set(true);
   }
 
-  agregarPasto(): void {
-    this.pastos.set([...this.pastos(), { id_pasto: null, hectareas: null }]);
+  async quitarPotrero(p: FilaPotrero): Promise<void> {
+    if (p.id_potrero && !(await confirmar(`¿Eliminar el potrero "${p.nombre}"? Se borra al guardar.`))) return;
+    if (this.dibujando() === p.clave) this.cancelarDibujo();
+    this.potreros.set(this.potreros().filter(x => x.clave !== p.clave));
     this.cambios.set(true);
+    this.dibujar();
   }
-  quitarPasto(i: number): void {
-    this.pastos.set(this.pastos().filter((_, j) => j !== i));
+
+  editarPotrero(p: FilaPotrero, campo: 'nombre' | 'id_pasto' | 'hectareas', valor: any): void {
+    this.potreros.set(this.potreros().map(x => (x.clave === p.clave ? { ...x, [campo]: valor } : x)));
     this.cambios.set(true);
+    if (campo === 'nombre') this.dibujar();
   }
-  editarPasto(i: number, campo: keyof FilaPasto, valor: any): void {
-    this.pastos.set(this.pastos().map((p, j) => (j === i ? { ...p, [campo]: valor } : p)));
-    this.cambios.set(true);
-  }
+
+  readonly porClave = (_: number, p: FilaPotrero): number => p.clave;
 
   agregarFuente(): void {
     this.fuentes.set([...this.fuentes(), { tipo: 'quebrada', nombre: '', permanente: true, latitud: null, longitud: null }]);
@@ -167,18 +364,31 @@ export class FincaPastosAguaComponent implements OnChanges {
   }
 
   async guardar(): Promise<void> {
-    if (this.pastos().some(p => !p.id_pasto || !(Number(p.hectareas) > 0))) {
-      this.error.set('Complete el tipo de pasto y las hectáreas (> 0) en todas las filas.');
+    if (this.dibujando() != null) {
+      this.error.set('Termine o cancele el dibujo del potrero antes de guardar.');
+      return;
+    }
+    if (this.potreros().some(p => !p.nombre.trim() || !p.id_pasto || !(Number(p.hectareas) > 0))) {
+      this.error.set('Cada potrero necesita nombre, tipo de pasto y hectáreas (> 0).');
+      return;
+    }
+    const limite = this.hectareasFinca();
+    if (limite && this.totalHectareas() > limite * 1.02) {
+      this.error.set(`Los potreros suman ${this.totalHectareas().toFixed(2)} ha y la finca mide ${limite} ha.`);
       return;
     }
     this.guardando.set(true);
     this.error.set('');
     this.exito.set('');
     try {
+      const potreros = this.potreros().map(p => ({
+        id_potrero: p.id_potrero, nombre: p.nombre.trim(), id_pasto: p.id_pasto,
+        hectareas: Number(p.hectareas), poligono: p.puntos.length >= 3 ? aGeoJSON(p.puntos) : null
+      }));
       const res = await fetch(`${environment.apiUrl}/manejo-hato/fincas/${this.idFinca}`, {
         method: 'PUT',
         headers: this.headers(),
-        body: JSON.stringify({ pastos: this.pastos(), fuentes: this.fuentes(), descanso_desde: this.descansoDesde() || null })
+        body: JSON.stringify({ potreros, fuentes: this.fuentes(), descanso_desde: this.descansoDesde() || null })
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo guardar.');

@@ -6,8 +6,8 @@
   <!-- Resumen -->
   <div class="pa-resumen">
     <div class="pa-kpi">
-      <span class="pa-label">Hectáreas de pasto</span>
-      <span class="pa-valor">{{ totalHectareas() | number:'1.0-2' }}<small *ngIf="tamano()"> / {{ tamano() }} ha</small></span>
+      <span class="pa-label">Hectáreas en potreros</span>
+      <span class="pa-valor">{{ totalHectareas() | number:'1.0-2' }}<small *ngIf="hectareasFinca()"> / {{ hectareasFinca() }} ha</small></span>
     </div>
     <div class="pa-kpi">
       <span class="pa-label">Capacidad (UA)</span>
@@ -31,28 +31,59 @@
     </div>
   </div>
 
-  <!-- Pastos -->
+  <!-- Potreros -->
   <section class="pa-bloque">
     <div class="pa-head">
-      <h4>🌿 Pastos</h4>
-      <button type="button" class="pa-add" *ngIf="!bloqueado()" (click)="agregarPasto()">+ Agregar pasto</button>
+      <h4>🌿 Potreros</h4>
+      <button type="button" class="pa-add" *ngIf="!bloqueado()" (click)="agregarPotrero()">+ Agregar potrero</button>
     </div>
-    <p class="pa-muted" *ngIf="pastos().length === 0">Sin pastos registrados. Sin este dato la finca no puede recibir hatos.</p>
-    <div class="pa-fila" *ngFor="let p of pastos(); let i = index; trackBy: porPosicion">
-      <select class="pa-input pa-grow" [ngModel]="p.id_pasto" (ngModelChange)="editarPasto(i, 'id_pasto', $event)"
+
+    <div class="pa-mapa-caja" [class.pa-dibujando]="dibujando() != null">
+      <div #mapa class="pa-mapa"></div>
+      <div class="pa-barra" *ngIf="dibujando() != null">
+        <span>Toque el mapa para marcar las esquinas del potrero ({{ trazo().length }} punto{{ trazo().length === 1 ? '' : 's' }}).</span>
+        <div class="pa-barra-btns">
+          <button type="button" (click)="deshacerPunto()" [disabled]="!trazo().length">↶ Deshacer</button>
+          <button type="button" (click)="cancelarDibujo()">Cancelar</button>
+          <button type="button" class="pa-ok-btn" (click)="terminarDibujo()" [disabled]="trazo().length < 3">✓ Terminar</button>
+        </div>
+      </div>
+    </div>
+    <p class="pa-muted" *ngIf="poligonoFinca().length < 3">
+      La finca no tiene su área dibujada (pestaña Mapa): los potreros se pueden dibujar, pero no se validará que queden dentro de la finca.
+    </p>
+    <p class="pa-muted" *ngIf="poligonoFinca().length >= 3 && !bloqueado()">
+      Lo que dibuje fuera de la finca o encima de otro potrero se recorta solo.
+    </p>
+
+    <p class="pa-muted" *ngIf="potreros().length === 0">Sin potreros registrados. Sin este dato la finca no puede recibir hatos.</p>
+    <div class="pa-fila" *ngFor="let p of potreros(); trackBy: porClave"
+         [class.pa-sel]="seleccionado() === p.clave" [style.border-left-color]="colorDe(p)">
+      <input class="pa-input pa-nombre" type="text" maxlength="80" placeholder="Nombre" [ngModel]="p.nombre"
+             (ngModelChange)="editarPotrero(p, 'nombre', $event)" [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()" />
+      <select class="pa-input pa-grow" [ngModel]="p.id_pasto" (ngModelChange)="editarPotrero(p, 'id_pasto', $event)"
               [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()">
         <option [ngValue]="null" disabled>Tipo de pasto...</option>
-        <option *ngFor="let c of opcionesPasto(p)" [ngValue]="c.id">{{ c.nombre }}</option>
+        <option *ngFor="let c of catalogo()" [ngValue]="c.id">{{ c.nombre }}</option>
       </select>
       <div class="pa-ha">
         <input class="pa-input" type="number" min="0" step="0.1" placeholder="ha" [ngModel]="p.hectareas"
-               (ngModelChange)="editarPasto(i, 'hectareas', $event)" [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()" />
+               (ngModelChange)="editarPotrero(p, 'hectareas', $event)" [ngModelOptions]="{ standalone: true }"
+               [disabled]="bloqueado() || p.puntos.length >= 3"
+               [title]="p.puntos.length >= 3 ? 'Calculado del dibujo' : ''" />
         <span>ha</span>
       </div>
+      <button type="button" class="pa-chip" *ngIf="p.puntos.length >= 3" (click)="seleccionar(p)" title="Ver en el mapa">📍 Ver</button>
+      <button type="button" class="pa-chip" *ngIf="!bloqueado()" (click)="empezarDibujo(p)" [disabled]="dibujando() != null">
+        ✏️ {{ p.puntos.length >= 3 ? 'Redibujar' : 'Dibujar' }}
+      </button>
+      <button type="button" class="pa-chip" *ngIf="!bloqueado() && p.puntos.length >= 3" (click)="quitarDibujo(p)" title="Quitar el dibujo">⌫</button>
+      <button type="button" class="ui-icon-btn h-rose" title="Eliminar potrero" *ngIf="!bloqueado()" (click)="quitarPotrero(p)">✕</button>
       <span class="pa-info" *ngIf="nombrePasto(p.id_pasto) as c">
         {{ c.carga_ua_ha }} UA/ha · {{ c.dias_descanso }} d descanso · calidad {{ calidadTexto(c.calidad) }}{{ c.apto_leche ? ' · lechería' : '' }}
+        · capacidad ≈ {{ c.carga_ua_ha * (p.hectareas || 0) | number:'1.0-1' }} UA
+        <ng-container *ngIf="p.puntos.length < 3"> · sin dibujar</ng-container>
       </span>
-      <button type="button" class="ui-icon-btn h-rose" title="Quitar" *ngIf="!bloqueado()" (click)="quitarPasto(i)">✕</button>
     </div>
   </section>
 
@@ -93,7 +124,7 @@
 
   <div class="pa-acciones" *ngIf="!bloqueado() || guardando()">
     <button type="button" class="ui-btn-brand" (click)="guardar()" [disabled]="guardando() || !cambios()">
-      {{ guardando() ? 'Guardando...' : 'Guardar pastos y agua' }}
+      {{ guardando() ? 'Guardando...' : 'Guardar potreros y agua' }}
     </button>
   </div>
   <p class="pa-muted" *ngIf="readOnly || !puedeEditar()">Modo lectura: solo el asociado propietario puede modificar estos datos.</p>
