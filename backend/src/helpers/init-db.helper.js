@@ -581,3 +581,28 @@ export const ensurePotreros = async () => {
     console.error('[DB Init] ❌ Error al asegurar la tabla de potreros:', error.message);
   }
 };
+
+/**
+ * Historial de ocupación de cada potrero (entradas y salidas de ganado).
+ * Un potrero tiene a lo sumo una ocupación abierta (fecha_salida NULL);
+ * el descanso cuenta desde la última fecha de salida.
+ */
+export const ensureOcupacionesPotrero = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.potrero_ocupaciones (
+        id bigserial PRIMARY KEY,
+        id_potrero bigint NOT NULL REFERENCES public.potreros(id_potrero) ON DELETE CASCADE,
+        fecha_entrada date NOT NULL,
+        fecha_salida date,
+        reses integer CHECK (reses IS NULL OR reses > 0),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        CHECK (fecha_salida IS NULL OR fecha_salida >= fecha_entrada)
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS potrero_ocupaciones_potrero_idx ON public.potrero_ocupaciones (id_potrero, fecha_entrada DESC)');
+    await query('CREATE UNIQUE INDEX IF NOT EXISTS potrero_ocupaciones_abierta_uq ON public.potrero_ocupaciones (id_potrero) WHERE fecha_salida IS NULL');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el historial de potreros:', error.message);
+  }
+};

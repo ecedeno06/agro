@@ -126,6 +126,21 @@ async function puedeVerFinca(req, idFinca) {
 // Pastos y agua por finca
 // ---------------------------------------------------------------------------
 
+/** Potrero con su pasto y su estado de ocupación (ocupación abierta o última salida). */
+const SELECT_POTRERO = `
+  SELECT p.id_potrero, p.id_finca, p.nombre, p.id_pasto, p.hectareas::float AS hectareas, p.poligono, p.color,
+         cp.nombre AS pasto, cp.carga_ua_ha::float AS carga_ua_ha, cp.dias_descanso, cp.calidad, cp.apto_leche,
+         to_char(ab.fecha_entrada, 'YYYY-MM-DD') AS ocupado_desde, ab.reses AS reses_ocupacion,
+         CASE WHEN ab.id IS NULL THEN to_char(ul.fecha_salida, 'YYYY-MM-DD') END AS descanso_desde
+  FROM public.potreros p
+  JOIN public.cat_pasto cp ON cp.id = p.id_pasto
+  LEFT JOIN public.potrero_ocupaciones ab ON ab.id_potrero = p.id_potrero AND ab.fecha_salida IS NULL
+  LEFT JOIN LATERAL (
+    SELECT o.fecha_salida FROM public.potrero_ocupaciones o
+    WHERE o.id_potrero = p.id_potrero AND o.fecha_salida IS NOT NULL
+    ORDER BY o.fecha_salida DESC, o.id DESC LIMIT 1
+  ) ul ON true`;
+
 async function leerManejoFinca(idFinca) {
   const [pastos, fuentes, finca, ocupacion, potreros] = await Promise.all([
     query(
@@ -153,10 +168,7 @@ async function leerManejoFinca(idFinca) {
       [idFinca, PARAMETROS.PESO_DEFECTO_KG, PARAMETROS.KG_POR_UA]
     ),
     query(
-      `SELECT p.id_potrero, p.nombre, p.id_pasto, p.hectareas::float AS hectareas, p.poligono, p.color,
-              cp.nombre AS pasto, cp.carga_ua_ha::float AS carga_ua_ha, cp.dias_descanso, cp.calidad, cp.apto_leche
-       FROM public.potreros p JOIN public.cat_pasto cp ON cp.id = p.id_pasto
-       WHERE p.id_finca = $1 ORDER BY p.nombre`,
+      `${SELECT_POTRERO} WHERE p.id_finca = $1 ORDER BY p.nombre`,
       [idFinca]
     )
   ]);
@@ -334,6 +346,7 @@ export const guardarManejoFinca = async (req, res, next) => {
         );
       }
       await tx('UPDATE public.fincas SET descanso_desde = $2 WHERE id_finca = $1', [id, descanso]);
+      await recalcularDescansoFinca(tx, id);
     });
 
     auditar(req, 'FINCA_PASTOS_AGUA', `Finca #${id}: ${potrerosOk.length} potrero(s), ${fuentesOk.length} fuente(s) hídrica(s)`);
@@ -765,6 +778,168 @@ export const getMovimientosRes = async (req, res, next) => {
       [idRes]
     );
     return res.status(200).json(r.rows);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Ocupación y descanso de potreros (registro manual de entradas y salidas)
+// ---------------------------------------------------------------------------
+
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const hoyISO = () => {
+  const d = new Date();
+  // Fecha local de Panamá (UTC-5), para no adelantar el día por la noche
+  return new Date(d.getTime() - 5 * 3600000).toISOString().slice(0, 10);
+};
+
+/**
+ * Si la finca tiene historial en sus potreros, su descanso se calcula solo:
+ * con algún potrero ocupado no está en descanso; si no, descansa desde la
+ * última salida. Sin historial se respeta la fecha manual.
+ */
+async function recalcularDescansoFinca(tx, idFinca) {
+  const r = await tx(
+    `SELECT COUNT(*) FILTER (WHERE o.fecha_salida IS NULL)::int AS abiertas,
+            to_char(MAX(o.fecha_salida), 'YYYY-MM-DD') AS ultima_salida,
+            COUNT(o.id)::int AS registros
+     FROM public.potreros p JOIN public.potrero_ocupaciones o ON o.id_potrero = p.id_potrero
+     WHERE p.id_finca = $1`,
+    [idFinca]
+  );
+  const { abiertas, ultima_salida: ultima, registros } = r.rows[0] || {};
+  if (!registros) return;
+  await tx('UPDATE public.fincas SET descanso_desde = $2 WHERE id_finca = $1', [idFinca, abiertas > 0 ? null : ultima]);
+}
+
+/** Potrero accesible para editar (asociado propietario o superadmin). */
+async function potreroEditable(req, idPotrero) {
+  const r = await query('SELECT id_potrero, id_finca, nombre FROM public.potreros WHERE id_potrero = $1', [idPotrero]);
+  const p = r.rows[0];
+  if (!p || !(await puedeEditarFinca(req, p.id_finca))) return null;
+  return p;
+}
+
+async function leerPotrero(idPotrero) {
+  const r = await query(`${SELECT_POTRERO} WHERE p.id_potrero = $1`, [idPotrero]);
+  return r.rows[0] || null;
+}
+
+function leerFecha(valor) {
+  const fecha = valor ? String(valor).slice(0, 10) : hoyISO();
+  if (!FECHA_RE.test(fecha) || Number.isNaN(Date.parse(fecha))) return { error: 'La fecha no es válida.' };
+  if (fecha > hoyISO()) return { error: 'La fecha no puede ser futura.' };
+  return { fecha };
+}
+
+/** POST /api/manejo-hato/potreros/:id/entrada  { fecha?, reses? } */
+export const registrarEntradaPotrero = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    const pot = id && (await potreroEditable(req, id));
+    if (!pot) return res.status(404).json({ message: 'Potrero no encontrado o sin permiso para modificarlo.' });
+    const f = leerFecha(req.body?.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    let reses = null;
+    if (req.body?.reses != null && req.body.reses !== '') {
+      reses = entero(req.body.reses);
+      if (!reses || reses > 100000) return res.status(400).json({ message: 'El número de reses debe ser mayor que 0.' });
+    }
+    const previa = await query(
+      `SELECT to_char(fecha_salida, 'YYYY-MM-DD') AS fecha_salida, fecha_salida IS NULL AS abierta FROM public.potrero_ocupaciones
+       WHERE id_potrero = $1 ORDER BY fecha_entrada DESC, id DESC LIMIT 1`,
+      [id]
+    );
+    const ultima = previa.rows[0];
+    if (ultima?.abierta) return res.status(409).json({ message: `El potrero "${pot.nombre}" ya está ocupado.` });
+    if (ultima?.fecha_salida && f.fecha < ultima.fecha_salida) {
+      return res.status(400).json({ message: 'La entrada no puede ser anterior a la última salida del potrero.' });
+    }
+    await withTransaction(async (tx) => {
+      await tx(
+        'INSERT INTO public.potrero_ocupaciones (id_potrero, fecha_entrada, reses, creado_por) VALUES ($1, $2, $3, $4)',
+        [id, f.fecha, reses, req.userId]
+      );
+      await recalcularDescansoFinca(tx, pot.id_finca);
+    });
+    auditar(req, 'POTRERO_ENTRADA', `Potrero #${id} (${pot.nombre}): entró ganado el ${f.fecha}${reses ? `, ${reses} res(es)` : ''}`);
+    return res.status(200).json({ message: `Ganado registrado en "${pot.nombre}".`, potrero: await leerPotrero(id) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /api/manejo-hato/potreros/:id/salida  { fecha? } */
+export const registrarSalidaPotrero = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    const pot = id && (await potreroEditable(req, id));
+    if (!pot) return res.status(404).json({ message: 'Potrero no encontrado o sin permiso para modificarlo.' });
+    const f = leerFecha(req.body?.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const abierta = await query(
+      `SELECT id, to_char(fecha_entrada, 'YYYY-MM-DD') AS entrada FROM public.potrero_ocupaciones
+       WHERE id_potrero = $1 AND fecha_salida IS NULL`,
+      [id]
+    );
+    const oc = abierta.rows[0];
+    if (!oc) return res.status(409).json({ message: `El potrero "${pot.nombre}" no tiene ganado registrado.` });
+    if (f.fecha < oc.entrada) return res.status(400).json({ message: `La salida no puede ser anterior a la entrada (${oc.entrada}).` });
+    await withTransaction(async (tx) => {
+      await tx('UPDATE public.potrero_ocupaciones SET fecha_salida = $2 WHERE id = $1', [oc.id, f.fecha]);
+      await recalcularDescansoFinca(tx, pot.id_finca);
+    });
+    auditar(req, 'POTRERO_SALIDA', `Potrero #${id} (${pot.nombre}): salió el ganado el ${f.fecha}`);
+    return res.status(200).json({ message: `"${pot.nombre}" quedó en descanso desde el ${f.fecha}.`, potrero: await leerPotrero(id) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** GET /api/manejo-hato/potreros/:id/ocupaciones — historial (últimos 50). */
+export const getOcupacionesPotrero = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    const r = id ? await query('SELECT id_finca FROM public.potreros WHERE id_potrero = $1', [id]) : { rows: [] };
+    if (!r.rows[0] || !(await puedeVerFinca(req, r.rows[0].id_finca))) return res.status(404).json({ message: 'Potrero no encontrado.' });
+    const h = await query(
+      `SELECT id, to_char(fecha_entrada, 'YYYY-MM-DD') AS fecha_entrada, to_char(fecha_salida, 'YYYY-MM-DD') AS fecha_salida, reses
+       FROM public.potrero_ocupaciones WHERE id_potrero = $1 ORDER BY fecha_entrada DESC, id DESC LIMIT 50`,
+      [id]
+    );
+    return res.status(200).json(h.rows);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * DELETE /api/manejo-hato/potreros/:id/ultimo — corrige un error: si la última
+ * ocupación está cerrada, reabre (quita la salida); si está abierta, la borra.
+ */
+export const deshacerUltimoPotrero = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    const pot = id && (await potreroEditable(req, id));
+    if (!pot) return res.status(404).json({ message: 'Potrero no encontrado o sin permiso para modificarlo.' });
+    const r = await query(
+      `SELECT id, fecha_salida IS NULL AS abierta FROM public.potrero_ocupaciones
+       WHERE id_potrero = $1 ORDER BY fecha_entrada DESC, id DESC LIMIT 1`,
+      [id]
+    );
+    const ult = r.rows[0];
+    if (!ult) return res.status(404).json({ message: 'El potrero no tiene registros que deshacer.' });
+    await withTransaction(async (tx) => {
+      if (ult.abierta) await tx('DELETE FROM public.potrero_ocupaciones WHERE id = $1', [ult.id]);
+      else await tx('UPDATE public.potrero_ocupaciones SET fecha_salida = NULL WHERE id = $1', [ult.id]);
+      await recalcularDescansoFinca(tx, pot.id_finca);
+    });
+    auditar(req, 'POTRERO_DESHACER', `Potrero #${id} (${pot.nombre}): se deshizo ${ult.abierta ? 'la entrada' : 'la salida'}`);
+    return res.status(200).json({
+      message: ult.abierta ? 'Se quitó la última entrada de ganado.' : 'Se quitó la última salida: el potrero vuelve a estar ocupado.',
+      potrero: await leerPotrero(id)
+    });
   } catch (error) {
     next(error);
   }

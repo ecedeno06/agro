@@ -51,6 +51,7 @@ import { FincaPastosAguaComponent } from '../finca-pastos-agua/finca-pastos-agua
 import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
 import { colorPotrero, leerPoligono as leerPoligonoGeo } from '../../core/geo/potreros-geo';
+import { estadoPotrero } from '../../core/geo/potrero-estado';
 
 @Component({
   selector: 'app-mis-fincas',
@@ -1038,7 +1039,7 @@ export class MisFincasComponent implements OnInit {
   // POTREROS EN EL MAPA (solo lectura) Y MAPA MAXIMIZADO
   // =========================================================
   @ViewChild('cajaMapa') cajaMapaRef?: ElementRef<HTMLDivElement>;
-  potrerosMapa = signal<{ nombre: string; hectareas: number; color: string }[]>([]);
+  potrerosMapa = signal<{ nombre: string; hectareas: number; color: string; estado: string }[]>([]);
   mapaMaximizado = signal(false);
   private capaPotreros: L.LayerGroup | null = null;
 
@@ -1052,16 +1053,17 @@ export class MisFincasComponent implements OnInit {
       if (!res.ok || !Array.isArray(data?.potreros) || this.selectedFinca()?.id_finca !== idFinca) return;
       const capa = this.capaPotreros;
       capa?.clearLayers();
-      const leyenda: { nombre: string; hectareas: number; color: string }[] = [];
+      const leyenda: { nombre: string; hectareas: number; color: string; estado: string }[] = [];
       data.potreros.forEach((p: any, i: number) => {
         const color = colorPotrero(p.color, i);
         const hectareas = Number(p.hectareas) || 0;
-        leyenda.push({ nombre: p.nombre, hectareas, color });
+        const estado = estadoPotrero(p, Number(p.dias_descanso) || 0, data.potreros.length).corto;
+        leyenda.push({ nombre: p.nombre, hectareas, color, estado });
         const puntos = leerPoligonoGeo(p.poligono);
         if (capa && puntos.length >= 3) {
           // No interactivo: los clics siguen moviendo el marcador o dibujando el área
           L.polygon(puntos, { color, weight: 3, fillColor: color, fillOpacity: 0.35, interactive: false })
-            .bindTooltip(`${p.nombre} · ${hectareas} ha`, { permanent: true, direction: 'center', className: 'mf-etiqueta-potrero' })
+            .bindTooltip(`${p.nombre} · ${hectareas} ha${estado ? " · " + estado : ""}`, { permanent: true, direction: 'center', className: 'mf-etiqueta-potrero' })
             .addTo(capa);
         }
       });

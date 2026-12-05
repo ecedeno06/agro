@@ -5,6 +5,7 @@ import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
 import { COLORES_POTRERO, PALETA_POTRERO, LatLng, colorPotrero, aGeoJSON, areaM2, leerPoligono, m2AHa, recortarPotrero } from '../../core/geo/potreros-geo';
 import { avisar, confirmar } from '../../core/avisos/avisos';
+import { EstadoPotrero, estadoPotrero, fechaCorta, hoyLocal } from '../../core/geo/potrero-estado';
 
 interface PastoCatalogo { id: number; nombre: string; carga_ua_ha: number; dias_descanso: number; calidad: number; apto_leche: boolean; }
 interface FilaPotrero {
@@ -16,9 +17,15 @@ interface FilaPotrero {
   puntos: LatLng[];
   /** Color de resalte en los mapas (#rrggbb). */
   color: string;
+  /** Ocupación (solo potreros guardados): fecha de entrada abierta o de la última salida. */
+  ocupado_desde: string | null;
+  descanso_desde: string | null;
+  reses_ocupacion: number | null;
   /** Identificador estable en pantalla (para trackBy). */
   clave: number;
 }
+interface FormOcupacion { clave: number; tipo: 'entrada' | 'salida'; fecha: string; reses: number | null; }
+interface FilaHistorial { id: number; fecha_entrada: string; fecha_salida: string | null; reses: number | null; }
 interface FilaFuente { tipo: string; nombre: string; permanente: boolean; latitud: number | null; longitud: number | null; }
 
 /**
@@ -74,6 +81,24 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   /** Potrero con la paleta de colores abierta. */
   paletaAbierta = signal<number | null>(null);
   readonly paleta = PALETA_POTRERO;
+  /** Formulario de entrada/salida de ganado abierto en una fila. */
+  formOcupacion = signal<FormOcupacion | null>(null);
+  registrando = signal(false);
+  /** Historial de ocupación abierto en una fila. */
+  historial = signal<{ clave: number; filas: FilaHistorial[]; cargando: boolean } | null>(null);
+  readonly fechaCorta = fechaCorta;
+
+  /**
+   * Descanso de la finca calculado de los potreros (si alguno tiene registros):
+   * con un potrero ocupado no está en descanso; si no, desde la última salida.
+   */
+  descansoAutomatico = computed<{ activo: boolean; desde: string | null; ocupados: number }>(() => {
+    const conRegistro = this.potreros().filter(p => p.ocupado_desde || p.descanso_desde);
+    if (!conRegistro.length) return { activo: false, desde: null, ocupados: 0 };
+    const ocupados = conRegistro.filter(p => p.ocupado_desde).length;
+    const desde = ocupados ? null : conRegistro.map(p => p.descanso_desde!).sort().pop() || null;
+    return { activo: true, desde, ocupados };
+  });
 
   bloqueado = computed(() => this.readOnly || !this.puedeEditar() || this.guardando());
 
@@ -196,8 +221,13 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   private aplicar(data: any): void {
     this.potreros.set((data.potreros || []).map((p: any, i: number) => ({
       id_potrero: Number(p.id_potrero), nombre: p.nombre || '', id_pasto: Number(p.id_pasto),
-      hectareas: Number(p.hectareas), puntos: leerPoligono(p.poligono), color: colorPotrero(p.color, i), clave: this.siguienteClave++
+      hectareas: Number(p.hectareas), puntos: leerPoligono(p.poligono), color: colorPotrero(p.color, i),
+      ocupado_desde: p.ocupado_desde || null, descanso_desde: p.descanso_desde || null,
+      reses_ocupacion: p.reses_ocupacion != null ? Number(p.reses_ocupacion) : null,
+      clave: this.siguienteClave++
     })));
+    this.formOcupacion.set(null);
+    this.historial.set(null);
     this.fuentes.set((data.fuentes || []).map((f: any) => ({
       tipo: f.tipo, nombre: f.nombre || '', permanente: f.permanente !== false,
       latitud: f.latitud != null ? Number(f.latitud) : null, longitud: f.longitud != null ? Number(f.longitud) : null
@@ -267,7 +297,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
       const color = this.colorDe(p);
       const sel = this.seleccionado() === p.clave;
       const capa = L.polygon(p.puntos, { color, weight: sel ? 4 : 3, fillColor: color, fillOpacity: sel ? 0.45 : 0.3 })
-        .bindTooltip(`${p.nombre || 'Potrero'} · ${p.hectareas ?? 0} ha`, { permanent: true, direction: 'center', className: 'pa-etiqueta' })
+        .bindTooltip(`${p.nombre || 'Potrero'} · ${p.hectareas ?? 0} ha${this.estado(p).corto ? ' · ' + this.estado(p).corto : ''}`, { permanent: true, direction: 'center', className: 'pa-etiqueta' })
         .addTo(this.capas);
       capa.on('click', (e: L.LeafletMouseEvent) => {
         if (this.dibujando() != null) return; // en dibujo, el clic agrega un punto (lo maneja el mapa)
@@ -364,7 +394,8 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     for (let i = n; usados.has(nombre.toLowerCase()); i++) nombre = `Potrero ${i + 1}`;
     const usadosColor = new Set(this.potreros().map(p => p.color));
     const color = COLORES_POTRERO.find(c => !usadosColor.has(c)) || COLORES_POTRERO[this.potreros().length % COLORES_POTRERO.length];
-    this.potreros.set([...this.potreros(), { id_potrero: null, nombre, id_pasto: null, hectareas: null, puntos: [], color, clave: this.siguienteClave++ }]);
+    this.potreros.set([...this.potreros(), { id_potrero: null, nombre, id_pasto: null, hectareas: null, puntos: [], color,
+      ocupado_desde: null, descanso_desde: null, reses_ocupacion: null, clave: this.siguienteClave++ }]);
     this.cambios.set(true);
   }
 
@@ -374,6 +405,97 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     this.potreros.set(this.potreros().filter(x => x.clave !== p.clave));
     this.cambios.set(true);
     this.dibujar();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ocupación y descanso por potrero
+  // ---------------------------------------------------------------------------
+
+  estado(p: FilaPotrero): EstadoPotrero {
+    return estadoPotrero(p, this.nombrePasto(p.id_pasto)?.dias_descanso ?? 0, this.potreros().length);
+  }
+
+  abrirOcupacion(p: FilaPotrero, tipo: 'entrada' | 'salida'): void {
+    this.historial.set(null);
+    this.formOcupacion.set({ clave: p.clave, tipo, fecha: hoyLocal(), reses: tipo === 'entrada' ? p.reses_ocupacion : null });
+  }
+
+  editarFormOcupacion(campo: 'fecha' | 'reses', valor: any): void {
+    const fo = this.formOcupacion();
+    if (fo) this.formOcupacion.set({ ...fo, [campo]: valor });
+  }
+
+  /** Actualiza el estado de ocupación de una fila con lo que devuelve el servidor. */
+  private aplicarOcupacion(clave: number, pot: any): void {
+    this.potreros.set(this.potreros().map(x => (x.clave === clave ? {
+      ...x,
+      ocupado_desde: pot?.ocupado_desde || null,
+      descanso_desde: pot?.descanso_desde || null,
+      reses_ocupacion: pot?.reses_ocupacion != null ? Number(pot.reses_ocupacion) : null
+    } : x)));
+    const auto = this.descansoAutomatico();
+    if (auto.activo) this.descansoDesde.set(auto.desde || '');
+    this.dibujar();
+  }
+
+  async registrarOcupacion(p: FilaPotrero): Promise<void> {
+    const fo = this.formOcupacion();
+    if (!fo || !p.id_potrero) return;
+    this.registrando.set(true);
+    try {
+      const body: any = { fecha: fo.fecha || hoyLocal() };
+      if (fo.tipo === 'entrada' && Number(fo.reses) > 0) body.reses = Math.round(Number(fo.reses));
+      const res = await fetch(`${environment.apiUrl}/manejo-hato/potreros/${p.id_potrero}/${fo.tipo}`, {
+        method: 'POST', headers: this.headers(), body: JSON.stringify(body)
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo registrar.');
+      this.aplicarOcupacion(p.clave, data.potrero);
+      this.formOcupacion.set(null);
+      avisar(data?.message || 'Registrado.', 'exito');
+    } catch (e: any) {
+      avisar(e.message || 'Error de conexión.', 'error');
+    } finally {
+      this.registrando.set(false);
+    }
+  }
+
+  async verHistorial(p: FilaPotrero): Promise<void> {
+    if (this.historial()?.clave === p.clave) { this.historial.set(null); return; }
+    if (!p.id_potrero) return;
+    this.formOcupacion.set(null);
+    this.historial.set({ clave: p.clave, filas: [], cargando: true });
+    try {
+      const res = await fetch(`${environment.apiUrl}/manejo-hato/potreros/${p.id_potrero}/ocupaciones`, { headers: this.headers(), cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo cargar el historial.');
+      if (this.historial()?.clave === p.clave) this.historial.set({ clave: p.clave, filas: data || [], cargando: false });
+    } catch (e: any) {
+      this.historial.set(null);
+      avisar(e.message || 'Error de conexión.', 'error');
+    }
+  }
+
+  /** Días entre dos fechas del historial (o hasta hoy si sigue abierta). */
+  diasRegistro(desde: string, hasta: string | null): number {
+    const h = hasta || hoyLocal();
+    return Math.max(0, Math.round((Date.parse(h + 'T00:00:00Z') - Date.parse(desde + 'T00:00:00Z')) / 86400000));
+  }
+
+  async deshacerUltimo(p: FilaPotrero): Promise<void> {
+    if (!p.id_potrero) return;
+    const quita = p.ocupado_desde ? 'la última entrada de ganado' : 'la última salida (el potrero vuelve a quedar ocupado)';
+    if (!(await confirmar(`¿Deshacer ${quita} del potrero "${p.nombre}"?`, { titulo: 'Deshacer registro', aceptar: 'Deshacer' }))) return;
+    try {
+      const res = await fetch(`${environment.apiUrl}/manejo-hato/potreros/${p.id_potrero}/ultimo`, { method: 'DELETE', headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo deshacer.');
+      this.aplicarOcupacion(p.clave, data.potrero);
+      this.historial.set(null);
+      avisar(data?.message || 'Listo.', 'exito');
+    } catch (e: any) {
+      avisar(e.message || 'Error de conexión.', 'error');
+    }
   }
 
   alternarPaleta(p: FilaPotrero): void {
@@ -445,7 +567,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
       const res = await fetch(`${environment.apiUrl}/manejo-hato/fincas/${this.idFinca}`, {
         method: 'PUT',
         headers: this.headers(),
-        body: JSON.stringify({ potreros, fuentes: this.fuentes(), descanso_desde: this.descansoDesde() || null })
+        body: JSON.stringify({ potreros, fuentes: this.fuentes(), descanso_desde: this.descansoAutomatico().activo ? null : this.descansoDesde() || null })
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo guardar.');

@@ -120,3 +120,33 @@
   &.activo { border-color: var(--brand-600); }
 }
 .pa-potrero .pa-paleta, .pa-potrero .pa-info { flex-basis: auto; }
+
+/* Ocupación y descanso por potrero */
+.pa-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-size: 0.75rem; }
+.pa-badge {
+  padding: 0.15rem 0.55rem; border-radius: 999px; font-weight: 700; font-size: 0.72rem;
+  background: var(--surface-color); border: 1px solid var(--border-color); color: var(--text-main);
+}
+.pa-estado[data-tipo='ocupado'] .pa-badge { background: rgba(217, 119, 6, 0.15); border-color: #d97706; color: #f59e0b; }
+.pa-estado[data-tipo='descanso'] .pa-badge { background: rgba(37, 99, 235, 0.12); border-color: #3b82f6; color: #60a5fa; }
+.pa-estado[data-tipo='listo'] .pa-badge { background: rgba(5, 150, 105, 0.15); border-color: #059669; color: #10b981; }
+.pa-estado .pa-badge.pa-badge-alerta { background: rgba(225, 29, 72, 0.15); border-color: #e11d48; color: #f43f5e; }
+.pa-barra-avance {
+  width: 6rem; height: 0.45rem; border-radius: 999px; background: var(--border-color); overflow: hidden;
+  i { display: block; height: 100%; background: #3b82f6; border-radius: 999px; }
+}
+.pa-form-ocup, .pa-historial {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.55rem 0.65rem; border-radius: 0.55rem;
+  background: var(--surface-color); border: 1px dashed var(--border-color); font-size: 0.75rem;
+  label { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text-muted); }
+  .pa-input { padding: 0.3rem 0.45rem; font-size: 0.78rem; }
+  .pa-num { width: 5rem; }
+}
+.pa-chip-ok { background: var(--brand-600); border-color: var(--brand-600); color: #fff; }
+.pa-chip.activo { border-color: var(--brand-600); }
+.pa-historial {
+  flex-direction: column; align-items: stretch;
+  table { width: 100%; border-collapse: collapse; font-size: 0.72rem; }
+  th { text-align: left; color: var(--text-muted); font-weight: 600; padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--border-color); }
+  td { padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--border-color); color: var(--text-main); }
+}

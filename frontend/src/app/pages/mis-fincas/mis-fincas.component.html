@@ -715,7 +715,7 @@
             <div class="mf-leyenda" *ngIf="potrerosMapa().length">
               <span class="mf-leyenda-titulo">Potreros</span>
               <span *ngFor="let p of potrerosMapa()" class="mf-leyenda-item">
-                <i [style.background]="p.color"></i>{{ p.nombre }} · {{ p.hectareas }} ha
+                <i [style.background]="p.color"></i>{{ p.nombre }} · {{ p.hectareas }} ha<ng-container *ngIf="p.estado"> · {{ p.estado }}</ng-container>
               </span>
             </div>
           </div>

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import {
   getManejoFinca, guardarManejoFinca, recomendarDestino, ejecutarMovimiento, getMovimientos,
-  registrarCostoMovimiento, getMovimientosRes
+  registrarCostoMovimiento, getMovimientosRes,
+  registrarEntradaPotrero, registrarSalidaPotrero, getOcupacionesPotrero, deshacerUltimoPotrero
 } from '../controllers/manejo-hato.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
@@ -17,5 +18,9 @@ router.get('/movimientos', getMovimientos);
 router.post('/movimientos', ejecutarMovimiento);
 router.put('/movimientos/:id/costo', registrarCostoMovimiento);
 router.get('/reses/:id/movimientos', getMovimientosRes);
+router.post('/potreros/:id/entrada', registrarEntradaPotrero);
+router.post('/potreros/:id/salida', registrarSalidaPotrero);
+router.get('/potreros/:id/ocupaciones', getOcupacionesPotrero);
+router.delete('/potreros/:id/ultimo', deshacerUltimoPotrero);
 
 export default router;

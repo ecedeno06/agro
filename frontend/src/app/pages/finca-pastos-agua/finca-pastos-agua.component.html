@@ -107,6 +107,75 @@
         · capacidad ≈ {{ c.carga_ua_ha * (p.hectareas || 0) | number:'1.0-1' }} UA
         <ng-container *ngIf="p.puntos.length < 3"> · sin dibujar</ng-container>
       </span>
+      <!-- Ocupación y descanso del potrero -->
+      <div class="pa-estado" *ngIf="estado(p) as e" [attr.data-tipo]="e.tipo">
+        <ng-container *ngIf="p.id_potrero; else sinGuardar">
+          <span class="pa-badge" *ngIf="e.tipo === 'ocupado'" [class.pa-badge-alerta]="e.excedido">
+            🐄 Ocupado hace {{ e.dias }} d<ng-container *ngIf="p.reses_ocupacion"> · {{ p.reses_ocupacion }} reses</ng-container>
+          </span>
+          <span class="pa-muted" *ngIf="e.tipo === 'ocupado' && e.sugerido">
+            {{ e.excedido ? '⚠️ pasó los' : 'sugerido ≤' }} {{ e.sugerido }} d para rotar {{ potreros().length }} potreros
+          </span>
+          <ng-container *ngIf="e.tipo === 'descanso'">
+            <span class="pa-badge">⏳ Descanso {{ e.dias }} de {{ e.requeridos }} d</span>
+            <span class="pa-barra-avance" [title]="e.avance + '%'"><i [style.width.%]="e.avance"></i></span>
+            <span class="pa-muted">listo el {{ fechaCorta(e.listoEl) }}</span>
+          </ng-container>
+          <span class="pa-badge" *ngIf="e.tipo === 'listo'">✅ Listo · descansó {{ e.dias }} d</span>
+          <span class="pa-muted" *ngIf="e.tipo === 'sin'">Sin registro de ganado</span>
+
+          <div class="pa-acciones-fila" *ngIf="!bloqueado()">
+            <button type="button" class="pa-chip" *ngIf="e.tipo !== 'ocupado'" (click)="abrirOcupacion(p, 'entrada')">🐄 Entró ganado</button>
+            <button type="button" class="pa-chip" *ngIf="e.tipo === 'ocupado'" (click)="abrirOcupacion(p, 'salida')">🚪 Salió ganado</button>
+            <button type="button" class="pa-chip" (click)="verHistorial(p)" [class.activo]="historial()?.clave === p.clave">🕘 Historial</button>
+          </div>
+          <div class="pa-acciones-fila" *ngIf="bloqueado()">
+            <button type="button" class="pa-chip" (click)="verHistorial(p)">🕘 Historial</button>
+          </div>
+        </ng-container>
+        <ng-template #sinGuardar><span class="pa-muted">Guarde el potrero para registrar entradas y salidas de ganado.</span></ng-template>
+      </div>
+
+      <!-- Formulario de entrada / salida -->
+      <div class="pa-form-ocup" *ngIf="formOcupacion()?.clave === p.clave && formOcupacion() as fo">
+        <strong>{{ fo.tipo === 'entrada' ? '🐄 Entrada de ganado' : '🚪 Salida de ganado' }}</strong>
+        <label>Fecha
+          <input class="pa-input" type="date" [max]="hoy" [ngModel]="fo.fecha" (ngModelChange)="editarFormOcupacion('fecha', $event)"
+                 [ngModelOptions]="{ standalone: true }" />
+        </label>
+        <label *ngIf="fo.tipo === 'entrada'">Reses (opcional)
+          <input class="pa-input pa-num" type="number" min="1" step="1" [ngModel]="fo.reses" (ngModelChange)="editarFormOcupacion('reses', $event)"
+                 [ngModelOptions]="{ standalone: true }" />
+        </label>
+        <span class="pa-muted" *ngIf="fo.tipo === 'salida'">El descanso empieza a contar desde esta fecha.</span>
+        <div class="pa-acciones-fila">
+          <button type="button" class="pa-chip" (click)="formOcupacion.set(null)" [disabled]="registrando()">Cancelar</button>
+          <button type="button" class="pa-chip pa-chip-ok" (click)="registrarOcupacion(p)" [disabled]="registrando() || !fo.fecha">
+            {{ registrando() ? 'Guardando...' : 'Registrar' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Historial -->
+      <div class="pa-historial" *ngIf="historial()?.clave === p.clave && historial() as h">
+        <p class="pa-muted" *ngIf="h.cargando">Cargando historial...</p>
+        <p class="pa-muted" *ngIf="!h.cargando && !h.filas.length">Sin registros todavía.</p>
+        <table *ngIf="!h.cargando && h.filas.length">
+          <thead><tr><th>Entrada</th><th>Salida</th><th>Días ocupado</th><th>Reses</th><th>Descanso siguiente</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let r of h.filas; let i = index">
+              <td>{{ fechaCorta(r.fecha_entrada) }}</td>
+              <td>{{ r.fecha_salida ? fechaCorta(r.fecha_salida) : 'ocupado' }}</td>
+              <td>{{ diasRegistro(r.fecha_entrada, r.fecha_salida) }}</td>
+              <td>{{ r.reses ?? '—' }}</td>
+              <td>{{ !r.fecha_salida ? '—' : diasRegistro(r.fecha_salida, i > 0 ? h.filas[i - 1].fecha_entrada : null) + ' d' + (i === 0 ? ' (en curso)' : '') }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="pa-acciones-fila" *ngIf="!bloqueado() && h.filas.length">
+          <button type="button" class="pa-chip pa-chip-borrar" (click)="deshacerUltimo(p)">↶ Deshacer último registro</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -135,13 +204,20 @@
   <!-- Descanso -->
   <section class="pa-bloque">
     <div class="pa-head"><h4>⏳ Descanso de la finca</h4></div>
-    <div class="pa-fila">
-      <label class="pa-muted" for="pa-descanso">Sin ganado desde</label>
-      <input id="pa-descanso" class="pa-input" type="date" [max]="hoy" [ngModel]="descansoDesde()"
-             (ngModelChange)="cambiarDescanso($event)" [ngModelOptions]="{ standalone: true }"
-             [disabled]="bloqueado() || resesActuales() > 0" />
-      <span class="pa-muted" *ngIf="resesActuales() > 0">La finca tiene reses: no está en descanso.</span>
-      <span class="pa-muted" *ngIf="resesActuales() === 0">Se actualiza solo al mover un hato fuera de la finca.</span>
+    <div class="pa-fila" *ngIf="descansoAutomatico() as auto">
+      <ng-container *ngIf="auto.activo">
+        <span class="pa-muted">Calculado de los potreros:</span>
+        <strong *ngIf="auto.ocupados">{{ auto.ocupados }} potrero{{ auto.ocupados === 1 ? '' : 's' }} con ganado — la finca no está en descanso.</strong>
+        <strong *ngIf="!auto.ocupados && auto.desde">Sin ganado desde el {{ fechaCorta(auto.desde) }}.</strong>
+      </ng-container>
+      <ng-container *ngIf="!auto.activo">
+        <label class="pa-muted" for="pa-descanso">Sin ganado desde</label>
+        <input id="pa-descanso" class="pa-input" type="date" [max]="hoy" [ngModel]="descansoDesde()"
+               (ngModelChange)="cambiarDescanso($event)" [ngModelOptions]="{ standalone: true }"
+               [disabled]="bloqueado() || resesActuales() > 0" />
+        <span class="pa-muted" *ngIf="resesActuales() > 0">La finca tiene reses: no está en descanso.</span>
+        <span class="pa-muted" *ngIf="resesActuales() === 0">Se actualiza solo al mover un hato o al registrar entradas y salidas en los potreros.</span>
+      </ng-container>
     </div>
   </section>
 
