@@ -782,16 +782,20 @@ export const ensureVentaProductos = async () => {
 /** Menú "Mis Ventas" (reporte de ventas): mismos permisos que Mis Reses. */
 export const ensureMenuVentas = async () => {
   try {
-    const menu = await asegurarMenu({ nombre: 'Mis Ventas', ruta: '/mis-ventas', icono: '💰', padreId: null });
-    await query(
-      `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
-       SELECT DISTINCT x.rol_id, $1::bigint, x.permiso_id
-       FROM public.rol_menu_permiso x
-       JOIN public.menus m ON m.id = x.menu_id
-       WHERE m.ruta = '/mis-reses'
-         AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso y WHERE y.menu_id = $1::bigint)`,
-      [menu.id]
-    );
+    // Mis Ventas y Mis Compras (reportes): mismos permisos que Mis Reses
+    const menuVentas = await asegurarMenu({ nombre: 'Mis Ventas', ruta: '/mis-ventas', icono: '💰', padreId: null });
+    const menuCompras = await asegurarMenu({ nombre: 'Mis Compras', ruta: '/mis-compras', icono: '🛒', padreId: null });
+    for (const menu of [menuVentas, menuCompras]) {
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT DISTINCT x.rol_id, $1::bigint, x.permiso_id
+         FROM public.rol_menu_permiso x
+         JOIN public.menus m ON m.id = x.menu_id
+         WHERE m.ruta = '/mis-reses'
+           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso y WHERE y.menu_id = $1::bigint)`,
+        [menu.id]
+      );
+    }
     // Ventas de reses ya registradas: su finca de origen (para filtrar por región)
     await query(`
       UPDATE public.ventas v SET id_finca = (

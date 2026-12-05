@@ -215,3 +215,52 @@ function tablaProductos(d: DatosVenta): Content {
     layout: lineasPdf,
   };
 }
+
+// -----------------------------------------------------------------------------
+// Comprobante ADJUNTO a la venta (se guarda en el servidor al registrarla y el
+// comprador lo ve en "Mis Compras").
+// -----------------------------------------------------------------------------
+
+function cabeceras(): Record<string, string> {
+  const token = localStorage.getItem('agro_session_token');
+  return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
+
+function blobADataUrl(b: Blob): Promise<string> {
+  return new Promise((resolver, rechazar) => {
+    const lector = new FileReader();
+    lector.onload = () => resolver(String(lector.result));
+    lector.onerror = () => rechazar(lector.error);
+    lector.readAsDataURL(b);
+  });
+}
+
+/** Genera el comprobante de la venta y lo adjunta en el servidor. Devuelve true si quedó adjunto. */
+export async function adjuntarComprobanteVenta(apiUrl: string, idVenta: number): Promise<boolean> {
+  try {
+    const res = await fetch(`${apiUrl}/ventas/${idVenta}`, { headers: cabeceras(), cache: 'no-store' });
+    const datos = await res.json().catch(() => null);
+    if (!res.ok || !datos) return false;
+    const dataUrl = (await blobADataUrl(await blobComprobanteVenta(datos as DatosVenta))).replace(/^data:[^;]*;/, 'data:application/pdf;');
+    const put = await fetch(`${apiUrl}/ventas/${idVenta}/comprobante`, { method: 'PUT', headers: cabeceras(), body: JSON.stringify({ comprobante: dataUrl }) });
+    return put.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Abre el comprobante adjunto; si la venta no lo tiene, lo genera en el momento. */
+export async function verComprobanteAdjunto(apiUrl: string, idVenta: number): Promise<void> {
+  const { abrirVisorPdf } = await import('./visor-pdf');
+  const res = await fetch(`${apiUrl}/ventas/${idVenta}/comprobante`, { headers: cabeceras(), cache: 'no-store' });
+  if (res.ok) {
+    const { comprobante } = await res.json();
+    const blob = await (await fetch(comprobante)).blob();
+    abrirVisorPdf({ titulo: `Comprobante adjunto ${numeroVenta(idVenta)}`, nombreArchivo: `Venta-${numeroVenta(idVenta)}.pdf`, blob });
+    return;
+  }
+  const r = await fetch(`${apiUrl}/ventas/${idVenta}`, { headers: cabeceras(), cache: 'no-store' });
+  const datos = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(datos?.message || 'No se pudo cargar el comprobante.');
+  await verComprobanteVenta(datos as DatosVenta);
+}

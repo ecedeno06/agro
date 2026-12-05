@@ -394,7 +394,7 @@ export const anularVenta = async (req, res, next) => {
         [id]
       );
       await tx(
-        `UPDATE public.ventas SET estado = 'anulada', saldo = 0, motivo_anulacion = $2, anulado_por = $3, anulado_en = now() WHERE id_venta = $1`,
+        `UPDATE public.ventas SET estado = 'anulada', saldo = 0, comprobante = NULL, motivo_anulacion = $2, anulado_por = $3, anulado_en = now() WHERE id_venta = $1`,
         [id, motivo, req.userId]
       );
     });

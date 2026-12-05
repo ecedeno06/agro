@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
-import { DatosVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { DatosVenta, adjuntarComprobanteVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 
 export interface ProductoFinca { id_finca_producto: number; producto: string; categoria: string | null; icono: string | null; unidad: string | null; precio: number; stock: number; activo: boolean; }
 interface Linea { id_finca_producto: number | null; cantidad: number | null; precio: number | null; }
@@ -295,6 +295,7 @@ export class ProductosVentaComponent implements OnChanges {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo registrar la venta.');
+      await adjuntarComprobanteVenta(environment.apiUrl, data.id_venta);
       this.panel.set(null);
       await Promise.all([this.cargarProductos(), this.cargarVentas()]);
       this.cambio.emit();

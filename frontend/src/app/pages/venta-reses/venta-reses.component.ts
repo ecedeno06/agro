@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
-import { DatosVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { DatosVenta, adjuntarComprobanteVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 
 export interface ResVenta {
   id_res: number;
@@ -222,6 +222,8 @@ export class VentaResesComponent implements OnInit {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo registrar la venta.');
+      // El comprobante queda adjunto a la venta (el comprador lo ve en Mis Compras)
+      await adjuntarComprobanteVenta(environment.apiUrl, data.id_venta);
       this.actualizado.emit();
       if (await confirmar(`${data.message}\n¿Ver el comprobante de venta?`, { titulo: 'Venta registrada', aceptar: 'Ver comprobante' })) {
         await this.descargarComprobante(data.id_venta);

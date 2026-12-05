@@ -3,6 +3,7 @@ import {
   getCompradores, previsualizarVenta, crearVenta, getVentas, getVenta, anularVenta
 } from '../controllers/ventas.controller.js';
 import { getReporteVentas } from '../controllers/reporte-ventas.controller.js';
+import { guardarComprobante, verComprobante } from '../controllers/comprobante-venta.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -17,5 +18,7 @@ router.post('/previsualizar', previsualizarVenta);
 router.post('/', crearVenta);
 router.get('/:id', getVenta);
 router.post('/:id/anular', anularVenta);
+router.get('/:id/comprobante', verComprobante);
+router.put('/:id/comprobante', guardarComprobante);
 
 export default router;
