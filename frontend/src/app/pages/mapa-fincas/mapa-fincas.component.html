@@ -30,6 +30,44 @@
           <option value="provincia">Provincia</option>
           <option value="estado">Estado</option>
           <option value="tamano">Tamaño (Hectáreas)</option>
+          <option value="produccion">Producción</option>
+          <option value="pasto">Tipo de pasto</option>
+          <option value="agua">Fuente de agua</option>
+          <option value="descanso">Potreros / descanso</option>
+        </select>
+      </div>
+
+      <div class="form-field" *ngIf="criterio() === 'produccion'">
+        <label>Producción</label>
+        <select [ngModel]="valorProduccion()" (ngModelChange)="valorProduccion.set($event)">
+          <option value="">-- Todas --</option>
+          <option value="__con">Con producción registrada</option>
+          <option value="__sin">Sin producción registrada</option>
+          <option *ngFor="let t of tiposProduccionDisponibles()" [value]="t">{{ t }}</option>
+        </select>
+      </div>
+
+      <div class="form-field" *ngIf="criterio() === 'pasto'">
+        <label>Tipo de pasto</label>
+        <select [ngModel]="valorPasto()" (ngModelChange)="valorPasto.set($event)">
+          <option value="">-- Todos --</option>
+          <option *ngFor="let p of pastosDisponibles()" [value]="p">{{ p }}</option>
+        </select>
+      </div>
+
+      <div class="form-field" *ngIf="criterio() === 'agua'">
+        <label>Fuente de agua</label>
+        <select [ngModel]="valorAgua()" (ngModelChange)="valorAgua.set($event)">
+          <option value="">-- Todas --</option>
+          <option *ngFor="let o of opcionesAgua" [value]="o.v">{{ o.t }}</option>
+        </select>
+      </div>
+
+      <div class="form-field" *ngIf="criterio() === 'descanso'">
+        <label>Potreros / descanso</label>
+        <select [ngModel]="valorDescanso()" (ngModelChange)="valorDescanso.set($event)">
+          <option value="">-- Todas --</option>
+          <option *ngFor="let o of opcionesDescanso" [value]="o.v">{{ o.t }}</option>
         </select>
       </div>
 

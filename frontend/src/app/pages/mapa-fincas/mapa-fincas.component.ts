@@ -9,6 +9,7 @@ import { estadoPotrero } from '../../core/geo/potrero-estado';
 type PotreroCapa = {
   id_potrero: number; id_finca: number; nombre: string; pasto: string; hectareas: number;
   color: string; puntos: [number, number][]; estado: string; dias_descanso: number;
+  tipoEstado: 'ocupado' | 'descanso' | 'listo' | 'sin';
 };
 type FuenteCapa = {
   id: number; id_finca: number; tipo: string; nombre: string | null; permanente: boolean;
@@ -41,7 +42,8 @@ type FincaMapa = {
   poligono?: [number, number][];
 };
 
-type Criterio = 'ninguno' | 'asociado' | 'tipo_produccion' | 'subproducto' | 'pais' | 'provincia' | 'estado' | 'tamano';
+type Criterio = 'ninguno' | 'asociado' | 'tipo_produccion' | 'subproducto' | 'pais' | 'provincia' | 'estado' | 'tamano'
+  | 'pasto' | 'agua' | 'descanso' | 'produccion';
 
 @Component({
   selector: 'app-mapa-fincas',
@@ -77,6 +79,26 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
   valorEstado = signal('');
   tamanoMin = signal<number | null>(null);
   tamanoMax = signal<number | null>(null);
+  valorPasto = signal('');
+  valorAgua = signal('');
+  valorDescanso = signal('');
+  valorProduccion = signal('');
+  /** Cambia cuando llegan potreros y fuentes (para recalcular los filtros). */
+  capasVersion = signal(0);
+
+  readonly opcionesAgua = [
+    { v: 'si', t: 'Con fuente de agua' },
+    { v: 'permanente', t: 'Con agua permanente' },
+    { v: 'solo_invierno', t: 'Solo agua de invierno' },
+    { v: 'no', t: 'Sin fuente de agua' }
+  ];
+  readonly opcionesDescanso = [
+    { v: 'ocupado', t: '🐄 Con ganado (algún potrero ocupado)' },
+    { v: 'descanso', t: '⏳ Con potreros en descanso' },
+    { v: 'listo', t: '✅ Con potreros listos para recibir ganado' },
+    { v: 'sin_registro', t: 'Potreros sin registro de ganado' },
+    { v: 'sin_potreros', t: 'Sin potreros' }
+  ];
 
   asociadosDisponibles = computed(() => {
     const nombres = this.fincas()
@@ -132,9 +154,61 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     return Array.from(new Set(nombres)).sort((a, b) => a.localeCompare(b));
   });
 
+  pastosDisponibles = computed(() => {
+    this.capasVersion();
+    const nombres = new Set<string>();
+    this.potrerosPorFinca.forEach(lista => lista.forEach(p => p.pasto && nombres.add(p.pasto)));
+    return Array.from(nombres).sort((a, b) => a.localeCompare(b));
+  });
+
+  /** Tipos de producción (sin las hectáreas) de una finca. */
+  private produccionesDe(f: FincaMapa): string[] {
+    return (f.nombre_tipo_produccion || '').split(',').map(s => s.replace(/\s*\([\d.]+\s*Ha\)/gi, '').trim()).filter(Boolean);
+  }
+
+  private cumpleDescanso(f: FincaMapa, valor: string): boolean {
+    const potreros = this.potrerosPorFinca.get(f.id_finca) || [];
+    if (valor === 'sin_potreros') return potreros.length === 0;
+    if (valor === 'sin_registro') return potreros.length > 0 && potreros.every(p => p.tipoEstado === 'sin');
+    return potreros.some(p => p.tipoEstado === valor);
+  }
+
+  private cumpleAgua(f: FincaMapa, valor: string): boolean {
+    const fuentes = this.fuentesPorFinca.get(f.id_finca) || [];
+    if (valor === 'si') return fuentes.length > 0;
+    if (valor === 'permanente') return fuentes.some(x => x.permanente);
+    if (valor === 'solo_invierno') return fuentes.length > 0 && fuentes.every(x => !x.permanente);
+    return fuentes.length === 0;
+  }
+
   fincasFiltradas = computed(() => {
     const list = this.fincas();
     const criterio = this.criterio();
+    this.capasVersion();
+
+    if (criterio === 'pasto') {
+      const valor = this.valorPasto();
+      if (!valor) return list;
+      return list.filter(f => (this.potrerosPorFinca.get(f.id_finca) || []).some(p => p.pasto === valor));
+    }
+
+    if (criterio === 'agua') {
+      const valor = this.valorAgua();
+      return valor ? list.filter(f => this.cumpleAgua(f, valor)) : list;
+    }
+
+    if (criterio === 'descanso') {
+      const valor = this.valorDescanso();
+      return valor ? list.filter(f => this.cumpleDescanso(f, valor)) : list;
+    }
+
+    if (criterio === 'produccion') {
+      const valor = this.valorProduccion();
+      if (!valor) return list;
+      if (valor === '__con') return list.filter(f => this.produccionesDe(f).length > 0);
+      if (valor === '__sin') return list.filter(f => this.produccionesDe(f).length === 0);
+      return list.filter(f => this.produccionesDe(f).includes(valor));
+    }
 
     if (criterio === 'asociado') {
       const valor = this.valorAsociado();
@@ -218,6 +292,10 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
       case 'provincia': return 'Provincia';
       case 'estado': return 'Estado';
       case 'tamano': return 'Tamaño (Hectáreas)';
+      case 'pasto': return 'Tipo de pasto';
+      case 'agua': return 'Fuente de agua';
+      case 'descanso': return 'Potreros / descanso';
+      case 'produccion': return 'Producción';
       default: return 'Sin filtro';
     }
   });
@@ -231,6 +309,16 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
       case 'provincia': return f.id_privincia || '-';
       case 'estado': return f.estado || '-';
       case 'tamano': return `${f.tamano} Ha`;
+      case 'pasto': return [...new Set((this.potrerosPorFinca.get(f.id_finca) || []).map(p => p.pasto))].join(', ') || '-';
+      case 'agua': {
+        const fu = this.fuentesPorFinca.get(f.id_finca) || [];
+        return fu.length ? fu.map(x => (TIPOS_FUENTE[x.tipo] || x.tipo) + (x.permanente ? '' : ' (invierno)')).join(', ') : 'Sin fuente';
+      }
+      case 'descanso': {
+        const ps = this.potrerosPorFinca.get(f.id_finca) || [];
+        return ps.length ? ps.map(p => `${p.nombre} ${p.estado || '(sin registro)'}`).join(', ') : 'Sin potreros';
+      }
+      case 'produccion': return this.produccionesDe(f).join(', ') || 'Sin producción';
       default: return '-';
     }
   }
@@ -266,7 +354,10 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
           id_potrero: Number(p.id_potrero), id_finca: idFinca, nombre: p.nombre, pasto: p.pasto,
           hectareas: Number(p.hectareas) || 0, color: colorPotrero(p.color, lista.length),
           puntos: leerPoligonoGeo(p.poligono), dias_descanso: Number(p.dias_descanso) || 0,
-          estado: estadoPotrero(p, Number(p.dias_descanso) || 0, conteo.get(idFinca) || 1).corto
+          ...(() => {
+            const e = estadoPotrero(p, Number(p.dias_descanso) || 0, conteo.get(idFinca) || 1);
+            return { estado: e.corto, tipoEstado: e.tipo };
+          })()
         });
         this.potrerosPorFinca.set(idFinca, lista);
       });
@@ -279,6 +370,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
         });
         this.fuentesPorFinca.set(idFinca, lista);
       });
+      this.capasVersion.update(v => v + 1);
       if (this.vistaInicializada) this.dibujarMarcadores(this.fincasConUbicacion());
     } catch { /* el mapa funciona sin las capas */ }
   }
@@ -444,6 +536,10 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     this.valorEstado.set('');
     this.tamanoMin.set(null);
     this.tamanoMax.set(null);
+    this.valorPasto.set('');
+    this.valorAgua.set('');
+    this.valorDescanso.set('');
+    this.valorProduccion.set('');
   }
 
   private dibujarMarcadores(fincas: FincaMapa[]): void {
