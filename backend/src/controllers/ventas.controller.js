@@ -203,12 +203,14 @@ export const crearVenta = async (req, res, next) => {
         `INSERT INTO public.ventas
            (fecha, id_vendedor, comprador_tipo, id_comprador, comprador_nombre, comprador_documento, comprador_telefono,
             modalidad, precio_kg, total_reses, total_kg, total_bruto, gastos, total_gastos, total_neto,
-            forma_pago, fecha_vencimiento, saldo, guia_movilizacion, notas, creado_por)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id_venta`,
+            forma_pago, fecha_vencimiento, saldo, guia_movilizacion, notas, creado_por, id_finca)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id_venta`,
         [fecha, carga.idVendedor, tipo, idComprador, compradorNombre, textoCorto(body.comprador_documento, 40),
          textoCorto(body.comprador_telefono, 30), calc.modalidad, calc.precioKg, calc.filas.length, calc.totalKg || null,
          calc.bruto, JSON.stringify(calc.gastos), calc.totalGastos, calc.neto, formaPago, vence,
-         formaPago === 'credito' ? calc.neto : 0, textoCorto(body.guia_movilizacion, 60), textoCorto(body.notas, 1000), req.userId]
+         formaPago === 'credito' ? calc.neto : 0, textoCorto(body.guia_movilizacion, 60), textoCorto(body.notas, 1000), req.userId,
+         // Finca de origen de la venta (para el reporte por región)
+         Number(carga.reses[0].id_finca)]
       );
       const id = ins.rows[0].id_venta;
       const porId = new Map(carga.reses.map(r => [Number(r.id_res), r]));

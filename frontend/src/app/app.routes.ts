@@ -19,6 +19,7 @@ export const routes: Routes = [
       { path: 'seguridad', loadComponent: () => import('./pages/seguridad/seguridad.component').then(m => m.SeguridadComponent) },
       { path: 'mis-fincas', loadComponent: () => import('./pages/mis-fincas/mis-fincas.component').then(m => m.MisFincasComponent) },
       { path: 'mis-reses', loadComponent: () => import('./pages/mis-reses/mis-reses.component').then(m => m.MisResesComponent) },
+      { path: 'mis-ventas', loadComponent: () => import('./pages/mis-ventas/mis-ventas.component').then(m => m.MisVentasComponent) },
       { path: 'mis-cuotas', loadComponent: () => import('./pages/mis-cuotas/mis-cuotas.component').then(m => m.MisCuotasComponent) },
       { path: 'tesoreria', loadComponent: () => import('./pages/tesoreria/tesoreria.component').then(m => m.TesoreriaComponent) },
       { path: 'tipo-suelos', loadComponent: () => import('./pages/tipo-suelos/tipo-suelos.component').then(m => m.TipoSuelosComponent) },

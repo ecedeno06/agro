@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getCompradores, previsualizarVenta, crearVenta, getVentas, getVenta, anularVenta
 } from '../controllers/ventas.controller.js';
+import { getReporteVentas } from '../controllers/reporte-ventas.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -11,6 +12,7 @@ router.use(authMiddleware);
 
 router.get('/', getVentas);
 router.get('/compradores', getCompradores);
+router.get('/reporte', getReporteVentas);
 router.post('/previsualizar', previsualizarVenta);
 router.post('/', crearVenta);
 router.get('/:id', getVenta);

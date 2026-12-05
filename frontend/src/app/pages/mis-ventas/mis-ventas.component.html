@@ -1,0 +1,227 @@
+<div class="mv animate-in">
+  <!-- Encabezado -->
+  <div class="page-header">
+    <div>
+      <h1>💰 Mis Ventas</h1>
+      <div class="desc">Ventas de reses y productos: totales, cobros pendientes, evolución por mes, por producto y por región.</div>
+    </div>
+    <div class="mv-head-acciones">
+      <button type="button" class="mv-btn" (click)="cargar()" [disabled]="cargando()" title="Volver a consultar">⟳ Actualizar</button>
+      <button type="button" class="mv-btn" (click)="exportar()" [disabled]="!lista().length" title="Exporta a CSV (Excel) las ventas del listado">⬇ Exportar CSV</button>
+    </div>
+  </div>
+
+  <div class="alert danger" *ngIf="error()">{{ error() }}</div>
+
+  <!-- Filtros -->
+  <div class="glass-card mv-filtros">
+    <label class="mv-campo"><span>Período</span>
+      <select [ngModel]="periodo()" (ngModelChange)="aplicarPeriodo($event)">
+        <option *ngFor="let p of periodos" [value]="p.v">{{ p.t }}</option>
+      </select></label>
+    <label class="mv-campo"><span>Desde</span>
+      <input type="date" [max]="hasta() || hoy" [ngModel]="desde()" (ngModelChange)="cambiarFechas('desde', $event)" /></label>
+    <label class="mv-campo"><span>Hasta</span>
+      <input type="date" [min]="desde()" [max]="hoy" [ngModel]="hasta()" (ngModelChange)="cambiarFechas('hasta', $event)" /></label>
+    <label class="mv-campo"><span>Tipo</span>
+      <select [ngModel]="fTipo()" (ngModelChange)="fTipo.set($event)">
+        <option value="">Todas</option><option value="reses">Reses</option><option value="productos">Productos</option>
+      </select></label>
+    <label class="mv-campo"><span>Producto</span>
+      <select [ngModel]="fProducto()" (ngModelChange)="fProducto.set($event)">
+        <option value="">Todos</option>
+        <option *ngFor="let p of productosDisponibles()" [value]="p">{{ p }}</option>
+      </select></label>
+    <label class="mv-campo"><span>Región</span>
+      <select [ngModel]="fRegion()" (ngModelChange)="fRegion.set($event)">
+        <option value="">Todas</option>
+        <option *ngFor="let r of regionesDisponibles()" [value]="r">{{ r }}</option>
+      </select></label>
+    <label class="mv-campo"><span>Pago</span>
+      <select [ngModel]="fPago()" (ngModelChange)="fPago.set($event)">
+        <option value="">Todos</option><option value="contado">Contado</option><option value="credito">Crédito</option>
+        <option value="pendiente">Por cobrar</option><option value="vencido">Crédito vencido</option>
+      </select></label>
+    <label class="mv-campo"><span>Estado</span>
+      <select [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)">
+        <option value="activa">Activas</option><option value="anulada">Anuladas</option><option value="">Todas</option>
+      </select></label>
+    <button type="button" class="mv-link" *ngIf="hayFiltros()" (click)="limpiar()">Limpiar filtros</button>
+  </div>
+
+  <!-- Pastillas: indicadores -->
+  <div class="mv-kpis">
+    <div class="mv-kpi mv-kpi-principal">
+      <span>Neto vendido</span><strong>B/. {{ dinero(kpis().neto) }}</strong>
+      <small>{{ kpis().ventas }} venta(s) · promedio B/. {{ dinero(kpis().promedio) }}</small>
+    </div>
+    <div class="mv-kpi">
+      <span>Reses vendidas</span><strong>{{ kpis().reses }}</strong>
+      <small>{{ kpis().kg | number:'1.0-0' }} kg{{ kpis().precioKg ? ' · B/. ' + dinero(kpis().precioKg) + '/kg' : '' }}</small>
+    </div>
+    <div class="mv-kpi">
+      <span>Ventas de productos</span><strong>{{ kpis().productos }}</strong>
+      <small>{{ fProducto() || 'todos los productos' }}</small>
+    </div>
+    <div class="mv-kpi" [class.mv-kpi-alerta]="kpis().pendiente > 0">
+      <span>Por cobrar</span><strong>B/. {{ dinero(kpis().pendiente) }}</strong>
+      <small *ngIf="kpis().vencido > 0" class="mv-vencido">⚠️ vencido B/. {{ dinero(kpis().vencido) }}</small>
+      <small *ngIf="!kpis().vencido">sin créditos vencidos</small>
+    </div>
+    <div class="mv-kpi" *ngIf="kpis().hayGanancia">
+      <span>Ganancia en reses</span>
+      <strong [class.mv-pos]="kpis().ganancia >= 0" [class.mv-neg]="kpis().ganancia < 0">B/. {{ dinero(kpis().ganancia) }}</strong>
+      <small>neto − (compra + gastos)</small>
+    </div>
+  </div>
+
+  <!-- Pastillas: filtros rápidos (estilo ISE) -->
+  <div class="mv-pastillas" *ngIf="pastillas().length">
+    <button type="button" *ngFor="let p of pastillas()" class="mv-pastilla {{ p.c }}" [class.elegida]="p.on" (click)="elegirPastilla(p.k)" [attr.aria-pressed]="p.on">
+      {{ p.t }}: <strong>{{ p.n }}</strong>
+    </button>
+  </div>
+
+  <!-- Gráficos -->
+  <div class="mv-graficos" *ngIf="!cargando() || ventas().length">
+    <!-- Por mes -->
+    <div class="glass-card mv-panel mv-panel-ancho">
+      <div class="mv-panel-titulo">
+        <h2>Ventas netas por mes</h2>
+        <span class="mv-sub">B/. · {{ fProducto() || 'todas las ventas' }}</span>
+      </div>
+      <div class="mv-svg-caja" *ngIf="graficoMes() as g">
+        <svg [attr.viewBox]="'0 0 ' + G.w + ' ' + G.h" class="mv-svg" role="img" aria-label="Ventas netas por mes">
+          <g *ngFor="let t of g.ticks">
+            <line [attr.x1]="G.izq" [attr.x2]="G.w - G.der" [attr.y1]="t.y" [attr.y2]="t.y" [class.mv-base]="t.valor === 0" class="mv-grid" />
+            <text [attr.x]="G.izq - 6" [attr.y]="t.y + 3" class="mv-eje" text-anchor="end">{{ corto(t.valor) }}</text>
+          </g>
+          <g *ngFor="let b of g.barras; let i = index">
+            <path *ngIf="b.h > 0" [attr.d]="b.d" class="mv-barra" [class.atenuada]="hover()?.grafico === 'mes' && hover()?.i !== i" />
+            <text *ngIf="i % g.saltoEtiqueta === 0" [attr.x]="b.x + b.w / 2" [attr.y]="G.h - G.abj + 14" class="mv-eje" text-anchor="middle">{{ b.etiqueta }}</text>
+            <text *ngIf="i === g.iMax" [attr.x]="b.x + b.w / 2" [attr.y]="b.y - 5" class="mv-valor" text-anchor="middle">{{ corto(b.valor) }}</text>
+            <!-- zona de mouse más grande que la barra -->
+            <rect [attr.x]="G.izq + i * g.paso" [attr.y]="G.arr" [attr.width]="g.paso" [attr.height]="G.h - G.arr - G.abj"
+                  class="mv-hit" (mouseenter)="hover.set({ grafico: 'mes', i: i })" (mouseleave)="hover.set(null)" />
+          </g>
+        </svg>
+        <div class="mv-tooltip" *ngIf="hover()?.grafico === 'mes' && g.barras[hover()!.i] as b"
+             [style.left.%]="((b.x + b.w / 2) / G.w) * 100" [style.top.%]="(b.y / G.h) * 100">
+          <strong>{{ porMes()[hover()!.i].k }}</strong><br />B/. {{ dinero(b.valor) }}
+        </div>
+      </div>
+      <p class="mv-sub" *ngIf="!kpis().ventas">No hay ventas con estos filtros.</p>
+    </div>
+
+    <!-- Por producto -->
+    <div class="glass-card mv-panel">
+      <div class="mv-panel-titulo"><h2>Por producto</h2><span class="mv-sub">neto · toque para filtrar</span></div>
+      <div class="mv-hbarras">
+        <button type="button" class="mv-hfila" *ngFor="let f of porProducto()" [class.activa]="fProducto() === f.etiqueta"
+                (click)="filtrarDesdeGrafico('producto', f.etiqueta)" [title]="f.etiqueta + ': B/. ' + dinero(f.valor)">
+          <span class="mv-hetiqueta">{{ f.etiqueta }}</span>
+          <span class="mv-hpista"><i [style.width.%]="f.pct"></i></span>
+          <span class="mv-hvalor">{{ dinero(f.valor) }}</span>
+        </button>
+        <p class="mv-sub" *ngIf="!porProducto().length">Sin datos.</p>
+      </div>
+    </div>
+
+    <!-- Por región -->
+    <div class="glass-card mv-panel">
+      <div class="mv-panel-titulo"><h2>Por región</h2><span class="mv-sub">provincia de la finca · toque para filtrar</span></div>
+      <div class="mv-hbarras">
+        <button type="button" class="mv-hfila" *ngFor="let f of porRegion()" [class.activa]="fRegion() === f.etiqueta"
+                (click)="filtrarDesdeGrafico('region', f.etiqueta)" [title]="f.etiqueta + ': B/. ' + dinero(f.valor)">
+          <span class="mv-hetiqueta">{{ f.etiqueta }}</span>
+          <span class="mv-hpista"><i [style.width.%]="f.pct"></i></span>
+          <span class="mv-hvalor">{{ dinero(f.valor) }}</span>
+        </button>
+        <p class="mv-sub" *ngIf="!porRegion().length">Sin datos.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Búsqueda y listado -->
+  <div class="mv-barra-busqueda">
+    <div class="mv-buscador">
+      <span>🔍</span>
+      <input type="search" placeholder="Buscar en cualquier columna: comprador, producto, región, V-000012…" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
+    </div>
+  </div>
+  <div class="mv-panel-titulo"><h2>Ventas ({{ lista().length }})</h2><span class="mv-sub" *ngIf="cargando()">Cargando…</span></div>
+  <div class="glass-card mv-tabla">
+    <table>
+      <thead>
+        <tr>
+          <th *ngFor="let c of columnas; trackBy: porClaveCol" (click)="ordenarPor(c.clave)" [class.num]="c.num" class="mv-ordenable">
+            {{ c.texto }} <span class="mv-orden">{{ iconoOrden(c.clave) }}</span>
+          </th>
+        </tr>
+        <tr class="mv-fila-filtros">
+          <th *ngFor="let c of columnas; trackBy: porClaveCol">
+            <input type="search" placeholder="Filtrar" [ngModel]="filtrosCol()[c.clave] || ''" (ngModelChange)="filtrarCol(c.clave, $event)" [attr.aria-label]="'Filtrar ' + c.texto" />
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <ng-container *ngFor="let v of lista()">
+          <tr class="mv-fila" [class.abierta]="abierta() === v.id_venta" [class.anulada]="v.estado === 'anulada'" (click)="alternar(v)">
+            <td>{{ v.fecha }}</td>
+            <td class="mv-mono">{{ numeroVenta(v.id_venta) }}</td>
+            <td><span class="mv-badge" [class.b-azul]="v.tipo === 'reses'" [class.b-teal]="v.tipo === 'productos'">{{ v.tipo === 'reses' ? '🐄 Reses' : '📦 Productos' }}</span></td>
+            <td>{{ v.comprador_nombre }}<small *ngIf="v.comprador_tipo === 'asociado'" class="mv-sub-linea">asociado</small></td>
+            <td class="mv-productos">{{ resumenItems(v) }}</td>
+            <td>{{ v.region }}<small *ngIf="v.nombre_finca" class="mv-sub-linea">{{ v.nombre_finca }}</small></td>
+            <td><span class="mv-pago" [class.vencido]="vencida(v)" [class.pendiente]="v.saldo > 0 && !vencida(v) && v.estado === 'activa'">{{ textoPago(v) }}</span></td>
+            <td class="num"><strong>{{ dinero(v.total_neto) }}</strong></td>
+            <td><span class="mv-badge" [class.b-rojo]="v.estado === 'anulada'" [class.b-verde]="v.estado === 'activa'">{{ v.estado === 'anulada' ? 'Anulada' : 'Activa' }}</span></td>
+          </tr>
+          <tr *ngIf="abierta() === v.id_venta" class="mv-detalle">
+            <td [attr.colspan]="columnas.length">
+              <div class="mv-detalle-caja">
+                <div class="mv-detalle-datos">
+                  <span>Vendedor: <strong>{{ v.nombre_vendedor }}</strong></span>
+                  <span *ngIf="v.tipo === 'reses'">Modalidad: <strong>{{ v.modalidad === 'kg' ? 'por kg (B/. ' + dinero(v.precio_kg || 0) + '/kg)' : 'por cabeza' }}</strong></span>
+                  <span>Total: <strong>B/. {{ dinero(v.total_bruto) }}</strong></span>
+                  <span>Gastos de venta: <strong>B/. {{ dinero(v.total_gastos) }}</strong></span>
+                  <span>Neto: <strong>B/. {{ dinero(v.total_neto) }}</strong></span>
+                  <span *ngIf="v.saldo > 0 && v.estado === 'activa'">Saldo: <strong class="mv-neg">B/. {{ dinero(v.saldo) }}</strong> (vence {{ v.fecha_vencimiento }})</span>
+                </div>
+                <table class="mv-items">
+                  <thead>
+                    <tr>
+                      <th>{{ v.tipo === 'reses' ? 'Res' : 'Producto' }}</th>
+                      <th class="num">{{ v.tipo === 'reses' ? 'Peso' : 'Cantidad' }}</th>
+                      <th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th>
+                      <ng-container *ngIf="v.tipo === 'reses'"><th class="num">Costo</th><th class="num">Ganancia</th></ng-container>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let i of v.items">
+                      <td>{{ i.descripcion }}<small *ngIf="i.tipo === 'res'" class="mv-sub-linea">{{ i.producto }}</small></td>
+                      <td class="num">{{ i.tipo === 'res' ? (i.peso ? (i.peso | number) + ' kg' : '—') : (i.cantidad | number:'1.0-2') + ' ' + (i.unidad || '') }}</td>
+                      <td class="num">{{ dinero(i.total) }}</td>
+                      <td class="num">{{ dinero(i.gasto) }}</td>
+                      <td class="num">{{ dinero(i.neto) }}</td>
+                      <ng-container *ngIf="v.tipo === 'reses'">
+                        <td class="num">{{ dinero(i.costo || 0) }}</td>
+                        <td class="num" [class.mv-pos]="(i.ganancia || 0) >= 0" [class.mv-neg]="(i.ganancia || 0) < 0">{{ dinero(i.ganancia || 0) }}</td>
+                      </ng-container>
+                    </tr>
+                  </tbody>
+                </table>
+                <div class="mv-detalle-acciones">
+                  <button type="button" class="mv-btn" (click)="$event.stopPropagation(); comprobante(v)">📄 Comprobante PDF</button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        </ng-container>
+        <tr *ngIf="!lista().length">
+          <td [attr.colspan]="columnas.length" class="mv-vacio">{{ cargando() ? 'Cargando ventas…' : 'No hay ventas con estos filtros.' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
