@@ -43,6 +43,9 @@ export interface ResumenCuenta {
   total_pagado: number;
   por_verificar: number;
   proximo: { anio: number; mes: number; vencimiento: string; monto: number } | null;
+  /** Último mes pagado sin huecos desde el inicio. */
+  cubierto_hasta?: { anio: number; mes: number } | null;
+  meses_adelantados?: number;
 }
 
 export interface EstadoCuenta {

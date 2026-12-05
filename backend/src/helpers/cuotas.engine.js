@@ -10,13 +10,17 @@
  *    cubrirse la cuota completa, se le suma un cargo por mora (fijo o %).
  *  - Los pagos APROBADOS se aplican en orden cronológico al mes más antiguo con
  *    saldo (primero su mora y cuota). Lo que sobra cubre meses futuros
- *    (adelanto, hasta HORIZONTE_MESES) y el resto queda como saldo a favor.
+ *    (adelanto). Se muestran al menos HORIZONTE_MESES; si un pago grande cubre
+ *    más, el horizonte se amplía hasta donde alcance (tope HORIZONTE_MAX_MESES)
+ *    y solo lo que exceda ese tope queda como saldo a favor.
  *
  * El estado se recalcula siempre a partir de los pagos: no hay aplicaciones
  * guardadas que puedan desincronizarse.
  */
 
 export const HORIZONTE_MESES = 12;
+/** Tope del adelanto visible: 50 años. */
+export const HORIZONTE_MAX_MESES = 600;
 
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
@@ -68,7 +72,20 @@ function calcularMora(config, cuota) {
  * @param {string} [p.hoy]
  * @param {object} [p.simulado]    Pago hipotético {monto, fecha_pago} para la vista previa
  */
-export function calcularEstadoCuenta({ inicio, configs, pagos, hoy = hoyIso(), simulado = null }) {
+export function calcularEstadoCuenta(args) {
+  let horizonte = HORIZONTE_MESES;
+  let r = calcularConHorizonte(args, horizonte);
+  // Pago adelantado mayor que el horizonte: se amplía hasta cubrirlo.
+  while (!r.sin_cuota && r.resumen.saldo_favor > 0 && horizonte < HORIZONTE_MAX_MESES) {
+    const cuota = r.meses[r.meses.length - 1]?.cuota || 0;
+    if (cuota <= 0) break;
+    horizonte = Math.min(HORIZONTE_MAX_MESES, horizonte + Math.ceil(r.resumen.saldo_favor / cuota) + 1);
+    r = calcularConHorizonte(args, horizonte);
+  }
+  return r;
+}
+
+function calcularConHorizonte({ inicio, configs, pagos, hoy = hoyIso(), simulado = null }, horizonte) {
   const cfgs = [...(configs || [])]
     .map(c => ({ ...c, vigente_desde: isoFecha(c.vigente_desde).slice(0, 7) + '-01' }))
     .sort((a, b) => a.vigente_desde.localeCompare(b.vigente_desde));
@@ -78,7 +95,7 @@ export function calcularEstadoCuenta({ inicio, configs, pagos, hoy = hoyIso(), s
     motivo,
     meses: [],
     pagos: [],
-    resumen: { deuda_vencida: 0, meses_vencidos: 0, mora_total: 0, mora_pendiente: 0, saldo_favor: 0, total_pagado: 0, proximo: null },
+    resumen: { deuda_vencida: 0, meses_vencidos: 0, mora_total: 0, mora_pendiente: 0, saldo_favor: 0, total_pagado: 0, proximo: null, cubierto_hasta: null, meses_adelantados: 0 },
     opciones: []
   });
   if (!inicio) return resultadoVacio('No tiene rol de asociado en este capítulo.');
@@ -89,7 +106,7 @@ export function calcularEstadoCuenta({ inicio, configs, pagos, hoy = hoyIso(), s
   const inicioIso = isoFecha(inicio);
   let [y, m] = inicioIso.split('-').map(Number);
   let [ly, lm] = [hy, hm];
-  for (let i = 0; i < HORIZONTE_MESES; i++) [ly, lm] = siguienteMes(ly, lm);
+  for (let i = 0; i < horizonte; i++) [ly, lm] = siguienteMes(ly, lm);
 
   const meses = [];
   while (y < ly || (y === ly && m <= lm)) {
@@ -182,6 +199,14 @@ export function calcularEstadoCuenta({ inicio, configs, pagos, hoy = hoyIso(), s
     delete x.fecha_mora;
   }
 
+  // Último mes de la racha pagada sin huecos desde el inicio, y meses adelantados.
+  let cubiertoHasta = null;
+  for (const x of meses) {
+    if (x.cuota > 0 && x.saldo > 0) break;
+    if (x.cuota > 0) cubiertoHasta = { anio: x.anio, mes: x.mes };
+  }
+  const mesesAdelantados = meses.filter(x => x.estado === 'adelantado').length;
+
   // 5. Atajos de pago
   const opciones = [];
   if (deudaVencida > 0) opciones.push({ clave: 'al_dia', etiqueta: 'Ponerme al día', monto: deudaVencida });
@@ -207,7 +232,9 @@ export function calcularEstadoCuenta({ inicio, configs, pagos, hoy = hoyIso(), s
       mora_pendiente: moraPendiente,
       saldo_favor: saldoFavor,
       total_pagado: totalPagado,
-      proximo
+      proximo,
+      cubierto_hasta: cubiertoHasta,
+      meses_adelantados: mesesAdelantados
     },
     opciones
   };
