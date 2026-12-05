@@ -153,7 +153,7 @@ async function leerManejoFinca(idFinca) {
       [idFinca, PARAMETROS.PESO_DEFECTO_KG, PARAMETROS.KG_POR_UA]
     ),
     query(
-      `SELECT p.id_potrero, p.nombre, p.id_pasto, p.hectareas::float AS hectareas, p.poligono,
+      `SELECT p.id_potrero, p.nombre, p.id_pasto, p.hectareas::float AS hectareas, p.poligono, p.color,
               cp.nombre AS pasto, cp.carga_ua_ha::float AS carga_ua_ha, cp.dias_descanso, cp.calidad, cp.apto_leche
        FROM public.potreros p JOIN public.cat_pasto cp ON cp.id = p.id_pasto
        WHERE p.id_finca = $1 ORDER BY p.nombre`,
@@ -216,6 +216,9 @@ async function validarPotreros(idFinca, potreros) {
     const idPotrero = entero(p.id_potrero);
     if (idPotrero && !idsExistentes.has(idPotrero)) return { error: `El potrero "${nombre}" no pertenece a esta finca.` };
 
+    const color = p.color == null || p.color === '' ? null : String(p.color).trim().toLowerCase();
+    if (color != null && !/^#[0-9a-f]{6}$/.test(color)) return { error: `El color del potrero "${nombre}" no es válido.` };
+
     let poligono = null;
     let anillo = null;
     let ha = Number(p.hectareas);
@@ -232,7 +235,7 @@ async function validarPotreros(idFinca, potreros) {
       if (ha <= 0) ha = 0.01;
     }
     if (!Number.isFinite(ha) || ha <= 0 || ha > 100000) return { error: `Las hectáreas del potrero "${nombre}" deben ser mayores que 0.` };
-    lista.push({ idPotrero, nombre, idPasto, ha: redondear(ha), poligono, anillo });
+    lista.push({ idPotrero, nombre, idPasto, ha: redondear(ha), poligono, anillo, color });
   }
 
   // Sin solapes entre potreros dibujados (tolerancia 1 % del menor)
@@ -256,7 +259,7 @@ async function validarPotreros(idFinca, potreros) {
   return { lista };
 }
 
-/** PUT /api/manejo-hato/fincas/:id  { potreros:[{id_potrero?,nombre,id_pasto,hectareas,poligono?}], fuentes:[...], descanso_desde } */
+/** PUT /api/manejo-hato/fincas/:id  { potreros:[{id_potrero?,nombre,id_pasto,hectareas,poligono?,color?}], fuentes:[...], descanso_desde } */
 export const guardarManejoFinca = async (req, res, next) => {
   try {
     const id = entero(req.params.id);
@@ -304,14 +307,14 @@ export const guardarManejoFinca = async (req, res, next) => {
       for (const p of potrerosOk) {
         if (p.idPotrero) {
           await tx(
-            `UPDATE public.potreros SET nombre = $3, id_pasto = $4, hectareas = $5, poligono = $6::json, actualizado_en = now()
+            `UPDATE public.potreros SET nombre = $3, id_pasto = $4, hectareas = $5, poligono = $6::json, color = $7, actualizado_en = now()
              WHERE id_potrero = $1 AND id_finca = $2`,
-            [p.idPotrero, id, p.nombre, p.idPasto, p.ha, p.poligono]
+            [p.idPotrero, id, p.nombre, p.idPasto, p.ha, p.poligono, p.color]
           );
         } else {
           await tx(
-            'INSERT INTO public.potreros (id_finca, nombre, id_pasto, hectareas, poligono) VALUES ($1, $2, $3, $4, $5::json)',
-            [id, p.nombre, p.idPasto, p.ha, p.poligono]
+            'INSERT INTO public.potreros (id_finca, nombre, id_pasto, hectareas, poligono, color) VALUES ($1, $2, $3, $4, $5::json, $6)',
+            [id, p.nombre, p.idPasto, p.ha, p.poligono, p.color]
           );
         }
       }

@@ -63,6 +63,8 @@
     <p class="pa-muted" *ngIf="potreros().length === 0">Sin potreros registrados. Sin este dato la finca no puede recibir hatos.</p>
     <div class="pa-fila" *ngFor="let p of potreros(); trackBy: porClave"
          [class.pa-sel]="seleccionado() === p.clave" [style.border-left-color]="colorDe(p)">
+      <button type="button" class="pa-color" [style.background]="p.color" (click)="alternarPaleta(p)" [disabled]="bloqueado()"
+              title="Color del potrero en el mapa" aria-label="Elegir color del potrero"></button>
       <input class="pa-input pa-nombre" type="text" maxlength="80" placeholder="Nombre" [ngModel]="p.nombre"
              (ngModelChange)="editarPotrero(p, 'nombre', $event)" [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()" />
       <select class="pa-input pa-grow" [ngModel]="p.id_pasto" (ngModelChange)="editarPotrero(p, 'id_pasto', $event)"
@@ -83,6 +85,15 @@
       </button>
       <button type="button" class="pa-chip" *ngIf="!bloqueado() && p.puntos.length >= 3" (click)="quitarDibujo(p)" title="Quitar el dibujo">⌫</button>
       <button type="button" class="ui-icon-btn h-rose" title="Eliminar potrero" *ngIf="!bloqueado()" (click)="quitarPotrero(p)">✕</button>
+      <div class="pa-paleta" *ngIf="paletaAbierta() === p.clave && !bloqueado()">
+        <span class="pa-muted">Color en el mapa:</span>
+        <button type="button" *ngFor="let c of paleta" class="pa-color" [class.activo]="p.color === c.color"
+                [style.background]="c.color" [title]="c.nombre" [attr.aria-label]="c.nombre" (click)="elegirColor(p, c.color)"></button>
+        <label class="pa-otro" title="Otro color">
+          Otro <input type="color" [value]="p.color" (change)="elegirColor(p, $any($event.target).value)" />
+        </label>
+        <button type="button" class="pa-chip" (click)="paletaAbierta.set(null)">Listo</button>
+      </div>
       <span class="pa-info" *ngIf="nombrePasto(p.id_pasto) as c">
         {{ c.carga_ua_ha }} UA/ha · {{ c.dias_descanso }} d descanso · calidad {{ calidadTexto(c.calidad) }}{{ c.apto_leche ? ' · lechería' : '' }}
         · capacidad ≈ {{ c.carga_ua_ha * (p.hectareas || 0) | number:'1.0-1' }} UA

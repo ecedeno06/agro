@@ -1,7 +1,23 @@
 import type { MultiPolygon, Polygon, Ring } from 'polygon-clipping';
 
-/** Colores de los potreros en los mapas (mismo orden en todas las pantallas). */
-export const COLORES_POTRERO = ['#16a34a', '#2563eb', '#d97706', '#9333ea', '#0891b2', '#dc2626', '#65a30d', '#db2777', '#4f46e5', '#ca8a04'];
+/** Paleta de colores de potreros: tonos que resaltan sobre la imagen satelital (verde). */
+export const PALETA_POTRERO: { color: string; nombre: string }[] = [
+  { color: '#facc15', nombre: 'Amarillo' },
+  { color: '#f97316', nombre: 'Naranja' },
+  { color: '#ef4444', nombre: 'Rojo' },
+  { color: '#ec4899', nombre: 'Rosado' },
+  { color: '#a855f7', nombre: 'Morado' },
+  { color: '#3b82f6', nombre: 'Azul' },
+  { color: '#22d3ee', nombre: 'Celeste' },
+  { color: '#ffffff', nombre: 'Blanco' },
+  { color: '#a3e635', nombre: 'Lima' },
+  { color: '#92400e', nombre: 'Café' }
+];
+export const COLORES_POTRERO = PALETA_POTRERO.map(c => c.color);
+
+/** Color del potrero: el elegido, o uno de la paleta según su posición. */
+export const colorPotrero = (color: string | null | undefined, indice: number): string =>
+  color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : COLORES_POTRERO[Math.max(0, indice) % COLORES_POTRERO.length];
 
 /** Punto en el mapa como lo usa Leaflet: [lat, lng]. */
 export type LatLng = [number, number];

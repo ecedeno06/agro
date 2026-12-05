@@ -50,7 +50,7 @@ import { FincaProduccionComponent } from '../finca-produccion/finca-produccion.c
 import { FincaPastosAguaComponent } from '../finca-pastos-agua/finca-pastos-agua.component';
 import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
-import { COLORES_POTRERO, leerPoligono as leerPoligonoGeo } from '../../core/geo/potreros-geo';
+import { colorPotrero, leerPoligono as leerPoligonoGeo } from '../../core/geo/potreros-geo';
 
 @Component({
   selector: 'app-mis-fincas',
@@ -1054,13 +1054,13 @@ export class MisFincasComponent implements OnInit {
       capa?.clearLayers();
       const leyenda: { nombre: string; hectareas: number; color: string }[] = [];
       data.potreros.forEach((p: any, i: number) => {
-        const color = COLORES_POTRERO[i % COLORES_POTRERO.length];
+        const color = colorPotrero(p.color, i);
         const hectareas = Number(p.hectareas) || 0;
         leyenda.push({ nombre: p.nombre, hectareas, color });
         const puntos = leerPoligonoGeo(p.poligono);
         if (capa && puntos.length >= 3) {
           // No interactivo: los clics siguen moviendo el marcador o dibujando el área
-          L.polygon(puntos, { color, weight: 2, fillColor: color, fillOpacity: 0.35, interactive: false })
+          L.polygon(puntos, { color, weight: 3, fillColor: color, fillOpacity: 0.35, interactive: false })
             .bindTooltip(`${p.nombre} · ${hectareas} ha`, { permanent: true, direction: 'center', className: 'mf-etiqueta-potrero' })
             .addTo(capa);
         }

@@ -567,6 +567,8 @@ export const ensurePotreros = async () => {
         actualizado_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS potreros_id_finca_idx ON public.potreros (id_finca)');
+    // Color de resalte en los mapas (#rrggbb); null = color automático
+    await query('ALTER TABLE public.potreros ADD COLUMN IF NOT EXISTS color varchar(7)');
     await query('CREATE UNIQUE INDEX IF NOT EXISTS potreros_finca_nombre_uq ON public.potreros (id_finca, lower(nombre))');
     const r = await query(`
       INSERT INTO public.potreros (id_finca, nombre, id_pasto, hectareas)

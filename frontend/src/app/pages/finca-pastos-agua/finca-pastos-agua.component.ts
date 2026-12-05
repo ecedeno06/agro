@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
-import { COLORES_POTRERO, LatLng, aGeoJSON, areaM2, leerPoligono, m2AHa, recortarPotrero } from '../../core/geo/potreros-geo';
+import { COLORES_POTRERO, PALETA_POTRERO, LatLng, colorPotrero, aGeoJSON, areaM2, leerPoligono, m2AHa, recortarPotrero } from '../../core/geo/potreros-geo';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 
 interface PastoCatalogo { id: number; nombre: string; carga_ua_ha: number; dias_descanso: number; calidad: number; apto_leche: boolean; }
@@ -14,7 +14,9 @@ interface FilaPotrero {
   hectareas: number | null;
   /** Polígono dibujado [lat, lng]; vacío si el potrero no está dibujado. */
   puntos: LatLng[];
-  /** Identificador estable en pantalla (para trackBy y colores). */
+  /** Color de resalte en los mapas (#rrggbb). */
+  color: string;
+  /** Identificador estable en pantalla (para trackBy). */
   clave: number;
 }
 interface FilaFuente { tipo: string; nombre: string; permanente: boolean; latitud: number | null; longitud: number | null; }
@@ -69,6 +71,9 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   trazo = signal<LatLng[]>([]);
   /** Mapa a pantalla completa. */
   maximizado = signal(false);
+  /** Potrero con la paleta de colores abierta. */
+  paletaAbierta = signal<number | null>(null);
+  readonly paleta = PALETA_POTRERO;
 
   bloqueado = computed(() => this.readOnly || !this.puedeEditar() || this.guardando());
 
@@ -189,9 +194,9 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   }
 
   private aplicar(data: any): void {
-    this.potreros.set((data.potreros || []).map((p: any) => ({
+    this.potreros.set((data.potreros || []).map((p: any, i: number) => ({
       id_potrero: Number(p.id_potrero), nombre: p.nombre || '', id_pasto: Number(p.id_pasto),
-      hectareas: Number(p.hectareas), puntos: leerPoligono(p.poligono), clave: this.siguienteClave++
+      hectareas: Number(p.hectareas), puntos: leerPoligono(p.poligono), color: colorPotrero(p.color, i), clave: this.siguienteClave++
     })));
     this.fuentes.set((data.fuentes || []).map((f: any) => ({
       tipo: f.tipo, nombre: f.nombre || '', permanente: f.permanente !== false,
@@ -245,8 +250,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   }
 
   colorDe(p: FilaPotrero): string {
-    const i = this.potreros().indexOf(p);
-    return COLORES_POTRERO[(i < 0 ? 0 : i) % COLORES_POTRERO.length];
+    return p.color;
   }
 
   /** Redibuja la finca, los potreros y el trazo en curso. */
@@ -262,7 +266,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
       if (p.puntos.length < 3 || p.clave === editando) continue;
       const color = this.colorDe(p);
       const sel = this.seleccionado() === p.clave;
-      const capa = L.polygon(p.puntos, { color, weight: sel ? 4 : 2, fillColor: color, fillOpacity: sel ? 0.45 : 0.3 })
+      const capa = L.polygon(p.puntos, { color, weight: sel ? 4 : 3, fillColor: color, fillOpacity: sel ? 0.45 : 0.3 })
         .bindTooltip(`${p.nombre || 'Potrero'} · ${p.hectareas ?? 0} ha`, { permanent: true, direction: 'center', className: 'pa-etiqueta' })
         .addTo(this.capas);
       capa.on('click', (e: L.LeafletMouseEvent) => {
@@ -273,9 +277,10 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     }
     const t = this.trazo();
     if (editando != null && t.length) {
-      if (t.length >= 3) L.polygon(t, { color: '#facc15', weight: 2, dashArray: '5 5', fillOpacity: 0.15, interactive: false }).addTo(this.capas);
-      else L.polyline(t, { color: '#facc15', weight: 2, dashArray: '5 5', interactive: false }).addTo(this.capas);
-      t.forEach(pt => L.circleMarker(pt, { radius: 5, color: '#facc15', fillColor: '#fff', fillOpacity: 1, weight: 2, interactive: false }).addTo(this.capas!));
+      const ct = this.potreros().find(p => p.clave === editando)?.color || '#facc15';
+      if (t.length >= 3) L.polygon(t, { color: ct, weight: 3, dashArray: '5 5', fillColor: ct, fillOpacity: 0.2, interactive: false }).addTo(this.capas);
+      else L.polyline(t, { color: ct, weight: 3, dashArray: '5 5', interactive: false }).addTo(this.capas);
+      t.forEach(pt => L.circleMarker(pt, { radius: 5, color: ct, fillColor: '#fff', fillOpacity: 1, weight: 2, interactive: false }).addTo(this.capas!));
     }
   }
 
@@ -357,7 +362,9 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     let nombre = `Potrero ${n}`;
     const usados = new Set(this.potreros().map(p => p.nombre.trim().toLowerCase()));
     for (let i = n; usados.has(nombre.toLowerCase()); i++) nombre = `Potrero ${i + 1}`;
-    this.potreros.set([...this.potreros(), { id_potrero: null, nombre, id_pasto: null, hectareas: null, puntos: [], clave: this.siguienteClave++ }]);
+    const usadosColor = new Set(this.potreros().map(p => p.color));
+    const color = COLORES_POTRERO.find(c => !usadosColor.has(c)) || COLORES_POTRERO[this.potreros().length % COLORES_POTRERO.length];
+    this.potreros.set([...this.potreros(), { id_potrero: null, nombre, id_pasto: null, hectareas: null, puntos: [], color, clave: this.siguienteClave++ }]);
     this.cambios.set(true);
   }
 
@@ -365,6 +372,17 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     if (p.id_potrero && !(await confirmar(`¿Eliminar el potrero "${p.nombre}"? Se borra al guardar.`))) return;
     if (this.dibujando() === p.clave) this.cancelarDibujo();
     this.potreros.set(this.potreros().filter(x => x.clave !== p.clave));
+    this.cambios.set(true);
+    this.dibujar();
+  }
+
+  alternarPaleta(p: FilaPotrero): void {
+    this.paletaAbierta.set(this.paletaAbierta() === p.clave ? null : p.clave);
+  }
+
+  elegirColor(p: FilaPotrero, color: string): void {
+    if (!/^#[0-9a-fA-F]{6}$/.test(color || '')) return;
+    this.potreros.set(this.potreros().map(x => (x.clave === p.clave ? { ...x, color: color.toLowerCase() } : x)));
     this.cambios.set(true);
     this.dibujar();
   }
@@ -422,7 +440,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     try {
       const potreros = this.potreros().map(p => ({
         id_potrero: p.id_potrero, nombre: p.nombre.trim(), id_pasto: p.id_pasto,
-        hectareas: Number(p.hectareas), poligono: p.puntos.length >= 3 ? aGeoJSON(p.puntos) : null
+        hectareas: Number(p.hectareas), poligono: p.puntos.length >= 3 ? aGeoJSON(p.puntos) : null, color: p.color
       }));
       const res = await fetch(`${environment.apiUrl}/manejo-hato/fincas/${this.idFinca}`, {
         method: 'PUT',
