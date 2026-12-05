@@ -119,6 +119,8 @@ export class TesoreriaComponent implements OnInit {
   mesesSel = computed(() => (this.estadoSel()?.meses || []).filter(m => m.anio === this.anioSel()));
   // registrar pago recibido
   rpMonto = signal<number | null>(null);
+  /** Monto propuesto al abrir el pago: lo que el asociado debe (vencido + mora). */
+  rpSugerido = signal<{ total: number; deuda: number; mora: number; meses: number } | null>(null);
   rpMetodo = signal('efectivo');
   rpFecha = signal(new Date().toISOString().slice(0, 10));
   rpReferencia = signal('');
@@ -370,6 +372,7 @@ export class TesoreriaComponent implements OnInit {
     this.estadoSel.set(null);
     this.errorPanel.set('');
     this.rpMonto.set(null);
+    this.rpSugerido.set(null);
     this.rpMetodo.set('efectivo');
     this.rpFecha.set(this.hoy);
     this.rpReferencia.set('');
@@ -384,6 +387,12 @@ export class TesoreriaComponent implements OnInit {
       const data = await this.pedir<EstadoCuenta>(`${this.api}/asociados/${idUsuario}/estado${this.q()}`);
       if (this.asociadoSel()?.id_usuario !== idUsuario) return;
       this.estadoSel.set(data);
+      // Si es moroso, el monto del pago se precarga con lo que debe (vencido + mora); se puede cambiar
+      const deuda = Number(data.resumen?.deuda_vencida || 0);
+      const mora = Number(data.resumen?.mora_total || 0);
+      const total = Math.round((deuda + mora) * 100) / 100;
+      this.rpSugerido.set(total > 0 ? { total, deuda, mora, meses: Number(data.resumen?.meses_vencidos || 0) } : null);
+      if (total > 0 && this.rpMonto() == null) this.rpMonto.set(total);
       const anios = this.aniosSel();
       if (!anios.includes(this.anioSel())) this.anioSel.set(anios.includes(new Date().getFullYear()) ? new Date().getFullYear() : anios[0]);
     } catch (e: any) {

@@ -347,6 +347,10 @@
             <div class="ts-grid">
               <label class="mc-field"><span>Monto *</span>
                 <input type="text" appMonto placeholder="0.00" [ngModel]="rpMonto()" (ngModelChange)="rpMonto.set($event)" [disabled]="procesando()" />
+                <small class="ts-sugerido" *ngIf="rpSugerido() as s">
+                  Adeudado: {{ s.deuda | number:'1.2-2' }} ({{ s.meses }} mes{{ s.meses === 1 ? '' : 'es' }} vencido{{ s.meses === 1 ? '' : 's' }}){{ s.mora ? ' + mora ' + (s.mora | number:'1.2-2') : '' }}
+                  <button type="button" *ngIf="rpMonto() !== s.total" (click)="rpMonto.set(s.total)">usar {{ s.total | number:'1.2-2' }}</button>
+                </small>
               </label>
               <label class="mc-field"><span>Método *</span>
                 <select [ngModel]="rpMetodo()" (ngModelChange)="rpMetodo.set($event)" [disabled]="procesando()">

@@ -68,3 +68,9 @@
   &:hover:not(:disabled) { background: rgba(var(--primary-rgb), 0.12); }
   &:disabled { opacity: 0.6; cursor: wait; }
 }
+
+/* Monto precargado con lo adeudado */
+.ts-sugerido {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.3rem; font-size: 0.72rem; color: #f59e0b; font-weight: 600;
+  button { border: none; background: none; padding: 0; color: var(--brand-600); text-decoration: underline; cursor: pointer; font: inherit; }
+}
