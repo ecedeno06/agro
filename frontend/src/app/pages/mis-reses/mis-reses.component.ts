@@ -232,6 +232,18 @@ export class MisResesComponent implements OnInit {
     return t ? this.gastos().filter(g => g.tipo === t) : this.gastos();
   });
   totalGastos = computed(() => this.gastos().reduce((s, g) => s + (Number(g.monto) || 0), 0));
+  /** Precio de compra de la res abierta (si fue comprada): es parte de su costo. */
+  precioCompraAbierta = computed(() => {
+    const r = this.resEditando();
+    return r && r.origen === 'comprada' && r.precio_compra != null ? Number(r.precio_compra) : null;
+  });
+  /** Costo total del animal: precio de compra + gastos registrados. */
+  costoTotal = computed(() => (this.precioCompraAbierta() || 0) + this.totalGastos());
+
+  /** Costo del animal para la tabla: compra (si la hay) + gastos. */
+  costoRes(r: Res): number {
+    return (r.origen === 'comprada' ? Number(r.precio_compra) || 0 : 0) + (Number(r.monto_gastos) || 0);
+  }
   totalGastosAnio = computed(() => {
     const anio = String(new Date().getFullYear());
     return this.gastos().filter(g => g.fecha.startsWith(anio)).reduce((s, g) => s + (Number(g.monto) || 0), 0);

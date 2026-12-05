@@ -215,10 +215,10 @@
             <td>{{ etiqueta(categorias, r.categoria) }}</td>
             <td class="cell-num">{{ r.peso_actual ? (r.peso_actual | number) + ' kg' : '—' }}</td>
             <td>
-              <button type="button" class="res-pill-gasto" [class.vacia]="!r.total_gastos" (click)="verGastos(r, $event)"
-                      [title]="r.total_gastos ? r.total_gastos + ' gasto(s) · ver detalle' : 'Registrar el primer gasto'">
-                <span *ngIf="r.total_gastos">💲 {{ r.monto_gastos | number:'1.2-2' }} <small>· {{ r.total_gastos }}</small></span>
-                <span *ngIf="!r.total_gastos">+ Gasto</span>
+              <button type="button" class="res-pill-gasto" [class.vacia]="!costoRes(r)" (click)="verGastos(r, $event)"
+                      [title]="costoRes(r) ? 'Costo del animal: ' + (r.origen === 'comprada' && r.precio_compra ? 'compra ' + (r.precio_compra | number:'1.2-2') + ' + ' : '') + (r.total_gastos || 0) + ' gasto(s) ' + (r.monto_gastos || 0 | number:'1.2-2') + ' · ver detalle' : 'Registrar el primer gasto'">
+                <span *ngIf="costoRes(r)">💲 {{ costoRes(r) | number:'1.2-2' }} <small>· {{ r.total_gastos || 0 }}{{ r.origen === 'comprada' && r.precio_compra ? ' + compra' : '' }}</small></span>
+                <span *ngIf="!costoRes(r)">+ Gasto</span>
               </button>
             </td>
             <td>
@@ -473,8 +473,13 @@
 
         <!-- Totales -->
         <div class="gasto-totales">
+          <div class="gasto-total gasto-total-costo" *ngIf="precioCompraAbierta() != null">
+            <span class="res-gen-label">Costo del animal</span>
+            <span class="gasto-total-valor">{{ costoTotal() | number:'1.2-2' }}</span>
+            <small class="res-sub">compra {{ precioCompraAbierta() | number:'1.2-2' }} + gastos {{ totalGastos() | number:'1.2-2' }}</small>
+          </div>
           <div class="gasto-total">
-            <span class="res-gen-label">Total acumulado</span>
+            <span class="res-gen-label">{{ precioCompraAbierta() != null ? 'Gastos acumulados' : 'Total acumulado' }}</span>
             <span class="gasto-total-valor">{{ totalGastos() | number:'1.2-2' }}</span>
           </div>
           <div class="gasto-total">
@@ -572,6 +577,16 @@
 
         <!-- Historial -->
         <p class="res-section">Historial</p>
+        <div class="gasto-row gasto-compra-fila" *ngIf="precioCompraAbierta() != null">
+          <span class="gasto-icono">🛒</span>
+          <div class="gasto-info">
+            <div class="gasto-linea">
+              <span class="cell-strong">Precio de compra</span>
+              <span class="gasto-monto">{{ precioCompraAbierta() | number:'1.2-2' }}</span>
+            </div>
+            <div class="res-sub">{{ resEditando()?.fecha_ingreso || 'Sin fecha de ingreso' }} · se cambia en la pestaña Datos</div>
+          </div>
+        </div>
         <p class="res-sub" *ngIf="cargandoGastos() && gastos().length === 0">Cargando gastos...</p>
         <p class="res-sub" *ngIf="!cargandoGastos() && gastosFiltrados().length === 0">No hay gastos registrados.</p>
 

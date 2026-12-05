@@ -265,3 +265,6 @@
 .link-compra { background: none; border: none; padding: 0; color: var(--brand-600); text-decoration: underline; cursor: pointer; font: inherit; }
 
 .res-btn-entregar { border-color: #d97706 !important; color: #f59e0b !important; }
+
+.gasto-total-costo { border-color: var(--brand-600) !important; .gasto-total-valor { color: var(--brand-600); } small { display: block; } }
+.gasto-compra-fila { border-left: 3px solid var(--brand-600); }
