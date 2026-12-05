@@ -52,3 +52,12 @@
   h3 { margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--text-main); }
 }
 .ts-h3 { margin: 0.5rem 0; font-size: 0.95rem; font-weight: 700; color: var(--text-main); }
+
+.ts-aplicacion {
+  margin: 1rem 0; padding: 0.75rem 0.9rem; border: 1px solid var(--border-color); border-radius: 0.7rem; background: var(--thead-bg);
+  ul { list-style: none; margin: 0.4rem 0 0; padding: 0; max-height: 14rem; overflow-y: auto; }
+  li { display: flex; justify-content: space-between; padding: 0.3rem 0; border-bottom: 1px dashed var(--border-color); font-size: 0.9rem; }
+  li:last-child { border-bottom: none; }
+  .ts-favor strong { color: var(--success-color); }
+  .mc-muted { margin: 0.4rem 0 0; }
+}

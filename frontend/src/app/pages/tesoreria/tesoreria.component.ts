@@ -83,6 +83,8 @@ export class TesoreriaComponent implements OnInit {
 
   pagoRevision = signal<PagoCuota | null>(null);
   comprobanteRevision = signal<string | null>(null);
+  /** Cuotas a las que se aplicó el pago en revisión (undefined = cargando). */
+  aplicacionRevision = signal<{ aplicado: { anio: number; mes: number; monto: number }[]; a_favor: number } | null | undefined>(undefined);
   motivo = signal('');
   procesando = signal(false);
   errorPanel = signal('');
@@ -222,6 +224,7 @@ export class TesoreriaComponent implements OnInit {
   async revisar(p: PagoCuota): Promise<void> {
     this.pagoRevision.set(p);
     this.comprobanteRevision.set(null);
+    this.cargarAplicacion(p);
     this.motivo.set('');
     this.errorPanel.set('');
     if (p.tiene_comprobante) {
@@ -231,6 +234,19 @@ export class TesoreriaComponent implements OnInit {
       } catch (e: any) {
         this.errorPanel.set(e.message);
       }
+    }
+  }
+
+  /** El reparto se recalcula con el estado de cuenta del asociado. */
+  private async cargarAplicacion(p: PagoCuota): Promise<void> {
+    this.aplicacionRevision.set(p.estado === 'aprobado' ? undefined : null);
+    if (p.estado !== 'aprobado') return;
+    try {
+      const est = await this.pedir<EstadoCuenta>(`${this.api}/asociados/${p.id_usuario}/estado?capitulo=${p.id_capitulo}`);
+      const det = (est.pagos_detalle || []).find(x => String(x.id_pago) === String(p.id_pago));
+      if (this.pagoRevision()?.id_pago === p.id_pago) this.aplicacionRevision.set(det?.aplicacion || { aplicado: [], a_favor: 0 });
+    } catch {
+      if (this.pagoRevision()?.id_pago === p.id_pago) this.aplicacionRevision.set(null);
     }
   }
 

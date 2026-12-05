@@ -257,6 +257,25 @@
         <div class="ts-full" *ngIf="p.motivo_rechazo"><span class="mc-label">Motivo</span>{{ p.motivo_rechazo }}</div>
       </div>
 
+      <div class="ts-aplicacion">
+        <span class="mc-label">Cuotas afectadas</span>
+        <ng-container *ngIf="p.estado === 'aprobado'; else noAplicado">
+          <p class="mc-muted" *ngIf="aplicacionRevision() === undefined">Calculando...</p>
+          <ng-container *ngIf="aplicacionRevision() as ap">
+            <ul *ngIf="ap.aplicado.length || ap.a_favor">
+              <li *ngFor="let a of ap.aplicado"><span>{{ mesesLargo[a.mes - 1] }} {{ a.anio }}</span><strong>{{ a.monto | number:'1.2-2' }}</strong></li>
+              <li *ngIf="ap.a_favor" class="ts-favor"><span>Saldo a favor</span><strong>{{ ap.a_favor | number:'1.2-2' }}</strong></li>
+            </ul>
+            <p class="mc-muted" *ngIf="ap.aplicado.length > 1">{{ ap.aplicado.length }} cuotas · se aplica primero a la más antigua pendiente.</p>
+            <p class="mc-muted" *ngIf="!ap.aplicado.length && !ap.a_favor">No se aplicó a ninguna cuota.</p>
+          </ng-container>
+          <p class="mc-muted" *ngIf="aplicacionRevision() === null">No se pudo calcular el reparto.</p>
+        </ng-container>
+        <ng-template #noAplicado>
+          <p class="mc-muted">{{ p.estado === 'por_verificar' ? 'Se aplicará a las cuotas cuando se apruebe.' : 'No afecta ninguna cuota (' + estadoPago[p.estado].t.toLowerCase() + ').' }}</p>
+        </ng-template>
+      </div>
+
       <div class="ts-comprobante" *ngIf="p.tiene_comprobante">
         <span class="mc-label">Comprobante</span>
         <p class="mc-muted" *ngIf="!comprobanteRevision()">Cargando comprobante...</p>
