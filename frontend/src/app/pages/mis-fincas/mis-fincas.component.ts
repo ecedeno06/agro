@@ -49,6 +49,7 @@ import { FincaFenomenosComponent  } from '../finca-fenomenos/finca-fenomenos.com
 import { FincaProduccionComponent } from '../finca-produccion/finca-produccion.component';
 import { FincaPastosAguaComponent } from '../finca-pastos-agua/finca-pastos-agua.component';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 @Component({
   selector: 'app-mis-fincas',
@@ -448,8 +449,8 @@ export class MisFincasComponent implements OnInit {
     this.renderPoligono();
   }
 
-  borrarPoligono(): void {
-    if (!confirm('¿Quitar el área dibujada de esta finca?')) return;
+  async borrarPoligono(): Promise<void> {
+    if (!await confirmar('¿Quitar el área dibujada de esta finca?')) return;
     const finca = this.selectedFinca();
     this.puntosPoligono.set([]);
     this.modoDibujo.set('ninguno');

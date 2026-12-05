@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
 import { SessionService } from '../../core/services/session.service';
+import { confirmar } from '../../core/avisos/avisos';
 
 type MotivoSalida =
   | 'logout_usuario' | 'inactividad' | 'token_invalido' | 'expiracion_token'
@@ -217,12 +218,12 @@ export class AuditoriaSesionesComponent implements OnInit {
   async cerrarSeleccionadas(): Promise<void> {
     const ids = Array.from(this.seleccionadas());
     if (ids.length === 0) return;
-    if (!confirm(`¿Cerrar ${ids.length} sesión(es) activa(s)? El usuario deberá iniciar sesión nuevamente.`)) return;
+    if (!await confirmar(`¿Cerrar ${ids.length} sesión(es) activa(s)? El usuario deberá iniciar sesión nuevamente.`)) return;
     await this.ejecutarCierre(ids);
   }
 
   async cerrarSesionUnica(s: SesionAuditoria): Promise<void> {
-    if (!confirm(`¿Cerrar la sesión activa de ${s.usuario_nombre}?`)) return;
+    if (!await confirmar(`¿Cerrar la sesión activa de ${s.usuario_nombre}?`)) return;
     await this.ejecutarCierre([s.id]);
   }
 
@@ -309,7 +310,7 @@ export class AuditoriaSesionesComponent implements OnInit {
   async bloquearAccesoUsuario(s: SesionAuditoria): Promise<void> {
     if (this.esPropiaCuenta(s)) return;
     
-    if (!confirm(`¿Bloquear el acceso de ${s.usuario_nombre}? No podrá iniciar sesión hasta que lo reactives, y se cerrarán todas sus sesiones activas ahora mismo.`)) {
+    if (!await confirmar(`¿Bloquear el acceso de ${s.usuario_nombre}? No podrá iniciar sesión hasta que lo reactives, y se cerrarán todas sus sesiones activas ahora mismo.`)) {
       return;
     }
 

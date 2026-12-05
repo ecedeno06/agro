@@ -1,6 +1,7 @@
 import { Component, ElementRef, EventEmitter, Input, OnDestroy, Output, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { redimensionarImagen } from '../../utils/imagen.util';
+import { confirmar, avisar } from '../../avisos/avisos';
 
 const DIMENSION_MAXIMA = 300;
 
@@ -82,7 +83,7 @@ export class SelectorFotoComponent implements OnDestroy {
     input.value = '';
     if (!archivo) return;
     if (!archivo.type.startsWith('image/')) {
-      alert('Selecciona un archivo de imagen válido.');
+      avisar('Selecciona un archivo de imagen válido.', 'error');
       return;
     }
     redimensionarImagen(archivo, DIMENSION_MAXIMA).then(base64 => this.emitirFoto(base64));
@@ -100,7 +101,7 @@ export class SelectorFotoComponent implements OnDestroy {
         .then(dispositivos => this.hayVariasCamaras.set(dispositivos.filter(d => d.kind === 'videoinput').length > 1))
         .catch(() => this.hayVariasCamaras.set(false));
     } catch {
-      alert('No se pudo acceder a la cámara. Revisa los permisos del navegador.');
+      avisar('No se pudo acceder a la cámara. Revisa los permisos del navegador.', 'error');
     }
   }
 
@@ -112,7 +113,7 @@ export class SelectorFotoComponent implements OnDestroy {
       this.camaraStream = stream;
       if (this.videoFotoRef) this.videoFotoRef.nativeElement.srcObject = stream;
     } catch {
-      alert('No se pudo cambiar de cámara.');
+      avisar('No se pudo cambiar de cámara.', 'error');
     }
   }
 
@@ -151,11 +152,11 @@ export class SelectorFotoComponent implements OnDestroy {
         return;
       }
     }
-    alert('No se encontró ninguna imagen en el portapapeles.');
+    avisar('No se encontró ninguna imagen en el portapapeles.', 'error');
   }
 
-  eliminarFoto(): void {
-    if (!confirm('¿Eliminar esta foto?')) return;
+  async eliminarFoto(): Promise<void> {
+    if (!await confirmar('¿Eliminar esta foto?')) return;
     this.fotoEliminada.emit();
     this.cerrarSelector();
   }

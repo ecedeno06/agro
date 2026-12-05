@@ -5,6 +5,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 export interface ResHato {
   id_res: number;
@@ -367,9 +368,9 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
     let forzar = false;
     if (!c.cumple) {
       const fallas = c.requisitos.filter(r => r.estado === 'fail').map(r => `• ${r.detalle}`).join('\n');
-      if (!confirm(`${c.nombre_finca} NO cumple todos los requisitos:\n\n${fallas}\n\n¿Mover el hato de todas formas?`)) return;
+      if (!await confirmar(`${c.nombre_finca} NO cumple todos los requisitos:\n\n${fallas}\n\n¿Mover el hato de todas formas?`)) return;
       forzar = true;
-    } else if (!confirm(`¿Mover ${this.reses.length} res(es) a ${c.nombre_finca}?\n${c.distancia_km} km · ${this.horasTexto(c.horas)}` +
+    } else if (!await confirmar(`¿Mover ${this.reses.length} res(es) a ${c.nombre_finca}?\n${c.distancia_km} km · ${this.horasTexto(c.horas)}` +
       (this.costo() ? `\nCosto de transporte: ${Number(this.costo()).toFixed(2)} (se registrará como gasto en cada res)` : '\nSin costo de transporte: no se registrará gasto (podrá agregarlo luego desde el historial).'))) {
       return;
     }

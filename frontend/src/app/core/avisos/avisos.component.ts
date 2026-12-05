@@ -1,0 +1,83 @@
+import { Component, HostListener } from '@angular/core';
+import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './avisos';
+
+@Component({
+  selector: 'app-avisos',
+  standalone: true,
+  template: `
+    @if (confirmaciones().length) {
+      @let c = confirmaciones()[confirmaciones().length - 1];
+      <div class="av-fondo" (click)="responder(c, false)">
+        <div class="av-dialogo" [class.peligro]="c.peligro" role="alertdialog" aria-modal="true" [attr.aria-label]="c.titulo" (click)="$event.stopPropagation()">
+          <div class="av-dialogo-icono">{{ c.peligro ? '⚠️' : '💬' }}</div>
+          <h3>{{ c.titulo }}</h3>
+          <p>{{ c.mensaje }}</p>
+          <div class="av-botones">
+            <button type="button" class="av-cancelar" (click)="responder(c, false)">Cancelar</button>
+            <button type="button" class="av-aceptar" (click)="responder(c, true)">{{ c.aceptar }}</button>
+          </div>
+        </div>
+      </div>
+    }
+    <div class="av-pila" aria-live="polite">
+      @for (t of toasts(); track t.id) {
+        <div class="av-toast" [class]="'av-toast av-' + t.tipo" role="status" (click)="cerrarToast(t.id)">
+          <div class="av-icono">{{ t.tipo === 'exito' ? '✅' : t.tipo === 'error' ? '⛔' : 'ℹ️' }}</div>
+          <div class="av-cuerpo"><p>{{ t.mensaje }}</p></div>
+        </div>
+      }
+    </div>
+  `,
+  styles: [`
+    .av-pila { position: fixed; top: 1rem; right: 1rem; z-index: 10000; display: flex; flex-direction: column; gap: 0.6rem;
+      width: min(420px, calc(100vw - 2rem)); pointer-events: none; }
+    .av-toast { pointer-events: auto; display: flex; gap: 0.75rem; padding: 0.9rem 1rem; border-radius: 0.8rem;
+      background: var(--surface-raised, #1e2636); color: var(--text-main, #f1f5f9);
+      border: 1px solid var(--border-color, #33405a); border-left: 4px solid var(--primary-color, #14b8a6);
+      box-shadow: var(--shadow-lg, 0 10px 30px rgba(0,0,0,.5)); animation: av-entrar .18s ease-out; font-size: 0.9rem; }
+    .av-toast.av-exito { border-left-color: var(--success-color, #34d399); cursor: pointer; }
+    .av-toast.av-error { border-left-color: var(--danger-color, #f87171); cursor: pointer; }
+    .av-toast.av-info { cursor: pointer; }
+    .av-fondo { position: fixed; inset: 0; z-index: 10001; display: flex; align-items: center; justify-content: center; padding: 1rem;
+      background: rgba(2, 6, 23, 0.55); backdrop-filter: blur(2px); animation: av-aparecer .15s ease-out; }
+    .av-dialogo { width: min(440px, 100%); padding: 1.5rem 1.5rem 1.25rem; border-radius: 1rem; text-align: center;
+      background: var(--surface-raised, #1e2636); color: var(--text-main, #f1f5f9);
+      border: 1px solid var(--border-color, #33405a); border-top: 4px solid var(--primary-color, #14b8a6);
+      box-shadow: var(--shadow-xl, 0 20px 50px rgba(0,0,0,.6)); animation: av-zoom .18s ease-out; }
+    .av-dialogo.peligro { border-top-color: var(--danger-color, #f87171); }
+    .av-dialogo-icono { font-size: 2rem; line-height: 1; margin-bottom: 0.6rem; }
+    .av-dialogo h3 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+    .av-dialogo p { margin: 0; white-space: pre-line; line-height: 1.5; font-size: 0.92rem; color: var(--text-muted, #94a3b8); }
+    .av-dialogo .av-botones { justify-content: center; margin-top: 1.25rem; }
+    .av-dialogo .av-botones button { min-width: 7.5rem; padding: 0.6rem 1.1rem; }
+    @keyframes av-aparecer { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes av-zoom { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: none; } }
+    .av-icono { font-size: 1.15rem; line-height: 1.3; }
+    .av-cuerpo { flex: 1; min-width: 0; }
+    .av-cuerpo strong { display: block; margin-bottom: 0.2rem; }
+    .av-cuerpo p { margin: 0; white-space: pre-line; line-height: 1.4; color: var(--text-main, #f1f5f9); }
+    .av-botones { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.8rem; }
+    .av-botones button { padding: 0.45rem 0.95rem; border-radius: 0.55rem; font-weight: 600; font-size: 0.85rem; cursor: pointer;
+      border: 1px solid var(--border-color, #33405a); background: transparent; color: var(--text-muted, #94a3b8); }
+    .av-botones .av-aceptar { background: var(--primary-color, #14b8a6); border-color: var(--primary-color, #14b8a6); color: #fff; }
+    .av-dialogo.peligro .av-aceptar { background: #dc2626; border-color: #dc2626; }
+    .av-botones button:hover { filter: brightness(1.1); }
+    @keyframes av-entrar { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+  `]
+})
+export class AvisosComponent {
+  readonly confirmaciones = confirmaciones;
+  readonly toasts = toasts;
+  readonly responder = responder;
+  readonly cerrarToast = cerrarToast;
+
+  /** Esc cancela y Enter acepta la confirmación más reciente. */
+  @HostListener('document:keydown', ['$event'])
+  teclado(ev: KeyboardEvent): void {
+    const lista = confirmaciones();
+    const c: Confirmacion | undefined = lista[lista.length - 1];
+    if (!c) return;
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); responder(c, false); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); ev.stopImmediatePropagation(); responder(c, true); }
+  }
+}

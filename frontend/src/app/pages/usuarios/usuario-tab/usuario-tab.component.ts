@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../../environments/environment';
 import { SessionService } from '../../../core/services/session.service';
 import { dividirTelefono, combinarTelefono, CODIGO_TELEFONO_DEFECTO } from '../../../core/utils/telefono.util';
+import { confirmar } from '../../../core/avisos/avisos';
 
 export interface Capitulo {
   id_capitulo: number;
@@ -358,7 +359,7 @@ export class UsuarioTabComponent implements OnInit, OnChanges, AfterViewInit, On
     this.closeMenu();
     if (!this.user?.idUsuario) return;
     const contextoCapitulo = item.nombreCapitulo ? ` al capítulo "${item.nombreCapitulo}" (rol ${item.codigo.toUpperCase()})` : '';
-    if (!confirm(`¿Enviar invitación de acceso a ${this.user.nombre} (${this.user.email})${contextoCapitulo}? Solo se le notificará por correo el enlace y su usuario; su contraseña actual no cambia.`)) {
+    if (!await confirmar(`¿Enviar invitación de acceso a ${this.user.nombre} (${this.user.email})${contextoCapitulo}? Solo se le notificará por correo el enlace y su usuario; su contraseña actual no cambia.`)) {
       return;
     }
 
@@ -382,7 +383,7 @@ export class UsuarioTabComponent implements OnInit, OnChanges, AfterViewInit, On
   }
 
   async eliminarRol(item: UserRoleItem): Promise<void> {
-    if (!confirm(`¿Está seguro de remover el rol "${item.codigo.toUpperCase()}" a este usuario?`)) return;
+    if (!await confirmar(`¿Está seguro de remover el rol "${item.codigo.toUpperCase()}" a este usuario?`)) return;
 
     try {
       this.rolesLoading.set(true);
@@ -479,7 +480,7 @@ export class UsuarioTabComponent implements OnInit, OnChanges, AfterViewInit, On
 
   async resetearPasswordCorreo(): Promise<void> {
     if (!this.user?.idUsuario) return;
-    if (!confirm(`¿Restablecer la contraseña de ${this.user.nombre}? Deberá cambiarla en su próximo inicio de sesión.`)) return;
+    if (!await confirmar(`¿Restablecer la contraseña de ${this.user.nombre}? Deberá cambiarla en su próximo inicio de sesión.`)) return;
 
     this.reseteandoPassword.set(true);
     this.resetErrorMsg.set('');

@@ -2,6 +2,7 @@ import { Component, HostListener, OnInit, computed, signal } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 export interface Raza {
   id: number;
@@ -105,7 +106,7 @@ export class RazasComponent implements OnInit {
   }
 
   async eliminar(r: Raza): Promise<void> {
-    if (!confirm(`¿Eliminar la raza "${r.nombre}"?`)) return;
+    if (!await confirmar(`¿Eliminar la raza "${r.nombre}"?`)) return;
     this.errorMsg.set('');
     this.successMsg.set('');
     try {

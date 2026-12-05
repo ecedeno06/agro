@@ -10,6 +10,7 @@ import { SidebarComponent } from '../sidebar/sidebar.component';
 import { SelectorFotoComponent } from '../../core/components/selector-foto/selector-foto.component';
 import { ConsentimientoPrivacidadComponent } from '../privacidad/consentimiento-privacidad.component';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 /**
  * Shell del dashboard: sidebar + topbar + <router-outlet>.
@@ -159,7 +160,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   /** Botón directo del menú (fuera del selector): pide su propia confirmación. */
   async confirmarQuitarAvatar(): Promise<void> {
-    if (!confirm('¿Eliminar tu foto de perfil?')) return;
+    if (!await confirmar('¿Eliminar tu foto de perfil?')) return;
     await this.removeAvatar();
   }
 

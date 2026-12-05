@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 import {
   ESTADO_MES, ESTADO_PAGO, EstadoCuenta, MESES_LARGO, METODOS_PAGO, MesCuota, PagoCuota,
   abrirComprobante, authHeaders, leerArchivo, mesTexto, metodoTexto
@@ -253,7 +254,7 @@ export class MisCuotasComponent implements OnInit {
   }
 
   async anular(p: PagoCuota): Promise<void> {
-    if (!confirm(`¿Anular el pago de ${p.monto.toFixed(2)} del ${p.fecha_pago}?`)) return;
+    if (!await confirmar(`¿Anular el pago de ${p.monto.toFixed(2)} del ${p.fecha_pago}?`)) return;
     try {
       const res = await fetch(`${this.api}/pagos/${p.id_pago}/anular`, { method: 'PUT', headers: authHeaders() });
       const data = await res.json().catch(() => null);

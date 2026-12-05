@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../../environments/environment';
 import { MapaSelectorComponent, UbicacionSeleccionada, extraerLatLng } from '../../../core/components/mapa-selector/mapa-selector.component';
+import { confirmar } from '../../../core/avisos/avisos';
 
 type Direccion = {
   id: number;
@@ -435,7 +436,7 @@ export class DireccionesComponent implements OnInit {
   }
 
   async eliminar(d: Direccion): Promise<void> {
-    if (!confirm(`¿Eliminar la dirección "${d.direccion_texto}"?`)) return;
+    if (!await confirmar(`¿Eliminar la dirección "${d.direccion_texto}"?`)) return;
 
     this.loading.set(true);
     this.errorMsg.set('');

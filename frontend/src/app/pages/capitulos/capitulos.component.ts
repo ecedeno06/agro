@@ -2,6 +2,7 @@ import { Component, HostListener, OnInit, computed, signal } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 export interface Capitulo {
   id_capitulo: number;
@@ -188,7 +189,7 @@ export class CapitulosComponent implements OnInit {
     const aviso = c.activo && (c.total_usuarios || 0) > 0
       ? `\n\nTiene ${c.total_usuarios} usuario(s) con roles en este capítulo; dejará de aparecer para asignar nuevos roles.`
       : '';
-    if (!confirm(`¿Deseas ${accion} el capítulo "${c.nombre_capitulo}"?${aviso}`)) return;
+    if (!await confirmar(`¿Deseas ${accion} el capítulo "${c.nombre_capitulo}"?${aviso}`)) return;
 
     this.errorMsg.set('');
     this.successMsg.set('');
@@ -208,7 +209,7 @@ export class CapitulosComponent implements OnInit {
   }
 
   async eliminar(c: Capitulo): Promise<void> {
-    if (!confirm(`¿Eliminar definitivamente el capítulo "${c.nombre_capitulo}"?\n\nSolo es posible si no tiene usuarios, roles, cuotas ni sesiones asociadas.`)) return;
+    if (!await confirmar(`¿Eliminar definitivamente el capítulo "${c.nombre_capitulo}"?\n\nSolo es posible si no tiene usuarios, roles, cuotas ni sesiones asociadas.`)) return;
     this.errorMsg.set('');
     this.successMsg.set('');
     try {

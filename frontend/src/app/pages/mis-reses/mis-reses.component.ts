@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { MoverHatoComponent } from '../mover-hato/mover-hato.component';
+import { confirmar } from '../../core/avisos/avisos';
 
 export interface Res {
   id_res: number;
@@ -622,7 +623,7 @@ export class MisResesComponent implements OnInit {
       ? `\n\nTiene ${r.total_crias} cría(s) registradas: no podrá eliminarse; cambie su estado (vendida, muerta...).`
       : '';
     const avisoGastos = (r.total_gastos || 0) > 0 ? `\n\nTambién se borrarán sus ${r.total_gastos} gasto(s) registrados.` : '';
-    if (!confirm(`¿Eliminar definitivamente la res "${this.identificador(r)}"?${extra}${avisoGastos}`)) return;
+    if (!await confirmar(`¿Eliminar definitivamente la res "${this.identificador(r)}"?${extra}${avisoGastos}`)) return;
     this.errorMsg.set('');
     this.successMsg.set('');
     try {
@@ -765,7 +766,7 @@ export class MisResesComponent implements OnInit {
   async eliminarGasto(g: Gasto): Promise<void> {
     const idRes = this.editandoId();
     if (idRes == null) return;
-    if (!confirm(`¿Eliminar el gasto "${this.tipoGasto(g.tipo).t}" del ${g.fecha} por ${g.monto.toFixed(2)}?`)) return;
+    if (!await confirmar(`¿Eliminar el gasto "${this.tipoGasto(g.tipo).t}" del ${g.fecha} por ${g.monto.toFixed(2)}?`)) return;
     this.gastoError.set('');
     try {
       const res = await fetch(`${this.apiUrl}/${idRes}/gastos/${g.id_gasto}`, { method: 'DELETE', headers: this.headers() });

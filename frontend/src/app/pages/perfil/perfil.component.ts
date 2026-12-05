@@ -8,6 +8,7 @@ import { DireccionesComponent } from './direcciones/direcciones.component';
 import { SelectorFotoComponent } from '../../core/components/selector-foto/selector-foto.component';
 import { environment } from '../../../environments/environment';
 import { dividirTelefono, combinarTelefono, CODIGO_TELEFONO_DEFECTO } from '../../core/utils/telefono.util';
+import { confirmar } from '../../core/avisos/avisos';
 
 type PaisTelefonoOpcion = { codigo_iso2: string; nombre: string; codigo_telefono: string | null };
 type CategoriaOcupacionOpcion = { id: number; nombre_es: string; activo: boolean };
@@ -89,7 +90,7 @@ export class PerfilComponent implements OnInit {
   }
 
   async revocarConsentimiento(): Promise<void> {
-    if (!confirm('¿Revocar su consentimiento al aviso de privacidad?\n\nSin consentimiento no podrá seguir usando la plataforma: se cerrará su sesión y deberá aceptarlo de nuevo para entrar. La revocación no borra los datos ya registrados; para pedir su eliminación contacte al administrador de su capítulo.')) return;
+    if (!await confirmar('¿Revocar su consentimiento al aviso de privacidad?\n\nSin consentimiento no podrá seguir usando la plataforma: se cerrará su sesión y deberá aceptarlo de nuevo para entrar. La revocación no borra los datos ya registrados; para pedir su eliminación contacte al administrador de su capítulo.')) return;
     this.revocando.set(true);
     this.privacidadError.set('');
     try {
@@ -420,7 +421,7 @@ export class PerfilComponent implements OnInit {
   }
 
   async confirmarQuitarAvatar(): Promise<void> {
-    if (!confirm('¿Eliminar tu foto de perfil?')) return;
+    if (!await confirmar('¿Eliminar tu foto de perfil?')) return;
     await this.removeAvatar();
   }
 

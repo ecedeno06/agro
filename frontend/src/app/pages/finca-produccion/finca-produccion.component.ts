@@ -2,6 +2,7 @@ import { Component, Input, OnInit, OnChanges, SimpleChanges, signal, computed } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 export interface FincaProductoItem {
   id: number;
@@ -297,7 +298,7 @@ export class FincaProduccionComponent implements OnInit, OnChanges {
   async eliminarProduccion(item: FincaProductoItem): Promise<void> {
     if (this.readOnly) return;
     const nombre = item.nombre_subproducto || item.nombre_categoria || 'este registro';
-    if (!confirm(`¿Está seguro de eliminar la producción de "${nombre}" de esta finca?`)) return;
+    if (!await confirmar(`¿Está seguro de eliminar la producción de "${nombre}" de esta finca?`)) return;
 
     try {
       this.loading.set(true);

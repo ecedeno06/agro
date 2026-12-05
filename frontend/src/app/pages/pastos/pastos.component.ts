@@ -2,6 +2,7 @@ import { Component, HostListener, OnInit, computed, signal } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 export interface Pasto {
   id: number;
@@ -144,7 +145,7 @@ export class PastosComponent implements OnInit {
   }
 
   async eliminar(p: Pasto): Promise<void> {
-    if (!confirm(`¿Eliminar el pasto "${p.nombre}"?`)) return;
+    if (!await confirmar(`¿Eliminar el pasto "${p.nombre}"?`)) return;
     this.errorMsg.set('');
     this.successMsg.set('');
     try {

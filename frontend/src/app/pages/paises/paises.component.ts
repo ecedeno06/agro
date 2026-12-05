@@ -2,6 +2,7 @@ import { Component, OnInit, signal, computed, HostListener } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 interface Pais {
   id: number;
@@ -378,7 +379,7 @@ export class PaisesComponent implements OnInit {
   }
 
   async eliminarProvincia(item: Provincia): Promise<void> {
-    if (!confirm(`¿Eliminar la provincia "${item.nombre}"?`)) return;
+    if (!await confirmar(`¿Eliminar la provincia "${item.nombre}"?`)) return;
 
     const pais = this.paisProvincias();
     try {
@@ -551,7 +552,7 @@ export class PaisesComponent implements OnInit {
   }
 
   async eliminarDistrito(item: Distrito): Promise<void> {
-    if (!confirm(`¿Eliminar el distrito "${item.nombre}"?`)) return;
+    if (!await confirmar(`¿Eliminar el distrito "${item.nombre}"?`)) return;
 
     const provincia = this.provinciaDistritos();
     try {

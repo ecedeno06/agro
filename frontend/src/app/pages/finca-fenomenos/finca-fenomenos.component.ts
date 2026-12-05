@@ -2,6 +2,7 @@ import { Component, Input, OnInit, OnChanges, SimpleChanges, signal, computed } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 export interface FincaFenomenoItem {
   id: number;
@@ -172,7 +173,7 @@ export class FincaFenomenosComponent implements OnInit, OnChanges {
 
   async eliminarAsignacion(item: FincaFenomenoItem): Promise<void> {
     if (this.readOnly) return;
-    if (!confirm(`¿Está seguro de desasociar el fenómeno "${item.nombre}" de esta finca?`)) return;
+    if (!await confirmar(`¿Está seguro de desasociar el fenómeno "${item.nombre}" de esta finca?`)) return;
 
     try {
       this.loading.set(true);

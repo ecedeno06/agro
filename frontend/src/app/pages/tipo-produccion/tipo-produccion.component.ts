@@ -2,6 +2,7 @@ import { Component, Input, OnInit, OnChanges, SimpleChanges, signal, HostListene
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 
 export interface ProductoPecuario {
   id?: number;
@@ -154,7 +155,7 @@ export class TipoProduccionComponent implements OnInit, OnChanges {
   }
 
   async eliminarPecuario(item: ProductoPecuario): Promise<void> {
-    if (!confirm(`¿Eliminar el registro de "${item.especie}"?`)) return;
+    if (!await confirmar(`¿Eliminar el registro de "${item.especie}"?`)) return;
     try {
       const res = await fetch(`${this.apiBaseUrl}/produccion-pecuaria/${item.id}`, { method: 'DELETE', headers: this.getHeaders() });
       const data = await res.json();
@@ -236,7 +237,7 @@ export class TipoProduccionComponent implements OnInit, OnChanges {
   }
 
   async eliminarAgricola(item: ProductoAgricola): Promise<void> {
-    if (!confirm(`¿Eliminar el cultivo "${item.cultivo}"?`)) return;
+    if (!await confirmar(`¿Eliminar el cultivo "${item.cultivo}"?`)) return;
     try {
       const res = await fetch(`${this.apiBaseUrl}/produccion-agricola/${item.id}`, { method: 'DELETE', headers: this.getHeaders() });
       const data = await res.json();

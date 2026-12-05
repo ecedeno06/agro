@@ -2,6 +2,7 @@ import { Component, HostListener, OnInit, computed, signal } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { confirmar } from '../../core/avisos/avisos';
 import {
   ESTADO_MES, ESTADO_PAGO, EstadoCuenta, MESES_LARGO, METODOS_PAGO, MesCuota, PagoCuota,
   abrirComprobante, authHeaders, leerArchivo, mesTexto, metodoTexto
@@ -254,7 +255,7 @@ export class TesoreriaComponent implements OnInit {
       this.errorPanel.set(`Indique el motivo para ${accion}.`);
       return;
     }
-    if (accion === 'anular' && !confirm('¿Anular este pago aprobado? Dejará de contar en el estado de cuenta del asociado.')) return;
+    if (accion === 'anular' && !await confirmar('¿Anular este pago aprobado? Dejará de contar en el estado de cuenta del asociado.')) return;
     this.procesando.set(true);
     this.errorPanel.set('');
     try {
@@ -351,7 +352,7 @@ export class TesoreriaComponent implements OnInit {
     const monto = Number(this.rpMonto());
     if (!a) return;
     if (!monto || monto <= 0) { this.errorPanel.set('Indique el monto recibido.'); return; }
-    if (!confirm(`¿Registrar un pago de ${monto.toFixed(2)} (${metodoTexto(this.rpMetodo())}) a nombre de ${a.nombre}? Quedará aprobado.`)) return;
+    if (!await confirmar(`¿Registrar un pago de ${monto.toFixed(2)} (${metodoTexto(this.rpMetodo())}) a nombre de ${a.nombre}? Quedará aprobado.`, { titulo: 'Registrar pago', aceptar: 'Registrar' })) return;
     this.procesando.set(true);
     this.errorPanel.set('');
     try {
@@ -424,7 +425,7 @@ export class TesoreriaComponent implements OnInit {
     const pasado = this.cfDesde() < new Date().toISOString().slice(0, 7);
     const aviso = (existe ? 'Ya hay una configuración para ese mes; se reemplazará.\n' : '') +
       (pasado ? 'El mes es anterior al actual: se recalcularán las cuotas y la mora de los meses pasados de todos los asociados.\n' : '');
-    if (!confirm(`${aviso}¿Guardar cuota de ${monto.toFixed(2)} vigente desde ${this.cfDesde()}?`)) return;
+    if (!await confirmar(`${aviso}¿Guardar cuota de ${monto.toFixed(2)} vigente desde ${this.cfDesde()}?`)) return;
 
     this.guardandoCfg.set(true);
     this.error.set('');
@@ -451,7 +452,7 @@ export class TesoreriaComponent implements OnInit {
   }
 
   async eliminarConfig(c: ConfigCuota): Promise<void> {
-    if (!confirm(`¿Eliminar la configuración vigente desde ${c.vigente_desde.slice(0, 7)}? Se recalcularán los estados de cuenta.`)) return;
+    if (!await confirmar(`¿Eliminar la configuración vigente desde ${c.vigente_desde.slice(0, 7)}? Se recalcularán los estados de cuenta.`)) return;
     try {
       await this.pedir(`${this.api}/config/${c.id}`, { method: 'DELETE' });
       this.exito.set('Configuración eliminada.');
