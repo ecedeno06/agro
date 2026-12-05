@@ -61,3 +61,10 @@
   .ts-favor strong { color: var(--success-color); }
   .mc-muted { margin: 0.4rem 0 0; }
 }
+
+.ts-btn-recibo {
+  margin-top: 0.75rem; padding: 0.5rem 0.9rem; border-radius: 0.55rem; font-weight: 600; font-size: 0.85rem; cursor: pointer;
+  border: 1px solid var(--primary-color); background: transparent; color: var(--primary-color);
+  &:hover:not(:disabled) { background: rgba(var(--primary-rgb), 0.12); }
+  &:disabled { opacity: 0.6; cursor: wait; }
+}

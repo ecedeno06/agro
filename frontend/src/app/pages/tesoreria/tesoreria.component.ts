@@ -2,10 +2,10 @@ import { Component, HostListener, OnInit, computed, signal } from '@angular/core
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
-import { confirmar } from '../../core/avisos/avisos';
+import { avisar, confirmar } from '../../core/avisos/avisos';
 import {
   ESTADO_MES, ESTADO_PAGO, EstadoCuenta, MESES_LARGO, METODOS_PAGO, MesCuota, PagoCuota,
-  abrirComprobante, authHeaders, leerArchivo, mesTexto, metodoTexto
+  abrirComprobante, authHeaders, datosRecibo, leerArchivo, mesTexto, metodoTexto
 } from '../mis-cuotas/cuotas.shared';
 
 interface CapituloT { id_capitulo: number; nombre_capitulo: string; }
@@ -41,6 +41,7 @@ type Pestana = 'verificar' | 'asociados' | 'config';
  * y configuración de la cuota (monto con vigencia, vencimiento y mora).
  */
 import { MontoDirective } from '../../core/directives/monto.directive';
+import { descargarReciboPago, numeroRecibo } from '../../core/pdf/recibo-pago-pdf';
 @Component({
   selector: 'app-tesoreria',
   standalone: true,
@@ -251,6 +252,22 @@ export class TesoreriaComponent implements OnInit {
     }
   }
 
+  generandoRecibo = signal(false);
+
+  /** Recibo PDF del pago, con las cuotas que cubre según el estado de cuenta actual. */
+  async descargarRecibo(p: PagoCuota): Promise<void> {
+    this.generandoRecibo.set(true);
+    try {
+      const est = await this.pedir<EstadoCuenta>(`${this.api}/asociados/${p.id_usuario}/estado?capitulo=${p.id_capitulo}`);
+      const pago = (est.pagos_detalle || []).find(x => String(x.id_pago) === String(p.id_pago)) || p;
+      await descargarReciboPago(datosRecibo(pago));
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo generar el recibo.', 'error');
+    } finally {
+      this.generandoRecibo.set(false);
+    }
+  }
+
   cerrarRevision(): void {
     if (this.procesando()) return;
     this.pagoRevision.set(null);
@@ -373,7 +390,7 @@ export class TesoreriaComponent implements OnInit {
     this.procesando.set(true);
     this.errorPanel.set('');
     try {
-      const data = await this.pedir<{ message: string }>(`${this.api}/pagos`, {
+      const data = await this.pedir<{ message: string; id_pago: number }>(`${this.api}/pagos`, {
         method: 'POST',
         body: JSON.stringify({
           id_capitulo: this.idCapitulo(),
@@ -393,6 +410,10 @@ export class TesoreriaComponent implements OnInit {
       this.rpComprobante.set(null);
       this.rpComprobanteNombre.set('');
       await Promise.all([this.cargarEstadoAsociado(a.id_usuario), this.cargarAsociados(), this.cargarPagos()]);
+      const nuevo = this.estadoSel()?.pagos_detalle?.find(x => String(x.id_pago) === String(data.id_pago));
+      if (nuevo && await confirmar(`Pago registrado (${numeroRecibo(nuevo.id_pago)}). ¿Descargar el recibo en PDF?`, { titulo: 'Recibo de pago', aceptar: 'Descargar recibo' })) {
+        await descargarReciboPago(datosRecibo(nuevo));
+      }
     } catch (e: any) {
       this.errorPanel.set(e.message);
     } finally {

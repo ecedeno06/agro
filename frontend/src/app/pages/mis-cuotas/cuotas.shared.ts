@@ -1,3 +1,4 @@
+import type { DatosRecibo } from '../../core/pdf/recibo-pago-pdf';
 /** Tipos y utilidades compartidas entre Mis Cuotas y Tesorería. */
 
 export interface MesCuota {
@@ -127,4 +128,17 @@ export function abrirComprobante(dataUrl: string): void {
   const url = URL.createObjectURL(new Blob([bytes], { type: tipo }));
   window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/** Datos del recibo PDF a partir de un pago (con su aplicación a cuotas). */
+export function datosRecibo(p: PagoCuota, aplicacion = p.aplicacion): DatosRecibo {
+  const canal = p.canal === 'tesoreria' ? 'Registrado por tesorería' : p.canal === 'pasarela' ? 'Pasarela de pago' : 'Reportado por el asociado';
+  return {
+    id_pago: p.id_pago, monto: p.monto, fecha_pago: p.fecha_pago, metodo: metodoTexto(p.metodo), referencia: p.referencia,
+    canal, estado: p.estado, estadoTexto: ESTADO_PAGO[p.estado]?.t || p.estado, observaciones: p.observaciones,
+    motivo: p.estado === 'aprobado' ? null : p.motivo_rechazo, asociado: p.nombre_asociado || '', email: p.email_asociado || null,
+    capitulo: p.nombre_capitulo || '', revisor: p.nombre_revisor || null,
+    aplicado: (aplicacion?.aplicado || []).map(a => ({ periodo: `${MESES_LARGO[a.mes - 1]} ${a.anio}`, monto: a.monto })),
+    a_favor: aplicacion?.a_favor || 0
+  };
 }

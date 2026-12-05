@@ -6,7 +6,8 @@ import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
 import {
   ESTADO_MES, ESTADO_PAGO, EstadoCuenta, MESES_LARGO, METODOS_PAGO, MesCuota, PagoCuota,
-  abrirComprobante, authHeaders, leerArchivo, mesTexto, metodoTexto
+  abrirComprobante, authHeaders, leerArchivo, mesTexto, metodoTexto,
+  datosRecibo
 } from './cuotas.shared';
 
 interface CapituloAso { id_capitulo: number; nombre_capitulo: string; inicio: string; }
@@ -17,6 +18,7 @@ interface CapituloAso { id_capitulo: number; nombre_capitulo: string; inicio: st
  * reporte de pagos con comprobante (quedan por verificar del tesorero).
  */
 import { MontoDirective } from '../../core/directives/monto.directive';
+import { descargarReciboPago } from '../../core/pdf/recibo-pago-pdf';
 @Component({
   selector: 'app-mis-cuotas',
   standalone: true,
@@ -152,6 +154,11 @@ export class MisCuotasComponent implements OnInit {
   }
 
   // ---------- Pago ----------
+
+  async descargarRecibo(p: PagoCuota): Promise<void> {
+    try { await descargarReciboPago(datosRecibo(p)); }
+    catch (e: any) { this.error.set(e?.message || 'No se pudo generar el recibo.'); }
+  }
 
   abrirPago(monto?: number): void {
     if (!this.estado()?.puede_reportar) return;
