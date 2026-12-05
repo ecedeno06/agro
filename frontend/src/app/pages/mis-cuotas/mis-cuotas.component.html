@@ -297,11 +297,7 @@
 
         <div class="mc-field">
           <span>Comprobante {{ requiereComprobante() ? '(o referencia)' : '(opcional)' }}</span>
-          <label class="mc-archivo" [class.cargado]="comprobante()">
-            <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" (change)="elegirArchivo($event)" [disabled]="enviando()" />
-            <span>{{ comprobanteNombre() || '📎 Adjuntar imagen o PDF (máx. 3 MB)' }}</span>
-          </label>
-          <button type="button" class="mc-quitar" *ngIf="comprobante()" (click)="comprobante.set(null); comprobanteNombre.set('')">Quitar archivo</button>
+          <app-adjunto-comprobante [valor]="adjunto()" (valorChange)="fijarAdjunto($event)" [deshabilitado]="enviando()"></app-adjunto-comprobante>
         </div>
 
         <label class="mc-field">

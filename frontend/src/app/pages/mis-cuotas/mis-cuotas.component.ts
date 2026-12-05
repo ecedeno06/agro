@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
+import { AdjuntoComprobanteComponent, Adjunto } from '../../core/adjuntos/adjunto-comprobante.component';
 import {
   ESTADO_MES, ESTADO_PAGO, EstadoCuenta, MESES_LARGO, METODOS_PAGO, MesCuota, PagoCuota,
   abrirComprobante, authHeaders, leerArchivo, mesTexto, metodoTexto,
@@ -22,7 +23,7 @@ import { descargarDataUrl, descargarReciboPago, numeroRecibo } from '../../core/
 @Component({
   selector: 'app-mis-cuotas',
   standalone: true,
-  imports: [MontoDirective, CommonModule, FormsModule, RouterLink],
+  imports: [MontoDirective, CommonModule, FormsModule, RouterLink, AdjuntoComprobanteComponent],
   templateUrl: './mis-cuotas.component.html',
   styleUrls: ['./mis-cuotas.component.scss']
 })
@@ -58,6 +59,11 @@ export class MisCuotasComponent implements OnInit {
   observaciones = signal('');
   comprobante = signal<string | null>(null);
   comprobanteNombre = signal('');
+  adjunto = computed<Adjunto | null>(() => (this.comprobante() ? { dataUrl: this.comprobante()!, nombre: this.comprobanteNombre() || 'Comprobante' } : null));
+  fijarAdjunto(a: Adjunto | null): void {
+    this.comprobante.set(a?.dataUrl ?? null);
+    this.comprobanteNombre.set(a?.nombre ?? '');
+  }
   enviando = signal(false);
   errorPago = signal('');
   vistaPrevia = signal<{ aplicado: { anio: number; mes: number; monto: number }[]; a_favor: number; deuda_despues: number } | null>(null);

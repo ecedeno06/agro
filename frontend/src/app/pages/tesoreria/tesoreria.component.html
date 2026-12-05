@@ -360,10 +360,7 @@
                 <input type="text" maxlength="100" [ngModel]="rpReferencia()" (ngModelChange)="rpReferencia.set($event)" [disabled]="procesando()" />
               </label>
               <div class="mc-field"><span>Comprobante (opcional)</span>
-                <label class="mc-archivo" [class.cargado]="rpComprobante()">
-                  <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" (change)="elegirArchivoRp($event)" [disabled]="procesando()" />
-                  <span>{{ rpComprobanteNombre() || '📎 Imagen o PDF' }}</span>
-                </label>
+                <app-adjunto-comprobante [valor]="rpAdjunto()" (valorChange)="fijarAdjuntoRp($event)" [deshabilitado]="procesando()"></app-adjunto-comprobante>
               </div>
               <label class="mc-field"><span>Observaciones</span>
                 <input type="text" maxlength="1000" [ngModel]="rpObs()" (ngModelChange)="rpObs.set($event)" [disabled]="procesando()" />

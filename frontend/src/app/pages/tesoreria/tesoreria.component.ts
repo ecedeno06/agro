@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
+import { AdjuntoComprobanteComponent, Adjunto } from '../../core/adjuntos/adjunto-comprobante.component';
 import {
   ESTADO_MES, ESTADO_PAGO, EstadoCuenta, MESES_LARGO, METODOS_PAGO, MesCuota, PagoCuota,
   abrirComprobante, authHeaders, datosRecibo, leerArchivo, mesTexto, metodoTexto
@@ -45,7 +46,7 @@ import { descargarDataUrl, descargarReciboPago, numeroRecibo, reciboBase64 } fro
 @Component({
   selector: 'app-tesoreria',
   standalone: true,
-  imports: [MontoDirective, CommonModule, FormsModule],
+  imports: [MontoDirective, CommonModule, FormsModule, AdjuntoComprobanteComponent],
   templateUrl: './tesoreria.component.html',
   styleUrls: ['./tesoreria.component.scss', '../mis-cuotas/mis-cuotas.component.scss']
 })
@@ -124,6 +125,12 @@ export class TesoreriaComponent implements OnInit {
   rpObs = signal('');
   rpComprobante = signal<string | null>(null);
   rpComprobanteNombre = signal('');
+  /** Comprobante adjunto del pago (pegado, subido o arrastrado), para el componente de adjunto. */
+  rpAdjunto = computed<Adjunto | null>(() => (this.rpComprobante() ? { dataUrl: this.rpComprobante()!, nombre: this.rpComprobanteNombre() || 'Comprobante' } : null));
+  fijarAdjuntoRp(a: Adjunto | null): void {
+    this.rpComprobante.set(a?.dataUrl ?? null);
+    this.rpComprobanteNombre.set(a?.nombre ?? '');
+  }
 
   // ---- Configuración
   configs = signal<ConfigCuota[]>([]);
