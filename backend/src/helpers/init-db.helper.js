@@ -481,8 +481,15 @@ export const ensureMenusCuotas = async () => {
     const misCuotas = await asegurarMenu({ nombre: 'Mis Cuotas', ruta: '/mis-cuotas', icono: '💳', padreId: null });
     if (misCuotas.nuevo) {
       await otorgar(misCuotas.id, 'aso', ['ver', 'crear']);
-      await otorgar(misCuotas.id, 'superadmin', ['ver', 'crear', 'editar', 'eliminar']);
     }
+    // Las cuotas solo se aplican a los asociados: el menú "Mis Cuotas" es solo del rol asociado
+    // (los demás roles —superadmin, tesorero, administrador— gestionan cuotas desde Tesorería).
+    await query(
+      `DELETE FROM public.rol_menu_permiso rmp
+       USING public.catalogo_rol cr
+       WHERE rmp.rol_id = cr.idrol AND rmp.menu_id = $1::bigint AND LOWER(cr.codigo) NOT IN ('aso', 'asociado')`,
+      [misCuotas.id]
+    );
     const tesoreria = await asegurarMenu({ nombre: 'Tesorería', ruta: '/tesoreria', icono: '🏦', padreId: null });
     if (tesoreria.nuevo) {
       await otorgar(tesoreria.id, 'tes', ['ver', 'crear', 'editar', 'eliminar']);
