@@ -50,6 +50,7 @@ import { FincaProduccionComponent } from '../finca-produccion/finca-produccion.c
 import { FincaPastosAguaComponent } from '../finca-pastos-agua/finca-pastos-agua.component';
 import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
+import { COLORES_POTRERO, leerPoligono as leerPoligonoGeo } from '../../core/geo/potreros-geo';
 
 @Component({
   selector: 'app-mis-fincas',
@@ -239,6 +240,8 @@ export class MisFincasComponent implements OnInit {
       this.modoDibujo.set('ninguno');
       this.puntosPoligono.set(this.leerPoligono(finca?.ubicacion_mapa));
       this.renderPoligono();
+      this.capaPotreros = L.layerGroup().addTo(this.mapaLeaflet);
+      this.cargarPotrerosMapa(finca?.id_finca);
       if (this.capaPoligono && (finca?.mapa_latitud == null || finca?.mapa_logitud == null)) {
         this.mapaLeaflet.fitBounds(this.capaPoligono.getBounds(), { padding: [30, 30] });
       }
@@ -1029,6 +1032,75 @@ export class MisFincasComponent implements OnInit {
         console.error('Error al parsear usuario de sesión:', e);
       }
     }
+  }
+
+  // =========================================================
+  // POTREROS EN EL MAPA (solo lectura) Y MAPA MAXIMIZADO
+  // =========================================================
+  @ViewChild('cajaMapa') cajaMapaRef?: ElementRef<HTMLDivElement>;
+  potrerosMapa = signal<{ nombre: string; hectareas: number; color: string }[]>([]);
+  mapaMaximizado = signal(false);
+  private capaPotreros: L.LayerGroup | null = null;
+
+  /** Dibuja los potreros de la finca, cada uno con su color, dentro del área. */
+  private async cargarPotrerosMapa(idFinca?: number | null): Promise<void> {
+    this.potrerosMapa.set([]);
+    if (!idFinca) return;
+    try {
+      const res = await fetch(`${this.apiBaseUrl}/manejo-hato/fincas/${idFinca}`, { headers: this.getAuthHeaders(), cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(data?.potreros) || this.selectedFinca()?.id_finca !== idFinca) return;
+      const capa = this.capaPotreros;
+      capa?.clearLayers();
+      const leyenda: { nombre: string; hectareas: number; color: string }[] = [];
+      data.potreros.forEach((p: any, i: number) => {
+        const color = COLORES_POTRERO[i % COLORES_POTRERO.length];
+        const hectareas = Number(p.hectareas) || 0;
+        leyenda.push({ nombre: p.nombre, hectareas, color });
+        const puntos = leerPoligonoGeo(p.poligono);
+        if (capa && puntos.length >= 3) {
+          // No interactivo: los clics siguen moviendo el marcador o dibujando el área
+          L.polygon(puntos, { color, weight: 2, fillColor: color, fillOpacity: 0.35, interactive: false })
+            .bindTooltip(`${p.nombre} · ${hectareas} ha`, { permanent: true, direction: 'center', className: 'mf-etiqueta-potrero' })
+            .addTo(capa);
+        }
+      });
+      this.potrerosMapa.set(leyenda);
+    } catch { /* sin potreros */ }
+  }
+
+  /** Pantalla completa del navegador; si no existe (iPhone), se extiende con CSS. */
+  async alternarMapaMaximizado(): Promise<void> {
+    const caja = this.cajaMapaRef?.nativeElement;
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (!this.mapaMaximizado() && caja?.requestFullscreen) {
+      try {
+        await caja.requestFullscreen();
+        return;
+      } catch { /* respaldo CSS */ }
+    }
+    this.fijarMapaMaximizado(!this.mapaMaximizado());
+  }
+
+  private fijarMapaMaximizado(valor: boolean): void {
+    this.mapaMaximizado.set(valor);
+    document.body.classList.toggle('pa-mapa-abierto', valor && !document.fullscreenElement);
+    setTimeout(() => this.mapaLeaflet?.invalidateSize(), 80);
+  }
+
+  @HostListener('document:fullscreenchange')
+  alCambiarPantallaCompletaMapa(): void {
+    const caja = this.cajaMapaRef?.nativeElement;
+    if (!caja) return;
+    this.fijarMapaMaximizado(document.fullscreenElement === caja);
+  }
+
+  @HostListener('document:keydown.escape')
+  alEscapeMapa(): void {
+    if (this.mapaMaximizado() && !document.fullscreenElement) this.fijarMapaMaximizado(false);
   }
 
   private getAuthHeaders(): Record<string, string> {

@@ -707,8 +707,17 @@
             </div>
           </div>
 
-          <div class="map-iframe-wrapper">
-            <div id="finca-interactive-map" style="width: 100%; height: 450px; border-radius: 14px; z-index: 1;"></div>
+          <div class="map-iframe-wrapper mf-mapa-caja" #cajaMapa [class.mf-max]="mapaMaximizado()">
+            <div id="finca-interactive-map" class="mf-mapa"></div>
+            <button type="button" class="mf-max-btn" (click)="alternarMapaMaximizado()"
+                    [title]="mapaMaximizado() ? 'Minimizar mapa (Esc)' : 'Maximizar mapa'"
+                    [attr.aria-label]="mapaMaximizado() ? 'Minimizar mapa' : 'Maximizar mapa'">{{ mapaMaximizado() ? '🗗' : '⛶' }}</button>
+            <div class="mf-leyenda" *ngIf="potrerosMapa().length">
+              <span class="mf-leyenda-titulo">Potreros</span>
+              <span *ngFor="let p of potrerosMapa()" class="mf-leyenda-item">
+                <i [style.background]="p.color"></i>{{ p.nombre }} · {{ p.hectareas }} ha
+              </span>
+            </div>
           </div>
         </div>
       </div>

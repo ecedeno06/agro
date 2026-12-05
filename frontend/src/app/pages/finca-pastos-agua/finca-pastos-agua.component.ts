@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
-import { LatLng, aGeoJSON, areaM2, leerPoligono, m2AHa, recortarPotrero } from '../../core/geo/potreros-geo';
+import { COLORES_POTRERO, LatLng, aGeoJSON, areaM2, leerPoligono, m2AHa, recortarPotrero } from '../../core/geo/potreros-geo';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 
 interface PastoCatalogo { id: number; nombre: string; carga_ua_ha: number; dias_descanso: number; calidad: number; apto_leche: boolean; }
@@ -18,8 +18,6 @@ interface FilaPotrero {
   clave: number;
 }
 interface FilaFuente { tipo: string; nombre: string; permanente: boolean; latitud: number | null; longitud: number | null; }
-
-const COLORES = ['#16a34a', '#2563eb', '#d97706', '#9333ea', '#0891b2', '#dc2626', '#65a30d', '#db2777', '#4f46e5', '#ca8a04'];
 
 /**
  * Potreros, fuentes hídricas y descanso de una finca (sub-pestaña de Mis Fincas).
@@ -248,7 +246,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
 
   colorDe(p: FilaPotrero): string {
     const i = this.potreros().indexOf(p);
-    return COLORES[(i < 0 ? 0 : i) % COLORES.length];
+    return COLORES_POTRERO[(i < 0 ? 0 : i) % COLORES_POTRERO.length];
   }
 
   /** Redibuja la finca, los potreros y el trazo en curso. */

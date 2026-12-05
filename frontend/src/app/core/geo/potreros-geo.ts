@@ -1,5 +1,8 @@
 import type { MultiPolygon, Polygon, Ring } from 'polygon-clipping';
 
+/** Colores de los potreros en los mapas (mismo orden en todas las pantallas). */
+export const COLORES_POTRERO = ['#16a34a', '#2563eb', '#d97706', '#9333ea', '#0891b2', '#dc2626', '#65a30d', '#db2777', '#4f46e5', '#ca8a04'];
+
 /** Punto en el mapa como lo usa Leaflet: [lat, lng]. */
 export type LatLng = [number, number];
 
