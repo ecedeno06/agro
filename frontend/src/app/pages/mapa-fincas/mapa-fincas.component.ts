@@ -55,8 +55,8 @@ type Criterio = 'ninguno' | 'asociado' | 'tipo_produccion' | 'subproducto' | 'pa
 export class MapaFincasComponent implements OnInit, AfterViewInit {
   private readonly apiBaseUrl = environment.apiUrl;
   private map: L.Map | null = null;
-  private markers: L.CircleMarker[] = [];
-  private markersPorFinca = new Map<number, L.CircleMarker>();
+  private markers: L.Marker[] = [];
+  private markersPorFinca = new Map<number, L.Marker>();
   private poligonos: L.Polygon[] = [];
   private poligonosPorFinca = new Map<number, L.Polygon>();
   private vistaInicializada = false;
@@ -413,6 +413,39 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     }
   }
 
+  /**
+   * Pastilla de la finca en el mapa. El color del borde indica el estado de
+   * sus potreros: ámbar con ganado, azul en descanso, verde listos, gris sin datos.
+   */
+  private iconoPastilla(f: FincaMapa): L.DivIcon {
+    const potreros = this.potrerosPorFinca.get(f.id_finca) || [];
+    const fuentes = this.fuentesPorFinca.get(f.id_finca) || [];
+    const ocupados = potreros.filter(p => p.tipoEstado === 'ocupado').length;
+    const listos = potreros.filter(p => p.tipoEstado === 'listo').length;
+    const descanso = potreros.filter(p => p.tipoEstado === 'descanso').length;
+    const color = ocupados ? '#d97706' : listos ? '#059669' : descanso ? '#2563eb' : '#0d9488';
+
+    const chips: string[] = [];
+    if (f.tamano) chips.push(`<span class="mf-chip">${Number(f.tamano).toLocaleString('es-PA', { maximumFractionDigits: 2 })} ha</span>`);
+    if (potreros.length) chips.push(`<span class="mf-chip" title="Potreros">🌿 ${potreros.length}</span>`);
+    if (fuentes.length) {
+      const perm = fuentes.some(x => x.permanente);
+      chips.push(`<span class="mf-chip" title="${perm ? 'Agua permanente' : 'Agua solo en invierno'}">💧${perm ? '' : ' inv.'}</span>`);
+    }
+    if (ocupados) chips.push(`<span class="mf-chip mf-chip-ocupado" title="Potreros con ganado">🐄 ${ocupados}</span>`);
+    if (listos) chips.push(`<span class="mf-chip mf-chip-listo" title="Potreros listos">✅ ${listos}</span>`);
+    else if (descanso) chips.push(`<span class="mf-chip mf-chip-descanso" title="Potreros en descanso">⏳ ${descanso}</span>`);
+
+    return L.divIcon({
+      className: 'mf-pin',
+      html: `<div class="mf-pastilla" style="--mf-color:${color}">
+                <span class="mf-punto"></span><b>${esc(f.nombre_finca)}</b>${chips.join('')}
+              </div><div class="mf-cola" style="--mf-color:${color}"></div>`,
+      iconSize: [0, 0],
+      iconAnchor: [0, 0]
+    });
+  }
+
   /** Resumen de potreros y agua para el popup de la finca. */
   private resumenManejo(f: FincaMapa): string {
     const potreros = this.potrerosPorFinca.get(f.id_finca) || [];
@@ -576,15 +609,13 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
         f.poligono.forEach(p => puntos.push(p));
       }
 
-      const marker = L.circleMarker([lat, lng], {
-        radius: 9,
-        color: '#10b981',
-        fillColor: '#10b981',
-        fillOpacity: 0.85,
-        weight: 2
+      // Pastilla con información (estilo ISE): nombre, hectáreas, potreros, agua y ganado
+      const marker = L.marker([lat, lng], {
+        icon: this.iconoPastilla(f),
+        title: f.nombre_finca,
+        riseOnHover: true
       })
-        .bindPopup(this.crearPopup(f))
-        .on('mouseover', (e) => (e.target as L.CircleMarker).openPopup())
+        .bindPopup(this.crearPopup(f), { offset: [0, -34] })
         .on('dblclick', () => this.abrirEnGoogleMaps(lat, lng));
 
       marker.addTo(this.map as L.Map);
