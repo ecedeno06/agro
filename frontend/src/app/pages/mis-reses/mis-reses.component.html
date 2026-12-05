@@ -14,6 +14,10 @@
             [title]="resesSeleccionadas().length ? 'Buscar la mejor finca destino para las reses seleccionadas' : 'Seleccione reses activas en la tabla'">
       🚚 <span>Mover hato{{ resesSeleccionadas().length ? ' (' + resesSeleccionadas().length + ')' : '' }}</span>
     </button>
+    <button type="button" class="res-btn-sec res-btn-entregar" *ngIf="puedeEntregar()" (click)="abrirEntregar()"
+            title="Sacar de su terreno las reses de otro dueño y llevarlas a una finca de ese dueño">
+      📦 <span>Entregar al dueño ({{ resesSeleccionadas().length }})</span>
+    </button>
     <button type="button" class="res-btn-sec" (click)="abrirVenta('lista')" title="Ventas y compras de reses registradas">
       🧾 <span>Ventas</span>
     </button>
@@ -603,6 +607,13 @@
   </div>
 
   <!-- MOVER HATO / HISTORIAL -->
+  <app-entregar-reses
+    *ngIf="entregarAbierto() && resesSeleccionadas().length"
+    [reses]="resesSeleccionadas()"
+    (cerrar)="entregarAbierto.set(false)"
+    (actualizado)="trasEntregar($event)"
+  ></app-entregar-reses>
+
   <app-venta-reses
     *ngIf="venta() as vista"
     [reses]="vista === 'nueva' ? resesSeleccionadas() : []"

@@ -979,3 +979,126 @@ export const getCapasMapa = async (req, res, next) => {
     next(error);
   }
 };
+
+// ---------------------------------------------------------------------------
+// Entregar al dueño: el dueño de un terreno saca reses AJENAS (p. ej. vendidas
+// a otro asociado) y las lleva a una finca del dueño de esas reses.
+// ---------------------------------------------------------------------------
+
+/** Valida las reses a entregar: activas, en mi terreno, de un mismo dueño y una misma finca. */
+async function cargarEntrega(req, ids) {
+  const unicos = [...new Set((Array.isArray(ids) ? ids : String(ids || '').split(',')).map(entero).filter(Boolean))];
+  if (!unicos.length) return { error: 'Seleccione al menos una res.' };
+  if (unicos.length > 2000) return { error: 'Demasiadas reses (máximo 2000).' };
+  const r = await query(
+    `SELECT r.id_res, r.arete, r.nombre, r.estado, r.id_finca, r.id_propietario AS id_dueno, r.peso_actual,
+            f.id_propietario AS dueno_finca, f.id_propietario_legal, f.nombre_finca,
+            f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng,
+            TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_dueno
+     FROM public.reses r JOIN public.fincas f ON f.id_finca = r.id_finca
+     LEFT JOIN public.usuarios u ON u."idUsuario" = r.id_propietario
+     WHERE r.id_res = ANY($1::bigint[])`,
+    [unicos]
+  );
+  if (r.rowCount !== unicos.length) return { error: 'Alguna res no existe.' };
+  const yo = Number(req.userId);
+  const global = resolverScope(req).esGlobal;
+  for (const x of r.rows) {
+    const nombre = x.arete || x.nombre || '#' + x.id_res;
+    if (x.estado !== 'activa') return { error: `La res ${nombre} no está activa.` };
+    if (!global && Number(x.dueno_finca) !== yo && Number(x.id_propietario_legal) !== yo) {
+      return { error: `La res ${nombre} no está en una finca suya.` };
+    }
+    if (Number(x.id_dueno) === Number(x.dueno_finca)) return { error: `La res ${nombre} es del dueño de la finca: use "Mover hato".` };
+  }
+  if (new Set(r.rows.map(x => Number(x.id_dueno))).size > 1) return { error: 'Seleccione reses de un mismo dueño.' };
+  if (new Set(r.rows.map(x => Number(x.id_finca))).size > 1) return { error: 'Seleccione reses de una misma finca de origen.' };
+  const o = r.rows[0];
+  return {
+    reses: r.rows,
+    idDueno: Number(o.id_dueno),
+    nombreDueno: o.nombre_dueno,
+    origen: { id_finca: Number(o.id_finca), nombre_finca: o.nombre_finca, lat: o.lat, lng: o.lng }
+  };
+}
+
+/** Fincas del dueño de las reses, con la distancia desde el origen. */
+async function fincasDelDueno(idDueno, origen) {
+  const r = await query(
+    `SELECT id_finca, nombre_finca, mapa_latitud::float AS lat, mapa_logitud::float AS lng
+     FROM public.fincas WHERE (id_propietario = $1 OR id_propietario_legal = $1) AND id_finca <> $2
+     ORDER BY nombre_finca`,
+    [idDueno, origen.id_finca]
+  );
+  return r.rows.map(f => {
+    const recta = f.lat != null && f.lng != null && origen.lat != null && origen.lng != null
+      ? distanciaKm(origen.lat, origen.lng, f.lat, f.lng) : null;
+    return { id_finca: Number(f.id_finca), nombre_finca: f.nombre_finca, distancia_recta_km: recta == null ? null : redondear(recta) };
+  });
+}
+
+/** GET /api/manejo-hato/entregar/destinos?reses=1,2 */
+export const destinosEntrega = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: 'Su rol no tiene permiso para mover reses.' });
+    const carga = await cargarEntrega(req, req.query.reses);
+    if (carga.error) return res.status(400).json({ message: carga.error });
+    return res.status(200).json({
+      dueno: { id_usuario: carga.idDueno, nombre: carga.nombreDueno },
+      origen: { id_finca: carga.origen.id_finca, nombre_finca: carga.origen.nombre_finca },
+      fincas: await fincasDelDueno(carga.idDueno, carga.origen)
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /api/manejo-hato/entregar { reses, id_finca_destino, medio, fecha, notas } */
+export const entregarAlDueno = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: 'Su rol no tiene permiso para mover reses.' });
+    const body = req.body || {};
+    const carga = await cargarEntrega(req, body.reses);
+    if (carga.error) return res.status(400).json({ message: carga.error });
+    const idDestino = entero(body.id_finca_destino);
+    const destino = (await fincasDelDueno(carga.idDueno, carga.origen)).find(f => f.id_finca === idDestino);
+    if (!destino) return res.status(400).json({ message: `Seleccione una finca de ${carga.nombreDueno || 'el dueño de las reses'}.` });
+
+    const medio = body.medio === 'camion' ? 'camion' : 'pie';
+    const hoy = new Date().toISOString().slice(0, 10);
+    const fecha = body.fecha ? String(body.fecha).slice(0, 10) : hoy;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(fecha)) || fecha > hoy) {
+      return res.status(400).json({ message: 'La fecha no es válida o es futura.' });
+    }
+    const notas = String(body.notas || '').trim().slice(0, 1000) || null;
+    const ids = carga.reses.map(r => Number(r.id_res));
+    const ua = redondear(carga.reses.reduce((s, r) => s + uaDeRes(r.peso_actual), 0));
+    const recta = destino.distancia_recta_km ?? 0;
+    const rec = calcularRecorrido(recta, medio, ids.length);
+    const epoca = [12, 1, 2, 3, 4].includes(Number(fecha.slice(5, 7))) ? 'verano' : 'invierno';
+
+    const idMov = await withTransaction(async (tx) => {
+      const mov = await tx(
+        `INSERT INTO public.movimientos_hato
+           (id_finca_origen, id_finca_destino, fecha, medio, epoca, total_reses, total_ua,
+            distancia_recta_km, distancia_km, horas, jornadas, viajes, puntaje, costo_transporte, notas, creado_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULL,NULL,$13,$14) RETURNING id_movimiento`,
+        [carga.origen.id_finca, idDestino, fecha, medio, epoca, ids.length, ua, recta, rec.distancia_km, rec.horas,
+         rec.jornadas, rec.viajes, ('Entrega al dueño' + (notas ? ': ' + notas : '')).slice(0, 1000), req.userId]
+      );
+      const id = mov.rows[0].id_movimiento;
+      for (const r of carga.reses) {
+        await tx('INSERT INTO public.movimiento_reses (id_movimiento, id_res, peso) VALUES ($1, $2, $3)', [id, r.id_res, r.peso_actual]);
+      }
+      await tx('UPDATE public.reses SET id_finca = $1, id_potrero = NULL, actualizado_en = now() WHERE id_res = ANY($2::bigint[])', [idDestino, ids]);
+      await tx('UPDATE public.fincas SET descanso_desde = NULL WHERE id_finca = $1', [idDestino]);
+      const quedan = await tx(`SELECT COUNT(*)::int AS n FROM public.reses WHERE id_finca = $1 AND estado = 'activa'`, [carga.origen.id_finca]);
+      if (quedan.rows[0].n === 0) await tx('UPDATE public.fincas SET descanso_desde = $2 WHERE id_finca = $1', [carga.origen.id_finca, fecha]);
+      return id;
+    });
+    auditar(req, 'HATO_ENTREGA', `Movimiento #${idMov}: ${ids.length} res(es) de ${carga.nombreDueno} entregadas de ${carga.origen.nombre_finca} a ${destino.nombre_finca}`);
+    return res.status(200).json({ message: `${ids.length} res(es) entregadas a ${carga.nombreDueno} en ${destino.nombre_finca}.`, id_movimiento: idMov });
+  } catch (error) {
+    next(error);
+  }
+};

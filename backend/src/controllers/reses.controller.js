@@ -267,7 +267,15 @@ export const getReses = async (req, res, next) => {
     if (SEXOS.includes(sexo)) { params.push(sexo); filtros.push(`r.sexo = $${params.length}`); }
 
     const r = await query(`${SELECT_RESES} WHERE ${filtros.join(' AND ')} ORDER BY r.id_res DESC`, params);
-    return res.status(200).json(r.rows);
+    // soy_dueno: la sesión puede moverla/venderla. ajena_en_mi_finca: es de otro y está en mi terreno
+    // (el dueño del terreno solo puede "entregarla" a una finca de su dueño).
+    const global = resolverScope(req).esGlobal;
+    const yo = Number(req.userId);
+    return res.status(200).json(r.rows.map(x => ({
+      ...x,
+      soy_dueno: global || Number(x.id_dueno) === yo,
+      ajena_en_mi_finca: Number(x.id_dueno) !== yo && Number(x.id_propietario) === yo
+    })));
   } catch (error) {
     next(error);
   }

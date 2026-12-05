@@ -8,6 +8,7 @@ import { MontoDirective } from '../../core/directives/monto.directive';
 import { GastoCompartidoComponent } from '../gasto-compartido/gasto-compartido.component';
 import { AsignarPotreroComponent } from '../gasto-compartido/asignar-potrero.component';
 import { VentaResesComponent } from '../venta-reses/venta-reses.component';
+import { EntregarResesComponent } from '../gasto-compartido/entregar-reses.component';
 
 export interface Res {
   id_res: number;
@@ -42,6 +43,10 @@ export interface Res {
   id_potrero?: number | null;
   nombre_potrero?: string | null;
   precio_compra?: number | null;
+  /** La sesión es dueña (puede moverla, venderla...). */
+  soy_dueno?: boolean;
+  /** Es de otro dueño y está en mi terreno (solo puedo entregarla). */
+  ajena_en_mi_finca?: boolean;
   id_dueno?: number | null;
   nombre_dueno?: string | null;
   en_finca_ajena?: boolean;
@@ -127,7 +132,7 @@ interface TrasladoRes {
 @Component({
   selector: 'app-mis-reses',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective, GastoCompartidoComponent, AsignarPotreroComponent, VentaResesComponent],
+  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective, GastoCompartidoComponent, AsignarPotreroComponent, VentaResesComponent, EntregarResesComponent],
   templateUrl: './mis-reses.component.html',
   styleUrls: ['./mis-reses.component.scss']
 })
@@ -339,9 +344,48 @@ export class MisResesComponent implements OnInit {
   // ---------------------------------------------------------------------------
   gastoCompartido = signal<'nuevo' | 'lista' | null>(null);
   venta = signal<'nueva' | 'lista' | null>(null);
+  entregarAbierto = signal(false);
+
+  /** Reses seleccionadas que no son de la sesión (ajenas en su terreno). */
+  ajenasSeleccionadas = computed(() => this.resesSeleccionadas().filter(r => r.soy_dueno === false));
+  /** Todas las seleccionadas son ajenas en mi terreno: se pueden entregar a su dueño. */
+  puedeEntregar = computed(() => {
+    const sel = this.resesSeleccionadas();
+    return sel.length > 0 && sel.every(r => r.ajena_en_mi_finca);
+  });
+
+  /** Mover, vender, repartir gastos o asignar potrero solo con reses propias. */
+  private soloPropias(accion: string): boolean {
+    const ajenas = this.ajenasSeleccionadas();
+    if (!ajenas.length) return true;
+    const r = ajenas[0];
+    const nombre = r.arete || r.nombre || '#' + r.id_res;
+    this.errorMsg.set(
+      `La res ${nombre} es de ${r.nombre_dueno || 'otro dueño'}: solo su dueño puede ${accion}.` +
+      (this.puedeEntregar() ? ' Para sacarla de su terreno use "Entregar al dueño".' : ' Quítela de la selección.')
+    );
+    return false;
+  }
+
+  abrirEntregar(): void {
+    if (!this.puedeEntregar()) return;
+    if (this.fincasEnSeleccion() > 1) {
+      this.errorMsg.set('Para entregar, las reses deben estar en la misma finca: filtre por finca y vuelva a seleccionar.');
+      return;
+    }
+    this.errorMsg.set('');
+    this.entregarAbierto.set(true);
+  }
+
+  async trasEntregar(mensaje: string): Promise<void> {
+    this.limpiarSeleccion();
+    await this.cargar();
+    this.successMsg.set(mensaje);
+  }
 
   abrirVenta(vista: 'nueva' | 'lista'): void {
     if (vista === 'nueva' && !this.resesSeleccionadas().length) return;
+    if (vista === 'nueva' && !this.soloPropias('venderla')) return;
     this.errorMsg.set('');
     this.venta.set(vista);
   }
@@ -399,12 +443,14 @@ export class MisResesComponent implements OnInit {
 
   abrirGastoCompartido(vista: 'nuevo' | 'lista'): void {
     if (vista === 'nuevo' && !this.resesSeleccionadas().length) return;
+    if (vista === 'nuevo' && !this.soloPropias('cargarle gastos')) return;
     this.errorMsg.set('');
     this.gastoCompartido.set(vista);
   }
 
   abrirAsignarPotrero(): void {
     if (!this.resesSeleccionadas().length) return;
+    if (!this.soloPropias('asignarle potrero')) return;
     if (this.fincasEnSeleccion() > 1) {
       this.errorMsg.set('Para asignar potrero, las reses seleccionadas deben estar en la misma finca: filtre por finca y vuelva a seleccionar.');
       return;
@@ -425,6 +471,7 @@ export class MisResesComponent implements OnInit {
   abrirMover(vista: 'mover' | 'historial'): void {
     if (vista === 'mover') {
       if (!this.resesSeleccionadas().length) return;
+      if (!this.soloPropias('moverla')) return;
       if (this.fincasEnSeleccion() > 1) {
         this.errorMsg.set('Las reses seleccionadas están en fincas distintas. Un hato se mueve desde una sola finca de origen: filtre por finca y vuelva a seleccionar.');
         return;
