@@ -3,6 +3,25 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
+import { colorPotrero, leerPoligono as leerPoligonoGeo } from '../../core/geo/potreros-geo';
+import { estadoPotrero } from '../../core/geo/potrero-estado';
+
+type PotreroCapa = {
+  id_potrero: number; id_finca: number; nombre: string; pasto: string; hectareas: number;
+  color: string; puntos: [number, number][]; estado: string; dias_descanso: number;
+};
+type FuenteCapa = {
+  id: number; id_finca: number; tipo: string; nombre: string | null; permanente: boolean;
+  latitud: number | null; longitud: number | null;
+};
+
+const TIPOS_FUENTE: Record<string, string> = {
+  rio: 'Río', quebrada: 'Quebrada', pozo: 'Pozo', ojo_de_agua: 'Ojo de agua',
+  reservorio: 'Reservorio / represa', acueducto: 'Acueducto', otro: 'Otro'
+};
+const esc = (t: any): string => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+/** Zoom a partir del cual se muestran los nombres de los potreros. */
+const ZOOM_ETIQUETAS = 15;
 
 type FincaMapa = {
   id_finca: number;
@@ -39,6 +58,11 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
   private poligonos: L.Polygon[] = [];
   private poligonosPorFinca = new Map<number, L.Polygon>();
   private vistaInicializada = false;
+  /** Capas activables: potreros y fuentes de agua. */
+  private capaPotreros = L.layerGroup();
+  private capaFuentes = L.layerGroup();
+  private potrerosPorFinca = new Map<number, PotreroCapa[]>();
+  private fuentesPorFinca = new Map<number, FuenteCapa[]>();
 
   fincas = signal<FincaMapa[]>([]);
   loading = signal(false);
@@ -215,6 +239,97 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
 
   ngOnInit(): void {
     this.cargarFincas();
+    this.cargarCapas();
+  }
+
+  /** Potreros (con su pasto y estado) y fuentes de agua de las fincas a su alcance. */
+  private async cargarCapas(): Promise<void> {
+    try {
+      const res = await fetch(`${this.apiBaseUrl}/manejo-hato/capas-mapa`, { headers: this.getAuthHeaders(), cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      this.potrerosPorFinca.clear();
+      this.fuentesPorFinca.clear();
+      const conteo = new Map<number, number>();
+      (data?.potreros || []).forEach((p: any) => conteo.set(Number(p.id_finca), (conteo.get(Number(p.id_finca)) || 0) + 1));
+      (data?.potreros || []).forEach((p: any) => {
+        const idFinca = Number(p.id_finca);
+        const lista = this.potrerosPorFinca.get(idFinca) || [];
+        lista.push({
+          id_potrero: Number(p.id_potrero), id_finca: idFinca, nombre: p.nombre, pasto: p.pasto,
+          hectareas: Number(p.hectareas) || 0, color: colorPotrero(p.color, lista.length),
+          puntos: leerPoligonoGeo(p.poligono), dias_descanso: Number(p.dias_descanso) || 0,
+          estado: estadoPotrero(p, Number(p.dias_descanso) || 0, conteo.get(idFinca) || 1).corto
+        });
+        this.potrerosPorFinca.set(idFinca, lista);
+      });
+      (data?.fuentes || []).forEach((x: any) => {
+        const idFinca = Number(x.id_finca);
+        const lista = this.fuentesPorFinca.get(idFinca) || [];
+        lista.push({
+          id: Number(x.id), id_finca: idFinca, tipo: x.tipo, nombre: x.nombre, permanente: x.permanente !== false,
+          latitud: x.latitud != null ? Number(x.latitud) : null, longitud: x.longitud != null ? Number(x.longitud) : null
+        });
+        this.fuentesPorFinca.set(idFinca, lista);
+      });
+      if (this.vistaInicializada) this.dibujarMarcadores(this.fincasConUbicacion());
+    } catch { /* el mapa funciona sin las capas */ }
+  }
+
+  /** Dibuja potreros y fuentes de las fincas mostradas (respeta el filtro). */
+  private dibujarCapas(fincas: FincaMapa[]): void {
+    this.capaPotreros.clearLayers();
+    this.capaFuentes.clearLayers();
+    for (const f of fincas) {
+      for (const p of this.potrerosPorFinca.get(f.id_finca) || []) {
+        if (p.puntos.length < 3) continue;
+        L.polygon(p.puntos, { color: p.color, weight: 3, fillColor: p.color, fillOpacity: 0.35 })
+          .bindTooltip(`${esc(p.nombre)} · ${esc(p.pasto)}${p.estado ? ' · ' + esc(p.estado) : ''}`,
+            { permanent: true, direction: 'center', className: 'mf-etiqueta-potrero' })
+          .bindPopup(`
+            <div style="min-width:180px">
+              <b>🌿 ${esc(p.nombre)}</b><br>
+              Finca: ${esc(f.nombre_finca)}<br>
+              Pasto: ${esc(p.pasto)}<br>
+              📐 ${p.hectareas} ha<br>
+              ${p.estado ? 'Estado: ' + esc(p.estado) + '<br>' : ''}
+              Descanso requerido: ${p.dias_descanso} días
+            </div>`)
+          .addTo(this.capaPotreros);
+      }
+      for (const x of this.fuentesPorFinca.get(f.id_finca) || []) {
+        if (x.latitud == null || x.longitud == null) continue;
+        L.marker([x.latitud, x.longitud], {
+          icon: L.divIcon({ className: 'mf-icono-agua' + (x.permanente ? '' : ' temporal'), html: '💧', iconSize: [26, 26], iconAnchor: [13, 13] }),
+          title: x.nombre || TIPOS_FUENTE[x.tipo] || 'Fuente de agua'
+        })
+          .bindPopup(`
+            <div style="min-width:160px">
+              <b>💧 ${esc(TIPOS_FUENTE[x.tipo] || x.tipo)}${x.nombre ? ': ' + esc(x.nombre) : ''}</b><br>
+              Finca: ${esc(f.nombre_finca)}<br>
+              ${x.permanente ? 'Permanente' : 'Solo en invierno'}
+            </div>`)
+          .addTo(this.capaFuentes);
+      }
+    }
+  }
+
+  /** Resumen de potreros y agua para el popup de la finca. */
+  private resumenManejo(f: FincaMapa): string {
+    const potreros = this.potrerosPorFinca.get(f.id_finca) || [];
+    const fuentes = this.fuentesPorFinca.get(f.id_finca) || [];
+    let html = '';
+    if (potreros.length) {
+      html += `<div style="margin-top:4px"><b>🌿 Potreros (${potreros.length})</b><br>` + potreros.map(p =>
+        `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${p.color};margin-right:4px"></span>${esc(p.nombre)}: ${esc(p.pasto)} · ${p.hectareas} ha${p.estado ? ' · ' + esc(p.estado) : ''}`
+      ).join('<br>') + '</div>';
+    }
+    if (fuentes.length) {
+      html += `<div style="margin-top:4px"><b>💧 Agua</b><br>` + fuentes.map(x =>
+        `${esc(TIPOS_FUENTE[x.tipo] || x.tipo)}${x.nombre ? ' ' + esc(x.nombre) : ''} · ${x.permanente ? 'permanente' : 'solo invierno'}`
+      ).join('<br>') + '</div>';
+    }
+    return html;
   }
 
   ngAfterViewInit(): void {
@@ -249,7 +364,15 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
       '🌍 Vista Satelital (Esri)': mapaSatelitalEsri
     };
 
-    L.control.layers(baseMaps).addTo(this.map);
+    this.capaPotreros.addTo(this.map);
+    this.capaFuentes.addTo(this.map);
+    L.control.layers(baseMaps, { '🌿 Potreros y pastos': this.capaPotreros, '💧 Fuentes de agua': this.capaFuentes }).addTo(this.map);
+
+    // Nombres de potreros solo con suficiente zoom (si no, se amontonan)
+    const actualizarEtiquetas = () =>
+      this.map?.getContainer().classList.toggle('mf-sin-etiquetas', (this.map?.getZoom() ?? 0) < ZOOM_ETIQUETAS);
+    this.map.on('zoomend', actualizarEtiquetas);
+    actualizarEtiquetas();
 
     this.vistaInicializada = true;
     this.dibujarMarcadores(this.fincasConUbicacion());
@@ -318,7 +441,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     this.poligonos = [];
     this.poligonosPorFinca.clear();
 
-    if (fincas.length === 0) return;
+    if (fincas.length === 0) { this.dibujarCapas([]); return; }
 
     const puntos: L.LatLngTuple[] = [];
 
@@ -357,6 +480,9 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
       this.markers.push(marker);
       this.markersPorFinca.set(f.id_finca, marker);
     });
+
+    // Después de las fincas para que los potreros queden encima y reciban los clics
+    this.dibujarCapas(fincas);
 
     const bounds = L.latLngBounds(puntos);
     this.map.fitBounds(bounds, { padding: [40, 40] });
@@ -415,6 +541,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
         ${f.nombre_producto ? `🏷️ Subproducto: ${f.nombre_producto}<br>` : ''}
         ${ubicacionTexto !== '-' ? `🌎 ${ubicacionTexto}<br>` : ''}
         ${f.estado ? `📌 ${f.estado}<br>` : ''}
+        ${this.resumenManejo(f)}
         <a href="${urlMaps}" target="_blank" rel="noopener">📍 Abrir en Google Maps</a>
       </div>
     `;

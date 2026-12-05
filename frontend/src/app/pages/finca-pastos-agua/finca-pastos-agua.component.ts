@@ -76,6 +76,8 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   /** Potrero que se está dibujando y sus puntos provisionales. */
   dibujando = signal<number | null>(null);
   trazo = signal<LatLng[]>([]);
+  /** Fuente de agua que se está ubicando en el mapa (índice). */
+  ubicandoFuente = signal<number | null>(null);
   /** Mapa a pantalla completa. */
   maximizado = signal(false);
   /** Potrero con la paleta de colores abierta. */
@@ -300,11 +302,23 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
         .bindTooltip(`${p.nombre || 'Potrero'} · ${p.hectareas ?? 0} ha${this.estado(p).corto ? ' · ' + this.estado(p).corto : ''}`, { permanent: true, direction: 'center', className: 'pa-etiqueta' })
         .addTo(this.capas);
       capa.on('click', (e: L.LeafletMouseEvent) => {
-        if (this.dibujando() != null) return; // en dibujo, el clic agrega un punto (lo maneja el mapa)
+        if (this.dibujando() != null || this.ubicandoFuente() != null) return; // el clic lo maneja el mapa
         L.DomEvent.stopPropagation(e);
         this.seleccionar(p);
       });
     }
+    // Fuentes de agua ubicadas
+    this.fuentes().forEach((fu, i) => {
+      if (fu.latitud == null || fu.longitud == null) return;
+      const nombre = this.tiposFuente.find(t => t.v === fu.tipo)?.t || 'Agua';
+      L.marker([fu.latitud, fu.longitud], {
+        icon: L.divIcon({ className: 'mf-icono-agua' + (fu.permanente ? '' : ' temporal'), html: '💧', iconSize: [26, 26], iconAnchor: [13, 13] }),
+        interactive: this.ubicandoFuente() == null
+      })
+        .bindTooltip(`${nombre}${fu.nombre ? ': ' + fu.nombre : ''}`, { direction: 'top', offset: [0, -12] })
+        .addTo(this.capas!);
+    });
+
     const t = this.trazo();
     if (editando != null && t.length) {
       const ct = this.potreros().find(p => p.clave === editando)?.color || '#facc15';
@@ -315,6 +329,16 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   }
 
   private clicMapa(e: L.LeafletMouseEvent): void {
+    const iFuente = this.ubicandoFuente();
+    if (iFuente != null) {
+      const lat = Number(e.latlng.lat.toFixed(6));
+      const lng = Number(e.latlng.lng.toFixed(6));
+      this.fuentes.set(this.fuentes().map((x, j) => (j === iFuente ? { ...x, latitud: lat, longitud: lng } : x)));
+      this.ubicandoFuente.set(null);
+      this.cambios.set(true);
+      this.dibujar();
+      return;
+    }
     if (this.dibujando() == null) return;
     this.trazo.set([...this.trazo(), [e.latlng.lat, e.latlng.lng]]);
     this.dibujar();
@@ -517,13 +541,33 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
 
   readonly porClave = (_: number, p: FilaPotrero): number => p.clave;
 
+  ubicarFuente(i: number): void {
+    if (this.bloqueado() || this.dibujando() != null) return;
+    this.ubicandoFuente.set(i);
+    this.mapaRef?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    this.dibujar();
+  }
+
+  cancelarUbicacion(): void {
+    this.ubicandoFuente.set(null);
+    this.dibujar();
+  }
+
+  quitarUbicacionFuente(i: number): void {
+    this.fuentes.set(this.fuentes().map((x, j) => (j === i ? { ...x, latitud: null, longitud: null } : x)));
+    this.cambios.set(true);
+    this.dibujar();
+  }
+
   agregarFuente(): void {
     this.fuentes.set([...this.fuentes(), { tipo: 'quebrada', nombre: '', permanente: true, latitud: null, longitud: null }]);
     this.cambios.set(true);
   }
   quitarFuente(i: number): void {
+    if (this.ubicandoFuente() != null) this.ubicandoFuente.set(null);
     this.fuentes.set(this.fuentes().filter((_, j) => j !== i));
     this.cambios.set(true);
+    this.dibujar();
   }
   /** Mantiene la misma fila en el DOM al editar (si no, el campo pierde el foco con cada tecla). */
   readonly porPosicion = (i: number): number => i;
@@ -543,6 +587,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   }
 
   async guardar(): Promise<void> {
+    this.ubicandoFuente.set(null);
     if (this.dibujando() != null) {
       this.error.set('Termine o cancele el dibujo del potrero antes de guardar.');
       return;

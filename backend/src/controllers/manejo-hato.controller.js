@@ -944,3 +944,37 @@ export const deshacerUltimoPotrero = async (req, res, next) => {
     next(error);
   }
 };
+
+// ---------------------------------------------------------------------------
+// Capas del mapa general: potreros y fuentes de agua de las fincas visibles
+// ---------------------------------------------------------------------------
+
+/** GET /api/manejo-hato/capas-mapa — potreros y fuentes hídricas de las fincas a su alcance. */
+export const getCapasMapa = async (req, res, next) => {
+  try {
+    const params = [];
+    const cond = condicionDestinos(req, params);
+    if (!cond) return res.status(200).json({ potreros: [], fuentes: [] });
+    const [potreros, fuentes] = await Promise.all([
+      query(
+        `${SELECT_POTRERO}
+         JOIN public.fincas f ON f.id_finca = p.id_finca
+         WHERE ${cond}
+         ORDER BY p.id_finca, p.nombre`,
+        params
+      ),
+      query(
+        `SELECT fh.id, fh.id_finca, fh.tipo, fh.nombre, fh.permanente,
+                fh.latitud::float AS latitud, fh.longitud::float AS longitud
+         FROM public.finca_fuentes_hidricas fh
+         JOIN public.fincas f ON f.id_finca = fh.id_finca
+         WHERE ${cond}
+         ORDER BY fh.id_finca, fh.id`,
+        params
+      )
+    ]);
+    return res.status(200).json({ potreros: potreros.rows, fuentes: fuentes.rows });
+  } catch (error) {
+    next(error);
+  }
+};

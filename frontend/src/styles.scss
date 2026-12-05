@@ -656,3 +656,17 @@ table:has(> tbody > tr > td:last-child button) > thead > tr > th:last-child {
 
 /* Mapa de potreros maximizado: sin scroll de fondo */
 body.pa-mapa-abierto { overflow: hidden; }
+
+/* Mapas: etiquetas de potreros y fuentes de agua */
+.leaflet-tooltip.mf-etiqueta-potrero {
+  background: rgba(17, 24, 39, 0.78); border: none; color: #fff; font-size: 0.7rem; font-weight: 600;
+  box-shadow: none; padding: 0.1rem 0.4rem; white-space: nowrap;
+  &::before { display: none; }
+}
+.mf-sin-etiquetas .leaflet-tooltip.mf-etiqueta-potrero { display: none; }
+.mf-icono-agua {
+  display: grid; place-items: center; font-size: 15px; line-height: 1;
+  background: #e0f2fe; border: 2px solid #0284c7; border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  &.temporal { border-style: dashed; background: #fef9c3; }
+}
