@@ -575,7 +575,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
         L.polygon(p.puntos, { color: p.color, weight: 3, fillColor: p.color, fillOpacity: 0.35 })
           .bindTooltip(`${esc(p.nombre)} · ${esc(p.pasto)}${p.estado ? ' · ' + esc(p.estado) : ''}`,
             { permanent: true, direction: 'center', className: 'mf-etiqueta-potrero' })
-          .bindPopup(`
+          .bindPopup(() => `
             <div style="min-width:180px">
               <b>🌿 ${esc(p.nombre)}</b><br>
               Finca: ${esc(f.nombre_finca)}<br>
@@ -583,6 +583,12 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
               📐 ${p.hectareas} ha<br>
               ${p.estado ? 'Estado: ' + esc(p.estado) + '<br>' : ''}
               Descanso requerido: ${p.dias_descanso} días
+              ${this.miUbicacion() ? `<br>📏 A ${this.textoDistancia(this.distanciaPuntoKm(this.centroPotrero(p)))} de usted (en línea recta)` : ''}
+              <div class="mf-popup-acciones">
+                <a href="https://www.google.com/maps?q=${this.centroPotrero(p).join(',')}" target="_blank" rel="noopener">📍 Google Maps</a>
+                <a href="${this.urlRuta(this.centroPotrero(p))}" target="_blank" rel="noopener">🚗 Cómo llegar</a>
+                <button type="button" class="mf-compartir" data-potrero="${p.id_potrero}">📤 Compartir</button>
+              </div>
             </div>`)
           .addTo(this.capaPotreros);
       }
@@ -712,9 +718,15 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
     // Botón "Compartir" dentro de la ficha de cada finca
     this.map.on('popupopen', (e: L.PopupEvent) => {
       const boton = e.popup.getElement()?.querySelector<HTMLButtonElement>('.mf-compartir');
-      const id = Number(boton?.dataset['id']);
-      const finca = this.fincas().find(x => x.id_finca === id);
-      if (boton && finca) boton.onclick = () => this.compartirFinca(finca);
+      if (!boton) return;
+      if (boton.dataset['potrero']) {
+        const idPot = Number(boton.dataset['potrero']);
+        const potrero = [...this.potrerosPorFinca.values()].flat().find(p => p.id_potrero === idPot);
+        if (potrero) boton.onclick = () => this.compartirPotrero(potrero);
+        return;
+      }
+      const finca = this.fincas().find(x => x.id_finca === Number(boton.dataset['id']));
+      if (finca) boton.onclick = () => this.compartirFinca(finca);
     });
 
     this.vistaInicializada = true;
@@ -833,9 +845,44 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /** Enlace a Google Maps con la ruta (incluye el tráfico en tiempo real). */
   private urlComoLlegar(f: FincaMapa): string {
+    return this.urlRuta([Number(f.mapa_latitud), Number(f.mapa_logitud)]);
+  }
+
+  private urlRuta([lat, lng]: [number, number]): string {
     const yo = this.miUbicacion();
     const origen = yo ? `&origin=${yo.lat},${yo.lng}` : '';
-    return `https://www.google.com/maps/dir/?api=1${origen}&destination=${f.mapa_latitud},${f.mapa_logitud}&travelmode=driving`;
+    return `https://www.google.com/maps/dir/?api=1${origen}&destination=${lat},${lng}&travelmode=driving`;
+  }
+
+  /** Centro (centroide) del polígono del potrero, redondeado a 6 decimales. */
+  centroPotrero(p: PotreroCapa): [number, number] {
+    const pts = p.puntos;
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [y1, x1] = pts[i];
+      const [y2, x2] = pts[(i + 1) % pts.length];
+      const k = x1 * y2 - x2 * y1;
+      a += k; cx += (x1 + x2) * k; cy += (y1 + y2) * k;
+    }
+    const [lat, lng] = Math.abs(a) < 1e-12
+      ? [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length]
+      : [cy / (3 * a), cx / (3 * a)];
+    return [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
+  }
+
+  private distanciaPuntoKm([lat, lng]: [number, number]): number | null {
+    return this.distanciaKm({ mapa_latitud: lat, mapa_logitud: lng } as FincaMapa);
+  }
+
+  compartirPotrero(p: PotreroCapa): void {
+    const finca = this.fincas().find(x => x.id_finca === p.id_finca);
+    const [lat, lng] = this.centroPotrero(p);
+    const lineas = [
+      `🌿 Potrero ${p.nombre}${finca ? ' · ' + finca.nombre_finca : ''}`,
+      `Pasto: ${p.pasto} · ${p.hectareas} ha${p.estado ? ' · ' + p.estado : ''}`,
+      `📍 https://www.google.com/maps?q=${lat},${lng}`
+    ];
+    this.compartirTexto(`Potrero ${p.nombre}`, lineas.join('\n'));
   }
 
   // ---------------------------------------------------------------------------
