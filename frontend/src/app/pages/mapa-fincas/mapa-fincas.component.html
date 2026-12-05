@@ -122,6 +122,14 @@
         </div>
       </ng-container>
     </div>
+
+    <div class="mp-pastillas" *ngIf="pastillas().length > 1">
+      <button type="button" *ngFor="let p of pastillas()" class="mp-pastilla {{ p.clase }}"
+              [class.elegida]="pastilla() === p.clave" (click)="elegirPastilla(p.clave)"
+              [attr.aria-pressed]="pastilla() === p.clave">
+        {{ p.texto }}: <strong>{{ p.total }}</strong>
+      </button>
+    </div>
   </section>
 
   <section class="mapa-card glass-card">

@@ -181,7 +181,8 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     return fuentes.length === 0;
   }
 
-  fincasFiltradas = computed(() => {
+  /** Fincas según el criterio del selector (antes de las pastillas de resumen). */
+  fincasPorCriterio = computed(() => {
     const list = this.fincas();
     const criterio = this.criterio();
     this.capasVersion();
@@ -270,6 +271,53 @@ export class MapaFincasComponent implements OnInit, AfterViewInit {
     }
 
     return list;
+  });
+
+  /** Pastilla de resumen elegida (filtro rápido sobre el criterio). */
+  pastilla = signal<string>('');
+
+  private cumplePastilla(f: FincaMapa, clave: string): boolean {
+    if (clave.startsWith('pasto:')) {
+      const pasto = clave.slice(6);
+      return (this.potrerosPorFinca.get(f.id_finca) || []).some(p => p.pasto === pasto);
+    }
+    switch (clave) {
+      case 'ocupado': case 'descanso': case 'listo': case 'sin_potreros': return this.cumpleDescanso(f, clave);
+      case 'agua': return this.cumpleAgua(f, 'si');
+      case 'sin_agua': return this.cumpleAgua(f, 'no');
+      case 'produccion': return this.produccionesDe(f).length > 0;
+      default: return true;
+    }
+  }
+
+  /** Pastillas de resumen con su conteo (estilo ISE); al tocarlas filtran. */
+  pastillas = computed(() => {
+    this.capasVersion();
+    const base = this.fincasPorCriterio();
+    const contar = (clave: string) => base.filter(f => this.cumplePastilla(f, clave)).length;
+    const lista = [
+      { clave: '', texto: 'Todas', total: base.length, clase: 'mp-todas' },
+      { clave: 'ocupado', texto: '🐄 Con ganado', total: contar('ocupado'), clase: 'mp-ocupado' },
+      { clave: 'descanso', texto: '⏳ En descanso', total: contar('descanso'), clase: 'mp-descanso' },
+      { clave: 'listo', texto: '✅ Potreros listos', total: contar('listo'), clase: 'mp-listo' },
+      { clave: 'agua', texto: '💧 Con agua', total: contar('agua'), clase: 'mp-agua' },
+      { clave: 'sin_agua', texto: 'Sin agua', total: contar('sin_agua'), clase: 'mp-gris' },
+      { clave: 'sin_potreros', texto: 'Sin potreros', total: contar('sin_potreros'), clase: 'mp-gris' },
+      { clave: 'produccion', texto: '🌾 Con producción', total: contar('produccion'), clase: 'mp-produccion' },
+      ...this.pastosDisponibles().map(p => ({ clave: 'pasto:' + p, texto: '🌿 ' + p, total: contar('pasto:' + p), clase: 'mp-pasto' }))
+    ];
+    return lista.filter(p => p.clave === '' || p.total > 0 || p.clave === this.pastilla());
+  });
+
+  elegirPastilla(clave: string): void {
+    this.pastilla.set(this.pastilla() === clave ? '' : clave);
+  }
+
+  fincasFiltradas = computed(() => {
+    const clave = this.pastilla();
+    const base = this.fincasPorCriterio();
+    this.capasVersion();
+    return clave ? base.filter(f => this.cumplePastilla(f, clave)) : base;
   });
 
   /** Fincas del filtro que no se pueden mostrar por no tener ubicación. */

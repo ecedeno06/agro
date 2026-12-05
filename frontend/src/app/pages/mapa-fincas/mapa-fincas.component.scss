@@ -151,3 +151,22 @@
   padding: 2rem;
   color: var(--text-muted, #94a3b8);
 }
+
+/* Pastillas de resumen (estilo ISE): conteos que filtran el mapa */
+.mp-pastillas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0.9rem; }
+.mp-pastilla {
+  padding: 4px 11px; border-radius: 999px; border: 1px solid transparent; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap;
+  background: rgba(148, 163, 184, 0.15); color: var(--text-main);
+  strong { font-weight: 800; }
+  &:hover { filter: brightness(1.15); }
+  &.elegida { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
+  &.mp-todas { background: rgba(13, 148, 136, 0.18); color: #14b8a6; }
+  &.mp-ocupado { background: rgba(217, 119, 6, 0.18); color: #f59e0b; }
+  &.mp-descanso { background: rgba(37, 99, 235, 0.18); color: #60a5fa; }
+  &.mp-listo { background: rgba(5, 150, 105, 0.18); color: #34d399; }
+  &.mp-agua { background: rgba(14, 165, 233, 0.18); color: #38bdf8; }
+  &.mp-produccion { background: rgba(202, 138, 4, 0.18); color: #facc15; }
+  &.mp-pasto { background: rgba(101, 163, 13, 0.18); color: #a3e635; }
+  &.mp-gris { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); }
+}
