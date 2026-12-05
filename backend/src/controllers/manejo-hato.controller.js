@@ -3,6 +3,7 @@ import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { tienePermiso, esAsociado, resAccesible } from './reses.controller.js';
 import { validarPoligono } from './fincas.controller.js';
+import { crearCompraTx } from './gastos-compartidos.controller.js';
 import { anilloDe, areaAnilloM2, areaInterseccionM2, m2AHa } from '../helpers/geo.helper.js';
 
 /**
@@ -543,19 +544,18 @@ const leerOpciones = (body) => ({
  * Registra el costo de transporte como gasto 'transporte' repartido entre las
  * reses del movimiento (los centavos sobrantes van a la última).
  */
+/**
+ * Reparte el costo de transporte entre las reses del traslado como un gasto
+ * compartido (partes iguales), enlazado al movimiento: se puede anular completo.
+ */
 async function repartirCostoTransporte(tx, { idMovimiento, ids, costo, fecha, destino, medio, idUsuario }) {
-  const parte = Math.floor((costo / ids.length) * 100) / 100;
-  let acumulado = 0;
-  for (let i = 0; i < ids.length; i++) {
-    const monto = i === ids.length - 1 ? redondear(costo - acumulado) : parte;
-    acumulado = redondear(acumulado + monto);
-    await tx(
-      `INSERT INTO public.res_gastos (id_res, fecha, tipo, descripcion, monto, notas, creado_por)
-       VALUES ($1, $2, 'transporte', $3, $4, $5, $6)`,
-      [ids[i], fecha, `Traslado a ${destino}`.slice(0, 200), monto,
-       `Movimiento de hato #${idMovimiento} (${ids.length} reses, ${medio === 'pie' ? 'a pie' : 'en camión'})`, idUsuario]
-    );
-  }
+  const reses = ids.map(id => ({ id_res: id, peso_actual: null }));
+  const datos = {
+    fecha, tipo: 'transporte', descripcion: `Traslado a ${destino}`.slice(0, 200), cantidad: null, unidad: null,
+    monto: costo, proveedor: null, notas: `Movimiento de hato #${idMovimiento} (${medio === 'pie' ? 'a pie' : 'en camión'})`, metodo: 'iguales'
+  };
+  const r = await crearCompraTx(tx, { reses, datos, origen: 'traslado', idMovimiento, idUsuario });
+  if (r.error) throw new Error(r.error);
 }
 
 /** POST /api/manejo-hato/recomendar { reses:[ids], medio, epoca } */
@@ -634,7 +634,8 @@ export const ejecutarMovimiento = async (req, res, next) => {
       for (const r of hato.reses) {
         await tx('INSERT INTO public.movimiento_reses (id_movimiento, id_res, peso) VALUES ($1, $2, $3)', [id, r.id_res, r.peso_actual]);
       }
-      await tx('UPDATE public.reses SET id_finca = $1, actualizado_en = now() WHERE id_res = ANY($2::bigint[])', [idDestino, ids]);
+      // En la finca nueva la res aún no tiene potrero asignado
+      await tx('UPDATE public.reses SET id_finca = $1, id_potrero = NULL, actualizado_en = now() WHERE id_res = ANY($2::bigint[])', [idDestino, ids]);
 
       // Descanso: el destino queda ocupado; el origen descansa si quedó sin reses activas.
       await tx('UPDATE public.fincas SET descanso_desde = NULL WHERE id_finca = $1', [idDestino]);

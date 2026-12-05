@@ -253,3 +253,13 @@
     &:hover { border-color: var(--brand-600); color: var(--brand-700); background: var(--brand-50); }
   }
 }
+
+/* Potrero, atajos de selección y gastos compartidos */
+.res-potrero { color: #16a34a; font-weight: 600; }
+.res-filtro-potrero { margin-top: 0.25rem; }
+.res-atajo {
+  padding: 0.5rem 0.7rem; border-radius: 0.6rem; border: 1px solid var(--border-color);
+  background: var(--surface-color); color: var(--text-main); font-size: 0.8rem; max-width: 16rem;
+}
+.gasto-compra { color: var(--brand-600); }
+.link-compra { background: none; border: none; padding: 0; color: var(--brand-600); text-decoration: underline; cursor: pointer; font: inherit; }

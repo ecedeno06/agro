@@ -5,6 +5,8 @@ import { environment } from '../../../environments/environment';
 import { MoverHatoComponent } from '../mover-hato/mover-hato.component';
 import { confirmar } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
+import { GastoCompartidoComponent } from '../gasto-compartido/gasto-compartido.component';
+import { AsignarPotreroComponent } from '../gasto-compartido/asignar-potrero.component';
 
 export interface Res {
   id_res: number;
@@ -36,6 +38,8 @@ export interface Res {
   notas?: string | null;
   total_crias?: number;
   total_gastos?: number;
+  id_potrero?: number | null;
+  nombre_potrero?: string | null;
   id_dueno?: number | null;
   nombre_dueno?: string | null;
   en_finca_ajena?: boolean;
@@ -53,6 +57,9 @@ export interface Gasto {
   monto: number;
   proveedor?: string | null;
   notas?: string | null;
+  /** Parte de un gasto compartido (no se edita sola: se anula la compra). */
+  id_compra?: number | null;
+  compra_total_reses?: number | null;
 }
 
 interface FormGasto {
@@ -117,7 +124,7 @@ interface TrasladoRes {
 @Component({
   selector: 'app-mis-reses',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective],
+  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective, GastoCompartidoComponent, AsignarPotreroComponent],
   templateUrl: './mis-reses.component.html',
   styleUrls: ['./mis-reses.component.scss']
 })
@@ -162,6 +169,8 @@ export class MisResesComponent implements OnInit {
   filtroTexto = signal('');
   filtroEstado = signal<string>('activa');
   filtroFinca = signal<number | null>(null);
+  /** Filtro por potrero: null = todos, 0 = sin potrero. */
+  fPotrero = signal<number | null>(null);
   filtroSexo = signal<'' | 'M' | 'H'>('');
   // Filtros por columna (en la fila de filtros del encabezado)
   fRes = signal('');
@@ -172,7 +181,7 @@ export class MisResesComponent implements OnInit {
   fGastos = signal<'' | 'con' | 'sin'>('');
 
   filtrosActivos = computed(() =>
-    [this.fRes(), this.filtroFinca() != null, this.filtroSexo(), this.fRaza() != null, this.fEdad(),
+    [this.fRes(), this.filtroFinca() != null, this.fPotrero() != null, this.filtroSexo(), this.fRaza() != null, this.fEdad(),
      this.fCategoria(), this.fPeso(), this.fGastos(), this.filtroEstado(), this.filtroTexto()]
       .filter(Boolean).length
   );
@@ -251,6 +260,7 @@ export class MisResesComponent implements OnInit {
     const t = this.normalizar(this.filtroTexto());
     const est = this.filtroEstado();
     const finca = this.filtroFinca();
+    const potrero = this.fPotrero();
     const sexo = this.filtroSexo();
     const fr = this.normalizar(this.fRes());
     const raza = this.fRaza();
@@ -261,6 +271,7 @@ export class MisResesComponent implements OnInit {
     return this.reses().filter(r => {
       if (est && r.estado !== est) return false;
       if (finca != null && Number(r.id_finca) !== finca) return false;
+      if (potrero != null && Number(r.id_potrero || 0) !== potrero) return false;
       if (sexo && r.sexo !== sexo) return false;
       if (fr && ![r.arete, r.nombre, '#' + r.id_res, String(r.id_res)].some(v => this.normalizar(v || '').includes(fr))) return false;
       if (raza != null && r.id_raza !== raza) return false;
@@ -270,7 +281,7 @@ export class MisResesComponent implements OnInit {
       if (gastos === 'con' && !(r.total_gastos || 0)) return false;
       if (gastos === 'sin' && (r.total_gastos || 0) > 0) return false;
       if (!t) return true;
-      return [r.arete, r.nombre, r.nombre_finca, r.nombre_raza, r.color, r.hierro, String(r.id_res)]
+      return [r.arete, r.nombre, r.nombre_finca, r.nombre_potrero, r.nombre_raza, r.color, r.hierro, String(r.id_res)]
         .some(v => this.normalizar(v || '').includes(t));
     });
   });
@@ -320,6 +331,82 @@ export class MisResesComponent implements OnInit {
     this.seleccion.set(new Set());
   }
 
+  // ---------------------------------------------------------------------------
+  // Potreros, atajos de selección y gasto compartido
+  // ---------------------------------------------------------------------------
+  gastoCompartido = signal<'nuevo' | 'lista' | null>(null);
+  asignarPotreroAbierto = signal(false);
+
+  /** Potreros con reses (para el filtro), de la finca filtrada si hay una. */
+  potrerosDisponibles = computed(() => {
+    const finca = this.filtroFinca();
+    const mapa = new Map<number, { id: number; nombre: string; finca: string }>();
+    for (const r of this.reses()) {
+      if (!r.id_potrero || (finca != null && Number(r.id_finca) !== finca)) continue;
+      mapa.set(r.id_potrero, { id: r.id_potrero, nombre: r.nombre_potrero || 'Potrero', finca: r.nombre_finca || '' });
+    }
+    return [...mapa.values()].sort((a, b) => (a.finca + a.nombre).localeCompare(b.finca + b.nombre));
+  });
+
+  /** Atajos "seleccionar todas las activas de la finca / del potrero". */
+  atajosSeleccion = computed(() => {
+    const fincas = new Map<number, { clave: string; texto: string; n: number }>();
+    const potreros = new Map<number, { clave: string; texto: string; n: number }>();
+    for (const r of this.reses()) {
+      if (r.estado !== 'activa') continue;
+      const f = fincas.get(r.id_finca) || { clave: 'f:' + r.id_finca, texto: r.nombre_finca || 'Finca', n: 0 };
+      f.n++;
+      fincas.set(r.id_finca, f);
+      if (r.id_potrero) {
+        const p = potreros.get(r.id_potrero) || { clave: 'p:' + r.id_potrero, texto: `${r.nombre_potrero} (${r.nombre_finca})`, n: 0 };
+        p.n++;
+        potreros.set(r.id_potrero, p);
+      }
+    }
+    const orden = (a: { texto: string }, b: { texto: string }) => a.texto.localeCompare(b.texto);
+    return { fincas: [...fincas.values()].sort(orden), potreros: [...potreros.values()].sort(orden) };
+  });
+
+  /** Valor del selector de atajos (vuelve a vacío tras usarlo). */
+  atajo = signal('');
+
+  seleccionarAtajo(clave: string): void {
+    this.atajo.set(clave);
+    setTimeout(() => this.atajo.set(''));
+    if (!clave) return;
+    const [tipo, idTxt] = clave.split(':');
+    const id = Number(idTxt);
+    const ids = this.reses()
+      .filter(r => r.estado === 'activa' && (tipo === 'f' ? Number(r.id_finca) === id : Number(r.id_potrero) === id))
+      .map(r => r.id_res);
+    this.seleccion.set(new Set(ids));
+  }
+
+  abrirGastoCompartido(vista: 'nuevo' | 'lista'): void {
+    if (vista === 'nuevo' && !this.resesSeleccionadas().length) return;
+    this.errorMsg.set('');
+    this.gastoCompartido.set(vista);
+  }
+
+  abrirAsignarPotrero(): void {
+    if (!this.resesSeleccionadas().length) return;
+    if (this.fincasEnSeleccion() > 1) {
+      this.errorMsg.set('Para asignar potrero, las reses seleccionadas deben estar en la misma finca: filtre por finca y vuelva a seleccionar.');
+      return;
+    }
+    this.errorMsg.set('');
+    this.asignarPotreroAbierto.set(true);
+  }
+
+  async trasGastoCompartido(): Promise<void> {
+    await this.cargar();
+  }
+
+  async trasAsignarPotrero(): Promise<void> {
+    this.limpiarSeleccion();
+    await this.cargar();
+  }
+
   abrirMover(vista: 'mover' | 'historial'): void {
     if (vista === 'mover') {
       if (!this.resesSeleccionadas().length) return;
@@ -344,6 +431,7 @@ export class MisResesComponent implements OnInit {
     this.filtroTexto.set('');
     this.filtroEstado.set('');
     this.filtroFinca.set(null);
+    this.fPotrero.set(null);
     this.filtroSexo.set('');
     this.fRes.set('');
     this.fRaza.set(null);

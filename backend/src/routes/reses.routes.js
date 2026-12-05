@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   getReses, getResById, crearRes, actualizarRes, eliminarRes,
-  getGastos, crearGasto, actualizarGasto, eliminarGasto
+  getGastos, crearGasto, actualizarGasto, eliminarGasto, asignarPotrero
 } from '../controllers/reses.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
@@ -13,6 +13,8 @@ router.use(authMiddleware);
 router.get('/', getReses);
 router.get('/:id', getResById);
 router.post('/', crearRes);
+// Antes de '/:id' para que "potrero" no se tome como id
+router.put('/potrero', asignarPotrero);
 router.put('/:id', actualizarRes);
 router.delete('/:id', eliminarRes);
 

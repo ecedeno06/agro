@@ -606,3 +606,43 @@ export const ensureOcupacionesPotrero = async () => {
     console.error('[DB Init] ❌ Error al asegurar el historial de potreros:', error.message);
   }
 };
+
+/**
+ * Gastos compartidos: una compra (alimento, vacuna, transporte...) repartida
+ * entre varias reses. Cada parte queda en res_gastos enlazada por id_compra;
+ * anular la compra borra todas sus partes de una vez.
+ * También: potrero de cada res (opcional, dentro de su finca).
+ */
+export const ensureGastosCompartidos = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.gastos_compartidos (
+        id_compra bigserial PRIMARY KEY,
+        fecha date NOT NULL,
+        tipo varchar(30) NOT NULL,
+        descripcion varchar(200),
+        cantidad numeric(12,2),
+        unidad varchar(20),
+        monto_total numeric(12,2) NOT NULL CHECK (monto_total > 0),
+        proveedor varchar(120),
+        notas varchar(1000),
+        metodo varchar(10) NOT NULL CHECK (metodo IN ('iguales', 'peso', 'ua')),
+        total_reses integer NOT NULL,
+        origen varchar(20) NOT NULL DEFAULT 'manual',
+        id_movimiento bigint REFERENCES public.movimientos_hato(id_movimiento) ON DELETE SET NULL,
+        estado varchar(10) NOT NULL DEFAULT 'activa' CHECK (estado IN ('activa', 'anulada')),
+        motivo_anulacion varchar(300),
+        anulado_por bigint,
+        anulado_en timestamptz,
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS gastos_compartidos_creado_por_idx ON public.gastos_compartidos (creado_por, fecha DESC)');
+    await query('ALTER TABLE public.res_gastos ADD COLUMN IF NOT EXISTS id_compra bigint REFERENCES public.gastos_compartidos(id_compra) ON DELETE SET NULL');
+    await query('CREATE INDEX IF NOT EXISTS res_gastos_id_compra_idx ON public.res_gastos (id_compra)');
+    await query('ALTER TABLE public.reses ADD COLUMN IF NOT EXISTS id_potrero bigint REFERENCES public.potreros(id_potrero) ON DELETE SET NULL');
+    await query('CREATE INDEX IF NOT EXISTS reses_id_potrero_idx ON public.reses (id_potrero)');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar los gastos compartidos:', error.message);
+  }
+};

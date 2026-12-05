@@ -33,6 +33,7 @@ export const SELECT_RESES = `
          to_char(r.fecha_baja, 'YYYY-MM-DD') AS fecha_baja,
          r.motivo_baja, r.foto_url, r.notas, r.creado_por, r.creado_en, r.actualizado_en,
          f.nombre_finca,
+         r.id_potrero, po.nombre AS nombre_potrero,
          f.id_propietario,
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_propietario,
          r.id_propietario AS id_dueno,
@@ -46,6 +47,7 @@ export const SELECT_RESES = `
          (SELECT COALESCE(SUM(g.monto), 0) FROM public.res_gastos g WHERE g.id_res = r.id_res)::float AS monto_gastos
   FROM public.reses r
   JOIN public.fincas f ON f.id_finca = r.id_finca
+  LEFT JOIN public.potreros po ON po.id_potrero = r.id_potrero
   LEFT JOIN public.usuarios u ON u."idUsuario" = f.id_propietario
   LEFT JOIN public.usuarios du ON du."idUsuario" = r.id_propietario
   LEFT JOIN public.cat_raza cr ON cr.id = r.id_raza
@@ -350,6 +352,9 @@ export const actualizarRes = async (req, res, next) => {
       `UPDATE public.reses SET ${sets}, actualizado_en = now() WHERE id_res = $${valores.length}`,
       valores
     );
+    if (Number(datos.id_finca) !== Number(actual.id_finca)) {
+      await query('UPDATE public.reses SET id_potrero = NULL WHERE id_res = $1', [id]);
+    }
     auditar(req, 'RES_ACTUALIZADA', `Res #${id} actualizada (estado=${datos.estado})`);
     return res.status(200).json({ message: 'Res actualizada.', res: await resAccesible(req, id) });
   } catch (error) {
@@ -390,8 +395,9 @@ export const TIPOS_GASTO = [
 const SELECT_GASTOS = `
   SELECT g.id_gasto, g.id_res, to_char(g.fecha, 'YYYY-MM-DD') AS fecha, g.tipo, g.descripcion,
          g.cantidad::float AS cantidad, g.unidad, g.monto::float AS monto, g.proveedor, g.notas,
-         g.creado_en
-  FROM public.res_gastos g`;
+         g.creado_en, g.id_compra, gc.total_reses AS compra_total_reses, gc.monto_total::float AS compra_monto_total, gc.metodo AS compra_metodo
+  FROM public.res_gastos g
+  LEFT JOIN public.gastos_compartidos gc ON gc.id_compra = g.id_compra`;
 
 const COLUMNAS_GASTO = ['fecha', 'tipo', 'descripcion', 'cantidad', 'unidad', 'monto', 'proveedor', 'notas'];
 
@@ -481,6 +487,10 @@ export const actualizarGasto = async (req, res, next) => {
     if (!r) return;
     const idGasto = entero(req.params.idGasto);
     if (!idGasto) return res.status(404).json({ message: 'Gasto no encontrado.' });
+    const parte = await query('SELECT id_compra FROM public.res_gastos WHERE id_gasto = $1 AND id_res = $2', [idGasto, r.id_res]);
+    if (parte.rows[0]?.id_compra) {
+      return res.status(409).json({ message: `Este gasto es parte de la compra #${parte.rows[0].id_compra}. Para corregirlo, anule la compra completa en "Gastos compartidos" y regístrela de nuevo.` });
+    }
     const { datos, error } = normalizarGasto(req.body || {});
     if (error) return res.status(400).json({ message: error });
 
@@ -505,10 +515,48 @@ export const eliminarGasto = async (req, res, next) => {
     if (!r) return;
     const idGasto = entero(req.params.idGasto);
     if (!idGasto) return res.status(404).json({ message: 'Gasto no encontrado.' });
+    const parte = await query('SELECT id_compra FROM public.res_gastos WHERE id_gasto = $1 AND id_res = $2', [idGasto, r.id_res]);
+    if (parte.rows[0]?.id_compra) {
+      return res.status(409).json({ message: `Este gasto es parte de la compra #${parte.rows[0].id_compra}. Para corregirlo, anule la compra completa en "Gastos compartidos" y regístrela de nuevo.` });
+    }
     const del = await query('DELETE FROM public.res_gastos WHERE id_gasto = $1 AND id_res = $2', [idGasto, r.id_res]);
     if (del.rowCount === 0) return res.status(404).json({ message: 'Gasto no encontrado.' });
     auditar(req, 'RES_GASTO_ELIMINADO', `Gasto #${idGasto} de res #${r.id_res} eliminado`);
     return res.status(200).json({ message: 'Gasto eliminado.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PUT /api/reses/potrero { reses:[ids], id_potrero|null } — asigna (o quita) el
+ * potrero a varias reses. El potrero debe ser de la finca donde está cada res.
+ */
+export const asignarPotrero = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: 'Su rol no tiene permiso para editar reses.' });
+    const ids = [...new Set((Array.isArray(req.body?.reses) ? req.body.reses : []).map(entero).filter(Boolean))];
+    if (!ids.length) return res.status(400).json({ message: 'Seleccione al menos una res.' });
+    if (ids.length > 2000) return res.status(400).json({ message: 'Demasiadas reses (máximo 2000).' });
+    const idPotrero = req.body?.id_potrero == null || req.body.id_potrero === '' ? null : entero(req.body.id_potrero);
+    if (idPotrero === undefined) return res.status(400).json({ message: 'Potrero inválido.' });
+
+    let potrero = null;
+    if (idPotrero) {
+      const p = await query('SELECT id_potrero, id_finca, nombre FROM public.potreros WHERE id_potrero = $1', [idPotrero]);
+      potrero = p.rows[0];
+      if (!potrero) return res.status(404).json({ message: 'Potrero no encontrado.' });
+    }
+    for (const id of ids) {
+      const r = await resAccesible(req, id, 'editar');
+      if (!r) return res.status(403).json({ message: `La res #${id} no existe o usted no es su dueño.` });
+      if (potrero && Number(r.id_finca) !== Number(potrero.id_finca)) {
+        return res.status(400).json({ message: `La res ${r.arete || '#' + id} está en ${r.nombre_finca}; el potrero "${potrero.nombre}" es de otra finca.` });
+      }
+    }
+    await query('UPDATE public.reses SET id_potrero = $1, actualizado_en = now() WHERE id_res = ANY($2::bigint[])', [idPotrero, ids]);
+    auditar(req, 'RES_POTRERO', `${ids.length} res(es) ${potrero ? 'al potrero #' + potrero.id_potrero + ' (' + potrero.nombre + ')' : 'sin potrero'}`);
+    return res.status(200).json({ message: potrero ? `${ids.length} res(es) asignadas al potrero "${potrero.nombre}".` : `Se quitó el potrero a ${ids.length} res(es).` });
   } catch (error) {
     next(error);
   }

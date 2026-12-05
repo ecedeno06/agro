@@ -1,0 +1,172 @@
+<div class="drawer-overlay" (click)="!guardando() && cerrar.emit()">
+  <section class="drawer-panel gc-panel" (click)="$event.stopPropagation()" (keydown.enter)="$event.preventDefault()">
+    <div class="drawer-header">
+      <div>
+        <h2>💵 Gasto compartido</h2>
+        <p class="gc-sub">Una compra repartida entre varias reses: alimento, vacunas, transporte…</p>
+      </div>
+      <button type="button" class="drawer-close" (click)="cerrar.emit()" [disabled]="guardando()" title="Cerrar (Esc)">&times;</button>
+    </div>
+
+    <div class="gc-tabs">
+      <button type="button" [class.active]="vista() === 'nuevo'" [disabled]="!reses.length" (click)="cambiarVista('nuevo')"
+              [title]="reses.length ? '' : 'Seleccione reses en la tabla para repartir un gasto'">
+        Nuevo gasto{{ reses.length ? ' (' + reses.length + ' reses)' : '' }}
+      </button>
+      <button type="button" [class.active]="vista() === 'lista'" (click)="cambiarVista('lista')">Compras registradas</button>
+    </div>
+
+    <div *ngIf="error()" class="alert danger">{{ error() }}</div>
+
+    <!-- ===================== NUEVO ===================== -->
+    <ng-container *ngIf="vista() === 'nuevo'">
+      <div class="gc-reses">
+        <span class="gc-chip" *ngFor="let r of reses.slice(0, 30)">{{ identificador(r) }}</span>
+        <span class="gc-chip gc-chip-mas" *ngIf="reses.length > 30">+{{ reses.length - 30 }}</span>
+      </div>
+
+      <div class="gc-tipos">
+        <button type="button" *ngFor="let t of tipos" class="gc-tipo" [class.active]="tipo() === t.v" (click)="cambiarTipo(t.v)">
+          <span>{{ t.i }}</span>{{ t.t }}
+        </button>
+      </div>
+
+      <div class="gc-form">
+        <label class="gc-campo gc-ancho">
+          <span>Descripción</span>
+          <input type="text" maxlength="200" placeholder="Ej. Alimento concentrado 16%, Vacuna aftosa" [ngModel]="descripcion()" (ngModelChange)="descripcion.set($event)" />
+        </label>
+        <label class="gc-campo">
+          <span>Cantidad</span>
+          <input type="number" min="0" step="0.01" placeholder="Ej. 200" [ngModel]="cantidad()" (ngModelChange)="cambiar('cantidad', $event)" />
+        </label>
+        <label class="gc-campo gc-corto">
+          <span>Unidad</span>
+          <input type="text" maxlength="20" list="gc-unidades" placeholder="kg" [ngModel]="unidad()" (ngModelChange)="unidad.set($event)" />
+          <datalist id="gc-unidades">
+            <option value="kg"></option><option value="lb"></option><option value="qq"></option><option value="saco"></option>
+            <option value="dosis"></option><option value="ml"></option><option value="unidad"></option>
+          </datalist>
+        </label>
+        <label class="gc-campo gc-monto">
+          <span>Costo total *</span>
+          <div class="gc-monto-campo">
+            <em>B/.</em>
+            <input type="text" appMonto placeholder="0.00" [ngModel]="monto()" (ngModelChange)="cambiar('monto', $event)" />
+          </div>
+        </label>
+        <label class="gc-campo">
+          <span>Fecha</span>
+          <input type="date" [max]="hoy" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" />
+        </label>
+        <label class="gc-campo gc-ancho">
+          <span>Proveedor</span>
+          <input type="text" maxlength="120" placeholder="Ej. Agroveterinaria Azuero" [ngModel]="proveedor()" (ngModelChange)="proveedor.set($event)" />
+        </label>
+        <label class="gc-campo gc-ancho">
+          <span>Notas</span>
+          <input type="text" maxlength="1000" placeholder="Factura, lote, observaciones..." [ngModel]="notas()" (ngModelChange)="notas.set($event)" />
+        </label>
+      </div>
+
+      <div class="gc-metodos">
+        <span class="gc-label">Forma de repartir</span>
+        <div class="gc-metodo-lista">
+          <button type="button" *ngFor="let m of metodos" class="gc-metodo" [class.active]="metodo() === m.v" (click)="cambiar('metodo', m.v)">
+            <strong>{{ m.t }}</strong>
+            <small>{{ m.d }}</small>
+          </button>
+        </div>
+        <p class="gc-aviso" *ngIf="sinPeso() && metodo() !== 'iguales'">
+          ⚠️ {{ sinPeso() }} res(es) sin peso registrado{{ metodo() === 'ua' ? ': cuentan como 350 kg.' : '.' }}
+        </p>
+      </div>
+
+      <!-- Vista previa -->
+      <div class="gc-previa">
+        <div class="gc-previa-titulo">
+          <span class="gc-label">Vista previa del reparto</span>
+          <span class="gc-sub" *ngIf="calculando()">Calculando…</span>
+        </div>
+        <div class="alert danger" *ngIf="errorReparto()">{{ errorReparto() }}</div>
+        <div class="gc-tabla" *ngIf="!errorReparto() && reparto().length">
+          <table>
+            <thead>
+              <tr>
+                <th>Res</th><th>Finca</th><th class="num">Peso</th>
+                <th class="num" *ngIf="cantidad()">{{ unidad() || 'Cantidad' }}</th>
+                <th class="num">Parte (B/.)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let f of reparto()">
+                <td>{{ identificador(f) }}</td>
+                <td>{{ f.nombre_finca || '—' }}</td>
+                <td class="num">{{ f.peso ? (f.peso | number) + ' kg' : (metodo() === 'ua' ? '350 kg*' : '—') }}</td>
+                <td class="num" *ngIf="cantidad()">{{ f.cantidad | number:'1.0-2' }}</td>
+                <td class="num"><strong>{{ f.monto | number:'1.2-2' }}</strong></td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3">Total ({{ reparto().length }} reses)</td>
+                <td class="num" *ngIf="cantidad()">{{ totalCantidad() | number:'1.0-2' }}</td>
+                <td class="num"><strong>{{ totalReparto() | number:'1.2-2' }}</strong></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="gc-acciones">
+        <button type="button" class="ui-btn-brand" (click)="guardar()"
+                [disabled]="guardando() || calculando() || !(monto()! > 0) || !!errorReparto()">
+          {{ guardando() ? 'Registrando…' : 'Registrar y repartir' }}
+        </button>
+        <button type="button" class="gc-cancelar" (click)="cerrar.emit()" [disabled]="guardando()">Cancelar</button>
+      </div>
+    </ng-container>
+
+    <!-- ===================== LISTA ===================== -->
+    <ng-container *ngIf="vista() === 'lista'">
+      <p class="gc-sub" *ngIf="cargandoLista()">Cargando…</p>
+      <p class="gc-sub" *ngIf="!cargandoLista() && !compras().length">Aún no hay gastos compartidos registrados.</p>
+      <div class="gc-compra" *ngFor="let c of compras()" [class.anulada]="c.estado === 'anulada'">
+        <div class="gc-compra-linea" (click)="verCompra(c)">
+          <span class="gc-compra-icono">{{ tipoInfo(c.tipo).i }}</span>
+          <div class="gc-compra-info">
+            <div><strong>#{{ c.id_compra }} · {{ c.descripcion || tipoInfo(c.tipo).t }}</strong>
+              <span class="gc-estado" *ngIf="c.estado === 'anulada'">Anulada</span>
+              <span class="gc-estado gc-traslado" *ngIf="c.origen === 'traslado'">Traslado</span>
+            </div>
+            <small>
+              {{ c.fecha }} · {{ c.total_reses }} reses · {{ metodoTexto(c.metodo) }}
+              <ng-container *ngIf="c.cantidad"> · {{ c.cantidad | number:'1.0-2' }} {{ c.unidad }}</ng-container>
+              <ng-container *ngIf="c.proveedor"> · {{ c.proveedor }}</ng-container>
+            </small>
+          </div>
+          <span class="gc-compra-monto">{{ c.monto_total | number:'1.2-2' }}</span>
+        </div>
+        <div class="gc-detalle" *ngIf="abierta()?.id_compra === c.id_compra && abierta() as d">
+          <table *ngIf="d.partes?.length">
+            <thead><tr><th>Res</th><th>Finca</th><th class="num">Peso</th><th class="num">Cantidad</th><th class="num">Parte</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let p of d.partes">
+                <td>{{ identificador(p) }}</td>
+                <td>{{ p.nombre_finca }}</td>
+                <td class="num">{{ p.peso_actual ? (p.peso_actual | number) + ' kg' : '—' }}</td>
+                <td class="num">{{ p.cantidad != null ? (p.cantidad | number:'1.0-2') + ' ' + (p.unidad || '') : '—' }}</td>
+                <td class="num">{{ p.monto | number:'1.2-2' }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="gc-sub" *ngIf="d.estado === 'anulada'">Anulada{{ d.motivo_anulacion ? ': ' + d.motivo_anulacion : '' }}. Las reses ya no tienen este gasto.</p>
+          <p class="gc-sub" *ngIf="d.nombre_creador">Registrada por {{ d.nombre_creador }}.</p>
+          <div class="gc-acciones" *ngIf="d.estado === 'activa'">
+            <button type="button" class="gc-anular" (click)="anular(c)">Anular compra completa</button>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  </section>
+</div>

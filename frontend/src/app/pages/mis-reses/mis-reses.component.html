@@ -14,6 +14,17 @@
             [title]="resesSeleccionadas().length ? 'Buscar la mejor finca destino para las reses seleccionadas' : 'Seleccione reses activas en la tabla'">
       🚚 <span>Mover hato{{ resesSeleccionadas().length ? ' (' + resesSeleccionadas().length + ')' : '' }}</span>
     </button>
+    <button type="button" class="res-btn-sec" (click)="abrirGastoCompartido('lista')" title="Compras repartidas entre varias reses (alimento, vacunas, transporte)">
+      🧾 <span>Gastos compartidos</span>
+    </button>
+    <button type="button" class="res-btn-sec res-btn-gasto" (click)="abrirGastoCompartido('nuevo')" [disabled]="!resesSeleccionadas().length"
+            [title]="resesSeleccionadas().length ? 'Repartir una compra (alimento, vacunas…) entre las reses seleccionadas' : 'Seleccione reses activas en la tabla'">
+      💵 <span>Gasto compartido{{ resesSeleccionadas().length ? ' (' + resesSeleccionadas().length + ')' : '' }}</span>
+    </button>
+    <button type="button" class="res-btn-sec" (click)="abrirAsignarPotrero()" [disabled]="!resesSeleccionadas().length"
+            [title]="resesSeleccionadas().length ? 'Asignar las reses seleccionadas a un potrero de su finca' : 'Seleccione reses activas en la tabla'">
+      🌿 <span>Potrero{{ resesSeleccionadas().length ? ' (' + resesSeleccionadas().length + ')' : '' }}</span>
+    </button>
     <button type="button" class="ui-btn-brand" (click)="abrirNuevo()" [disabled]="fincas().length === 0"
             [title]="fincas().length === 0 ? 'Primero registre una finca' : 'Registrar una res'">
       <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 4.5v15m7.5-7.5h-15" stroke-linecap="round" stroke-linejoin="round"></path></svg>
@@ -74,6 +85,15 @@
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
         <input type="text" [ngModel]="filtroTexto()" (ngModelChange)="filtroTexto.set($event)" placeholder="Buscar por arete, nombre, raza, color, hierro..." />
       </div>
+      <select class="res-atajo" [ngModel]="atajo()" (ngModelChange)="seleccionarAtajo($event)" title="Seleccionar de una vez todas las reses activas de una finca o de un potrero">
+        <option value="">☑️ Seleccionar todas de…</option>
+        <optgroup label="Finca" *ngIf="atajosSeleccion().fincas.length">
+          <option *ngFor="let a of atajosSeleccion().fincas" [value]="a.clave">{{ a.texto }} ({{ a.n }})</option>
+        </optgroup>
+        <optgroup label="Potrero" *ngIf="atajosSeleccion().potreros.length">
+          <option *ngFor="let a of atajosSeleccion().potreros" [value]="a.clave">{{ a.texto }} ({{ a.n }})</option>
+        </optgroup>
+      </select>
       <button type="button" class="ui-filter-clear" *ngIf="filtrosActivos()" (click)="limpiarFiltros()">
         Limpiar filtros ({{ filtrosActivos() }})
       </button>
@@ -104,9 +124,14 @@
             </th>
             <th><input class="ui-col-filter" type="text" placeholder="Arete, nombre, #" [ngModel]="fRes()" (ngModelChange)="fRes.set($event)" /></th>
             <th>
-              <select class="ui-col-filter" [ngModel]="filtroFinca()" (ngModelChange)="filtroFinca.set($event)">
+              <select class="ui-col-filter" [ngModel]="filtroFinca()" (ngModelChange)="filtroFinca.set($event); fPotrero.set(null)">
                 <option [ngValue]="null">Todas</option>
                 <option *ngFor="let f of fincas()" [ngValue]="f.id_finca">{{ f.nombre_finca }}</option>
+              </select>
+              <select class="ui-col-filter res-filtro-potrero" [ngModel]="fPotrero()" (ngModelChange)="fPotrero.set($event)" title="Filtrar por potrero">
+                <option [ngValue]="null">Todo potrero</option>
+                <option [ngValue]="0">Sin potrero</option>
+                <option *ngFor="let p of potrerosDisponibles()" [ngValue]="p.id">{{ p.nombre }}{{ filtroFinca() == null ? ' · ' + p.finca : '' }}</option>
               </select>
             </th>
             <th>
@@ -167,6 +192,7 @@
             </td>
             <td>
               <div>{{ r.nombre_finca || '—' }}</div>
+              <div class="res-sub res-potrero" *ngIf="r.nombre_potrero">🌿 {{ r.nombre_potrero }}</div>
               <div class="res-sub" *ngIf="!r.en_finca_ajena && r.nombre_propietario">{{ r.nombre_propietario }}</div>
               <div class="res-sub res-ajena" *ngIf="r.en_finca_ajena">Pastando en finca de {{ r.nombre_propietario || 'tercero' }} · dueño {{ r.nombre_dueno || '—' }}</div>
             </td>
@@ -534,7 +560,7 @@
 
         <div class="gasto-row" *ngFor="let g of gastosFiltrados()" [class.selected]="editandoGastoId() === g.id_gasto">
           <span class="gasto-icono">{{ tipoGasto(g.tipo).i }}</span>
-          <div class="gasto-info" (click)="editarGasto(g)">
+          <div class="gasto-info" (click)="!g.id_compra && editarGasto(g)">
             <div class="gasto-linea">
               <span class="cell-strong">{{ g.descripcion || tipoGasto(g.tipo).t }}</span>
               <span class="gasto-monto">{{ g.monto | number:'1.2-2' }}</span>
@@ -544,9 +570,13 @@
               <ng-container *ngIf="g.cantidad != null"> · {{ g.cantidad }} {{ g.unidad || '' }}</ng-container>
               <ng-container *ngIf="g.proveedor"> · {{ g.proveedor }}</ng-container>
             </div>
-            <div class="res-sub gasto-notas" *ngIf="g.notas">{{ g.notas }}</div>
+            <div class="res-sub gasto-notas" *ngIf="g.notas && !g.id_compra">{{ g.notas }}</div>
+            <div class="res-sub gasto-compra" *ngIf="g.id_compra">
+              🧾 Parte de la compra #{{ g.id_compra }} ({{ g.compra_total_reses }} reses) ·
+              <button type="button" class="link-compra" (click)="$event.stopPropagation(); abrirGastoCompartido('lista')">ver compras</button>
+            </div>
           </div>
-          <div class="ui-actions">
+          <div class="ui-actions" *ngIf="!g.id_compra">
             <button type="button" class="ui-icon-btn h-brand" title="Editar" (click)="editarGasto(g)">
               <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
             </button>
@@ -560,6 +590,23 @@
   </div>
 
   <!-- MOVER HATO / HISTORIAL -->
+  <app-gasto-compartido
+    *ngIf="gastoCompartido() as vista"
+    [reses]="vista === 'nuevo' ? resesSeleccionadas() : []"
+    [vistaInicial]="vista"
+    (cerrar)="gastoCompartido.set(null)"
+    (actualizado)="trasGastoCompartido()"
+  ></app-gasto-compartido>
+
+  <app-asignar-potrero
+    *ngIf="asignarPotreroAbierto() && resesSeleccionadas().length"
+    [reses]="resesSeleccionadas()"
+    [idFinca]="resesSeleccionadas()[0].id_finca"
+    [nombreFinca]="resesSeleccionadas()[0].nombre_finca || ''"
+    (cerrar)="asignarPotreroAbierto.set(false)"
+    (actualizado)="trasAsignarPotrero()"
+  ></app-asignar-potrero>
+
   <app-mover-hato
     *ngIf="moverAbierto()"
     [reses]="moverVista() === 'mover' ? resesSeleccionadas() : []"
