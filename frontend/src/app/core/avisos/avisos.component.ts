@@ -1,17 +1,32 @@
-import { Component, HostListener } from '@angular/core';
+import { Component, HostListener, effect } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MontoDirective } from '../directives/monto.directive';
 import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './avisos';
 
 @Component({
   selector: 'app-avisos',
   standalone: true,
+  imports: [FormsModule, MontoDirective],
   template: `
     @if (confirmaciones().length) {
       @let c = confirmaciones()[confirmaciones().length - 1];
       <div class="av-fondo" (click)="responder(c, false)">
         <div class="av-dialogo" [class.peligro]="c.peligro" role="alertdialog" aria-modal="true" [attr.aria-label]="c.titulo" (click)="$event.stopPropagation()">
-          <div class="av-dialogo-icono">{{ c.peligro ? '⚠️' : '💬' }}</div>
+          <div class="av-dialogo-icono">{{ c.monto ? '💵' : c.peligro ? '⚠️' : '💬' }}</div>
           <h3>{{ c.titulo }}</h3>
           <p>{{ c.mensaje }}</p>
+          @if (c.monto; as m) {
+            <label class="av-monto">
+              <span>{{ m.etiqueta }}</span>
+              <div class="av-monto-campo">
+                <span class="av-moneda">B/.</span>
+                <input type="text" appMonto placeholder="0.00" [ngModel]="m.valor" (ngModelChange)="m.valor = $event; m.error = ''"
+                       [attr.aria-label]="m.etiqueta" />
+              </div>
+              <small>Escriba los dígitos: 8 → 0.08 · 87 → 0.87 · 875 → 8.75</small>
+              @if (m.error) { <em class="av-monto-error">{{ m.error }}</em> }
+            </label>
+          }
           <div class="av-botones">
             <button type="button" class="av-cancelar" (click)="responder(c, false)">Cancelar</button>
             <button type="button" class="av-aceptar" (click)="responder(c, true)">{{ c.aceptar }}</button>
@@ -49,6 +64,15 @@ import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './
     .av-dialogo h3 { margin: 0 0 0.5rem; font-size: 1.1rem; }
     .av-dialogo p { margin: 0; white-space: pre-line; line-height: 1.5; font-size: 0.92rem; color: var(--text-muted, #94a3b8); }
     .av-dialogo .av-botones { justify-content: center; margin-top: 1.25rem; }
+    .av-monto { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 1rem; text-align: left; }
+    .av-monto > span { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted, #94a3b8); }
+    .av-monto-campo { display: flex; align-items: center; border: 2px solid var(--primary-color, #14b8a6); border-radius: 0.7rem;
+      background: var(--surface-color, #0f172a); overflow: hidden; }
+    .av-moneda { padding: 0 0.75rem; font-weight: 700; color: var(--text-muted, #94a3b8); font-size: 1.1rem; }
+    .av-monto-campo input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--text-main, #f1f5f9);
+      font-size: 1.6rem; font-weight: 700; padding: 0.55rem 0.8rem 0.55rem 0; font-variant-numeric: tabular-nums; }
+    .av-monto small { font-size: 0.72rem; color: var(--text-muted, #94a3b8); }
+    .av-monto-error { font-style: normal; font-size: 0.8rem; color: var(--danger-color, #f87171); font-weight: 600; }
     .av-dialogo .av-botones button { min-width: 7.5rem; padding: 0.6rem 1.1rem; }
     @keyframes av-aparecer { from { opacity: 0; } to { opacity: 1; } }
     @keyframes av-zoom { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: none; } }
@@ -70,6 +94,16 @@ export class AvisosComponent {
   readonly toasts = toasts;
   readonly responder = responder;
   readonly cerrarToast = cerrarToast;
+
+  constructor() {
+    // Al abrir un diálogo de monto, el cursor queda en el campo (autofocus no aplica a elementos nuevos)
+    effect(() => {
+      const lista = confirmaciones();
+      if (lista[lista.length - 1]?.monto) {
+        setTimeout(() => document.querySelector<HTMLInputElement>('.av-monto-campo input')?.focus(), 30);
+      }
+    });
+  }
 
   /** Esc cancela y Enter acepta la confirmación más reciente. */
   @HostListener('document:keydown', ['$event'])

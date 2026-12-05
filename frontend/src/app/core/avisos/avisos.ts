@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
  * Avisos de la aplicación (reemplazan confirm() y alert() del navegador).
  *  - confirmar(msg): toast con Cancelar / Aceptar; devuelve Promise<boolean>.
  *  - avisar(msg, tipo): toast informativo que se cierra solo.
+ *  - pedirMonto(msg): diálogo con un campo de dinero tipo cajero; Promise<number | null>.
  * Los muestra <app-avisos>, montado una vez en AppComponent.
  */
 export type TipoAviso = 'info' | 'exito' | 'error';
@@ -15,6 +16,8 @@ export interface Confirmacion {
   aceptar: string;
   peligro: boolean;
   resolver: (v: boolean) => void;
+  /** Si existe, el diálogo pide un monto (reemplaza a prompt()). */
+  monto?: { valor: number | null; etiqueta: string; minimo: number; error: string };
 }
 
 export interface Toast { id: number; mensaje: string; tipo: TipoAviso; }
@@ -42,8 +45,34 @@ export function confirmar(mensaje: string, opciones: OpcionesConfirmar = {}): Pr
 }
 
 export function responder(c: Confirmacion, valor: boolean): void {
+  if (valor && c.monto) {
+    const v = Number(c.monto.valor);
+    if (!Number.isFinite(v) || v < c.monto.minimo || v <= 0) {
+      c.monto.error = `Indique un monto mayor que ${c.monto.minimo > 0 ? c.monto.minimo.toFixed(2) : '0'}.`;
+      confirmaciones.update(l => [...l]); // repinta el error
+      return;
+    }
+  }
   confirmaciones.update(l => l.filter(x => x.id !== c.id));
   c.resolver(valor);
+}
+
+export interface OpcionesMonto { titulo?: string; aceptar?: string; etiqueta?: string; valorInicial?: number | null; minimo?: number; }
+
+/** Pide un monto con un campo tipo cajero (8 → 0.08, 87 → 0.87, 875 → 8.75). null si cancela. */
+export function pedirMonto(mensaje: string, opciones: OpcionesMonto = {}): Promise<number | null> {
+  return new Promise<number | null>(resolver => {
+    const monto = { valor: opciones.valorInicial ?? null, etiqueta: opciones.etiqueta ?? 'Monto', minimo: opciones.minimo ?? 0, error: '' };
+    confirmaciones.update(l => [...l, {
+      id: ++secuencia,
+      mensaje,
+      titulo: opciones.titulo ?? 'Ingrese el monto',
+      aceptar: opciones.aceptar ?? 'Aceptar',
+      peligro: false,
+      monto,
+      resolver: ok => resolver(ok ? Number(monto.valor) : null)
+    }]);
+  });
 }
 
 export function avisar(mensaje: string, tipo: TipoAviso = 'info', duracionMs = 4500): void {

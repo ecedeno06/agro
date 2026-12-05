@@ -503,7 +503,7 @@
 
           <label class="res-field">
             <span>Monto *</span>
-            <input type="number" name="g_monto" min="0" step="0.01" placeholder="0.00"
+            <input type="text" appMonto name="g_monto" placeholder="0.00"
                    [ngModel]="formGasto().monto" (ngModelChange)="actualizarGasto('monto', $event)" [disabled]="guardandoGasto()" />
           </label>
 

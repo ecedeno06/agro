@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { MoverHatoComponent } from '../mover-hato/mover-hato.component';
 import { confirmar } from '../../core/avisos/avisos';
+import { MontoDirective } from '../../core/directives/monto.directive';
 
 export interface Res {
   id_res: number;
@@ -116,7 +117,7 @@ interface TrasladoRes {
 @Component({
   selector: 'app-mis-reses',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoverHatoComponent],
+  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective],
   templateUrl: './mis-reses.component.html',
   styleUrls: ['./mis-reses.component.scss']
 })

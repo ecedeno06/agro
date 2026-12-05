@@ -6,6 +6,8 @@ import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
+import { pedirMonto } from '../../core/avisos/avisos';
+import { MontoDirective } from '../../core/directives/monto.directive';
 
 export interface ResHato {
   id_res: number;
@@ -74,7 +76,7 @@ type Vista = 'mover' | 'historial';
 @Component({
   selector: 'app-mover-hato',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MontoDirective],
   templateUrl: './mover-hato.component.html',
   styleUrls: ['./mover-hato.component.scss']
 })
@@ -420,10 +422,11 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
 
   /** Registrar el costo de un traslado hecho sin costo: se reparte como gasto entre sus reses. */
   async agregarCosto(m: Movimiento): Promise<void> {
-    const txt = prompt(`Costo de transporte del traslado ${m.finca_origen} → ${m.finca_destino} (${m.fecha}).\nSe repartirá como gasto entre sus ${m.total_reses} res(es):`);
-    if (txt == null) return;
-    const costo = Number(String(txt).replace(',', '.'));
-    if (!Number.isFinite(costo) || costo <= 0) { this.error.set('Indique un costo mayor que 0.'); return; }
+    const costo = await pedirMonto(
+      `Traslado ${m.finca_origen} → ${m.finca_destino} (${m.fecha}).\nSe repartirá como gasto entre sus ${m.total_reses} res(es).`,
+      { titulo: 'Costo de transporte', etiqueta: 'Costo total', aceptar: 'Registrar costo' }
+    );
+    if (costo == null) return;
     this.error.set('');
     try {
       const res = await fetch(`${environment.apiUrl}/manejo-hato/movimientos/${m.id_movimiento}/costo`, {
