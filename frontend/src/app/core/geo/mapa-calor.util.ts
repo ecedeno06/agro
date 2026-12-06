@@ -34,7 +34,7 @@ export function crearMapaCalor(el: HTMLElement): { mapa: L.Map; capa: L.LayerGro
 /** Un foco: t = magnitud / máximo (0..1). */
 export function dibujarFoco(
   capa: L.LayerGroup, punto: L.LatLngExpression, t: number, etiqueta: string, detalle: string,
-  elegido: boolean, alClic: () => void
+  elegido: boolean, alClic: () => void, etiquetaFija = true
 ): void {
   const color = colorCalor(t);
   const r = 12 + 26 * Math.sqrt(t);
@@ -44,7 +44,7 @@ export function dibujarFoco(
     radius: r, fillColor: color, fillOpacity: 0.78,
     color: elegido ? '#0f172a' : '#ffffff', weight: elegido ? 3 : 1.5
   }).addTo(capa);
-  nucleo.bindTooltip(etiqueta, { direction: 'top', permanent: true, className: 'tooltip-calor', offset: [0, -r] });
+  nucleo.bindTooltip(etiqueta, { direction: 'top', permanent: etiquetaFija, className: 'tooltip-calor', offset: [0, -r] });
   nucleo.bindPopup(detalle);
   nucleo.on('click', alClic);
 }

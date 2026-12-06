@@ -14,7 +14,7 @@ export interface DatosInformePotreros {
   estados: { texto: string; color: string; ha: number; pct: number; n: number }[];
   uso: { etiqueta: string; valor: number; enCurso: boolean }[];
   graficos: { titulo: string; sub: string; barras: { etiqueta: string; pct: number; texto: string; color?: string; sub?: string }[] }[];
-  mapa: { imagen: string | null; sinUbicacion: number };
+  mapa: { imagen: string | null; sinUbicacion: number; titulo?: string; nota?: string };
   columnas: { texto: string; num?: boolean }[];
   filas: string[][];
   demo: number;
@@ -106,8 +106,8 @@ export function documentoPotreros(d: DatosInformePotreros): TDocumentDefinitions
   }
 
   // Mapa
-  c.push({ text: 'Distribución geográfica de los potreros', style: 'seccion', pageBreak: 'before' });
-  c.push({ text: 'Polígonos: potreros dibujados, del color de su estado. Círculos: fincas con potreros sin dibujo. Gotas: fuentes de agua.', fontSize: 7.5, color: TINTA_2, margin: [0, 0, 0, 6] });
+  c.push({ text: d.mapa.titulo || 'Distribución geográfica de los potreros', style: 'seccion', pageBreak: 'before' });
+  c.push({ text: d.mapa.nota || 'Polígonos: potreros dibujados, del color de su estado. Círculos: fincas con potreros sin dibujo. Gotas: fuentes de agua.', fontSize: 7.5, color: TINTA_2, margin: [0, 0, 0, 6] });
   if (d.mapa.imagen) c.push({ image: d.mapa.imagen, width: ANCHO });
   else c.push({ text: 'No se pudo dibujar el mapa (sin potreros ubicados o sin conexión al mapa base).', style: 'nota' });
   if (d.mapa.sinUbicacion) c.push({ text: `${d.mapa.sinUbicacion} potrero(s) sin ubicación no aparecen en el mapa.`, style: 'nota', margin: [0, 4, 0, 0] });

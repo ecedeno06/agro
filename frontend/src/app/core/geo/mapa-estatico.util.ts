@@ -28,7 +28,7 @@ function cargarImagen(url: string): Promise<HTMLImageElement | null> {
 }
 
 /** Devuelve un data URL PNG, o null si no hay puntos. */
-export async function mapaCalorPng(puntos: PuntoCalor[], ancho = 1100, alto = 640): Promise<string | null> {
+export async function mapaCalorPng(puntos: PuntoCalor[], ancho = 1100, alto = 640, unidadGrupo = 'fincas', conEtiquetas = true): Promise<string | null> {
   const pts = puntos.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
   if (!pts.length) return null;
 
@@ -89,10 +89,10 @@ export async function mapaCalorPng(puntos: PuntoCalor[], ancho = 1100, alto = 64
   }
   // Etiquetas
   ctx.textBaseline = 'middle';
-  for (const g of grupos) {
+  for (const g of conEtiquetas ? grupos : []) {
     const t = g.valor / max;
     const r = 12 + 26 * Math.sqrt(t);
-    const titulo = g.miembros.length === 1 ? g.miembros[0].nombre : `${g.miembros.length} fincas`;
+    const titulo = g.miembros.length === 1 ? g.miembros[0].nombre : `${g.miembros.length} ${unidadGrupo}`;
     const texto = g.miembros.length === 1 ? g.miembros[0].texto : '';
     ctx.font = 'bold 13px Roboto, Arial, sans-serif';
     const w1 = ctx.measureText(titulo).width;

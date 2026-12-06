@@ -6,7 +6,7 @@ import { environment } from '../../../environments/environment';
 import { avisar } from '../../core/avisos/avisos';
 import { LatLng, leerPoligono } from '../../core/geo/potreros-geo';
 import { estadoPotrero, hoyLocal } from '../../core/geo/potrero-estado';
-import { CENTRO_PANAMA } from '../../core/geo/mapa-calor.util';
+import { CENTRO_PANAMA, GRADIENTE_CALOR, agruparPorZoom, dibujarFoco } from '../../core/geo/mapa-calor.util';
 
 interface FincaApi {
   id_finca: number; nombre_finca: string; id_propietario: number; propietario: string;
@@ -501,6 +501,35 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
   private capa?: L.LayerGroup;
   private encuadreClave = '';
   maximizado = signal(false);
+  readonly gradienteCalor = GRADIENTE_CALOR;
+  /** Vista del mapa: mapa de calor (por defecto) o polígonos por estado. */
+  vistaMapa = signal<'calor' | 'potreros'>('calor');
+  readonly medidasCalor = [
+    { v: 'ha', t: 'Hectáreas' }, { v: 'cabezas', t: 'Ganado dentro (cabezas)' }, { v: 'ua', t: 'Carga (UA)' },
+    { v: 'uso', t: 'Uso de capacidad (%)' }, { v: 'produccion', t: 'Producción (B/.)' }
+  ] as const;
+  medidaCalor = signal<'ha' | 'cabezas' | 'ua' | 'uso' | 'produccion'>('ha');
+  private valorCalor(p: Potrero): number {
+    switch (this.medidaCalor()) {
+      case 'cabezas': return p.cabezas;
+      case 'ua': return p.ua;
+      case 'uso': return p.capacidad && p.cabezas ? p.uso : 0;
+      case 'produccion': return p.prodValor;
+      default: return p.hectareas;
+    }
+  }
+  textoCalor(v: number, grupo = 1): string {
+    switch (this.medidaCalor()) {
+      case 'cabezas': return `${Math.round(v)} cab.`;
+      case 'ua': return `${this.num(v)} UA`;
+      case 'uso': return `${Math.round(v / grupo)} % uso`;
+      case 'produccion': return `B/. ${this.dinero(v)}`;
+      default: return `${this.num(v)} ha`;
+    }
+  }
+  /** Un punto por potrero ubicado, con la medida elegida. */
+  puntosCalor = computed(() => this.lista().filter(p => p.centro).map(p => ({ p, lat: p.centro![0], lng: p.centro![1], valor: this.valorCalor(p) }))
+    .filter(x => x.valor > 0));
   /** Etiquetas fijas (nombre y estado) sobre cada potrero; se ocultan con el botón 🏷. */
   etiquetas = signal(localStorage.getItem('rpo_etiquetas') !== '0');
   alternarEtiquetas(): void {
@@ -517,6 +546,7 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
       this.mapa.attributionControl.setPrefix(false);
       L.control.layers({ '🛰️ Satélite': satelite, '🗺️ Calles': calles }).addTo(this.mapa);
       this.capa = L.layerGroup().addTo(this.mapa);
+      this.mapa.on('zoomend', () => { if (this.vistaMapa() === 'calor') this.dibujarMapa(false); });
       setTimeout(() => { this.mapa?.invalidateSize(); this.dibujarMapa(true); }, 150);
     }
   }
@@ -527,6 +557,8 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
       const l = this.lista();
       this.potreroElegido();
       this.etiquetas();
+      this.vistaMapa();
+      this.puntosCalor();
       const clave = l.map(p => p.id_potrero).join(',');
       const reencuadrar = clave !== this.encuadreClave;
       this.encuadreClave = clave;
@@ -541,6 +573,7 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
     const limites: L.LatLngTuple[] = [];
     const elegido = this.potreroElegido();
     const fijas = this.etiquetas();
+    if (this.vistaMapa() === 'calor') { this.dibujarCalor(encuadrar, fijas, elegido); return; }
     // Contorno de las fincas con potreros a la vista
     const fincas = new Map<number, Finca>();
     for (const p of l) fincas.set(Number(p.finca.id_finca), p.finca);
@@ -590,6 +623,34 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
     }
     if (encuadrar && limites.length) this.mapa.fitBounds(L.latLngBounds(limites), { padding: [30, 30], maxZoom: 16 });
   }
+  /** Mapa de calor: un foco por potrero (o varios cercanos según el zoom). */
+  private dibujarCalor(encuadrar: boolean, fijas: boolean, elegido: number | null): void {
+    if (!this.mapa || !this.capa) return;
+    const pts = this.puntosCalor();
+    if (encuadrar && pts.length) this.mapa.fitBounds(L.latLngBounds(pts.map(x => [x.lat, x.lng] as L.LatLngTuple)), { padding: [50, 50], maxZoom: 16 });
+    const focos = agruparPorZoom(this.mapa, pts);
+    const max = Math.max(0, ...focos.map(f => this.medidaCalor() === 'uso' ? f.valor / f.miembros.length : f.valor));
+    for (const f of focos) {
+      const unico = f.miembros.length === 1 ? f.miembros[0].p : null;
+      const valor = this.medidaCalor() === 'uso' ? f.valor / f.miembros.length : f.valor;
+      const fincas = new Set(f.miembros.map(m => m.p.finca.nombre_finca));
+      const titulo = unico ? this.esc(unico.nombre) : `${f.miembros.length} potreros`;
+      const sub = unico ? this.esc(unico.finca.nombre_finca) : this.esc(fincas.size === 1 ? [...fincas][0] : `${fincas.size} fincas`);
+      const etiqueta = `<strong class="tc-titulo">${titulo}</strong><span class="tc-prod">${sub}</span>` +
+        (unico ? `<span class="tc-prod" style="color:${this.colorEstado(unico.estado)}">● ${this.esc(ESTADOS.find(e => e.clave === unico.estado)!.texto)}</span>` : '') +
+        `<span class="tc-valor">${this.esc(this.textoCalor(this.medidaCalor() === 'uso' ? valor : f.valor))}</span>`;
+      const detalle = unico ? this.popup(unico)
+        : `<b>${f.miembros.length} potreros</b><br>${f.miembros.slice(0, 8).map(m => this.esc(m.p.nombre) + ' · ' + this.esc(this.textoCalor(m.valor))).join('<br>')}${f.miembros.length > 8 ? '<br>…' : ''}<br><i>Acerque el mapa para separarlos.</i>`;
+      dibujarFoco(this.capa, [f.lat, f.lng], max ? valor / max : 0, etiqueta, detalle, !!unico && unico.id_potrero === elegido,
+        () => {
+          if (unico) this.potreroElegido.set(unico.id_potrero);
+          else this.mapa?.setView([f.lat, f.lng], Math.min((this.mapa?.getZoom() || 7) + 2, 18));
+        }, fijas);
+    }
+  }
+  cambiarVista(v: 'calor' | 'potreros'): void { this.encuadreClave = ''; this.vistaMapa.set(v); }
+  cambiarMedida(v: any): void { this.encuadreClave = ''; this.medidaCalor.set(v); }
+
   /** Etiqueta del potrero: nombre, estado corto y ganado. */
   private etiqueta(p: Potrero): string {
     const e = ESTADOS.find(x => x.clave === p.estado)!;
@@ -744,12 +805,16 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
         ...(geo ? [`Geografía predominante: ${geo.etiqueta} (${geo.texto}).`] : []),
         ...(sector ? [`Sector con más hectáreas (${this.nombresNivel[this.nivel()].toLowerCase()}): ${sector.etiqueta} (${sector.texto}).`] : [])
       ];
-      const { mapaPotrerosPng } = await import('../../core/geo/mapa-estatico.util');
+      const { mapaPotrerosPng, mapaCalorPng } = await import('../../core/geo/mapa-estatico.util');
       const l = this.lista();
       const sinDibujo = new Map<number, Potrero>();
       for (const p of l) if (p.poli.length < 3 && p.centro) sinDibujo.set(Number(p.finca.id_finca), p);
       const ids = this.idsFincasVista();
-      const imagen = await mapaPotrerosPng(
+      const calor = this.vistaMapa() === 'calor';
+      const medidaTxt = this.medidasCalor.find(m => m.v === this.medidaCalor())!.t;
+      const imagen = calor
+        ? await mapaCalorPng(this.puntosCalor().map(x => ({ lat: x.lat, lng: x.lng, valor: x.valor, nombre: x.p.nombre, texto: this.textoCalor(x.valor) })), 1100, 640, 'potreros', this.etiquetas())
+        : await mapaPotrerosPng(
         l.filter(p => p.poli.length >= 3).map(p => ({ puntos: p.poli, color: this.colorEstado(p.estado), nombre: p.nombre })),
         [...sinDibujo.values()].map(p => ({ lat: p.centro![0], lng: p.centro![1], color: this.colorEstado(p.estado), nombre: p.finca.nombre_finca })),
         this.fuentes().filter(f => f.lat != null && f.lng != null && ids.has(Number(f.id_finca))).map(f => ({ lat: f.lat!, lng: f.lng!, permanente: f.permanente })),
@@ -779,7 +844,13 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
           { titulo: `Hectáreas por sector · ${this.nombresNivel[this.nivel()]}`, sub: 'ubicación de la finca', barras: this.porSector() },
           { titulo: 'Producción por producto', sub: 'valor estimado en el período', barras: this.produccionPorProducto() }
         ],
-        mapa: { imagen, sinUbicacion: this.sinUbicacion() },
+        mapa: {
+          imagen, sinUbicacion: this.sinUbicacion(),
+          titulo: calor ? `Mapa de calor · ${medidaTxt}` : 'Distribución geográfica de los potreros',
+          nota: calor
+            ? `Cada foco es un potrero (o varios cercanos); el color y el tamaño crecen con ${medidaTxt.toLowerCase()}.`
+            : 'Polígonos: potreros dibujados, del color de su estado. Círculos: fincas con potreros sin dibujo. Gotas: fuentes de agua.'
+        },
         columnas: this.columnas.map(c => ({ texto: c.texto, num: c.num })),
         filas: this.tabla().map(p => this.columnas.map(c => this.textoCelda(p, c.clave))),
         demo: k.demo

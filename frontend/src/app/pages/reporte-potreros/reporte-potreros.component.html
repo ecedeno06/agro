@@ -335,12 +335,29 @@
   <!-- Mapa -->
   <div class="glass-card rp-panel">
     <div class="rp-titulo">
-      <h2>Distribución geográfica</h2>
+      <h2>{{ vistaMapa() === 'calor' ? 'Mapa de calor' : 'Distribución geográfica' }}</h2>
+      <div class="rpo-mapa-controles">
+        <div class="rpo-segmento" role="group" aria-label="Vista del mapa">
+          <button type="button" [class.activo]="vistaMapa() === 'calor'" (click)="cambiarVista('calor')">🔥 Calor</button>
+          <button type="button" [class.activo]="vistaMapa() === 'potreros'" (click)="cambiarVista('potreros')">🟩 Potreros</button>
+        </div>
+        @if (vistaMapa() === 'calor') {
+          <label class="rp-campo rpo-medida"><span>Medida</span>
+            <select [ngModel]="medidaCalor()" (ngModelChange)="cambiarMedida($event)">
+              @for (m of medidasCalor; track m.v) { <option [value]="m.v">{{ m.t }}</option> }
+            </select></label>
+        }
+      </div>
+    </div>
+    @if (vistaMapa() === 'calor') {
+      <div class="rp-leyenda-calor rp-leyenda"><span>Menos</span><i class="rp-barra-calor" [style.background]="gradienteCalor"></i><span>Más</span>
+        <span class="rp-sub">· {{ puntosCalor().length }} potrero(s) en el mapa</span></div>
+    } @else {
       <span class="rp-leyenda rpo-leyenda-estados">
         @for (e of estados; track e.clave) { <span><i [style.background]="e.color"></i>{{ e.texto }}</span> }
         <span>💧 Agua</span>
       </span>
-    </div>
+    }
     <div class="rp-mapa-caja" #cajaMapa [class.rp-max]="maximizado()">
       <div class="rp-mapa" #mapaPotreros></div>
       <div class="rp-mapa-botones">
@@ -353,7 +370,8 @@
       </div>
     </div>
     <p class="rp-nota">
-      Potreros dibujados: polígono del color de su estado. Potreros sin dibujo: un círculo en la finca. Línea punteada blanca: límite de la finca.
+      @if (vistaMapa() === 'calor') { Cada foco es un potrero (o varios cercanos, según el acercamiento); el color y el tamaño crecen con la medida elegida. Toque un foco para ver el detalle. }
+      @else { Potreros dibujados: polígono del color de su estado. Potreros sin dibujo: un círculo en la finca. Línea punteada blanca: límite de la finca. }
       @if (sinUbicacion()) { {{ sinUbicacion() }} potrero(s) sin ubicación no aparecen. }
     </p>
   </div>
