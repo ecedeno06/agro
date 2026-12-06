@@ -14,6 +14,89 @@ async function puedeVer(req) {
   return tienePermisoMenu(req.userRolId, req.userId, m.rows[0].id, 'ver');
 }
 
+/** Productos de las fincas PROPIAS de la sesión (dueño o propietario legal). */
+async function productosPropios(req) {
+  const r = await query(
+    `SELECT fp.id, fp.precio::float AS precio
+     FROM public.finca_productos fp JOIN public.fincas f ON f.id_finca = fp.finca_id
+     WHERE (f.id_propietario = $1 OR f.id_propietario_legal = $1) AND fp.activo = true`,
+    [req.userId]
+  );
+  return r.rows;
+}
+
+/**
+ * POST /api/reportes/produccion/demo { meses }
+ * Genera producción de PRUEBA (marcada demo = true) en las fincas propias de la
+ * sesión, para ver el reporte y la proyección. No suma a la existencia.
+ * Cada producto: base aleatoria, tendencia entre -2 % y +5 % mensual, estacionalidad
+ * y ruido; de 2 a 4 registros por mes en meses ya terminados.
+ */
+export const generarDemoProduccion = async (req, res, next) => {
+  try {
+    if (!(await puedeVer(req))) return res.status(403).json({ message: 'Su rol no tiene permiso para el reporte de producción.' });
+    const productos = await productosPropios(req);
+    if (!productos.length) {
+      return res.status(400).json({ message: 'No tiene productos activos en sus fincas. Agregue productos a una finca (Mis Fincas › Producción) y vuelva a intentar.' });
+    }
+    const meses = Math.min(Math.max(Number(req.body?.meses) || 18, 3), 36);
+    const filas = [];
+    const hoy = new Date();
+    for (const p of productos) {
+      const base = 50 + Math.random() * 950;
+      const tendencia = -0.02 + Math.random() * 0.07;
+      const fase = Math.random() * Math.PI * 2;
+      for (let k = meses; k >= 1; k--) {
+        const ini = new Date(hoy.getFullYear(), hoy.getMonth() - k, 1);
+        const diasMes = new Date(ini.getFullYear(), ini.getMonth() + 1, 0).getDate();
+        const t = meses - k;
+        const estacion = 1 + 0.15 * Math.sin((2 * Math.PI * ini.getMonth()) / 12 + fase);
+        const ruido = 0.85 + Math.random() * 0.3;
+        const totalMes = Math.max(1, base * (1 + tendencia) ** t * estacion * ruido);
+        const n = 2 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < n; i++) {
+          const dia = 1 + Math.floor(Math.random() * diasMes);
+          const fecha = `${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+          filas.push([p.id, fecha, Math.round((totalMes / n) * 100) / 100]);
+        }
+      }
+    }
+    // Inserción en bloques
+    for (let i = 0; i < filas.length; i += 500) {
+      const bloque = filas.slice(i, i + 500);
+      const params = [];
+      const valores = bloque.map((f, j) => {
+        params.push(...f);
+        return `($${j * 3 + 1}, $${j * 3 + 2}, $${j * 3 + 3}, 'Dato de prueba', ${Number(req.userId)}, true)`;
+      });
+      await query(
+        `INSERT INTO public.produccion_registros (id_finca_producto, fecha, cantidad, notas, creado_por, demo) VALUES ${valores.join(', ')}`,
+        params
+      );
+    }
+    return res.status(201).json({ message: `Se generaron ${filas.length} registros de prueba (${productos.length} producto(s), ${meses} meses). No cambian la existencia.` });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** DELETE /api/reportes/produccion/demo — borra los datos de prueba de las fincas propias. */
+export const borrarDemoProduccion = async (req, res, next) => {
+  try {
+    if (!(await puedeVer(req))) return res.status(403).json({ message: 'Su rol no tiene permiso para el reporte de producción.' });
+    const r = await query(
+      `DELETE FROM public.produccion_registros pr
+       USING public.finca_productos fp, public.fincas f
+       WHERE pr.id_finca_producto = fp.id AND f.id_finca = fp.finca_id AND pr.demo = true
+         AND (f.id_propietario = $1 OR f.id_propietario_legal = $1)`,
+      [req.userId]
+    );
+    return res.status(200).json({ message: r.rowCount ? `Se borraron ${r.rowCount} registros de prueba.` : 'No había datos de prueba en sus fincas.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /**
  * GET /api/reportes/produccion?desde=&hasta=&capitulo=
  * Producción registrada por mes, finca, tipo de producto, producto y sector
@@ -69,7 +152,8 @@ export const getReporteProduccion = async (req, res, next) => {
               COALESCE(NULLIF(TRIM(f.id_corregimiento::text), ''), 'Sin corregimiento') AS corregimiento,
               SUM(pr.cantidad)::float AS cantidad,
               SUM(pr.cantidad * COALESCE(fp.precio, 0))::float AS valor,
-              COUNT(*)::int AS registros
+              COUNT(*)::int AS registros,
+              COUNT(*) FILTER (WHERE pr.demo)::int AS demo
        FROM public.produccion_registros pr
        JOIN public.finca_productos fp ON fp.id = pr.id_finca_producto
        JOIN public.fincas f ON f.id_finca = fp.finca_id

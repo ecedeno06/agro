@@ -2,12 +2,13 @@ import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { avisar, confirmar } from '../../core/avisos/avisos';
 
 interface Fila {
   mes: string; id_finca: number; nombre_finca: string; id_propietario: number;
   tipo: string; producto: string; unidad: string;
   provincia: string; distrito: string; corregimiento: string;
-  cantidad: number; valor: number; registros: number;
+  cantidad: number; valor: number; registros: number; demo: number;
 }
 type Nivel = 'provincia' | 'distrito' | 'corregimiento';
 interface PuntoMes { mes: string; etiqueta: string; valor: number; proyectado: boolean; enCurso: boolean; }
@@ -353,6 +354,45 @@ export class ReporteProduccionComponent implements OnInit {
     const a = document.createElement('a');
     a.href = url; a.download = `reporte-produccion-${this.hoy}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ---------- Datos de prueba ----------
+  generandoDemo = signal(false);
+  /** Registros de prueba dentro de lo que se está viendo. */
+  registrosDemo = computed(() => this.filas().reduce((s, f) => s + (f.demo || 0), 0));
+
+  async generarDemo(): Promise<void> {
+    const ok = await confirmar(
+      'Se crearán registros de producción de PRUEBA en tus propias fincas (18 meses, en cada producto activo) para ver el reporte y la proyección. No cambian la existencia y se pueden borrar con "Borrar datos de prueba".',
+      { titulo: 'Generar datos de prueba', aceptar: 'Generar' }
+    );
+    if (!ok) return;
+    await this.llamarDemo('POST');
+  }
+  async borrarDemo(): Promise<void> {
+    const ok = await confirmar('Se borrarán todos los registros de prueba de tus fincas. Los registros reales no se tocan.', { titulo: 'Borrar datos de prueba', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    await this.llamarDemo('DELETE');
+  }
+  private async llamarDemo(metodo: 'POST' | 'DELETE'): Promise<void> {
+    this.generandoDemo.set(true);
+    try {
+      const token = localStorage.getItem('agro_session_token');
+      const r = await fetch(`${this.api}/reportes/produccion/demo`, {
+        method: metodo,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: metodo === 'POST' ? JSON.stringify({ meses: 18 }) : undefined
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.message || 'No se pudo completar.');
+      avisar(d.message, 'exito', 6000);
+      if (metodo === 'POST' && Number(this.periodo()) < 24 && this.periodo() !== 'custom') this.aplicarPeriodo('24');
+      else await this.cargar();
+    } catch (e: any) {
+      avisar(e.message || 'Error de conexión', 'error');
+    } finally {
+      this.generandoDemo.set(false);
+    }
   }
 
   // ---------- Utilidades ----------

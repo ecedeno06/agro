@@ -763,6 +763,8 @@ export const ensureVentaProductos = async () => {
         creado_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS produccion_registros_fp_idx ON public.produccion_registros (id_finca_producto, fecha DESC)');
+    // Datos de prueba (generados desde el reporte): no suman a la existencia y se borran en bloque
+    await query('ALTER TABLE public.produccion_registros ADD COLUMN IF NOT EXISTS demo boolean NOT NULL DEFAULT false');
 
     await query("ALTER TABLE public.ventas ADD COLUMN IF NOT EXISTS tipo varchar(10) NOT NULL DEFAULT 'reses'");
     await query('ALTER TABLE public.ventas ADD COLUMN IF NOT EXISTS id_finca bigint');

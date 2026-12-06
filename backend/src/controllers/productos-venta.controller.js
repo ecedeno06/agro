@@ -120,10 +120,15 @@ export const registrarProduccion = async (req, res, next) => {
 export const eliminarRegistroProduccion = async (req, res, next) => {
   try {
     const id = entero(req.params.id);
-    const r = id ? await query('SELECT id, id_finca_producto, cantidad::float AS cantidad FROM public.produccion_registros WHERE id = $1', [id]) : { rows: [] };
+    const r = id ? await query('SELECT id, id_finca_producto, cantidad::float AS cantidad, demo FROM public.produccion_registros WHERE id = $1', [id]) : { rows: [] };
     const reg = r.rows[0];
     const p = reg ? await productoPropio(req, reg.id_finca_producto) : null;
     if (!reg || !p) return res.status(404).json({ message: 'Registro no encontrado.' });
+    // Los datos de prueba no sumaron a la existencia: se quitan sin tocarla
+    if (reg.demo) {
+      await query('DELETE FROM public.produccion_registros WHERE id = $1', [id]);
+      return res.status(200).json({ message: 'Registro de prueba quitado.' });
+    }
     if (p.stock < reg.cantidad) {
       return res.status(409).json({ message: `No se puede quitar: la existencia (${p.stock}) es menor que lo registrado (${reg.cantidad}); ya se vendió.` });
     }
