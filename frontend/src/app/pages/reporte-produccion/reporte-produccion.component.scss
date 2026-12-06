@@ -122,3 +122,21 @@
 .rp-peligro { color: #dc3c3d; border-color: rgba(220, 60, 61, 0.4); &:hover:not(:disabled) { border-color: #dc3c3d; } }
 .rp-aviso-demo { padding: 10px 14px; border-radius: 10px; font-size: 13px; color: var(--text-main); background: rgba(251, 179, 21, 0.1); border: 1px dashed rgba(251, 179, 21, 0.6); }
 .rp-pdf { background: var(--brand-600); color: #fff; border-color: var(--brand-600); &:hover:not(:disabled) { filter: brightness(1.08); } }
+
+/* Pestañas de rubro */
+.rp-tabs {
+  display: flex; gap: 4px; border-bottom: 1px solid var(--border-color);
+  button {
+    padding: 9px 16px; border: none; border-bottom: 3px solid transparent; background: none; color: var(--text-muted);
+    font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: -1px;
+    small { font-weight: 500; font-size: 11px; }
+    &:hover { color: var(--text-main); }
+    &.activa { color: var(--brand-600); border-bottom-color: var(--brand-600); }
+  }
+}
+/* Hembras / machos (slots 2 y 1 de la paleta) */
+:host { --viz-h: #e76624; --viz-m: #338ced; }
+:host-context(.light-theme) { --viz-h: #f47230; --viz-m: #257de0; }
+.rp-leyenda i.h { background: var(--viz-h); }
+.rp-leyenda i.m { background: var(--viz-m); margin-left: 8px; }
+.rp-hpista.apilada { display: flex; gap: 2px; i { border-radius: 0; } i.h { background: var(--viz-h); } i.m { background: var(--viz-m); } i:last-child { border-radius: 0 4px 4px 0; } }

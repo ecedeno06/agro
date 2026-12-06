@@ -8,6 +8,10 @@ import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interface
 import { cargarPdfMake, encabezadoPdf, tituloPdf, pieDePaginaPdf, ESTILOS_PDF, lineasPdf, PDF_PRIMARY, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformeProduccion {
+  /** Título del informe (por defecto "Informe de producción"). */
+  titulo?: string;
+  /** Nota bajo el gráfico mensual (por defecto explica la proyección de producción). */
+  notaSerie?: string;
   alcance: string;
   filtros: { etiqueta: string; valor: string }[];
   resumen: string[];
@@ -33,14 +37,15 @@ export async function verInformeProduccion(d: DatosInformeProduccion): Promise<v
   const blob = await new Promise<Blob>(ok => pdfMake.createPdf(documento(d)).getBlob((b: Blob) => ok(b)));
   const { abrirVisorPdf } = await import('./visor-pdf');
   const hoy = new Date().toISOString().slice(0, 10);
-  abrirVisorPdf({ titulo: 'Informe de producción', nombreArchivo: `Informe-produccion-${hoy}.pdf`, blob });
+  const titulo = d.titulo || 'Informe de producción';
+  abrirVisorPdf({ titulo, nombreArchivo: `${titulo.replace(/s+/g, '-')}-${hoy}.pdf`, blob });
 }
 
 export function documento(d: DatosInformeProduccion): TDocumentDefinitions {
   const ANCHO = 515; // A4 vertical con márgenes de 40
   const contenido: Content[] = [
-    encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: `Informe ejecutivo de producción · ${d.alcance}` }),
-    tituloPdf('Informe de producción'),
+    encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: `Informe ejecutivo · ${d.alcance}` }),
+    tituloPdf(d.titulo || 'Informe de producción'),
   ];
 
   if (d.demo) {
@@ -90,7 +95,7 @@ export function documento(d: DatosInformeProduccion): TDocumentDefinitions {
     ],
     margin: [40, 4, 0, 0]
   });
-  contenido.push({ text: 'La proyección sigue la tendencia lineal de los meses completos desde el primer mes con producción; el mes en curso no se usa porque está incompleto.', style: 'nota', margin: [0, 4, 0, 0] });
+  contenido.push({ text: d.notaSerie || 'La proyección sigue la tendencia lineal de los meses completos desde el primer mes con producción; el mes en curso no se usa porque está incompleto.', style: 'nota', margin: [0, 4, 0, 0] });
 
   // Gráficos de barras horizontales
   for (const g of d.graficos) {
@@ -105,7 +110,7 @@ export function documento(d: DatosInformeProduccion): TDocumentDefinitions {
   contenido.push({
     table: {
       headerRows: 1,
-      widths: d.columnas.map((c, i) => (i === 0 || i === 2 ? '*' : 'auto')),
+      widths: d.columnas.map((c, i) => (i === 0 || (i === 2 && d.columnas.length <= 10) ? '*' : 'auto')),
       body: [
         d.columnas.map(c => ({ text: c.texto, style: 'th', fontSize: 7 } as TableCell)),
         ...d.filas.map((f, i) => f.map((v, j) => ({
@@ -121,7 +126,7 @@ export function documento(d: DatosInformeProduccion): TDocumentDefinitions {
   return {
     pageSize: 'A4',
     pageMargins: [40, 40, 40, 40],
-    info: { title: 'Informe de producción', author: 'AgroAzuero' },
+    info: { title: d.titulo || 'Informe de producción', author: 'AgroAzuero' },
     content: contenido,
     footer: (p: number, t: number) => pieDePaginaPdf(p, t),
     styles: ESTILOS_PDF,

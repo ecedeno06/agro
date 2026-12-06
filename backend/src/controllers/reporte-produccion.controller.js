@@ -14,6 +14,74 @@ async function puedeVer(req) {
   return tienePermisoMenu(req.userRolId, req.userId, m.rows[0].id, 'ver');
 }
 
+/**
+ * GET /api/reportes/ganaderia?desde=&hasta=&capitulo=
+ * Reses (con su alta, baja, categoría, sector y venta) para el reporte de
+ * ganadería: inventario mensual, nacimientos, compras, ventas, bajas y proyección.
+ * Mismo permiso y alcance que el reporte de producción, por DUEÑO de la res.
+ */
+export const getReporteGanaderia = async (req, res, next) => {
+  try {
+    if (!(await puedeVer(req))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para ver el reporte de producción. Se asigna en Roles y Permisos.' });
+    }
+    const { esGlobal, idCapitulo } = resolverScope(req);
+    const hoy = new Date().toISOString().slice(0, 10);
+    const d = new Date();
+    const hace24 = new Date(d.getFullYear(), d.getMonth() - 23, 1).toISOString().slice(0, 10);
+    const desde = FECHA_RE.test(String(req.query.desde || '')) ? String(req.query.desde) : hace24;
+    const hasta = FECHA_RE.test(String(req.query.hasta || '')) ? String(req.query.hasta) : hoy;
+
+    const params = [desde, hasta];
+    const delCapitulo = (n) => `r.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${n})`;
+    let alcance;
+    if (esGlobal) {
+      const cap = Number(req.query.capitulo);
+      if (Number.isInteger(cap) && cap > 0) { params.push(cap); alcance = delCapitulo(params.length); } else alcance = 'TRUE';
+    } else if (esAsociado(req)) {
+      params.push(req.userId);
+      alcance = `r.id_propietario = $${params.length}`;
+    } else {
+      if (idCapitulo == null) return res.status(200).json({ desde, hasta, reses: [] });
+      params.push(idCapitulo);
+      alcance = delCapitulo(params.length);
+    }
+
+    const r = await query(
+      `WITH base AS (
+         SELECT r.id_res, r.sexo, r.categoria, r.proposito, r.origen, r.estado, r.id_finca, r.id_propietario,
+                COALESCE(cr.nombre, 'Sin raza') AS raza, r.peso_actual::float AS peso,
+                COALESCE(CASE WHEN r.origen = 'nacida' THEN r.fecha_nacimiento END, r.fecha_ingreso, r.fecha_nacimiento, r.creado_en::date) AS alta,
+                CASE WHEN r.estado <> 'activa' THEN COALESCE(r.fecha_baja, r.actualizado_en::date) END AS baja,
+                COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS provincia,
+                COALESCE(NULLIF(TRIM(f.id_distrito::text), ''), 'Sin distrito') AS distrito,
+                COALESCE(NULLIF(TRIM(f.id_corregimiento::text), ''), 'Sin corregimiento') AS corregimiento
+         FROM public.reses r
+         JOIN public.fincas f ON f.id_finca = r.id_finca
+         LEFT JOIN public.cat_raza cr ON cr.id = r.id_raza
+         WHERE ${alcance}
+       )
+       SELECT b.id_res, b.sexo, b.categoria, b.proposito, b.origen, b.estado, b.id_finca, b.id_propietario, b.raza, b.peso,
+              to_char(b.alta, 'YYYY-MM-DD') AS alta, to_char(b.baja, 'YYYY-MM-DD') AS baja,
+              b.provincia, b.distrito, b.corregimiento,
+              v.kg_venta, v.monto_venta
+       FROM base b
+       LEFT JOIN LATERAL (
+         SELECT vr.peso_venta::float AS kg_venta, vr.precio::float AS monto_venta
+         FROM public.venta_reses vr JOIN public.ventas ve ON ve.id_venta = vr.id_venta
+         WHERE vr.id_res = b.id_res AND ve.estado <> 'anulada' AND ve.comprador_tipo = 'externo'
+         ORDER BY ve.fecha DESC LIMIT 1
+       ) v ON b.estado = 'vendida'
+       WHERE b.alta <= $2 AND (b.baja IS NULL OR b.baja >= $1)
+       LIMIT 50000`,
+      params
+    );
+    return res.status(200).json({ desde, hasta, reses: r.rows });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /** Productos de las fincas PROPIAS de la sesión (dueño o propietario legal). */
 async function productosPropios(req) {
   const r = await query(

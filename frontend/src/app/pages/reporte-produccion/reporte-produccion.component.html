@@ -3,7 +3,7 @@
     <div>
       <h1>🌾 Reporte de producción</h1>
       <div class="desc">
-        Producción registrada por tipo de producto, producto y sector, con proyección.
+        Producción agrícola y ganadera por tipo, producto y sector, con proyección.
         <span class="rp-alcance">
           {{ modo() === 'global' ? 'Todos los capítulos' : modo() === 'propio' ? 'Solo tus fincas' : 'Fincas de tu capítulo' }}
         </span>
@@ -11,17 +11,25 @@
     </div>
     <div class="rp-acciones">
       <button type="button" class="rp-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
-      <button type="button" class="rp-btn rp-pdf" (click)="imprimirPdf()" [disabled]="generandoPdf() || cargando() || !datos().length" title="Informe ejecutivo en PDF con los datos y gráficos de esta pantalla">🖨 {{ generandoPdf() ? 'Generando…' : 'Imprimir informe PDF' }}</button>
-      <button type="button" class="rp-btn" (click)="exportar()" [disabled]="!tablaVisible().length">⬇ Exportar CSV</button>
+      <button type="button" class="rp-btn rp-pdf" (click)="imprimirPdf()" [disabled]="generandoPdf() || cargando() || (rubro() === 'ganaderia' ? !resesFiltradas().length : !datos().length)" title="Informe ejecutivo en PDF con los datos y gráficos de esta pantalla">🖨 {{ generandoPdf() ? 'Generando…' : 'Imprimir informe PDF' }}</button>
+      <button type="button" class="rp-btn" (click)="exportar()" [disabled]="rubro() === 'ganaderia' ? !tablaGanVisible().length : !tablaVisible().length">⬇ Exportar CSV</button>
+      @if (!(rubro() === 'ganaderia')) {
       <button type="button" class="rp-btn rp-demo" (click)="generarDemo()" [disabled]="generandoDemo()" title="Crea producción de prueba en tus fincas para ver la proyección">🧪 Generar datos de prueba</button>
       @if (registrosDemo()) {
         <button type="button" class="rp-btn rp-peligro" (click)="borrarDemo()" [disabled]="generandoDemo()">🗑 Borrar datos de prueba</button>
+      }
       }
     </div>
   </div>
 
   @if (error()) { <div class="alert danger">{{ error() }}</div> }
-  @if (registrosDemo()) {
+  <!-- Rubro -->
+  <div class="rp-tabs" role="tablist">
+    <button type="button" role="tab" [class.activa]="!(rubro() === 'ganaderia')" (click)="cambiarRubro('productos')">🌾 Productos <small>{{ filas().length ? '' : '(sin registros)' }}</small></button>
+    <button type="button" role="tab" [class.activa]="rubro() === 'ganaderia'" (click)="cambiarRubro('ganaderia')">🐄 Ganadería <small>{{ reses().length ? '' : '(sin reses)' }}</small></button>
+  </div>
+
+  @if (registrosDemo() && !(rubro() === 'ganaderia')) {
     <div class="rp-aviso-demo">🧪 Este reporte incluye {{ registrosDemo() }} registros de <strong>prueba</strong> (generados al azar). Bórralos cuando termines de revisar.</div>
   }
 
@@ -40,6 +48,7 @@
           @for (c of capitulos(); track c.id_capitulo) { <option [value]="c.id_capitulo">{{ c.nombre_capitulo }}</option> }
         </select></label>
     }
+    @if (!(rubro() === 'ganaderia')) {
     <label class="rp-campo"><span>Tipo de producto</span>
       <select [ngModel]="fTipo()" (ngModelChange)="cambiarTipo($event)">
         <option value="">Todos</option>
@@ -50,6 +59,27 @@
         <option value="">Todos (valor estimado)</option>
         @for (p of productos(); track p) { <option [value]="p">{{ p }}</option> }
       </select></label>
+    } @else {
+    <label class="rp-campo"><span>Categoría</span>
+      <select [ngModel]="fCategoria()" (ngModelChange)="fCategoria.set($event)">
+        <option value="">Todas</option>
+        @for (c of categorias(); track c) { <option [value]="c">{{ c }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Sexo</span>
+      <select [ngModel]="fSexo()" (ngModelChange)="fSexo.set($event)">
+        <option value="">Ambos</option><option value="H">Hembras</option><option value="M">Machos</option>
+      </select></label>
+    <label class="rp-campo"><span>Propósito</span>
+      <select [ngModel]="fProposito()" (ngModelChange)="fProposito.set($event)">
+        <option value="">Todos</option>
+        @for (p of propositos(); track p) { <option [value]="p">{{ p }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Raza</span>
+      <select [ngModel]="fRaza()" (ngModelChange)="fRaza.set($event)">
+        <option value="">Todas</option>
+        @for (r of razas(); track r) { <option [value]="r">{{ r }}</option> }
+      </select></label>
+    }
     <label class="rp-campo"><span>Provincia</span>
       <select [ngModel]="fProvincia()" (ngModelChange)="cambiarProvincia($event)">
         <option value="">Todas</option>
@@ -77,6 +107,40 @@
   </div>
 
   <!-- Pastillas -->
+  @if (rubro() === 'ganaderia') {
+  <div class="rp-kpis">
+    <div class="rp-kpi principal">
+      <small>Cabezas al cierre</small>
+      <strong>{{ cargando() ? '—' : kpisGan().cabezas }}</strong>
+      <span>{{ kpisGan().hembras }} hembras · {{ kpisGan().machos }} machos</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Peso promedio</small>
+      <strong>{{ cargando() ? '—' : (kpisGan().pesoProm ? num(kpisGan().pesoProm) + ' kg' : '—') }}</strong>
+      <span>total {{ num(kpisGan().pesoTotal) }} kg</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Nacimientos / compras</small>
+      <strong>{{ cargando() ? '—' : kpisGan().nacimientos + ' / ' + kpisGan().compras }}</strong>
+      <span>en el período</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Ventas / bajas</small>
+      <strong>{{ cargando() ? '—' : kpisGan().ventas + ' / ' + (kpisGan().muertes + kpisGan().robos) }}</strong>
+      <span>{{ kpisGan().ventas ? 'B/. ' + dinero(kpisGan().montoVentas) + ' · ' + num(kpisGan().kgVendidos) + ' kg' : 'muertes ' + kpisGan().muertes + ' · robos ' + kpisGan().robos }}</span>
+    </div>
+    <div class="rp-kpi" [class.sube]="kpisGan().tendencia > 0.5" [class.baja]="kpisGan().tendencia < -0.5">
+      <small>Tendencia del hato</small>
+      <strong>{{ cargando() ? '—' : (kpisGan().tendencia > 0.5 ? '▲ ' : kpisGan().tendencia < -0.5 ? '▼ ' : '● ') + (kpisGan().variacion >= 0 ? '+' : '') + num(kpisGan().variacion) + ' cab./mes' }}</strong>
+      <span>{{ (kpisGan().tendencia >= 0 ? '+' : '') + num(kpisGan().tendencia) }} % por mes</span>
+    </div>
+    <div class="rp-kpi proy">
+      <small>Proyección a {{ horizonte() }} meses</small>
+      <strong>{{ cargando() ? '—' : num(kpisGan().proyeccion) + ' cab.' }}</strong>
+      <span>inventario esperado</span>
+    </div>
+  </div>
+  } @else {
   <div class="rp-kpis">
     <div class="rp-kpi principal">
       <small>Producción del período</small>
@@ -104,15 +168,16 @@
       <span>{{ kpis().registros }} registros</span>
     </div>
   </div>
+  }
 
   <!-- Serie mensual + proyección -->
   <section class="glass-card rp-panel">
     <div class="rp-titulo">
-      <h2>Producción mensual y proyección</h2>
+      <h2>{{ rubro() === 'ganaderia' ? 'Inventario del hato (cabezas al cierre de cada mes) y proyección' : 'Producción mensual y proyección' }}</h2>
       <span class="rp-leyenda"><i class="hist"></i>Registrado <i class="proy"></i>Proyectado ({{ horizonte() }} meses)</span>
     </div>
     @if (cargando()) { <p class="rp-sub">Cargando…</p> }
-    @else if (!datos().length) { <p class="rp-sub">No hay producción registrada con estos filtros.</p> }
+    @else if (rubro() === 'ganaderia' ? !resesFiltradas().length : !datos().length) { <p class="rp-sub">{{ rubro() === 'ganaderia' ? 'No hay reses con estos filtros.' : 'No hay producción registrada con estos filtros.' }}</p> }
     @else {
       <div class="rp-svg-caja">
         <svg [attr.viewBox]="'0 0 ' + G.w + ' ' + G.h" class="rp-svg" role="img" aria-label="Producción mensual y proyección">
@@ -147,10 +212,111 @@
           </div>
         }
       </div>
-      <p class="rp-nota">La proyección sigue la tendencia lineal de los meses completos desde el primer mes con producción. El mes en curso no se usa porque aún está incompleto.</p>
+      <p class="rp-nota">{{ rubro() === 'ganaderia' ? 'Inventario = reses activas al cierre de cada mes (según su nacimiento o ingreso y su baja). La proyección sigue la tendencia lineal de los meses completos.' : 'La proyección sigue la tendencia lineal de los meses completos desde el primer mes con producción. El mes en curso no se usa porque aún está incompleto.' }}</p>
     }
   </section>
 
+  @if (rubro() === 'ganaderia') {
+  <div class="rp-graficos">
+    <section class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Por categoría</h2><span class="rp-leyenda"><i class="h"></i>Hembras <i class="m"></i>Machos</span></div>
+      <div class="rp-hbarras">
+        @for (b of ganPorCategoria(); track b.etiqueta) {
+          <button type="button" class="rp-hfila" [class.activa]="filtroGan('categoria') === b.etiqueta"
+                  [title]="b.etiqueta + ': ' + b.texto + ' (' + b.sub + ')'" (click)="filtrarGan('categoria', b.etiqueta)">
+            <span class="rp-hetiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista apilada">@if (b.pctH) {<i class="h" [style.width.%]="b.pctH"></i>}@if (b.pctM) {<i class="m" [style.width.%]="b.pctM"></i>}</span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </button>
+        }
+        @if (!ganPorCategoria().length) { <p class="rp-sub">Sin datos.</p> }
+      </div>
+      <span class="rp-sub">cabezas al cierre · toque para filtrar</span>
+    </section>
+    <section class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Por propósito</h2><span class="rp-leyenda"><i class="h"></i>Hembras <i class="m"></i>Machos</span></div>
+      <div class="rp-hbarras">
+        @for (b of ganPorProposito(); track b.etiqueta) {
+          <button type="button" class="rp-hfila" [class.activa]="filtroGan('proposito') === b.etiqueta"
+                  [title]="b.etiqueta + ': ' + b.texto + ' (' + b.sub + ')'" (click)="filtrarGan('proposito', b.etiqueta)">
+            <span class="rp-hetiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista apilada">@if (b.pctH) {<i class="h" [style.width.%]="b.pctH"></i>}@if (b.pctM) {<i class="m" [style.width.%]="b.pctM"></i>}</span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </button>
+        }
+        @if (!ganPorProposito().length) { <p class="rp-sub">Sin datos.</p> }
+      </div>
+      <span class="rp-sub">cabezas al cierre · toque para filtrar</span>
+    </section>
+    <section class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Por raza</h2><span class="rp-leyenda"><i class="h"></i>Hembras <i class="m"></i>Machos</span></div>
+      <div class="rp-hbarras">
+        @for (b of ganPorRaza(); track b.etiqueta) {
+          <button type="button" class="rp-hfila" [class.activa]="filtroGan('raza') === b.etiqueta"
+                  [title]="b.etiqueta + ': ' + b.texto + ' (' + b.sub + ')'" (click)="filtrarGan('raza', b.etiqueta)">
+            <span class="rp-hetiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista apilada">@if (b.pctH) {<i class="h" [style.width.%]="b.pctH"></i>}@if (b.pctM) {<i class="m" [style.width.%]="b.pctM"></i>}</span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </button>
+        }
+        @if (!ganPorRaza().length) { <p class="rp-sub">Sin datos.</p> }
+      </div>
+      <span class="rp-sub">cabezas al cierre · toque para filtrar</span>
+    </section>
+    <section class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Por sector · {{ nombresNivel[nivel()] }}</h2><span class="rp-leyenda"><i class="h"></i>Hembras <i class="m"></i>Machos</span></div>
+      <div class="rp-hbarras">
+        @for (b of ganPorSector(); track b.etiqueta) {
+          <button type="button" class="rp-hfila" [class.activa]="false"
+                  [title]="b.etiqueta + ': ' + b.texto + ' (' + b.sub + ')'" (click)="filtrarGan('', b.etiqueta)">
+            <span class="rp-hetiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista apilada">@if (b.pctH) {<i class="h" [style.width.%]="b.pctH"></i>}@if (b.pctM) {<i class="m" [style.width.%]="b.pctM"></i>}</span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </button>
+        }
+        @if (!ganPorSector().length) { <p class="rp-sub">Sin datos.</p> }
+      </div>
+      <span class="rp-sub">ubicación de la finca</span>
+    </section>
+  </div>
+
+  <section class="glass-card rp-panel">
+    <div class="rp-titulo">
+      <h2>Detalle por sector y categoría</h2>
+      <span class="rp-sub">{{ tablaGanVisible().length }} filas · cabezas al cierre · proyección a {{ horizonte() }} meses</span>
+    </div>
+    <div class="rp-tabla-caja">
+      <table class="rp-tabla">
+        <thead>
+          <tr>
+            @for (c of columnasGan; track c.clave) {
+              <th (click)="ordenarGan(c.clave)">{{ c.texto }} <span class="rp-orden">{{ iconoOrdenGan(c.clave) }}</span></th>
+            }
+          </tr>
+          <tr class="rp-fila-filtros">
+            @for (c of columnasGan; track c.clave) {
+              <th><input type="search" placeholder="Filtrar" [ngModel]="filtrosColGan()[c.clave] || ''" (ngModelChange)="filtrarColGan(c.clave, $event)" [attr.aria-label]="'Filtrar ' + c.texto" /></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of tablaGanVisible(); track r.sector + r.categoria) {
+            <tr>
+              @for (c of columnasGan; track c.clave) {
+                <td [class.num]="c.num" [class.sube]="c.clave === 'tendencia' && r.tendencia > 0.5" [class.baja]="c.clave === 'tendencia' && r.tendencia < -0.5">
+                  @if (c.clave === 'sector') { <strong>{{ r.sector }}</strong> } @else { {{ textoCeldaGan(r, c.clave) }} }
+                </td>
+              }
+            </tr>
+          }
+          @if (!tablaGanVisible().length) {
+            <tr><td [attr.colspan]="columnasGan.length" class="rp-vacio">{{ cargando() ? 'Cargando…' : 'Sin reses con estos filtros.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+  } @else {
   <div class="rp-graficos">
     <section class="glass-card rp-panel">
       <div class="rp-titulo"><h2>Por tipo de producto</h2><span class="rp-sub">toque para filtrar</span></div>
@@ -229,4 +395,5 @@
       </table>
     </div>
   </section>
+  }
 </div>

@@ -11,6 +11,16 @@ interface Fila {
   cantidad: number; valor: number; registros: number; demo: number;
 }
 type Nivel = 'provincia' | 'distrito' | 'corregimiento';
+interface ResReporte {
+  id_res: number; sexo: 'M' | 'H'; categoria: string | null; proposito: string | null; origen: string; estado: string;
+  id_finca: number; id_propietario: number; raza: string; peso: number | null;
+  alta: string; baja: string | null; provincia: string; distrito: string; corregimiento: string;
+  kg_venta: number | null; monto_venta: number | null;
+}
+interface FilaGan {
+  sector: string; categoria: string; cabezas: number; hembras: number; machos: number; pesoProm: number;
+  nacimientos: number; compras: number; ventas: number; bajas: number; tendencia: number; proyeccion: number;
+}
 interface PuntoMes { mes: string; etiqueta: string; valor: number; proyectado: boolean; enCurso: boolean; }
 interface FilaTabla {
   producto: string; unidad: string; tipo: string; sector: string; fincas: number;
@@ -63,9 +73,12 @@ export class ReporteProduccionComponent implements OnInit {
   // Opciones dependientes
   tipos = computed(() => this.unicos(this.filas().map(f => f.tipo)));
   productos = computed(() => this.unicos(this.filas().filter(f => !this.fTipo() || f.tipo === this.fTipo()).map(f => f.producto)));
-  provincias = computed(() => this.unicos(this.filas().map(f => f.provincia)));
-  distritos = computed(() => this.unicos(this.filas().filter(f => !this.fProvincia() || f.provincia === this.fProvincia()).map(f => f.distrito)));
-  corregimientos = computed(() => this.unicos(this.filas()
+  /** Ubicaciones del rubro que se está viendo (productos o ganado). */
+  private ubicaciones = computed<{ provincia: string; distrito: string; corregimiento: string }[]>(() =>
+    this.rubro() === 'ganaderia' ? this.reses() : this.filas());
+  provincias = computed(() => this.unicos(this.ubicaciones().map(f => f.provincia)));
+  distritos = computed(() => this.unicos(this.ubicaciones().filter(f => !this.fProvincia() || f.provincia === this.fProvincia()).map(f => f.distrito)));
+  corregimientos = computed(() => this.unicos(this.ubicaciones()
     .filter(f => (!this.fProvincia() || f.provincia === this.fProvincia()) && (!this.fDistrito() || f.distrito === this.fDistrito()))
     .map(f => f.corregimiento)));
 
@@ -82,11 +95,14 @@ export class ReporteProduccionComponent implements OnInit {
   porCantidad = computed(() => !!this.fProducto());
   unidad = computed(() => this.datos()[0]?.unidad || '');
   private medida(f: { cantidad: number; valor: number }): number { return this.porCantidad() ? f.cantidad : f.valor; }
-  textoMedida(v: number): string { return this.porCantidad() ? `${this.num(v)} ${this.unidad()}`.trim() : `B/. ${this.dinero(v)}`; }
+  textoMedida(v: number): string {
+    if (this.rubro() === 'ganaderia') return `${this.num(v)} ${Math.round(v) === 1 ? 'cabeza' : 'cabezas'}`;
+    return this.porCantidad() ? `${this.num(v)} ${this.unidad()}`.trim() : `B/. ${this.dinero(v)}`;
+  }
   corto(v: number): string {
     const a = Math.abs(v);
     const s = a >= 1e6 ? `${this.num(v / 1e6)} M` : a >= 1e3 ? `${this.num(v / 1e3)} k` : this.num(v);
-    return this.porCantidad() ? s : `B/. ${s}`;
+    return this.porCantidad() || this.rubro() === 'ganaderia' ? s : `B/. ${s}`;
   }
 
   // ---------- Serie mensual y proyección ----------
@@ -136,7 +152,7 @@ export class ReporteProduccionComponent implements OnInit {
   }
 
   serieCompleta = computed<PuntoMes[]>(() => {
-    const hist = this.serieHistorica();
+    const hist = this.rubro() === 'ganaderia' ? this.serieInventario() : this.serieHistorica();
     const h = this.horizonte();
     const proy = this.proyectar(this.valoresAjuste(hist), h);
     const puntos: PuntoMes[] = hist.map(s => ({ mes: s.mes, etiqueta: this.etiquetaMes(s.mes), valor: s.valor, proyectado: false, enCurso: s.enCurso }));
@@ -167,6 +183,187 @@ export class ReporteProduccionComponent implements OnInit {
       proyeccion: proy
     };
   });
+
+  // =================== GANADERÍA ===================
+  rubro = signal<'productos' | 'ganaderia'>('productos');
+  reses = signal<ResReporte[]>([]);
+  fCategoria = signal('');
+  fSexo = signal('');
+  fProposito = signal('');
+  fRaza = signal('');
+  readonly nombresCategoria: Record<string, string> = { ternero: 'Ternero', ternera: 'Ternera', novillo: 'Novillo', novilla: 'Novilla', vaca: 'Vaca', toro: 'Toro', buey: 'Buey' };
+  readonly nombresProposito: Record<string, string> = { carne: 'Carne', leche: 'Leche', doble: 'Doble propósito', reproduccion: 'Reproducción' };
+  categoria(r: ResReporte): string { return this.nombresCategoria[r.categoria || ''] || (r.sexo === 'H' ? 'Hembra sin categoría' : 'Macho sin categoría'); }
+  proposito(r: ResReporte): string { return this.nombresProposito[r.proposito || ''] || 'Sin propósito'; }
+
+  categorias = computed(() => this.unicos(this.reses().map(r => this.categoria(r))));
+  propositos = computed(() => this.unicos(this.reses().map(r => this.proposito(r))));
+  razas = computed(() => this.unicos(this.reses().map(r => r.raza)));
+
+  resesFiltradas = computed(() => this.reses().filter(r =>
+    (!this.fCategoria() || this.categoria(r) === this.fCategoria()) &&
+    (!this.fSexo() || r.sexo === this.fSexo()) &&
+    (!this.fProposito() || this.proposito(r) === this.fProposito()) &&
+    (!this.fRaza() || r.raza === this.fRaza()) &&
+    (!this.fProvincia() || r.provincia === this.fProvincia()) &&
+    (!this.fDistrito() || r.distrito === this.fDistrito()) &&
+    (!this.fCorregimiento() || r.corregimiento === this.fCorregimiento())
+  ));
+
+  /** Último día de un mes 'YYYY-MM' (o hoy si es el mes en curso). */
+  private finDeMes(m: string): string {
+    const [y, mm] = m.split('-').map(Number);
+    const fin = `${m}-${String(new Date(y, mm, 0).getDate()).padStart(2, '0')}`;
+    return fin > this.hoy ? this.hoy : fin;
+  }
+  private activaAl(r: ResReporte, fecha: string): boolean { return r.alta <= fecha && (!r.baja || r.baja > fecha); }
+
+  /** Inventario (cabezas) al cierre de cada mes. */
+  private inventarioMensual(lista: ResReporte[]): { mes: string; valor: number; enCurso: boolean }[] {
+    const mesActual = this.hoy.slice(0, 7);
+    return this.mesesRango().map(m => {
+      const fin = this.finDeMes(m);
+      return { mes: m, valor: lista.filter(r => this.activaAl(r, fin)).length, enCurso: m === mesActual };
+    });
+  }
+  serieInventario = computed(() => this.inventarioMensual(this.resesFiltradas()));
+
+  /** Movimientos del período: nacimientos, compras, ventas y bajas. */
+  private movimientos(lista: ResReporte[]) {
+    const d = this.desde(), h = this.hasta();
+    const en = (f: string | null) => !!f && f >= d && f <= h;
+    const vendidas = lista.filter(r => r.estado === 'vendida' && en(r.baja));
+    return {
+      nacimientos: lista.filter(r => r.origen === 'nacida' && en(r.alta)).length,
+      compras: lista.filter(r => r.origen !== 'nacida' && en(r.alta)).length,
+      ventas: vendidas.length,
+      kgVendidos: vendidas.reduce((s, r) => s + (r.kg_venta || 0), 0),
+      montoVentas: vendidas.reduce((s, r) => s + (r.monto_venta || 0), 0),
+      muertes: lista.filter(r => r.estado === 'muerta' && en(r.baja)).length,
+      robos: lista.filter(r => r.estado === 'robada' && en(r.baja)).length,
+      traslados: lista.filter(r => r.estado === 'trasladada' && en(r.baja)).length
+    };
+  }
+  /** Reses activas al cierre del período. */
+  private activasAlFinal(lista: ResReporte[]): ResReporte[] {
+    const fin = this.hasta() > this.hoy ? this.hoy : this.hasta();
+    return lista.filter(r => this.activaAl(r, fin));
+  }
+
+  kpisGan = computed(() => {
+    const lista = this.resesFiltradas();
+    const activas = this.activasAlFinal(lista);
+    const conPeso = activas.filter(r => r.peso && r.peso > 0);
+    const valores = this.valoresAjuste(this.serieInventario());
+    const { b } = this.ajuste(valores);
+    const promedio = valores.length ? valores.reduce((s, v) => s + v, 0) / valores.length : 0;
+    const proy = this.serieCompleta().filter(p => p.proyectado);
+    const mov = this.movimientos(lista);
+    return {
+      cabezas: activas.length,
+      hembras: activas.filter(r => r.sexo === 'H').length,
+      machos: activas.filter(r => r.sexo === 'M').length,
+      pesoTotal: conPeso.reduce((s, r) => s + (r.peso || 0), 0),
+      pesoProm: conPeso.length ? conPeso.reduce((s, r) => s + (r.peso || 0), 0) / conPeso.length : 0,
+      fincas: new Set(activas.map(r => r.id_finca)).size,
+      productores: new Set(activas.map(r => r.id_propietario)).size,
+      tendencia: promedio ? (b / promedio) * 100 : 0,
+      variacion: b,
+      proyeccion: proy.length ? proy[proy.length - 1].valor : 0,
+      ...mov
+    };
+  });
+
+  private hbarrasGan(clave: (r: ResReporte) => string) {
+    const m = new Map<string, { H: number; M: number }>();
+    for (const r of this.activasAlFinal(this.resesFiltradas())) {
+      const k = clave(r);
+      const a = m.get(k) || { H: 0, M: 0 };
+      a[r.sexo] += 1;
+      m.set(k, a);
+    }
+    const lista = [...m.entries()].map(([k, a]) => ({ k, total: a.H + a.M, ...a })).sort((x, y) => y.total - x.total);
+    const max = Math.max(1, ...lista.map(x => x.total));
+    return lista.map(x => ({
+      etiqueta: x.k, pct: (x.total / max) * 100, pctH: (x.H / max) * 100, pctM: (x.M / max) * 100,
+      texto: `${x.total} cab.`, sub: `${x.H} H · ${x.M} M`
+    }));
+  }
+  ganPorCategoria = computed(() => this.hbarrasGan(r => this.categoria(r)));
+  ganPorSector = computed(() => this.hbarrasGan(r => this.sectorDe(r)));
+  ganPorRaza = computed(() => this.hbarrasGan(r => r.raza));
+  ganPorProposito = computed(() => this.hbarrasGan(r => this.proposito(r)));
+
+  // Tabla sector × categoría
+  readonly columnasGan: { clave: keyof FilaGan; texto: string; num?: boolean }[] = [
+    { clave: 'sector', texto: 'Sector' }, { clave: 'categoria', texto: 'Categoría' },
+    { clave: 'cabezas', texto: 'Cabezas', num: true }, { clave: 'hembras', texto: 'Hembras', num: true }, { clave: 'machos', texto: 'Machos', num: true },
+    { clave: 'pesoProm', texto: 'Peso prom.', num: true }, { clave: 'nacimientos', texto: 'Nacimientos', num: true },
+    { clave: 'compras', texto: 'Compras', num: true }, { clave: 'ventas', texto: 'Ventas', num: true }, { clave: 'bajas', texto: 'Muertes/robos', num: true },
+    { clave: 'tendencia', texto: 'Tendencia', num: true }, { clave: 'proyeccion', texto: 'Proyección', num: true }
+  ];
+  filtrosColGan = signal<Record<string, string>>({});
+  ordenGan = signal<{ col: keyof FilaGan; asc: boolean }>({ col: 'cabezas', asc: false });
+
+  tablaGan = computed<FilaGan[]>(() => {
+    const h = this.horizonte();
+    const grupos = new Map<string, ResReporte[]>();
+    for (const r of this.resesFiltradas()) {
+      const k = `${this.sectorDe(r)}|${this.categoria(r)}`;
+      grupos.set(k, [...(grupos.get(k) || []), r]);
+    }
+    return [...grupos.entries()].map(([k, lista]) => {
+      const [sector, categoria] = k.split('|');
+      const activas = this.activasAlFinal(lista);
+      const conPeso = activas.filter(r => r.peso && r.peso > 0);
+      const vals = this.valoresAjuste(this.inventarioMensual(lista));
+      const { b } = this.ajuste(vals);
+      const prom = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0;
+      const proy = this.proyectar(vals, h);
+      const mov = this.movimientos(lista);
+      return {
+        sector, categoria, cabezas: activas.length,
+        hembras: activas.filter(r => r.sexo === 'H').length, machos: activas.filter(r => r.sexo === 'M').length,
+        pesoProm: conPeso.length ? conPeso.reduce((s, r) => s + (r.peso || 0), 0) / conPeso.length : 0,
+        nacimientos: mov.nacimientos, compras: mov.compras, ventas: mov.ventas, bajas: mov.muertes + mov.robos,
+        tendencia: prom ? (b / prom) * 100 : 0,
+        proyeccion: proy.length ? Math.round(proy[proy.length - 1]) : activas.length
+      };
+    });
+  });
+  tablaGanVisible = computed(() => {
+    const fc = this.filtrosColGan();
+    const { col, asc } = this.ordenGan();
+    return this.tablaGan()
+      .filter(r => Object.entries(fc).every(([k, v]) => !v || this.textoCeldaGan(r, k as keyof FilaGan).toLowerCase().includes(v.toLowerCase())))
+      .sort((a, b) => {
+        const x = a[col], y = b[col];
+        const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+        return asc ? c : -c;
+      });
+  });
+  textoCeldaGan(r: FilaGan, k: keyof FilaGan): string {
+    if (k === 'pesoProm') return r.pesoProm ? `${this.num(r.pesoProm)} kg` : '—';
+    if (k === 'tendencia') return `${r.tendencia >= 0 ? '+' : ''}${this.num(r.tendencia)}%/mes`;
+    return String(r[k] ?? '');
+  }
+  ordenarGan(col: keyof FilaGan): void {
+    const o = this.ordenGan();
+    this.ordenGan.set({ col, asc: o.col === col ? !o.asc : false });
+  }
+  iconoOrdenGan(col: keyof FilaGan): string {
+    const o = this.ordenGan();
+    return o.col === col ? (o.asc ? '▲' : '▼') : '';
+  }
+  private senalGan(tipo: string) {
+    return tipo === 'categoria' ? this.fCategoria : tipo === 'proposito' ? this.fProposito : tipo === 'raza' ? this.fRaza : null;
+  }
+  filtroGan(tipo: string): string { return this.senalGan(tipo)?.() || ''; }
+  filtrarGan(tipo: string, valor: string): void {
+    const sig = this.senalGan(tipo);
+    if (sig) sig.set(sig() === valor ? '' : valor);
+  }
+  filtrarColGan(k: string, v: string): void { this.filtrosColGan.set({ ...this.filtrosColGan(), [k]: v }); }
 
   // Geometría del gráfico mensual
   readonly G = { w: 720, h: 250, izq: 60, der: 12, arr: 16, abj: 30 };
@@ -215,7 +412,7 @@ export class ReporteProduccionComponent implements OnInit {
   porProducto = computed(() => this.hbarras(f => f.producto, true));
   porSector = computed(() => this.hbarras(f => this.sectorDe(f)));
   readonly nombresNivel: Record<Nivel, string> = { provincia: 'Provincia', distrito: 'Distrito', corregimiento: 'Corregimiento' };
-  private sectorDe(f: Fila): string {
+  private sectorDe(f: { provincia: string; distrito: string; corregimiento: string }): string {
     const n = this.nivel();
     if (n === 'provincia') return f.provincia;
     if (n === 'distrito') return `${f.distrito} (${f.provincia})`;
@@ -322,7 +519,14 @@ export class ReporteProduccionComponent implements OnInit {
   cambiarDistrito(v: string): void { this.fDistrito.set(v); this.fCorregimiento.set(''); }
   limpiar(): void {
     this.fTipo.set(''); this.fProducto.set(''); this.fProvincia.set(''); this.fDistrito.set(''); this.fCorregimiento.set('');
-    this.filtrosCol.set({});
+    this.fCategoria.set(''); this.fSexo.set(''); this.fProposito.set(''); this.fRaza.set('');
+    this.filtrosCol.set({}); this.filtrosColGan.set({});
+  }
+
+  cambiarRubro(r: 'productos' | 'ganaderia'): void {
+    this.rubro.set(r);
+    // Las ubicaciones de un rubro pueden no existir en el otro
+    this.fProvincia.set(''); this.fDistrito.set(''); this.fCorregimiento.set('');
   }
 
   async cargar(): Promise<void> {
@@ -332,22 +536,31 @@ export class ReporteProduccionComponent implements OnInit {
       const q = new URLSearchParams({ desde: this.desde(), hasta: this.hasta() });
       if (this.fCapitulo()) q.set('capitulo', this.fCapitulo());
       const token = localStorage.getItem('agro_session_token');
-      const r = await fetch(`${this.api}/reportes/produccion?${q}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      // Productos y ganadería en paralelo
+      const [r, rg] = await Promise.all([
+        fetch(`${this.api}/reportes/produccion?${q}`, { headers }),
+        fetch(`${this.api}/reportes/ganaderia?${q}`, { headers })
+      ]);
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.message || 'No se pudo cargar el reporte.');
       this.filas.set(d.filas || []);
       this.modo.set(d.modo || 'capitulo');
       if (d.capitulos?.length) this.capitulos.set(d.capitulos);
+      const g = await rg.json().catch(() => ({}));
+      this.reses.set(rg.ok ? (g.reses || []) : []);
     } catch (e: any) {
       this.error.set(e.message || 'Error de conexión');
       this.filas.set([]);
+      this.reses.set([]);
     } finally {
       this.cargando.set(false);
     }
   }
 
   exportar(): void {
-    const enc = ['Producto', 'Unidad', 'Tipo', 'Sector', 'Fincas', 'Producido', 'Promedio mensual', 'Tendencia %/mes', `Proyección ${this.horizonte()} meses`, 'Valor proyectado B/.'];
+    if (this.rubro() === 'ganaderia') { this.exportarGan(); return; }
+    const enc =['Producto', 'Unidad', 'Tipo', 'Sector', 'Fincas', 'Producido', 'Promedio mensual', 'Tendencia %/mes', `Proyección ${this.horizonte()} meses`, 'Valor proyectado B/.'];
     const filas = this.tablaVisible().map(r => [r.producto, r.unidad, r.tipo, r.sector, r.fincas, r.cantidad.toFixed(2), r.promedio.toFixed(2), r.tendencia.toFixed(1), r.proyCantidad.toFixed(2), r.proyValor.toFixed(2)]);
     const csv = [enc, ...filas].map(f => f.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
@@ -356,10 +569,93 @@ export class ReporteProduccionComponent implements OnInit {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  private exportarGan(): void {
+    const enc = this.columnasGan.map(c => c.clave === 'proyeccion' ? `Proyección ${this.horizonte()} meses` : c.texto);
+    const filas = this.tablaGanVisible().map(r => this.columnasGan.map(c => this.textoCeldaGan(r, c.clave)));
+    const csv = [enc, ...filas].map(f => f.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `reporte-ganaderia-${this.hoy}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   // ---------- Informe ejecutivo en PDF ----------
   generandoPdf = signal(false);
 
+  /** Informe ejecutivo de ganadería (mismo formato que el de productos). */
+  private async pdfGanaderia(alcance: string, filtrosBase: { etiqueta: string; valor: string }[]): Promise<void> {
+    const k = this.kpisGan();
+    const h = this.horizonte();
+    const tendTxt = k.tendencia > 0.5 ? 'en crecimiento' : k.tendencia < -0.5 ? 'en disminución' : 'estable';
+    const cat = this.ganPorCategoria()[0], sector = this.ganPorSector()[0];
+    const filtros = [
+      ...filtrosBase,
+      { etiqueta: 'Categoría', valor: this.fCategoria() || 'Todas' },
+      { etiqueta: 'Sexo', valor: this.fSexo() === 'H' ? 'Hembras' : this.fSexo() === 'M' ? 'Machos' : 'Ambos' },
+      { etiqueta: 'Propósito', valor: this.fProposito() || 'Todos' },
+      { etiqueta: 'Raza', valor: this.fRaza() || 'Todas' }
+    ];
+    const resumen = [
+      `Inventario al cierre: ${k.cabezas} cabezas (${k.hembras} hembras y ${k.machos} machos) en ${k.fincas} finca(s) de ${k.productores} productor(es).`,
+      ...(k.pesoProm ? [`Peso promedio de ${this.num(k.pesoProm)} kg; peso total registrado de ${this.num(k.pesoTotal)} kg.`] : []),
+      `En el período: ${k.nacimientos} nacimientos, ${k.compras} compras, ${k.ventas} ventas${k.ventas ? ` (${this.num(k.kgVendidos)} kg, B/. ${this.dinero(k.montoVentas)})` : ''}, ${k.muertes} muertes y ${k.robos} robos.`,
+      `El hato está ${tendTxt} (${k.variacion >= 0 ? '+' : ''}${this.num(k.variacion)} cabezas por mes, ${k.tendencia >= 0 ? '+' : ''}${this.num(k.tendencia)} %).`,
+      `Proyección: ${Math.round(k.proyeccion)} cabezas dentro de ${h} meses si se mantiene la tendencia.`,
+      ...(cat ? [`Categoría principal: ${cat.etiqueta} (${cat.texto}).`] : []),
+      ...(sector ? [`Sector con más ganado (${this.nombresNivel[this.nivel()].toLowerCase()}): ${sector.etiqueta} (${sector.texto}).`] : [])
+    ];
+    const { verInformeProduccion } = await import('../../core/pdf/reporte-produccion-pdf');
+    await verInformeProduccion({
+      titulo: 'Informe de ganadería',
+      alcance, filtros, resumen,
+      kpis: [
+        { etiqueta: 'Cabezas al cierre', valor: String(k.cabezas), sub: `${k.hembras} H · ${k.machos} M`, color: '#0F766E' },
+        { etiqueta: 'Peso promedio', valor: k.pesoProm ? `${this.num(k.pesoProm)} kg` : '—', sub: `total ${this.num(k.pesoTotal)} kg` },
+        { etiqueta: 'Nacimientos / compras', valor: `${k.nacimientos} / ${k.compras}`, sub: 'en el período' },
+        { etiqueta: 'Ventas / bajas', valor: `${k.ventas} / ${k.muertes + k.robos}`, sub: k.ventas ? `B/. ${this.dinero(k.montoVentas)}` : 'en el período' },
+        { etiqueta: `Proyección ${h} meses`, valor: `${Math.round(k.proyeccion)} cab.`, sub: `tendencia ${k.tendencia >= 0 ? '+' : ''}${this.num(k.tendencia)} %/mes`, color: '#257de0' }
+      ],
+      medida: 'cabezas al cierre de cada mes',
+      serie: this.serieCompleta().map(s => ({ etiqueta: s.etiqueta, valor: s.valor, proyectado: s.proyectado, enCurso: s.enCurso })),
+      ticks: this.grafico().ticks.map(t => ({ valor: t.valor, texto: this.corto(t.valor) })),
+      horizonte: h,
+      graficos: [
+        { titulo: 'Por categoría', sub: 'cabezas al cierre', barras: this.ganPorCategoria() },
+        { titulo: `Por sector · ${this.nombresNivel[this.nivel()]}`, sub: 'cabezas al cierre · ubicación de la finca', barras: this.ganPorSector() },
+        { titulo: 'Por raza', sub: 'cabezas al cierre', barras: this.ganPorRaza() },
+        { titulo: 'Por propósito', sub: 'cabezas al cierre', barras: this.ganPorProposito() }
+      ],
+      columnas: this.columnasGan.map(c => ({ texto: c.texto, num: c.num })),
+      filas: this.tablaGanVisible().map(r => this.columnasGan.map(c => this.textoCeldaGan(r, c.clave))),
+      demo: 0,
+      notaSerie: 'Inventario: reses activas al cierre de cada mes. La proyección sigue la tendencia lineal de los meses completos.'
+    });
+  }
+
   async imprimirPdf(): Promise<void> {
+    if (this.rubro() === 'ganaderia') {
+      this.generandoPdf.set(true);
+      try {
+        const alcance = this.modo() === 'global'
+          ? (this.fCapitulo() ? (this.capitulos().find(c => String(c.id_capitulo) === this.fCapitulo())?.nombre_capitulo || 'Capítulo') : 'Todos los capítulos')
+          : this.modo() === 'propio' ? 'Mi ganado' : 'Ganado del capítulo';
+        const fecha = (iso: string) => iso ? iso.split('-').reverse().join('/') : '';
+        await this.pdfGanaderia(alcance, [
+          { etiqueta: 'Período', valor: `${fecha(this.desde())} al ${fecha(this.hasta())}` },
+          { etiqueta: 'Alcance', valor: alcance },
+          { etiqueta: 'Provincia', valor: this.fProvincia() || 'Todas' },
+          { etiqueta: 'Distrito', valor: this.fDistrito() || 'Todos' },
+          { etiqueta: 'Corregimiento', valor: this.fCorregimiento() || 'Todos' },
+          { etiqueta: 'Sector por', valor: this.nombresNivel[this.nivel()] },
+          { etiqueta: 'Proyección', valor: `${this.horizonte()} meses` }
+        ]);
+      } catch (e: any) {
+        avisar(e.message || 'No se pudo generar el PDF.', 'error');
+      } finally {
+        this.generandoPdf.set(false);
+      }
+      return;
+    }
     this.generandoPdf.set(true);
     try {
       const k = this.kpis();
