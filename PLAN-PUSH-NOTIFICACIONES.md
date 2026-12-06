@@ -1,6 +1,6 @@
 # Plan: notificaciones push en AgroAzuero (adaptado de ISE)
 
-Estado: **aprobado (2026-12-06), se avanza paso a paso.** Fase 1 en curso: el administrador crea el proyecto de Firebase.
+Estado: **aprobado (2026-12-06), se avanza paso a paso.** Fase 1: proyecto `agronetpty` creado y google-services.json en agro-movil; falta el Secret File en Render.
 
 **Objetivo:** cada aviso importante llega al celular en 1 o 2 segundos, con sonido, aunque la app esté cerrada. También queda en una **campana real** en la web y en la app. Al tocarlo se abre la pantalla correspondiente.
 
@@ -8,11 +8,11 @@ Estado: **aprobado (2026-12-06), se avanza paso a paso.** Fase 1 en curso: el ad
 
 **Decisiones tomadas:**
 - Eventos: anuncios del capítulo, cuotas, ventas y transferencias, ganado (los cuatro).
-- Firebase: proyecto nuevo `agroazuero` (no se reutiliza el de ISE).
+- Firebase: proyecto nuevo `agronetpty` (no se reutiliza el de ISE).
 - La campana de la web se vuelve real (hoy es decorativa) y se replica en la app.
 
-## 1. Firebase: proyecto nuevo "agroazuero"
-1. En console.firebase.google.com, crear el proyecto `agroazuero` en el plan gratuito (Spark), sin Analytics.
+## 1. Firebase: proyecto nuevo "agronetpty"
+1. En console.firebase.google.com, crear el proyecto `agronetpty` en el plan gratuito (Spark), sin Analytics.
 2. Registrar la app Android `com.agroazuero.movil` y descargar `google-services.json`.
    - Va en `agro-movil/android/app/`.
    - Sí se sube a git: es configuración pública de la app. `build.gradle` ya aplica google-services cuando el archivo existe.
