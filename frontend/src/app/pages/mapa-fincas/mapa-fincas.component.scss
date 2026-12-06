@@ -124,3 +124,10 @@
   position: fixed; inset: 0; z-index: 2000; background: #111827;
   .mapa-leaflet { height: 100%; border-radius: 0; border: none; }
 }
+
+/* Botón de WhatsApp junto al nombre del asociado */
+.btn-wa {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; margin-left: 4px; vertical-align: middle;
+  border-radius: 50%; color: #25d366; background: rgba(37, 211, 102, 0.12); transition: background 0.15s;
+  &:hover { background: rgba(37, 211, 102, 0.25); }
+}

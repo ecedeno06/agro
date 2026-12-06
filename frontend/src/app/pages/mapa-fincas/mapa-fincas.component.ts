@@ -22,6 +22,9 @@ const TIPOS_FUENTE: Record<string, string> = {
   reservorio: 'Reservorio / represa', acueducto: 'Acueducto', otro: 'Otro'
 };
 const esc = (t: any): string => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+/** Ícono de WhatsApp (SVG en línea, color heredado). */
+const ICONO_WA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="#25d366" style="vertical-align:-3px" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.85 9.85 0 0 0 12.04 2Zm5.8 14.13c-.24.68-1.42 1.3-1.95 1.34-.5.05-.97.23-3.27-.68-2.76-1.09-4.5-3.91-4.64-4.09-.13-.18-1.1-1.47-1.1-2.8 0-1.33.7-1.99.95-2.26.24-.27.53-.34.71-.34h.51c.16 0 .38-.06.6.46.23.54.77 1.87.84 2 .07.14.11.3.02.48-.09.18-.14.29-.27.45-.14.16-.29.35-.41.47-.14.14-.28.28-.12.55.16.27.7 1.16 1.51 1.88 1.04.93 1.91 1.21 2.18 1.35.27.14.43.11.59-.07.16-.18.68-.79.86-1.07.18-.27.36-.23.6-.14.25.09 1.57.74 1.84.88.27.14.45.2.52.32.07.11.07.66-.17 1.33Z"/></svg>';
+
 /** Zoom a partir del cual se muestran los nombres de los potreros. */
 const ZOOM_ETIQUETAS = 15;
 
@@ -29,6 +32,8 @@ type FincaMapa = {
   id_finca: number;
   nombre_finca: string;
   nombre_propietario?: string;
+  /** Celular del dueño, solo si lo marcó como WhatsApp en su perfil. */
+  whatsapp_propietario?: string | null;
   tamano: number;
   estado?: string;
   id_tipo_produccion?: number | null;
@@ -1012,6 +1017,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
         id_finca: Number(f.id_finca),
         nombre_finca: f.nombre_finca,
         nombre_propietario: f.nombre_propietario,
+        whatsapp_propietario: f.whatsapp_propietario || null,
         tamano: f.tamano != null ? Number(f.tamano) : 0,
         estado: f.estado,
         id_tipo_produccion: (f.id_tipo_produccion != null && f.id_tipo_produccion !== '') ? Number(f.id_tipo_produccion) : null,
@@ -1171,13 +1177,24 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
     return partes.length > 0 ? partes.join(', ') : '-';
   }
 
+  /** Enlace de chat de WhatsApp con el dueño (null si no tiene celular con WhatsApp). */
+  enlaceWhatsapp(f: FincaMapa): string | null {
+    let d = String(f.whatsapp_propietario || '').replace(/D/g, '');
+    if (!d) return null;
+    if (d.length <= 8) d = '507' + d; // número local de Panamá
+    const texto = `Hola ${f.nombre_propietario || ''}, te escribo por la finca ${f.nombre_finca} (AgroAzuero).`;
+    return this.esMovil()
+      ? `https://wa.me/${d}?text=${encodeURIComponent(texto)}`
+      : `https://web.whatsapp.com/send?phone=${d}&text=${encodeURIComponent(texto)}`;
+  }
+
   private crearPopup(f: FincaMapa): string {
     const urlMaps = `https://www.google.com/maps?q=${f.mapa_latitud},${f.mapa_logitud}`;
     const ubicacionTexto = this.paisProvinciaTexto(f);
     return `
       <div style="min-width:190px">
         <b>${f.nombre_finca}</b><br>
-        ${f.nombre_propietario ? `👤 ${f.nombre_propietario}<br>` : ''}
+        ${f.nombre_propietario ? `👤 ${f.nombre_propietario}${this.enlaceWhatsapp(f) ? ` <a href="${this.enlaceWhatsapp(f)}" target="_blank" rel="noopener" title="Escribir por WhatsApp" style="color:#25d366;font-weight:700;text-decoration:none">${ICONO_WA}</a>` : ''}<br>` : ''}
         📐 ${f.tamano} Ha<br>
         ${f.nombre_tipo_produccion ? `🌾 ${f.nombre_tipo_produccion}<br>` : ''}
         ${f.nombre_producto ? `🏷️ Subproducto: ${f.nombre_producto}<br>` : ''}

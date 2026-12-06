@@ -131,6 +131,7 @@ export const getFincas = async (req, res, next) => {
          f.*,
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_propietario,
          u.email AS email_propietario,
+         CASE WHEN u.telefono_whatsapp THEN NULLIF(TRIM(u.telefono), '') END AS whatsapp_propietario,
          TRIM(CONCAT(ul.nombre, ' ', COALESCE(ul.apellidos, ''))) AS nombre_propietario_legal,
          ul.email AS email_propietario_legal,
          tt.nombre AS nombre_tipo_terreno,
