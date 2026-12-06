@@ -3,6 +3,8 @@ import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { tienePermiso, resAccesible, esAsociado } from './reses.controller.js';
 import { repartirExacto } from '../helpers/reparto.helper.js';
+import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
+import { avisarVenta, avisarVentaAnulada } from '../notificaciones/eventos.js';
 
 /**
  * Ventas de reses, por kg en pie o por cabeza, con gastos de la venta
@@ -245,6 +247,7 @@ export const crearVenta = async (req, res, next) => {
       return id;
     });
 
+    enSegundoPlano(() => avisarVenta(idVenta, req.userId));
     auditar(req, 'VENTA_RESES', `Venta #${idVenta}: ${calc.filas.length} res(es) a ${compradorNombre} (${tipo}) por ${calc.neto} neto, ${formaPago}`);
     return res.status(201).json({
       message: tipo === 'asociado'
@@ -394,6 +397,7 @@ export const anularVenta = async (req, res, next) => {
         [id, motivo, req.userId]
       );
     });
+    enSegundoPlano(() => avisarVentaAnulada(id, req.userId));
     auditar(req, 'VENTA_ANULADA', `Venta #${id} anulada${motivo ? ': ' + motivo : ''}`);
     return res.status(200).json({ message: detalle.rowCount
       ? `Venta #${id} anulada: ${detalle.rowCount} res(es) volvieron a su dueño como activas.`

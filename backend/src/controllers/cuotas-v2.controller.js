@@ -490,6 +490,31 @@ export function situacionCuota(resumen, sinCuota) {
   return resumen.mora_pendiente > 0 ? 'mora' : 'atraso';
 }
 
+/** Estado de cuenta completo (con meses) de cada asociado del capítulo: lo usa el recordatorio diario de cuotas. */
+export async function estadosCuentaCapitulo(idCapitulo) {
+  const asociados = await query(
+    `SELECT ur.id_usuario, to_char(MIN(ur.fecha_creacion), 'YYYY-MM-DD') AS inicio
+     FROM public.usuario_rol ur
+     JOIN public.catalogo_rol cr ON cr.idrol = ur.id_rol
+     JOIN public.usuarios u ON u."idUsuario" = ur.id_usuario
+     WHERE ur.id_capitulo = $1 AND ur.activo = true AND u.activo = true AND LOWER(cr.codigo) IN ('aso', 'asociado')
+     GROUP BY ur.id_usuario`,
+    [idCapitulo]
+  );
+  if (!asociados.rowCount) return [];
+  const configs = await configsCapitulo(idCapitulo);
+  if (!configs.length) return [];
+  const pagos = await query(
+    `SELECT id_pago, id_usuario, monto::float AS monto, to_char(fecha_pago, 'YYYY-MM-DD') AS fecha_pago
+     FROM public.cuota_pagos WHERE id_capitulo = $1 AND estado = 'aprobado'`,
+    [idCapitulo]
+  );
+  return asociados.rows.map(a => ({
+    id_usuario: Number(a.id_usuario),
+    est: calcularEstadoCuenta({ inicio: a.inicio, configs, pagos: pagos.rows.filter(p => Number(p.id_usuario) === Number(a.id_usuario)) })
+  }));
+}
+
 /** Resumen de cuenta de cada asociado de un capítulo. */
 async function resumenAsociados(idCapitulo) {
     const asociados = await query(

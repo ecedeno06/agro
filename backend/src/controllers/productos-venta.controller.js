@@ -3,6 +3,8 @@ import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { repartirExacto } from '../helpers/reparto.helper.js';
 import { asociadosDelCapitulo } from './ventas.controller.js';
+import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
+import { avisarVenta } from '../notificaciones/eventos.js';
 
 /**
  * Producción y venta de productos de una finca (huevos, leche, cosechas…).
@@ -249,6 +251,7 @@ export const crearVentaProductos = async (req, res, next) => {
       }
       return id;
     });
+    enSegundoPlano(() => avisarVenta(idVenta, req.userId));
     auditar(req, 'VENTA_PRODUCTOS', `Venta #${idVenta}: ${c.filas.map(f => f.cantidad + ' ' + f.producto).join(', ')} a ${compradorNombre} por ${c.neto} neto`);
     return res.status(201).json({ message: `Venta #${idVenta} registrada.`, id_venta: idVenta });
   } catch (error) {

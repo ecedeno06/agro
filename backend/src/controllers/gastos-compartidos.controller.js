@@ -3,6 +3,8 @@ import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { tienePermiso, resAccesible, TIPOS_GASTO, condicionRes } from './reses.controller.js';
 import { calcularReparto, METODOS_REPARTO } from '../helpers/reparto.helper.js';
+import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
+import { avisarGastoCompartido } from '../notificaciones/eventos.js';
 
 /**
  * Gastos compartidos: una compra (alimento, vacunas, transporte...) que se
@@ -121,6 +123,7 @@ export const crearGastoCompartido = async (req, res, next) => {
     if (carga.error) return res.status(400).json({ message: carga.error });
     const r = await withTransaction(tx => crearCompraTx(tx, { reses: carga.reses, datos, idUsuario: req.userId }));
     if (r.error) return res.status(400).json({ message: r.error });
+    enSegundoPlano(() => avisarGastoCompartido(r.idCompra, req.userId));
     auditar(req, 'GASTO_COMPARTIDO', `Compra #${r.idCompra}: ${datos.tipo} ${datos.monto} repartido entre ${carga.reses.length} res(es) (${datos.metodo})`);
     return res.status(201).json({ message: `Gasto repartido entre ${carga.reses.length} res(es).`, id_compra: r.idCompra });
   } catch (error) {

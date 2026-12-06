@@ -5,6 +5,8 @@ import { tienePermiso, esAsociado, resAccesible } from './reses.controller.js';
 import { validarPoligono } from './fincas.controller.js';
 import { crearCompraTx } from './gastos-compartidos.controller.js';
 import { anilloDe, areaAnilloM2, areaInterseccionM2, m2AHa } from '../helpers/geo.helper.js';
+import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
+import { avisarMovimiento } from '../notificaciones/eventos.js';
 
 /**
  * Manejo de hatos: pastos y fuentes hídricas por finca, recomendación de la
@@ -650,6 +652,7 @@ export const ejecutarMovimiento = async (req, res, next) => {
       return id;
     });
 
+    enSegundoPlano(() => avisarMovimiento(idMovimiento, req.userId));
     auditar(req, 'HATO_MOVIDO',
       `Movimiento #${idMovimiento}: ${hato.total} res(es) de finca #${hato.idOrigen} a #${idDestino} (${medio}, ${destino.distancia_km} km)`);
     return res.status(201).json({
@@ -1112,6 +1115,7 @@ export const entregarAlDueno = async (req, res, next) => {
       if (quedan.rows[0].n === 0) await tx('UPDATE public.fincas SET descanso_desde = $2 WHERE id_finca = $1', [carga.origen.id_finca, fecha]);
       return id;
     });
+    enSegundoPlano(() => avisarMovimiento(idMov, req.userId));
     auditar(req, 'HATO_ENTREGA', `Movimiento #${idMov}: ${ids.length} res(es) de ${carga.nombreDueno} entregadas de ${carga.origen.nombre_finca} a ${destino.nombre_finca}`);
     return res.status(200).json({ message: `${ids.length} res(es) entregadas a ${carga.nombreDueno} en ${destino.nombre_finca}.`, id_movimiento: idMov });
   } catch (error) {
