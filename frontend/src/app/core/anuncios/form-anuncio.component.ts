@@ -81,7 +81,9 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from './anu
       background: var(--surface-color);
     }
     .fa-cinta-etq { height: 100%; display: flex; align-items: center; padding: 0 10px; background: var(--brand-600); color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap; }
-    .fa-item { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-main); b { color: var(--text-muted); } &.urgente { color: #dc3c3d; font-weight: 700; } }
+    .fa-item { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-main); b { color: var(--text-muted); } &.urgente { color: #dc3c3d; font-weight: 700; animation: fa-parpadeo 1.1s ease-in-out infinite; } }
+    @keyframes fa-parpadeo { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+    @media (prefers-reduced-motion: reduce) { .fa-item.urgente { animation: none; } }
     .fa-acciones { display: flex; justify-content: flex-end; gap: 8px; }
     .fa-btn {
       padding: 0.55rem 1rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: none; color: var(--text-main);

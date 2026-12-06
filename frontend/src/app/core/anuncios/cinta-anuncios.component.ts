@@ -78,7 +78,9 @@ import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.s
     }
     .ca-remitente { font-weight: 700; color: var(--text-muted); font-size: 12px; }
     .ca-sep { color: var(--text-muted); }
-    .ca-item.urgente .ca-mensaje { color: #dc3c3d; font-weight: 700; }
+    /* Urgente: el texto parpadea (sin parpadeo con "reducir movimiento") */
+    .ca-item.urgente .ca-mensaje { color: #dc3c3d; font-weight: 700; animation: ca-parpadeo 1.1s ease-in-out infinite; }
+    @keyframes ca-parpadeo { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
     .ca-item.aviso .ca-mensaje { font-weight: 600; }
     .ca-punto { color: var(--text-muted); padding: 0 10px; }
     .ca-cuenta {
@@ -86,7 +88,7 @@ import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.s
       font-size: 11px; font-weight: 800; color: var(--brand-600); background: rgba(13, 148, 136, 0.14);
     }
     /* Reducir movimiento: sin desplazamiento automático; se recorre deslizando */
-    @media (prefers-reduced-motion: reduce) { .ca-pista { animation: none; } .ca-ventana { overflow-x: auto; mask-image: none; } .ca-grupo[aria-hidden="true"] { display: none; } }
+    @media (prefers-reduced-motion: reduce) { .ca-pista, .ca-item.urgente .ca-mensaje { animation: none; } .ca-ventana { overflow-x: auto; mask-image: none; } .ca-grupo[aria-hidden="true"] { display: none; } }
 
     .ca-fondo { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
     .ca-modal {
