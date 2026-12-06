@@ -21,7 +21,8 @@
     </button>
     <div class="sg-kpi">
       <span class="sg-kpi-ico">🛡️</span>
-      <div><small>Política de contraseña</small><strong>Mínimo {{ politica().minLength }} caracteres</strong></div>
+      <div><small>Política de contraseña</small><strong>Mínimo {{ politica().minLength }} caracteres</strong>
+        @if (user()?.rol === 'superadmin') { <a class="sg-kpi-link" routerLink="/dashboard/politica-password">Cambiar política →</a> }</div>
     </div>
   </div>
 

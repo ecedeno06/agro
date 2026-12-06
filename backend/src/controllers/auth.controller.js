@@ -9,6 +9,7 @@ import { registrarAuditoria } from '../security/auditoria.service.js';
 import { enviarCorreo, escaparHtml } from '../utils/correo.js';
 import { emitirTicket, ticketValido, consumirTicket } from '../security/ticket-login.js';
 import { cifrarSecreto2FA, descifrarSecreto2FA, normalizarFrase } from '../security/cifrado-2fa.js';
+import { politica } from '../security/politica-password.js';
 
 /** Secreto TOTP cifrado (security/cifrado-2fa.js). */
 const encrypt = cifrarSecreto2FA;
@@ -631,7 +632,8 @@ export const getSessionConfig = async (req, res, next) => {
     const inactivityLimitMin = Number(process.env.SESSION_INACTIVITY_LIMIT_MINUTES) || 15;
     const warningBeforeMin = Number(process.env.SESSION_WARNING_BEFORE_MINUTES) || 2;
     const refreshIntervalMin = Number(process.env.SESSION_REFRESH_INTERVAL_MINUTES) || 10;
-    const hintMaxSimilarity = Number(process.env.PASSWORD_HINT_MAX_SIMILARITY) || 70;
+    const pol = politica();
+    const hintMaxSimilarity = pol.hintMaxSimilarity;
 
     return res.json({
       inactivityLimitMs: inactivityLimitMin * 60 * 1000,
@@ -639,12 +641,7 @@ export const getSessionConfig = async (req, res, next) => {
       refreshIntervalMs: refreshIntervalMin * 60 * 1000,
       hintMaxSimilarity,
       // Política de contraseñas (la misma que exige /usuarios/cambiar-password)
-      passwordPolicy: {
-        minLength: Math.max(8, parseInt(process.env.PASSWORD_LENGTH || '12', 10)),
-        upper: process.env.PASSWORD_REQUIRE_UPPERCASE === 'true',
-        numbers: process.env.PASSWORD_REQUIRE_NUMBERS === 'true',
-        special: process.env.PASSWORD_REQUIRE_SPECIAL === 'true'
-      }
+      passwordPolicy: { minLength: pol.minLength, upper: pol.upper, numbers: pol.numbers, special: pol.special }
     });
   } catch (error) {
     next(error);

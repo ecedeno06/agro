@@ -6,7 +6,8 @@ import app from './app.js';
 import { ensureComprobanteVentas } from './controllers/comprobante-venta.controller.js';
 import { ensureEnlacesPdf } from './controllers/compartir-pdf.controller.js';
 import { ensureIndicesSesiones } from './middlewares/auth.middleware.js';
-import { ensureSuperadminExists, ensureMenuCapitulos, ensureTablasReses, ensureMenusReses, ensureTablasManejoHato, ensureMenuPastos, ensureTablasCuotas, ensureMenusCuotas, ensureTablaConsentimientos, ensureCorregimientoTexto, ensureReciboPagos, ensurePotreros, ensureOcupacionesPotrero, ensureGastosCompartidos, ensureVentas, ensureVentaProductos, ensureMenuVentas, ensureMenuReportes, ensureMenuReportePotreros, ensureAnuncios, ensureMenuGuia, ensureDosFactor } from './helpers/init-db.helper.js';
+import { ensureSuperadminExists, ensureMenuCapitulos, ensureTablasReses, ensureMenusReses, ensureTablasManejoHato, ensureMenuPastos, ensureTablasCuotas, ensureMenusCuotas, ensureTablaConsentimientos, ensureCorregimientoTexto, ensureReciboPagos, ensurePotreros, ensureOcupacionesPotrero, ensureGastosCompartidos, ensureVentas, ensureVentaProductos, ensureMenuVentas, ensureMenuReportes, ensureMenuReportePotreros, ensureAnuncios, ensureMenuGuia, ensureDosFactor, ensureMenuPoliticaPassword } from './helpers/init-db.helper.js';
+import { ensurePoliticaPassword } from './security/politica-password.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,6 +45,8 @@ app.listen(PORT, async () => {
   await ensureAnuncios();
   await ensureMenuGuia();
   await ensureDosFactor();
+  await ensurePoliticaPassword();
+  await ensureMenuPoliticaPassword();
   await ensureComprobanteVentas();
   await ensureEnlacesPdf();
   await ensureMenuPastos();

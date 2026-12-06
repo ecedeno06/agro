@@ -958,6 +958,26 @@ export const ensureDosFactor = async () => {
   }
 };
 
+/** Menú "Política de contraseñas" bajo Configuración (solo superadmin, como Pastos). */
+export const ensureMenuPoliticaPassword = async () => {
+  try {
+    const padre = await query(`SELECT id FROM public.menus WHERE ruta = '/configuracion' AND padre_id IS NULL ORDER BY id LIMIT 1`);
+    if (padre.rowCount === 0) return;
+    const menu = await asegurarMenu({ nombre: 'Política de contraseñas', ruta: '/politica-password', icono: '🛡️', padreId: padre.rows[0].id });
+    if (!menu.nuevo) return;
+    await query(
+      `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+       SELECT cr.idrol, $1::bigint, p.id FROM public.catalogo_rol cr
+       JOIN public.permisos p ON LOWER(p.codigo) IN ('ver', 'editar', 'actualizar')
+       WHERE LOWER(cr.codigo) = 'superadmin'
+         AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = $1::bigint AND x.permiso_id = p.id)`,
+      [menu.id]
+    );
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el menú de la política de contraseñas:', error.message);
+  }
+};
+
 /** Menú "Guía del asociado" (raíz): paso a paso para el primer ingreso; lo ven todos los roles de trabajo. */
 export const ensureMenuGuia = async () => {
   try {

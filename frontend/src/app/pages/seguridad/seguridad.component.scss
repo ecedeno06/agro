@@ -168,3 +168,5 @@
   span { font-size: 0.8rem; color: var(--text-muted); a { color: var(--brand-600); font-weight: 600; } }
 }
 .sg-card .sg-acciones { margin-top: 2px; }
+
+.sg-kpi-link { display: block; font-size: 0.75rem; font-weight: 700; color: var(--brand-600); text-decoration: none; margin-top: 2px; &:hover { text-decoration: underline; } }

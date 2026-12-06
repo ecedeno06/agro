@@ -4,6 +4,7 @@ import { resolverScope, puedeAccederCapitulo } from '../security/scope.helper.js
 import { resolverRol } from '../security/rol.helper.js';
 import { enviarCorreo, escaparHtml } from '../utils/correo.js';
 import { esSuperadmin } from '../security/superuser.service.js';
+import { politica } from '../security/politica-password.js';
 
 export const getUsuarios = async (req, res, next) => {
   try {
@@ -267,7 +268,7 @@ export const cambiarPassword = async (req, res, next) => {
     // Validar similitud si se proporciona una pista
     const pst = (pista || '').trim();
     if (pst) {
-      const maxSimilitud = parseInt(process.env.PASSWORD_HINT_MAX_SIMILARITY || '70', 10);
+      const maxSimilitud = politica().hintMaxSimilarity;
       const distancia = calcularDistanciaLevenshtein(nuevoPassword, pst);
       const longitudMaxima = Math.max(nuevoPassword.length, pst.length);
       const similitud = (1 - (distancia / longitudMaxima)) * 100;
@@ -309,14 +310,9 @@ export const cambiarPassword = async (req, res, next) => {
   }
 };
 
-/** Política de contraseñas (de .env), la misma que se publica en /auth/session-config. */
+/** Política de contraseñas (tabla politica_password; respaldo .env), la misma que se publica en /auth/session-config. */
 export function politicaPassword() {
-  return {
-    minLength: Math.max(8, parseInt(process.env.PASSWORD_LENGTH || '12', 10)),
-    upper: process.env.PASSWORD_REQUIRE_UPPERCASE === 'true',
-    numbers: process.env.PASSWORD_REQUIRE_NUMBERS === 'true',
-    special: process.env.PASSWORD_REQUIRE_SPECIAL === 'true'
-  };
+  return politica();
 }
 
 /** Devuelve el error de política o null si la contraseña la cumple. */
@@ -331,12 +327,13 @@ function validarPoliticaPassword(pwd) {
   return null;
 }
 
-/** Genera una contraseña aleatoria según las políticas de .env (largo, mayúsculas, números, especiales). */
+/** Genera una contraseña aleatoria según la política vigente (largo, mayúsculas, números, especiales). */
 function generarPasswordSegura() {
-  const length = parseInt(process.env.PASSWORD_LENGTH || '12', 10);
-  const requireSpecial = process.env.PASSWORD_REQUIRE_SPECIAL === 'true';
-  const requireUpper = process.env.PASSWORD_REQUIRE_UPPERCASE === 'true';
-  const requireNumbers = process.env.PASSWORD_REQUIRE_NUMBERS === 'true';
+  const pol = politica();
+  const length = pol.minLength;
+  const requireSpecial = pol.special;
+  const requireUpper = pol.upper;
+  const requireNumbers = pol.numbers;
 
   const lowercase = 'abcdefghijklmnopqrstuvwxyz';
   const uppercase = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
