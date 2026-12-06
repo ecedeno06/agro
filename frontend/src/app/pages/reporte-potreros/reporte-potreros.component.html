@@ -1,0 +1,394 @@
+<div class="rp animate-in">
+  <div class="page-header">
+    <div>
+      <h1>🌱 {{ modo() === 'propio' ? 'Mis Potreros' : 'Potreros' }}</h1>
+      <div class="desc">
+        Distribución geográfica, estado, ganado, carga animal, agua, pastos y producción de los potreros.
+        <span class="rp-alcance">{{ modo() === 'global' ? 'Todos los capítulos' : modo() === 'propio' ? 'Solo tus potreros' : 'Potreros de tu capítulo' }}</span>
+      </div>
+    </div>
+    <div class="rp-acciones">
+      <button type="button" class="rp-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
+      <button type="button" class="rp-btn rp-pdf" (click)="imprimirPdf()" [disabled]="generandoPdf() || cargando() || !lista().length"
+              title="Informe ejecutivo en PDF con los datos, gráficos y mapa de esta pantalla">🖨 {{ generandoPdf() ? 'Generando…' : 'Imprimir informe PDF' }}</button>
+      <button type="button" class="rp-btn" (click)="exportar()" [disabled]="!tabla().length">⬇ Exportar CSV</button>
+    </div>
+  </div>
+
+  @if (error()) { <div class="alert danger">{{ error() }}</div> }
+  @if (kpis().demo) {
+    <div class="rp-aviso-demo">🧪 Incluye {{ kpis().demo }} registro(s) de <strong>prueba</strong> (reses DEMO-… o producción de prueba) generados desde el reporte de producción.</div>
+  }
+
+  <!-- Filtros -->
+  <div class="glass-card rp-filtros">
+    <label class="rp-campo"><span>Período</span>
+      <select [ngModel]="periodo()" (ngModelChange)="aplicarPeriodo($event)">
+        @for (p of periodos; track p.v) { <option [value]="p.v">{{ p.t }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Desde</span><input type="date" [max]="hasta() || hoy" [ngModel]="desde()" (ngModelChange)="cambiarFechas('desde', $event)" /></label>
+    <label class="rp-campo"><span>Hasta</span><input type="date" [min]="desde()" [max]="hoy" [ngModel]="hasta()" (ngModelChange)="cambiarFechas('hasta', $event)" /></label>
+    @if (modo() === 'global') {
+      <label class="rp-campo"><span>Capítulo</span>
+        <select [ngModel]="fCapitulo()" (ngModelChange)="cambiarCapitulo($event)">
+          <option value="">Todos</option>
+          @for (c of capitulos(); track c.id_capitulo) { <option [value]="c.id_capitulo">{{ c.nombre_capitulo }}</option> }
+        </select></label>
+    }
+    @if (modo() !== 'propio') {
+      <label class="rp-campo"><span>Propietario</span>
+        <select [ngModel]="fPropietario()" (ngModelChange)="cambiarPropietario($event)">
+          <option value="">Todos</option>
+          @for (p of propietarios(); track p.v) { <option [value]="p.v">{{ p.t }}</option> }
+        </select></label>
+    }
+    <label class="rp-campo"><span>Finca</span>
+      <select [ngModel]="fFinca()" (ngModelChange)="fFinca.set($event)">
+        <option value="">Todas</option>
+        @for (f of opcionesFinca(); track f.v) { <option [value]="f.v">{{ f.t }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Estado</span>
+      <select [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)">
+        <option value="">Todos</option>
+        @for (e of estados; track e.clave) { <option [value]="e.clave">{{ e.texto }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Tipo de pasto</span>
+      <select [ngModel]="fPasto()" (ngModelChange)="fPasto.set($event)">
+        <option value="">Todos</option>
+        @for (p of pastos(); track p) { <option [value]="p">{{ p }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Agua</span>
+      <select [ngModel]="fAgua()" (ngModelChange)="fAgua.set($event)">
+        <option value="">Todas</option><option value="perm">Permanente</option><option value="temp">Solo invierno</option><option value="sin">Sin fuente</option>
+      </select></label>
+    <label class="rp-campo"><span>Geografía</span>
+      <select [ngModel]="fGeografia()" (ngModelChange)="fGeografia.set($event)">
+        <option value="">Todas</option>
+        @for (g of geografias(); track g) { <option [value]="g">{{ g }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Provincia</span>
+      <select [ngModel]="fProvincia()" (ngModelChange)="cambiarProvincia($event)">
+        <option value="">Todas</option>
+        @for (p of provincias(); track p) { <option [value]="p">{{ p }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Distrito</span>
+      <select [ngModel]="fDistrito()" (ngModelChange)="cambiarDistrito($event)">
+        <option value="">Todos</option>
+        @for (d of distritos(); track d) { <option [value]="d">{{ d }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Corregimiento</span>
+      <select [ngModel]="fCorregimiento()" (ngModelChange)="fCorregimiento.set($event)">
+        <option value="">Todos</option>
+        @for (c of corregimientos(); track c) { <option [value]="c">{{ c }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Sector agrupado por</span>
+      <select [ngModel]="nivel()" (ngModelChange)="nivel.set($event)">
+        <option value="provincia">Provincia</option><option value="distrito">Distrito</option><option value="corregimiento">Corregimiento</option>
+      </select></label>
+    <button type="button" class="rp-btn rp-limpiar" (click)="limpiar()">Limpiar filtros</button>
+  </div>
+
+  <!-- Pastillas -->
+  <div class="rp-kpis">
+    <div class="rp-kpi principal">
+      <small>Potreros</small>
+      <strong>{{ cargando() ? '—' : kpis().potreros }}</strong>
+      <span>{{ kpis().fincas }} finca(s){{ fincasSinPotreros().length ? ' · ' + fincasSinPotreros().length + ' sin potreros' : '' }}</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Hectáreas</small>
+      <strong>{{ cargando() ? '—' : num(kpis().ha) + ' ha' }}</strong>
+      <span>promedio {{ num(kpis().haProm) }} ha por potrero</span>
+    </div>
+    <div class="rp-kpi">
+      <small>En producción</small>
+      <strong>{{ cargando() ? '—' : kpis().produccion }}</strong>
+      <span>{{ num(kpis().haProduccion) }} ha · {{ kpis().alquiler }} en alquiler</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Descanso / listos</small>
+      <strong>{{ cargando() ? '—' : kpis().descanso + ' / ' + kpis().listos }}</strong>
+      <span>{{ kpis().sinRegistro }} sin registro</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Ganado dentro</small>
+      <strong>{{ cargando() ? '—' : kpis().cabezas + ' cab.' }}</strong>
+      <span>{{ kpis().hembras }} H · {{ kpis().machos }} M{{ kpis().sinPotreroCab ? ' · ' + kpis().sinPotreroCab + ' sin potrero' : '' }}</span>
+    </div>
+    <div class="rp-kpi" [class.baja]="kpis().uso > 100">
+      <small>Uso de capacidad</small>
+      <strong>{{ cargando() ? '—' : textoUso(kpis().uso) }}</strong>
+      <span>{{ num(kpis().ua) }} de {{ num(kpis().capacidad) }} UA · {{ num(kpis().cargaHa) }} UA/ha</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Fuentes de agua</small>
+      <strong>{{ cargando() ? '—' : kpis().fuentes }}</strong>
+      <span>{{ kpis().permanentes }} permanentes · {{ kpis().sinAgua }} potrero(s) sin agua</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Producción del período</small>
+      <strong>{{ cargando() ? '—' : 'B/. ' + dinero(kpis().valorProd) }}</strong>
+      <span>B/. {{ dinero(kpis().valorHa) }} por ha de potrero</span>
+    </div>
+  </div>
+
+  @if (!cargando() && !potrerosApiVacio()) {
+  <!-- Estado -->
+  <div class="glass-card rp-panel">
+    <div class="rp-titulo"><h2>Estado de los potreros</h2><span class="rp-sub">Toque un estado para filtrar · hectáreas por estado</span></div>
+    <div class="rpo-apilada" role="img" [attr.aria-label]="'Hectáreas por estado'">
+      @for (e of haPorEstado(); track e.clave) {
+        <i [style.width.%]="e.pct" [style.background]="e.color" [title]="e.texto + ': ' + num(e.ha) + ' ha (' + num(e.pct) + ' %)'"></i>
+      }
+    </div>
+    <div class="rp-hbarras">
+      @for (b of porEstado(); track b.etiqueta) {
+        <button type="button" class="rp-hfila" [class.activa]="fEstado() === $any(b).clave" (click)="alternarEstado($any(b).clave)">
+          <span class="rp-hetiqueta"><span class="rpo-punto" [style.background]="b.color"></span>{{ b.etiqueta }}</span>
+          <span class="rp-hpista"><i [style.width.%]="b.pct" [style.background]="b.color"></i></span>
+          <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+        </button>
+      }
+    </div>
+    <p class="rp-nota">
+      <b>En producción</b>: con ganado propio dentro (tipo según el propósito de las reses). <b>En alquiler</b>: la mayoría del ganado dentro es de terceros (pastaje).
+      <b>En descanso</b>: desde la última salida, sin cumplir los días que pide el pasto. <b>Listo</b>: descanso cumplido. <b>Sin registro</b>: sin entradas ni salidas.
+    </p>
+  </div>
+
+  <!-- Uso mensual -->
+  <div class="glass-card rp-panel">
+    <div class="rp-titulo">
+      <h2>Uso mensual de los potreros</h2>
+      <span class="rp-sub">% de las hectáreas ocupadas con ganado cada mes · promedio {{ textoUso(promedioUso()) }}</span>
+    </div>
+    <div class="rp-svg-caja">
+      <svg class="rp-svg" [attr.viewBox]="'0 0 ' + grafico().W + ' ' + grafico().H" role="img" aria-label="Uso mensual de los potreros">
+        @for (t of grafico().ticks; track t.valor) {
+          <line [attr.x1]="grafico().IZQ" [attr.x2]="grafico().W - grafico().DER" [attr.y1]="t.y" [attr.y2]="t.y" [class]="t.valor === 0 ? 'rp-base' : 'rp-grid'" />
+          <text class="rp-eje" [attr.x]="grafico().IZQ - 6" [attr.y]="t.y + 3" text-anchor="end">{{ t.valor }} %</text>
+        }
+        @for (b of grafico().barras; track b.mes) {
+          <path class="rp-barra" [class.curso]="b.enCurso" [class.atenuada]="hover() !== null && hover() !== b.i" [attr.d]="b.d" />
+          @if (b.mostrar) { <text class="rp-eje" [attr.x]="b.cx" [attr.y]="grafico().base + 16" text-anchor="middle">{{ b.etiqueta }}</text> }
+          <rect class="rp-hit" [attr.x]="b.hitX" [attr.y]="grafico().ARR" [attr.width]="b.hitW" [attr.height]="grafico().base - grafico().ARR"
+                (mouseenter)="hover.set(b.i)" (mouseleave)="hover.set(null)" />
+        }
+      </svg>
+      @if (hover() !== null) {
+        @let b = grafico().barras[hover()!];
+        <div class="rp-tooltip" [style.left.%]="(b.cx / grafico().W) * 100" [style.top.%]="(b.y / grafico().H) * 100">
+          <b>{{ b.etiqueta }}</b>{{ b.enCurso ? ' (en curso)' : '' }}<br>{{ textoUso(b.valor) }} de las ha ocupadas
+        </div>
+      }
+    </div>
+    <p class="rp-nota">Sale de las entradas y salidas de ganado registradas en cada potrero (Mis Fincas › Potreros).</p>
+  </div>
+
+  <div class="rp-graficos">
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Hectáreas por tipo de pasto</h2><span class="rp-sub">potreros y capacidad (UA)</span></div>
+      <div class="rp-hbarras">
+        @for (b of porPasto(); track b.etiqueta) {
+          <button type="button" class="rp-hfila" [class.activa]="fPasto() === b.etiqueta" (click)="fPasto.set(fPasto() === b.etiqueta ? '' : b.etiqueta)">
+            <span class="rp-hetiqueta" [title]="b.etiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </button>
+        } @empty { <p class="rp-nota">Sin potreros.</p> }
+      </div>
+    </div>
+
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo">
+        <h2>Ganado dentro por potrero</h2>
+        <span class="rp-leyenda"><i class="h"></i>Hembras <i class="m"></i>Machos</span>
+      </div>
+      <div class="rp-hbarras">
+        @for (b of ganPorPotrero(); track b.etiqueta) {
+          <div class="rp-hfila">
+            <span class="rp-hetiqueta" [title]="b.etiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista apilada">@for (x of b.partes; track x.clase) { @if (x.pct > 0) { <i [class]="x.clase" [style.width.%]="x.pct"></i> } }</span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </div>
+        } @empty { <p class="rp-nota">No hay reses asignadas a potreros. Se asignan en Mis Reses.</p> }
+      </div>
+    </div>
+
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Carga animal frente a la capacidad</h2><span class="rp-sub">UA actual / capacidad del pasto</span></div>
+      <div class="rp-hbarras">
+        @for (c of carga(); track c.etiqueta) {
+          <div class="rp-hfila">
+            <span class="rp-hetiqueta" [title]="c.etiqueta">{{ c.etiqueta }}</span>
+            <span class="rp-hpista rpo-carga"><i [class]="c.nivel" [style.width.%]="c.pct"></i><b [style.left.%]="c.tope" title="Capacidad (100 %)"></b></span>
+            <span class="rp-hvalor"><span [class]="'rpo-nivel ' + c.nivel">{{ c.nivel === 'critico' ? '⚠ ' : '' }}{{ textoUso(c.uso) }}</span><small>{{ c.texto }}</small></span>
+          </div>
+        } @empty { <p class="rp-nota">Sin ganado asignado a potreros.</p> }
+      </div>
+      <p class="rp-nota">La raya marca la capacidad del pasto (carga UA/ha × ha). Verde: menos del 80 %; amarillo: 80–100 %; rojo: sobrecarga. 1 UA = 450 kg.</p>
+    </div>
+
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Descanso de los potreros</h2><span class="rp-sub">avance del descanso que pide el pasto</span></div>
+      <div class="rp-hbarras">
+        @for (d of descansos(); track d.etiqueta) {
+          <div class="rp-hfila">
+            <span class="rp-hetiqueta" [title]="d.etiqueta">{{ d.etiqueta }}</span>
+            <span class="rp-hpista"><i [style.width.%]="d.pct" [style.background]="d.listo ? '#00b894' : '#f2a600'"></i></span>
+            <span class="rp-hvalor">{{ d.listo ? '✓ Listo' : d.pct + ' %' }}<small>{{ d.texto }}</small></span>
+          </div>
+        } @empty { <p class="rp-nota">Ningún potrero en descanso.</p> }
+      </div>
+    </div>
+
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo">
+        <h2>Fuentes hídricas</h2>
+        <span class="rp-leyenda"><i class="perm"></i>Permanente <i class="temp"></i>Invierno</span>
+      </div>
+      <div class="rpo-agua-resumen">
+        @for (a of aguaPotreros(); track a.clase) {
+          <button type="button" [class]="'rpo-chip ' + a.clase" [class.activa]="fAgua() === a.clase" (click)="fAgua.set(fAgua() === a.clase ? '' : a.clase)">
+            <strong>{{ a.n }}</strong> potrero(s) · {{ a.texto }}
+          </button>
+        }
+      </div>
+      <div class="rp-hbarras">
+        @for (b of aguaPorTipo(); track b.etiqueta) {
+          <div class="rp-hfila">
+            <span class="rp-hetiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista apilada">@for (x of b.partes; track x.clase) { @if (x.pct > 0) { <i [class]="x.clase" [style.width.%]="x.pct"></i> } }</span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </div>
+        } @empty { <p class="rp-nota">Sin fuentes de agua registradas en estas fincas.</p> }
+      </div>
+    </div>
+
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Ganado por categoría</h2><span class="rp-sub">cabezas dentro de los potreros</span></div>
+      <div class="rp-hbarras">
+        @for (b of ganPorCategoria(); track b.etiqueta) {
+          <div class="rp-hfila">
+            <span class="rp-hetiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="rp-hvalor">{{ b.texto }}</span>
+          </div>
+        } @empty { <p class="rp-nota">Sin ganado asignado a potreros.</p> }
+      </div>
+    </div>
+
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Geografía</h2><span class="rp-sub">hectáreas de potrero por tipo de geografía de la finca</span></div>
+      <div class="rp-hbarras">
+        @for (b of porGeografia(); track b.etiqueta) {
+          <button type="button" class="rp-hfila" [class.activa]="fGeografia() === b.etiqueta" (click)="fGeografia.set(fGeografia() === b.etiqueta ? '' : b.etiqueta)">
+            <span class="rp-hetiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Distribución por sector · {{ nombresNivel[nivel()] }}</h2><span class="rp-sub">hectáreas de potrero</span></div>
+      <div class="rp-hbarras">
+        @for (b of porSector(); track b.etiqueta) {
+          <div class="rp-hfila">
+            <span class="rp-hetiqueta" [title]="b.etiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </div>
+        }
+      </div>
+    </div>
+
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Producción por producto</h2><span class="rp-sub">fincas de estos potreros · valor estimado del período</span></div>
+      <div class="rp-hbarras">
+        @for (b of produccionPorProducto(); track b.etiqueta) {
+          <div class="rp-hfila">
+            <span class="rp-hetiqueta" [title]="b.etiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </div>
+        } @empty { <p class="rp-nota">Sin producción registrada en el período.</p> }
+      </div>
+    </div>
+
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Producción por finca</h2><span class="rp-sub">valor de los potreros filtrados (prorrateado por hectárea)</span></div>
+      <div class="rp-hbarras">
+        @for (b of produccionPorFinca(); track b.etiqueta) {
+          <div class="rp-hfila">
+            <span class="rp-hetiqueta" [title]="b.etiqueta">{{ b.etiqueta }}</span>
+            <span class="rp-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </div>
+        } @empty { <p class="rp-nota">Sin producción registrada en el período.</p> }
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- Mapa -->
+  <div class="glass-card rp-panel">
+    <div class="rp-titulo">
+      <h2>Distribución geográfica</h2>
+      <span class="rp-leyenda rpo-leyenda-estados">
+        @for (e of estados; track e.clave) { <span><i [style.background]="e.color"></i>{{ e.texto }}</span> }
+        <span>💧 Agua</span>
+      </span>
+    </div>
+    <div class="rp-mapa-caja" #cajaMapa [class.rp-max]="maximizado()">
+      <div class="rp-mapa" #mapaPotreros></div>
+      <div class="rp-mapa-botones">
+        <button type="button" (click)="verTodoMapa()" title="Ver todos">⤢</button>
+        <button type="button" (click)="alternarMaximizado()" [title]="maximizado() ? 'Salir de pantalla completa' : 'Pantalla completa'">{{ maximizado() ? '✕' : '⛶' }}</button>
+      </div>
+    </div>
+    <p class="rp-nota">
+      Potreros dibujados: polígono del color de su estado. Potreros sin dibujo: un círculo en la finca. Línea punteada blanca: límite de la finca.
+      @if (sinUbicacion()) { {{ sinUbicacion() }} potrero(s) sin ubicación no aparecen. }
+    </p>
+  </div>
+
+  <!-- Tabla -->
+  <div class="glass-card rp-panel">
+    <div class="rp-titulo"><h2>Detalle por potrero</h2><span class="rp-sub">{{ tabla().length }} de {{ lista().length }} · toque una fila para verla en el mapa</span></div>
+    <div class="rp-tabla-caja">
+      <table class="rp-tabla">
+        <thead>
+          <tr>
+            @for (c of columnas; track c.clave) {
+              <th (click)="ordenar(c.clave)">{{ c.texto }} @if (orden().clave === c.clave) { <span class="rp-orden">{{ orden().asc ? '▲' : '▼' }}</span> }</th>
+            }
+          </tr>
+          <tr class="rp-fila-filtros">
+            @for (c of columnas; track c.clave) {
+              <th><input type="search" [ngModel]="filtrosCol()[c.clave] || ''" (ngModelChange)="filtrarCol(c.clave, $event)" placeholder="Filtrar" [attr.aria-label]="'Filtrar ' + c.texto" /></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of tabla(); track p.id_potrero) {
+            <tr class="rpo-fila" [class.elegida]="potreroElegido() === p.id_potrero" (click)="irAPotrero(p)">
+              @for (c of columnas; track c.clave) {
+                @if (c.clave === 'estado') {
+                  <td><span class="rpo-estado" [style.--c]="colorEstado(p.estado)">{{ textoCelda(p, 'estado') }}</span></td>
+                } @else if (c.clave === 'uso') {
+                  <td class="num" [class.baja]="p.capacidad && p.cabezas && p.uso > 100">{{ textoCelda(p, 'uso') }}</td>
+                } @else {
+                  <td [class.num]="c.num">{{ textoCelda(p, c.clave) }}</td>
+                }
+              }
+            </tr>
+          } @empty {
+            <tr><td [attr.colspan]="columnas.length" class="rp-vacio">{{ cargando() ? 'Cargando…' : 'No hay potreros con estos filtros. Se crean en Mis Fincas › Potreros y agua.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

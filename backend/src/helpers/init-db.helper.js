@@ -858,3 +858,30 @@ export const ensureMenuReportes = async () => {
     console.error('[DB Init] ❌ Error al asegurar el menú de reportes:', error.message);
   }
 };
+
+/**
+ * Menú Reportes > Mis Potreros (/reporte-potreros). Al crearlo se da 'ver' a
+ * asociado (solo sus potreros), administrador y tesorero (los de su capítulo)
+ * y superadmin (todos).
+ * También se da 'ver' del menú padre Reportes a esos roles.
+ */
+export const ensureMenuReportePotreros = async () => {
+  try {
+    const padre = await asegurarMenu({ nombre: 'Reportes', ruta: '/reportes', icono: '📈', padreId: null });
+    const potreros = await asegurarMenu({ nombre: 'Mis Potreros', ruta: '/reporte-potreros', icono: '🌱', padreId: padre.id });
+    if (potreros.nuevo) {
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT cr.idrol, m.id, p.id
+         FROM public.catalogo_rol cr
+         CROSS JOIN (VALUES ($1::bigint), ($2::bigint)) AS m(id)
+         JOIN public.permisos p ON LOWER(p.codigo) = 'ver'
+         WHERE LOWER(cr.codigo) IN ('aso', 'asociado', 'adm', 'admin', 'tes', 'superadmin')
+           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = m.id AND x.permiso_id = p.id)`,
+        [padre.id, potreros.id]
+      );
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el menú de Mis Potreros:', error.message);
+  }
+};

@@ -1,0 +1,42 @@
+/* Informe de potreros: reutiliza los estilos del reporte de producción (rp-*). */
+.rpo-apilada {
+  display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; margin: 2px 0 10px;
+  i { display: block; height: 100%; min-width: 3px; }
+}
+.rpo-punto { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.rpo-leyenda-estados { flex-wrap: wrap; gap: 10px; span { display: inline-flex; align-items: center; gap: 4px; } }
+
+/* Carga: verde / amarillo / rojo (paleta de estado) + raya de capacidad */
+.rpo-carga {
+  position: relative; background: rgba(148, 163, 184, 0.12); border-radius: 0 4px 4px 0;
+  i.bien { background: #0aac23; } i.alerta { background: #fbb315; } i.critico { background: #dc3c3d; }
+  b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--viz-tinta-1); }
+}
+.rpo-nivel { font-weight: 700; &.critico { color: #dc3c3d; } }
+
+/* Agua: permanente (azul) / invierno (aqua) */
+:host { --viz-perm: #338ced; --viz-temp: #00a888; }
+:host-context(.light-theme) { --viz-perm: #257de0; --viz-temp: #00b894; }
+.rp-leyenda i.perm { background: var(--viz-perm); }
+.rp-leyenda i.temp { background: var(--viz-temp); margin-left: 8px; }
+.rp-hpista.apilada { i.perm { background: var(--viz-perm); } i.temp { background: var(--viz-temp); } }
+.rpo-agua-resumen { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rpo-chip {
+  padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border-color); background: none; color: var(--text-main);
+  font: inherit; font-size: 12px; cursor: pointer;
+  &.perm strong { color: var(--viz-perm); } &.temp strong { color: var(--viz-temp); } &.sin strong { color: #dc3c3d; }
+  &.activa { border-color: var(--viz-serie); background: rgba(51, 140, 237, 0.1); }
+}
+
+/* Tabla */
+.rpo-fila { cursor: pointer; &.elegida td { background: rgba(51, 140, 237, 0.12); } }
+.rpo-estado {
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 600;
+  &::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+}
+
+:host ::ng-deep .rpo-agua {
+  display: grid !important; place-items: center; font-size: 15px; border-radius: 50%; background: rgba(255, 255, 255, 0.92);
+  border: 2px solid #1d4ed8; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  &.temporal { border-style: dashed; border-color: #00b894; }
+}
