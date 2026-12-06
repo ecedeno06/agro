@@ -24,6 +24,10 @@ export interface DatosInformeProduccion {
   columnas: { texto: string; num?: boolean }[];
   filas: string[][];
   demo: number;
+  /** Título de la tabla de detalle. */
+  tituloDetalle?: string;
+  /** Mapa de calor (imagen PNG) y ranking por finca. */
+  mapa?: { imagen: string | null; titulo: string; ranking: { finca: string; sector: string; texto: string }[]; sinUbicacion: number };
 }
 
 const AZUL = '#257de0';
@@ -105,8 +109,37 @@ export function documento(d: DatosInformeProduccion): TDocumentDefinitions {
     if (g.barras.length > 15) contenido.push({ text: `… y ${g.barras.length - 15} más (ver detalle).`, style: 'nota' });
   }
 
+  // Mapa de calor
+  if (d.mapa) {
+    contenido.push({ text: d.mapa.titulo, style: 'seccion', pageBreak: 'before' });
+    contenido.push({ text: 'Según los filtros aplicados. Cada foco es una finca (o varias cercanas); el color y el tamaño crecen con la cantidad.', fontSize: 7.5, color: TINTA_2, margin: [0, 0, 0, 6] });
+    if (d.mapa.imagen) contenido.push({ image: d.mapa.imagen, width: ANCHO });
+    else contenido.push({ text: 'No se pudo dibujar el mapa (sin fincas ubicadas o sin conexión al mapa base).', style: 'nota' });
+    if (d.mapa.sinUbicacion) contenido.push({ text: `${d.mapa.sinUbicacion} finca(s) con datos no tienen ubicación en el mapa y no aparecen.`, style: 'nota', margin: [0, 4, 0, 0] });
+    if (d.mapa.ranking.length) {
+      contenido.push({ text: 'Ranking por finca', style: 'seccion', margin: [0, 12, 0, 4] });
+      contenido.push({
+        table: {
+          headerRows: 1,
+          widths: [18, '*', '*', 'auto'],
+          body: [
+            ['#', 'Finca', 'Sector', 'Total'].map(t => ({ text: t, style: 'th', fontSize: 7 } as TableCell)),
+            ...d.mapa.ranking.slice(0, 25).map((r, i) => [
+              { text: String(i + 1), fontSize: 7.5, alignment: 'center', margin: [2, 2, 2, 2] },
+              { text: r.finca, fontSize: 7.5, bold: true, margin: [3, 2, 3, 2] },
+              { text: r.sector, fontSize: 7.5, margin: [3, 2, 3, 2] },
+              { text: r.texto, fontSize: 7.5, alignment: 'right', margin: [3, 2, 3, 2] }
+            ] as TableCell[])
+          ]
+        },
+        layout: lineasPdf
+      });
+      if (d.mapa.ranking.length > 25) contenido.push({ text: `… y ${d.mapa.ranking.length - 25} finca(s) más.`, style: 'nota' });
+    }
+  }
+
   // Detalle
-  contenido.push({ text: 'Detalle por producto y sector', style: 'seccion', pageBreak: 'before' });
+  contenido.push({ text: d.tituloDetalle || 'Detalle por producto y sector', style: 'seccion', pageBreak: 'before' });
   contenido.push({
     table: {
       headerRows: 1,

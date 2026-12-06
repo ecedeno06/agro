@@ -502,6 +502,23 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
   // ---------- Carga ----------
   ngOnInit(): void { this.aplicarPeriodo('12'); }
 
+  /** Imagen del mapa de calor y ranking por finca para el informe PDF. */
+  private async datosMapaPdf() {
+    const pts = this.puntosMapa();
+    const gan = this.rubro() === 'ganaderia';
+    const { mapaCalorPng } = await import('../../core/geo/mapa-estatico.util');
+    const imagen = await mapaCalorPng(pts.map(p => ({
+      lat: p.lat, lng: p.lng, valor: p.valor, nombre: p.finca,
+      texto: gan ? `${this.num(p.valor)} cab.` : this.corto(p.valor)
+    })));
+    return {
+      imagen,
+      titulo: `Mapa de calor · ${gan ? 'ganado (cabezas al cierre)' : (this.porCantidad() ? `${this.fProducto()} (${this.unidad()})` : 'producción (valor estimado)')}`,
+      ranking: this.rankingFincas().map(p => ({ finca: p.finca, sector: p.sector, texto: this.textoMedida(p.valor) })),
+      sinUbicacion: this.sinUbicacion()
+    };
+  }
+
   // =================== MAPA DE CALOR (según los filtros) ===================
   readonly gradiente = GRADIENTE_CALOR;
   fincaElegida = signal<number | null>(null);
@@ -779,7 +796,9 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
       ...(sector ? [`Sector con más ganado (${this.nombresNivel[this.nivel()].toLowerCase()}): ${sector.etiqueta} (${sector.texto}).`] : [])
     ];
     const { verInformeProduccion } = await import('../../core/pdf/reporte-produccion-pdf');
+    const mapa = await this.datosMapaPdf();
     await verInformeProduccion({
+      mapa, tituloDetalle: 'Detalle por sector y categoría',
       titulo: 'Informe de ganadería',
       alcance, filtros, resumen,
       kpis: [
@@ -860,7 +879,9 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
         ...(sector ? [`Sector con mayor producción (${this.nombresNivel[this.nivel()].toLowerCase()}): ${sector.etiqueta} (${sector.texto}).`] : [])
       ];
       const { verInformeProduccion } = await import('../../core/pdf/reporte-produccion-pdf');
+      const mapa = await this.datosMapaPdf();
       await verInformeProduccion({
+        mapa,
         alcance, filtros, resumen,
         kpis: [
           { etiqueta: 'Producción del período', valor: this.textoMedida(k.total), sub: this.porCantidad() ? this.fProducto() : 'valor estimado', color: '#0F766E' },
