@@ -2,6 +2,7 @@ import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
+import { enSegundoPlano, notificarAnunciosPendientes } from '../notificaciones/notificaciones.service.js';
 
 /**
  * Anuncios: banner (cinta) del dashboard. Reglas acordadas:
@@ -128,6 +129,7 @@ export const crearAnuncio = async (req, res, next) => {
        RETURNING id`,
       [req.userCapituloId ?? null, mensaje, tipo, enlace || null, dias, req.userId, rol(req) || null, inicio]
     );
+    enSegundoPlano(notificarAnunciosPendientes);
     auditar(req, 'ANUNCIO_CREADO', `Anuncio #${r.rows[0].id} (${tipo}, ${dias} d): ${mensaje.slice(0, 80)}`);
     const hoyPa = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
     return res.status(201).json({ message: inicio && inicio > hoyPa ? `Anuncio programado para el ${inicio.split('-').reverse().join('/')}.` : 'Anuncio publicado.', id: r.rows[0].id });

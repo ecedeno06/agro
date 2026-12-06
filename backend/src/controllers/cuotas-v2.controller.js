@@ -2,6 +2,19 @@ import { query } from '../db.js';
 import { resolverScope, esRolGlobal } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { calcularEstadoCuenta, hoyIso } from '../helpers/cuotas.engine.js';
+import { crearNotificaciones, usuariosDelCapitulo, enSegundoPlano } from '../notificaciones/notificaciones.service.js';
+
+/** Avisos de cuotas (campana + push). Sin montos: el detalle se ve en la app con sesión. */
+const AVISO_PAGO = {
+  aprobado: { titulo: '✅ Pago de cuota aprobado', mensaje: 'Tesorería aprobó su pago. Ya está aplicado a su estado de cuenta.' },
+  rechazado: { titulo: '❌ Pago de cuota rechazado', mensaje: 'Tesorería rechazó su pago. Vea el motivo en Mis Cuotas.' },
+  anulado: { titulo: '🚫 Pago de cuota anulado', mensaje: 'Tesorería anuló un pago suyo. Vea el motivo en Mis Cuotas.' },
+  registrado: { titulo: '💳 Pago de cuota registrado', mensaje: 'Tesorería registró un pago a su nombre. Ya está aplicado a su estado de cuenta.' },
+};
+function avisarAlAsociado(idUsuario, clave) {
+  const a = AVISO_PAGO[clave];
+  if (a) enSegundoPlano(() => crearNotificaciones([{ idUsuario, tipo: 'cuota', titulo: a.titulo, mensaje: a.mensaje, enlace: '/dashboard/mis-cuotas' }]));
+}
 
 /**
  * Cuotas de asociados (v2): pagos como abonos que se reparten entre meses,
@@ -254,6 +267,14 @@ export const reportarPago = async (req, res, next) => {
       [req.userId, idCapitulo, datos.monto, datos.fecha_pago, datos.metodo, datos.referencia,
        datos.comprobante, datos.comprobante_tipo, datos.observaciones]
     );
+    enSegundoPlano(async () => {
+      const tesoreros = await usuariosDelCapitulo(idCapitulo, { roles: ['tes'], excluir: [req.userId] });
+      const n = await query('SELECT TRIM(CONCAT(nombre, \' \', COALESCE(apellidos, \'\'))) AS nombre FROM public.usuarios WHERE "idUsuario" = $1', [req.userId]);
+      await crearNotificaciones(tesoreros.map((id) => ({
+        idUsuario: id, tipo: 'cuota', titulo: '💳 Pago de cuota por verificar',
+        mensaje: `${n.rows[0]?.nombre || 'Un asociado'} reportó un pago. Revíselo en Tesorería.`, enlace: '/dashboard/tesoreria',
+      })));
+    });
     auditar(req, 'CUOTA_PAGO_REPORTADO', `Pago #${r.rows[0].id_pago} por ${datos.monto} (${datos.metodo}) en capítulo #${idCapitulo}`);
     return res.status(201).json({
       message: 'Pago reportado. Quedará aplicado cuando el tesorero lo verifique.',
@@ -411,6 +432,7 @@ async function cambiarEstadoPago(req, res, { desde, hacia, evento, exigirMotivo 
      WHERE id_pago = $1`,
     [id, hacia, req.userId, motivo]
   );
+  if (Number(p.id_usuario) !== Number(req.userId)) avisarAlAsociado(p.id_usuario, hacia);
   auditar(req, evento, `Pago #${id} (${p.monto}) → ${hacia}${motivo ? ': ' + motivo : ''}`);
   return res.status(200).json({ message: `Pago ${hacia.replace('_', ' ')}.` });
 }
@@ -448,6 +470,7 @@ export const registrarPagoTesoreria = async (req, res, next) => {
       [idUsuario, idCapitulo, datos.monto, datos.fecha_pago, datos.metodo, datos.referencia,
        datos.comprobante, datos.comprobante_tipo, datos.observaciones, req.userId]
     );
+    if (idUsuario !== Number(req.userId)) avisarAlAsociado(idUsuario, 'registrado');
     auditar(req, 'CUOTA_PAGO_REGISTRADO', `Pago #${r.rows[0].id_pago} de usuario #${idUsuario} por ${datos.monto} (${datos.metodo})`);
     return res.status(201).json({ message: 'Pago registrado y aplicado.', id_pago: r.rows[0].id_pago });
   } catch (error) {
