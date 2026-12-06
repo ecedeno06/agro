@@ -2,6 +2,19 @@ import { query } from '../db.js';
 import { esRolGlobal } from '../security/scope.helper.js';
 import { AVISO_VERSION } from '../security/privacidad.js';
 
+/** Última limpieza de sesiones vencidas (se hace como máximo una vez por minuto). */
+let ultimaLimpiezaSesiones = 0;
+
+/** Índices para que validar la sesión en cada petición sea inmediato. */
+export const ensureIndicesSesiones = async () => {
+  try {
+    await query('CREATE INDEX IF NOT EXISTS sesiones_token_idx ON public.sesiones (token)');
+    await query('CREATE INDEX IF NOT EXISTS sesiones_activas_expira_idx ON public.sesiones (expira_en) WHERE activo = true');
+  } catch (error) {
+    console.error('[DB Init] ❌ No se pudieron crear los índices de sesiones:', error.message);
+  }
+};
+
 /** Rutas que se pueden usar sin haber aceptado el aviso de privacidad vigente. */
 const RUTAS_SIN_CONSENTIMIENTO = ['/api/privacidad', '/api/auth', '/api/navigation', '/api/usuarios/cambiar-password'];
 
@@ -20,14 +33,19 @@ export default async function authMiddleware(req, res, next) {
   const token = authHeader.split(' ')[1];
 
   try {
-    // Desactivar sesiones expiradas automáticamente en la DB
-    await query(
-      `UPDATE public.sesiones 
-       SET activo = false, 
-           razon_salida = 'expiracion_automatica', 
-           duracion_segundos = EXTRACT(EPOCH FROM (expira_en - creado_en))::integer
-       WHERE activo = true AND expira_en <= NOW()`
-    );
+    // Desactivar sesiones expiradas en la DB: como máximo una vez por minuto y sin
+    // hacer esperar la petición (la consulta de abajo ya ignora las vencidas).
+    // Antes corría en CADA petición y frenaba todas las pantallas.
+    if (Date.now() - ultimaLimpiezaSesiones > 60000) {
+      ultimaLimpiezaSesiones = Date.now();
+      query(
+        `UPDATE public.sesiones
+         SET activo = false,
+             razon_salida = 'expiracion_automatica',
+             duracion_segundos = EXTRACT(EPOCH FROM (expira_en - creado_en))::integer
+         WHERE activo = true AND expira_en <= NOW()`
+      ).catch(() => {});
+    }
 
     // Consultar validez de la sesión activa (incluye el capítulo del rol activo)
     const result = await query(

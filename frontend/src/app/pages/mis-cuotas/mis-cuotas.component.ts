@@ -109,16 +109,19 @@ export class MisCuotasComponent implements OnInit {
     this.mesDetalle.set(m);
   }
 
+  /** Carga inicial en una sola petición: el estado de cuenta trae también los capítulos. */
   private async cargarCapitulos(): Promise<void> {
     this.cargando.set(true);
     try {
-      const res = await fetch(`${this.api}/capitulos`, { headers: authHeaders(), cache: 'no-store' });
+      const res = await fetch(`${this.api}/estado`, { headers: authHeaders(), cache: 'no-store' });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.message || 'No se pudieron cargar sus capítulos.');
-      this.capitulos.set(Array.isArray(data) ? data : []);
-      if (this.capitulos().length) {
-        this.idCapitulo.set(this.capitulos()[0].id_capitulo);
-        await this.cargar();
+      if (!res.ok) throw new Error(data?.message || 'No se pudo cargar el estado de cuenta.');
+      this.capitulos.set(Array.isArray(data?.capitulos) ? data.capitulos : []);
+      if (this.capitulos().length && data?.id_capitulo) {
+        this.idCapitulo.set(Number(data.id_capitulo));
+        this.estado.set(data);
+        const anios = this.aniosDisponibles();
+        if (!anios.includes(this.anio())) this.anio.set(anios.includes(new Date().getFullYear()) ? new Date().getFullYear() : anios[0]);
       }
     } catch (e: any) {
       this.error.set(e.message || 'Error de conexión.');

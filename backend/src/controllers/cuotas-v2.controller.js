@@ -196,9 +196,24 @@ async function capituloDelAsociado(req, res, idCapitulo) {
 /** GET /api/mis-cuotas/estado?capitulo= */
 export const miEstado = async (req, res, next) => {
   try {
-    const idCapitulo = await capituloDelAsociado(req, res, req.query.capitulo);
-    if (!idCapitulo) return;
-    return res.status(200).json({ ...(await estadoDe(req.userId, idCapitulo)), puede_reportar: asociadoPuedeReportar(), aviso_pagos: asociadoPuedeReportar() ? null : MSG_SOLO_TESORERO });
+    // Una sola petición: trae también los capítulos del asociado y, si no se
+    // indica capítulo, usa el primero (antes la pantalla hacía dos viajes seguidos).
+    const caps = await query(
+      `SELECT c.id_capitulo, c.nombre_capitulo, to_char(MIN(ur.fecha_creacion), 'YYYY-MM-DD') AS inicio
+       FROM public.usuario_rol ur
+       JOIN public.catalogo_rol cr ON cr.idrol = ur.id_rol
+       JOIN public.capitulo c ON c.id_capitulo = ur.id_capitulo
+       WHERE ur.id_usuario = $1 AND ur.activo = true AND LOWER(cr.codigo) IN ('aso', 'asociado')
+       GROUP BY c.id_capitulo, c.nombre_capitulo
+       ORDER BY c.nombre_capitulo`,
+      [req.userId]
+    );
+    const capitulos = caps.rows.map(x => ({ ...x, id_capitulo: Number(x.id_capitulo) }));
+    if (!capitulos.length) return res.status(200).json({ capitulos: [] });
+    const pedido = entero(req.query.capitulo);
+    const idCapitulo = pedido && capitulos.some(c => c.id_capitulo === pedido) ? pedido : (pedido ? null : capitulos[0].id_capitulo);
+    if (!idCapitulo) return res.status(403).json({ message: 'No tiene rol de asociado en este capítulo.' });
+    return res.status(200).json({ ...(await estadoDe(req.userId, idCapitulo)), id_capitulo: idCapitulo, capitulos, puede_reportar: asociadoPuedeReportar(), aviso_pagos: asociadoPuedeReportar() ? null : MSG_SOLO_TESORERO });
   } catch (error) {
     next(error);
   }
