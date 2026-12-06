@@ -935,3 +935,23 @@ export const ensureAnuncios = async () => {
     console.error('[DB Init] ❌ Error al asegurar los anuncios:', error.message);
   }
 };
+
+/** Menú "Guía del asociado" (raíz): paso a paso para el primer ingreso; lo ven todos los roles de trabajo. */
+export const ensureMenuGuia = async () => {
+  try {
+    const menu = await asegurarMenu({ nombre: 'Guía del asociado', ruta: '/guia', icono: '🧭', padreId: null });
+    if (menu.nuevo) {
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT cr.idrol, $1, p.id
+         FROM public.catalogo_rol cr
+         JOIN public.permisos p ON LOWER(p.codigo) = 'ver'
+         WHERE LOWER(cr.codigo) IN ('aso', 'asociado', 'adm', 'admin', 'tes', 'superadmin')
+           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = $1 AND x.permiso_id = p.id)`,
+        [menu.id]
+      );
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el menú de la guía:', error.message);
+  }
+};

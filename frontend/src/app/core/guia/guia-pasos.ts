@@ -1,0 +1,351 @@
+// -----------------------------------------------------------------------------
+// Contenido de la Guía del asociado (pantalla /dashboard/guia y su PDF).
+// Las imágenes están en public/guia/ (capturas reales con datos anonimizados).
+// -----------------------------------------------------------------------------
+
+/** Claves que devuelve GET /api/guia/progreso. */
+export type ClaveProgreso =
+  | 'perfil' | 'direccion' | 'dos_pasos' | 'finca' | 'ubicacion' | 'potrero' | 'agua' | 'produccion'
+  | 'res' | 'gasto' | 'compartido' | 'movimiento' | 'venta' | 'anuncio';
+
+export interface ImagenGuia { src: string; pie: string }
+
+export interface PasoGuia {
+  id: string;
+  icono: string;
+  titulo: string;
+  /** Para qué sirve, en una o dos frases. */
+  resumen: string;
+  /** Qué hacer, en orden. */
+  pasos: string[];
+  consejos?: string[];
+  imagenes: ImagenGuia[];
+  /** Pantalla a la que lleva el botón "Ir a esta pantalla". */
+  ruta?: string;
+  /** Si se cumple, el paso aparece como hecho. */
+  hecho?: ClaveProgreso;
+  opcional?: boolean;
+}
+
+export interface SeccionGuia { titulo: string; descripcion: string; pasos: PasoGuia[] }
+
+const img = (n: string, pie: string): ImagenGuia => ({ src: `guia/${n}.jpg`, pie });
+
+export const GUIA: SeccionGuia[] = [
+  {
+    titulo: '1. Primeros pasos',
+    descripcion: 'Entre al sistema, conozca la pantalla de inicio y deje su perfil y su cuenta en orden.',
+    pasos: [
+      {
+        id: 'ingreso', icono: '🔑', titulo: 'Ingrese al sistema',
+        resumen: 'Su capítulo le crea la cuenta y le llega por correo una contraseña temporal.',
+        pasos: [
+          'Abra la página de AgroAzuero y escriba su correo y la contraseña que le llegó.',
+          'Si tiene más de un perfil, elija «Asociado» y pulse «Ingresar con este perfil».',
+          'La primera vez el sistema le pide cambiar la contraseña temporal por una suya.',
+          'Lea el aviso de privacidad, marque la casilla de aceptación y pulse «Aceptar y continuar».',
+        ],
+        consejos: ['¿Olvidó la contraseña? Use «Olvidé mi contraseña» en la misma pantalla: le llega una temporal al correo.'],
+        imagenes: [img('00-login', 'Pantalla de ingreso: correo y contraseña.')],
+      },
+      {
+        id: 'inicio', icono: '📊', titulo: 'Conozca su pantalla de inicio',
+        resumen: 'Monitoreo es su tablero: resume sus fincas, su producción, su ganado y sus cuotas.',
+        pasos: [
+          'A la izquierda está el menú con todas las opciones; con «‹» lo puede contraer.',
+          'Arriba corre la cinta de anuncios de su capítulo, con un botón para escribirle por WhatsApp a quien publicó.',
+          'Las tarjetas muestran sus fincas, hectáreas, producción por región y producto, sus cuotas y la pirámide de edades de su ganado.',
+          'Arriba a la derecha puede cambiar a tema oscuro y, tocando su nombre, cambiar su foto o cerrar sesión.',
+        ],
+        consejos: ['Al principio el tablero sale vacío: se llena a medida que registra fincas, producción y reses.'],
+        imagenes: [img('01-monitoreo', 'Monitoreo general: el resumen de todo lo suyo.')],
+        ruta: '/dashboard/monitoreo',
+      },
+      {
+        id: 'perfil', icono: '👤', titulo: 'Complete su perfil',
+        resumen: 'Sus datos de contacto permiten que el capítulo y otros asociados lo ubiquen.',
+        pasos: [
+          'Entre a «Mi Perfil» › pestaña «Perfil».',
+          'Revise su nombre (obligatorio) y complete teléfono, ocupación, fecha de nacimiento, tipo de persona y cédula.',
+          'Marque «WhatsApp» si su teléfono lo tiene: así otros asociados le pueden escribir desde los anuncios y el mapa.',
+          'Pulse «💾 Guardar».',
+          'Para cambiar su foto, toque su nombre arriba a la derecha › «Cambiar foto de perfil».',
+        ],
+        imagenes: [img('02-perfil', 'Mi Perfil: datos personales y de contacto.')],
+        ruta: '/dashboard/perfil', hecho: 'perfil',
+      },
+      {
+        id: 'direcciones', icono: '📍', titulo: 'Registre su dirección',
+        resumen: 'Puede tener varias direcciones y marcar una como principal.',
+        pasos: [
+          'En «Mi Perfil», abra la pestaña «Direcciones» y pulse «➕ Agregar Dirección».',
+          'Escriba la dirección (obligatoria) y elija país, provincia, distrito y corregimiento.',
+          'Si quiere, use «Elegir en el mapa» para guardar el punto exacto en Google Maps.',
+          'Marque «⭐ Dirección principal» y pulse «Guardar».',
+        ],
+        imagenes: [img('02b-direcciones', 'Mis Direcciones: la principal se marca con ⭐.')],
+        ruta: '/dashboard/perfil', hecho: 'direccion', opcional: true,
+      },
+      {
+        id: 'seguridad', icono: '🔒', titulo: 'Proteja su cuenta',
+        resumen: 'Cambie su contraseña cuando quiera y active la verificación en dos pasos.',
+        pasos: [
+          'Pulse «Ir a esta pantalla» (Seguridad y cuenta).',
+          'Contraseña: escriba la actual, la nueva (la lista le indica los requisitos) y repítala. Pulse «Guardar contraseña».',
+          'Verificación en dos pasos: instale en su celular Google Authenticator o Microsoft Authenticator.',
+          'Pulse «Activar verificación», escanee el código QR con la aplicación y escriba el código de 6 dígitos. Pulse «Confirmar y activar».',
+          'Desde entonces, al ingresar se le pedirá el código de la aplicación además de la contraseña.',
+        ],
+        consejos: ['Es muy recomendable: aunque alguien conozca su contraseña, no podrá entrar sin su celular.'],
+        imagenes: [img('03-seguridad', 'Seguridad y cuenta: contraseña y verificación en dos pasos.')],
+        ruta: '/dashboard/seguridad', hecho: 'dos_pasos', opcional: true,
+      },
+    ],
+  },
+  {
+    titulo: '2. Sus fincas',
+    descripcion: 'La finca es la base de todo: sus potreros, su agua, su producción y sus reses viven en ella.',
+    pasos: [
+      {
+        id: 'finca', icono: '🏡', titulo: 'Registre su finca',
+        resumen: 'Registre cada finca que tenga. Sin finca no puede registrar reses.',
+        pasos: [
+          'Entre a «Mis Fincas» y pulse «＋ Registrar Finca».',
+          '«📋 General»: nombre de la finca y tamaño en hectáreas (obligatorios) y clima predominante.',
+          '«🌱 Terreno y Geo»: tipo de terreno, de suelo y de geografía.',
+          '«⚖️ Legal y Registro»: número de finca, título, tomo, folio y estado legal (si los tiene a mano).',
+          'Pulse «💾 Registrar Nueva Finca». Las pestañas Fenómenos, Producción y Pastos y Agua se habilitan después de guardar.',
+        ],
+        imagenes: [
+          img('04-mis-fincas', 'Mis Fincas: listado con sus totales.'),
+          img('04b-registrar-finca', 'Registrar Nueva Finca: pestaña General.'),
+        ],
+        ruta: '/dashboard/mis-fincas', hecho: 'finca',
+      },
+      {
+        id: 'ubicacion', icono: '🗺️', titulo: 'Ubique la finca y dibuje su área',
+        resumen: 'Con la ubicación, su finca aparece en el mapa y el sistema calcula distancias para mover ganado.',
+        pasos: [
+          'En la pestaña «📍 Ubicación» elija país, provincia, distrito y corregimiento. Si ya tiene latitud y longitud, «🌎 Detectar» los llena solo.',
+          'Guarde la finca y vuelva a abrirla con el lápiz ✏️: aparece la pestaña «Mapa».',
+          'Haga clic en el mapa o arrastre el marcador hasta su finca. «🎯 Usar mi GPS» toma su ubicación actual si está en la finca.',
+          'Pulse «✏️ Dibujar área» y marque las esquinas del terreno (mínimo 3). Pulse «✔ Terminar»: se calcula el área.',
+          'Pulse «💾 Guardar Ubicación y Área».',
+        ],
+        imagenes: [
+          img('04c-ubicacion', 'Pestaña Ubicación: país, provincia, distrito y corregimiento.'),
+          img('04d-mapa', 'Pestaña Mapa: marcador y contorno de la finca.'),
+        ],
+        ruta: '/dashboard/mis-fincas', hecho: 'ubicacion',
+      },
+      {
+        id: 'potreros', icono: '🌿', titulo: 'Divida la finca en potreros',
+        resumen: 'Los potreros dicen dónde está su ganado, qué pasto come y cuánto descanso lleva cada área.',
+        pasos: [
+          'Abra la finca con ✏️ y entre a la pestaña «💧 Pastos y Agua».',
+          'En «🌿 Potreros» pulse «＋ Agregar potrero»: nombre, tipo de pasto y hectáreas (los tres obligatorios).',
+          'Con «✏️ Dibujar» marque el potrero en el mapa: las hectáreas se calculan solas.',
+          'Pulse «Guardar potreros y agua».',
+          'Cuando entra o sale ganado de un potrero, use «🐄 Entró ganado» o «🚪 Salió ganado»: así se calcula el descanso.',
+        ],
+        consejos: ['La suma de los potreros no puede pasar del tamaño de la finca. Sin potreros, la finca no puede recibir hatos.'],
+        imagenes: [img('05-pastos-agua', 'Pastos y Agua: capacidad, ocupación y potreros dibujados.')],
+        ruta: '/dashboard/mis-fincas', hecho: 'potrero',
+      },
+      {
+        id: 'agua', icono: '💧', titulo: 'Registre sus fuentes de agua',
+        resumen: 'Ríos, quebradas, pozos y reservorios: el sistema los usa para recomendar a dónde mover el ganado.',
+        pasos: [
+          'En la misma pestaña «Pastos y Agua», baje hasta «💧 Fuentes de agua» y pulse «＋ Agregar fuente».',
+          'Elija el tipo (río, quebrada, pozo, ojo de agua, reservorio, acueducto u otro), un nombre opcional y si es permanente o solo de invierno.',
+          'Con «📍 Ubicar en el mapa» marque dónde está.',
+          'En «⏳ Descanso de la finca» puede dejar el cálculo automático o indicar «Sin ganado desde».',
+          'Pulse «Guardar potreros y agua».',
+        ],
+        imagenes: [img('05b-fuentes-agua', 'Fuentes de agua y descanso de la finca.')],
+        ruta: '/dashboard/mis-fincas', hecho: 'agua',
+      },
+      {
+        id: 'produccion', icono: '🚜', titulo: 'Registre sus productos y su producción',
+        resumen: 'Aquí declara lo que produce su finca (leche, huevos, café…), anota cada cosecha y lo vende.',
+        pasos: [
+          'Abra la finca con ✏️ y entre a la pestaña «🚜 Producción». Pulse «＋ Agregar producción».',
+          'Elija el tipo de producción y el producto (obligatorios), el área en hectáreas y las fechas. Pulse «💾 Guardar Producción».',
+          'Cada vez que produzca, pulse «📥 Producción» en la tarjeta del producto y anote fecha y cantidad: aumenta su existencia.',
+          'Para vender, pulse «💰 Vender»: elija comprador (externo o asociado del capítulo), cantidades y precio.',
+          'En la venta anote los gastos (transporte, empaque, comisión): el sistema calcula el neto a recibir.',
+        ],
+        consejos: ['El catálogo de productos lo administra el capítulo. Si su producto no aparece, pida que lo agreguen.'],
+        imagenes: [img('06-produccion', 'Producción de la finca: existencia, último precio y botones Producción y Vender.')],
+        ruta: '/dashboard/mis-fincas', hecho: 'produccion',
+      },
+    ],
+  },
+  {
+    titulo: '3. Su ganado',
+    descripcion: 'Registre cada res, sus gastos y sus traslados: así el sistema calcula costos y ganancias.',
+    pasos: [
+      {
+        id: 'reses', icono: '🐄', titulo: 'Registre sus reses',
+        resumen: 'Cada animal con su arete, raza, sexo, peso y origen.',
+        pasos: [
+          'Entre a «Mis Reses» y pulse «＋ Nueva Res» (necesita tener al menos una finca).',
+          'Obligatorios: la finca y el sexo. Recomendados: arete o chapeta, nombre, raza, fecha de nacimiento, categoría, propósito y peso.',
+          'En «Origen» indique si nació en la finca o fue comprada. Si fue comprada, anote el precio de compra: se usa para calcular la ganancia.',
+          'Puede indicar madre y padre para llevar la genealogía.',
+          'Pulse «Registrar Res».',
+        ],
+        consejos: ['Use el buscador y los filtros de cada columna para encontrar animales. Marque varias reses para las acciones de grupo.'],
+        imagenes: [
+          img('07-mis-reses', 'Mis Reses: inventario, totales y acciones.'),
+          img('07b-nueva-res', 'Formulario Nueva Res.'),
+        ],
+        ruta: '/dashboard/mis-reses', hecho: 'res',
+      },
+      {
+        id: 'gastos', icono: '💉', titulo: 'Anote los gastos de cada res',
+        resumen: 'Vacunas, vitaminas, veterinario, alimento, transporte… Todo suma al costo del animal.',
+        pasos: [
+          'En «Mis Reses», abra la res con ✏️ y entre a la pestaña «Gastos» (o use la pastilla 💲 de la fila).',
+          'Elija el tipo con los botones rápidos: 💉 Vacuna, 🧪 Vitamina, 🪱 Desparasitante, 💊 Medicamento, 🩺 Veterinario, 🌾 Alimento, 🧂 Sal, 🧬 Inseminación, 🚚 Transporte u 📦 Otro.',
+          'Anote fecha y monto (obligatorios), producto, dosis, proveedor y notas. Pulse «Registrar Gasto».',
+          'La pestaña muestra el costo total: precio de compra más todos los gastos.',
+        ],
+        imagenes: [img('08-gasto-res', 'Ficha de la res con sus pestañas Datos, Genealogía, Gastos y Traslados.')],
+        ruta: '/dashboard/mis-reses', hecho: 'gasto',
+      },
+      {
+        id: 'compartido', icono: '🧾', titulo: 'Reparta un gasto entre varias reses',
+        resumen: 'Si compró un saco de alimento o una vacuna para todo el lote, regístrelo una vez y el sistema lo reparte.',
+        pasos: [
+          'En «Mis Reses» marque las reses del lote y pulse «💵 Gasto compartido».',
+          'Elija el tipo, la descripción, la cantidad y la unidad, el costo total (obligatorio), la fecha y el proveedor.',
+          'Elija cómo repartir: partes iguales, por peso o por unidad animal.',
+          'Revise la vista previa (lo que le toca a cada res) y pulse «Registrar y repartir».',
+          'En «🧾 Gastos compartidos» ve las compras registradas y puede anular una completa.',
+        ],
+        imagenes: [
+          img('07c-seleccion', 'Marque las reses: las acciones de grupo muestran cuántas eligió.'),
+          img('09-gasto-compartido', 'Gasto compartido con la vista previa del reparto.'),
+        ],
+        ruta: '/dashboard/mis-reses', hecho: 'compartido', opcional: true,
+      },
+      {
+        id: 'mover', icono: '🚚', titulo: 'Mueva el hato y registre el transporte',
+        resumen: 'El sistema le recomienda a qué finca mover el ganado según pasto, agua, descanso y capacidad.',
+        pasos: [
+          'En «Mis Reses» marque reses de una misma finca y pulse «🚚 Mover hato».',
+          'Elija el medio (🐄 arreo a pie o 🚚 camión) y la época (verano o invierno).',
+          'Revise la lista de fincas candidatas, propias o de otros asociados (alquiler de pasto): cada una trae puntaje, distancia, tiempo y paradas de agua.',
+          'Elija la finca, la fecha y, si hubo, el costo de transporte: se reparte en partes iguales como gasto de cada res.',
+          'Pulse «Mover hato aquí». En «🕓 Movimientos» ve el historial y puede agregar el costo después con «＋ Costo».',
+        ],
+        imagenes: [img('10-mover-hato', 'Movimiento de hato: mapa, requisitos y fincas candidatas.')],
+        ruta: '/dashboard/mis-reses', hecho: 'movimiento', opcional: true,
+      },
+    ],
+  },
+  {
+    titulo: '4. Ventas y compras',
+    descripcion: 'Venda reses y productos, y consulte cuánto ganó y cuánto gastó.',
+    pasos: [
+      {
+        id: 'vender', icono: '💰', titulo: 'Venda reses',
+        resumen: 'Venda a un comprador externo o a otro asociado. Si vende a un asociado, las reses pasan a su nombre.',
+        pasos: [
+          'En «Mis Reses» marque las reses y pulse «💰 Vender».',
+          'Comprador: «Externo» (nombre, cédula o RUC, teléfono) o «Asociado del capítulo».',
+          'Precio: por kilo en pie (anote el peso de venta de cada res) o por cabeza.',
+          'Gastos de la venta: transporte, comisión de subasta, guía de movilización, impuestos, pesaje… Se descuentan del total.',
+          'Pago al contado o a crédito (con fecha de vencimiento). Pulse «Registrar venta»: verá el neto, el costo y la ganancia, y podrá descargar el comprobante.',
+        ],
+        imagenes: [img('11-vender', 'Venta de reses: comprador, precio, gastos y pago.')],
+        ruta: '/dashboard/mis-reses', hecho: 'venta', opcional: true,
+      },
+      {
+        id: 'mis-ventas', icono: '📈', titulo: 'Consulte sus ventas',
+        resumen: 'Todo lo vendido (reses y productos) con su ganancia, por mes, producto y región.',
+        pasos: [
+          'Entre a «Mis Ventas». Filtre por periodo, tipo, producto, región, pago y estado.',
+          'Las tarjetas muestran el neto vendido, las reses vendidas, las ventas de productos, lo que le deben y la ganancia en reses.',
+          'Vea el «📊 Resumen» o el «🗺️ Mapa por región». Exporte a CSV o descargue el comprobante de cada venta.',
+        ],
+        imagenes: [img('12-mis-ventas', 'Mis Ventas: totales, ganancia y gráficos.')],
+        ruta: '/dashboard/mis-ventas',
+      },
+      {
+        id: 'mis-compras', icono: '🛒', titulo: 'Consulte sus compras y gastos',
+        resumen: 'Todo lo que pagó: reses compradas, productos de otros asociados e insumos (alimento, vacunas, transporte…).',
+        pasos: [
+          'Entre a «Mis Compras». Filtre por periodo, tipo, concepto, proveedor, región y estado.',
+          'Vea el total comprado, el ganado, los insumos y lo que tiene por pagar.',
+          'Revise los paneles por concepto, por proveedor y por mes, o el mapa por región. Exporte a CSV.',
+        ],
+        consejos: ['Las compras a otros asociados aparecen solas cuando ellos registran la venta a su nombre.'],
+        imagenes: [img('13-mis-compras', 'Mis Compras: lo pagado por concepto y por mes.')],
+        ruta: '/dashboard/mis-compras',
+      },
+    ],
+  },
+  {
+    titulo: '5. Su capítulo',
+    descripcion: 'Cuotas de asociado y anuncios para todo el capítulo.',
+    pasos: [
+      {
+        id: 'cuotas', icono: '💳', titulo: 'Revise y pague sus cuotas',
+        resumen: 'Su estado de cuenta con el capítulo: meses pagados, pendientes y vencidos, y sus recibos.',
+        pasos: [
+          'Entre a «Mis Cuotas». Arriba ve su deuda vencida, el próximo vencimiento, los pagos por verificar y su saldo a favor.',
+          '«Mis meses» muestra cada mes del año con su estado (pagado, pendiente o vencido).',
+          'Para pagar, entregue el pago o el comprobante al tesorero de su capítulo: él lo registra y usted lo ve aquí.',
+          'Cuando su capítulo lo habilite, verá el botón «Pagar» para reportar usted mismo el pago (monto, método, fecha y comprobante).',
+          'En «Mis pagos» descargue el recibo en PDF de cada pago aprobado.',
+        ],
+        imagenes: [img('14-mis-cuotas', 'Mis Cuotas: resumen y meses del año.')],
+        ruta: '/dashboard/mis-cuotas',
+      },
+      {
+        id: 'anuncios', icono: '📢', titulo: 'Publique avisos en la cinta de anuncios',
+        resumen: 'Anuncie ventas, reuniones o avisos importantes: su mensaje corre en la cinta de todo su capítulo.',
+        pasos: [
+          'Pulse «＋ Anunciar» arriba, o entre a «Anuncios».',
+          'Escriba el mensaje (5 a 200 caracteres) y elija el tipo: información, aviso, urgente (el texto brilla en rojo) o celebración.',
+          'Elija cuántos días dura (1 a 30), desde cuándo y, si quiere, un enlace. Revise la vista previa y pulse «Publicar».',
+          'En «Mis anuncios» puede editar el texto, duplicarlo o desactivarlo antes de que venza.',
+        ],
+        consejos: ['Puede tener hasta 2 anuncios vigentes a la vez. Los demás asociados le pueden escribir por WhatsApp desde la cinta si su teléfono lo tiene.'],
+        imagenes: [img('15-anuncios', 'Anuncios: formulario, vista previa y la lista de sus anuncios.')],
+        ruta: '/dashboard/anuncios', hecho: 'anuncio', opcional: true,
+      },
+    ],
+  },
+  {
+    titulo: '6. Mapas y reportes',
+    descripcion: 'Vea sus fincas en el mapa y analice el estado de sus potreros.',
+    pasos: [
+      {
+        id: 'mapa', icono: '🌎', titulo: 'Mapa de fincas',
+        resumen: 'Sus fincas en el mapa con sus potreros, sus fuentes de agua y el ganado.',
+        pasos: [
+          'Entre a «Mapa». Filtre por producción, tipo de pasto, fuente de agua, potreros o descanso, provincia y hectáreas.',
+          'Toque una finca para ver su resumen. Con 📤 comparte la ubicación.',
+        ],
+        imagenes: [img('16-mapa', 'Mapa de fincas con su resumen.')],
+        ruta: '/dashboard/mapafincas',
+      },
+      {
+        id: 'reporte-potreros', icono: '🌱', titulo: 'Informe Mis Potreros',
+        resumen: 'Estado de cada potrero (en producción, en descanso, en alquiler), su pasto, su carga y su agua.',
+        pasos: [
+          'Entre a «Reportes» › «Mis Potreros». Filtre por periodo, finca, estado, pasto, agua y ubicación.',
+          'Revise los indicadores, los gráficos y el mapa de calor (con botón para ocultar las etiquetas).',
+          'Pulse «🖨 Imprimir informe PDF» o «Exportar CSV».',
+        ],
+        imagenes: [img('17-reporte-potreros', 'Informe Mis Potreros: indicadores y filtros.')],
+        ruta: '/dashboard/reporte-potreros',
+      },
+    ],
+  },
+];
+
+export const TODOS_LOS_PASOS: PasoGuia[] = GUIA.flatMap(s => s.pasos);
