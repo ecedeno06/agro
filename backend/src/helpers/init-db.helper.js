@@ -885,3 +885,52 @@ export const ensureMenuReportePotreros = async () => {
     console.error('[DB Init] ❌ Error al asegurar el menú de Mis Potreros:', error.message);
   }
 };
+
+/**
+ * Anuncios (cinta del dashboard): tabla de anuncios por capítulo, anuncios
+ * ocultados por cada usuario y menú "Anuncios" (/anuncios). Al crear el menú
+ * se da 'ver' y 'crear' a asociado, administrador, tesorero y superadmin.
+ */
+export const ensureAnuncios = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.anuncios (
+        id bigserial PRIMARY KEY,
+        id_capitulo bigint,
+        mensaje varchar(200) NOT NULL,
+        tipo varchar(12) NOT NULL DEFAULT 'info' CHECK (tipo IN ('info', 'aviso', 'urgente', 'celebracion')),
+        enlace varchar(300),
+        inicio timestamptz NOT NULL DEFAULT now(),
+        fin timestamptz NOT NULL,
+        creado_por bigint NOT NULL,
+        rol_codigo varchar(30),
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        desactivado_en timestamptz,
+        desactivado_por bigint,
+        CHECK (fin > inicio)
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS anuncios_capitulo_vigentes_idx ON public.anuncios (id_capitulo, fin) WHERE desactivado_en IS NULL');
+    await query('CREATE INDEX IF NOT EXISTS anuncios_creado_por_idx ON public.anuncios (creado_por, creado_en DESC)');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.anuncio_ocultos (
+        id_anuncio bigint NOT NULL REFERENCES public.anuncios(id) ON DELETE CASCADE,
+        id_usuario bigint NOT NULL,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (id_anuncio, id_usuario)
+      )`);
+    const menu = await asegurarMenu({ nombre: 'Anuncios', ruta: '/anuncios', icono: '📢', padreId: null });
+    if (menu.nuevo) {
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT cr.idrol, $1, p.id
+         FROM public.catalogo_rol cr
+         JOIN public.permisos p ON LOWER(p.codigo) IN ('ver', 'crear')
+         WHERE LOWER(cr.codigo) IN ('aso', 'asociado', 'adm', 'admin', 'tes', 'superadmin')
+           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = $1 AND x.permiso_id = p.id)`,
+        [menu.id]
+      );
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar los anuncios:', error.message);
+  }
+};

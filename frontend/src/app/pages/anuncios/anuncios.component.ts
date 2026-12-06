@@ -1,0 +1,196 @@
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { avisar, confirmar } from '../../core/avisos/avisos';
+import { SessionService } from '../../core/services/session.service';
+import { Anuncio, AnunciosService, TIPOS_ANUNCIO, iconoAnuncio } from '../../core/anuncios/anuncios.service';
+import { FormAnuncioComponent } from '../../core/anuncios/form-anuncio.component';
+
+type Columna = { clave: string; texto: string };
+
+/**
+ * Anuncios: crear un anuncio para la cinta del dashboard (solo lo ve el
+ * capítulo de quien lo crea), ver "Mis anuncios" y desactivarlos. La
+ * administración del capítulo ve además todos los anuncios del capítulo.
+ */
+@Component({
+  selector: 'app-anuncios',
+  standalone: true,
+  imports: [FormsModule, FormAnuncioComponent],
+  template: `
+    <div class="an animate-in">
+      <div class="page-header">
+        <div>
+          <h1>📢 Anuncios</h1>
+          <div class="desc">Publique un aviso en la cinta del panel principal para los usuarios de su capítulo, por los días que elija.</div>
+        </div>
+      </div>
+      @if (error()) { <div class="alert danger">{{ error() }}</div> }
+
+      @if (puedeCrear()) {
+        <div class="glass-card an-panel">
+          <h2>Nuevo anuncio</h2>
+          @if (vigentesMios() >= maxActivos()) {
+            <p class="an-nota an-aviso">Ya tiene {{ maxActivos() }} anuncios vigentes o programados. Desactive uno para publicar otro.</p>
+          } @else {
+            <app-form-anuncio [remitente]="nombre()"></app-form-anuncio>
+          }
+        </div>
+      }
+
+      <div class="glass-card an-panel">
+        <div class="an-titulo">
+          <h2>{{ moderador() ? 'Anuncios del capítulo' : 'Mis anuncios' }}</h2>
+          <div class="an-filtros">
+            @if (moderador()) {
+              <label><input type="checkbox" [ngModel]="soloMios()" (ngModelChange)="soloMios.set($event)" /> Solo los míos</label>
+            }
+            <select [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)" aria-label="Estado">
+              <option value="">Todos los estados</option><option value="activo">Activos</option><option value="programado">Programados</option>
+              <option value="vencido">Vencidos</option><option value="desactivado">Desactivados</option>
+            </select>
+          </div>
+        </div>
+        <div class="an-tabla-caja">
+          <table class="an-tabla">
+            <thead>
+              <tr>@for (c of columnas; track c.clave) { <th>{{ c.texto }}</th> }<th></th></tr>
+              <tr class="an-fila-filtros">
+                @for (c of columnas; track c.clave) {
+                  <th><input type="search" placeholder="Filtrar" [attr.aria-label]="'Filtrar ' + c.texto" [ngModel]="filtros()[c.clave] || ''" (ngModelChange)="filtrar(c.clave, $event)" /></th>
+                }
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (a of tabla(); track a.id) {
+                <tr [class.apagado]="a.estado === 'vencido' || a.estado === 'desactivado'">
+                  <td><span class="an-estado" [class]="'an-estado ' + a.estado">{{ textoEstado(a) }}</span></td>
+                  <td class="an-mensaje">{{ icono(a.tipo) }} {{ a.mensaje }} @if (a.enlace) { <a [href]="a.enlace" target="_blank" rel="noopener noreferrer">↗</a> }</td>
+                  <td>{{ textoTipo(a) }}</td>
+                  <td>{{ a.remitente }}<small>{{ a.rol_remitente || '' }}</small></td>
+                  <td>{{ fecha(a.inicio) }}</td>
+                  <td>{{ fecha(a.fin) }}@if (a.desactivado_por_nombre) { <small>Desactivó: {{ a.desactivado_por_nombre }}</small> }</td>
+                  <td class="an-acciones">
+                    @if ((a.estado === 'activo' || a.estado === 'programado') && (a.creado_por === miId() || moderador())) {
+                      <button type="button" class="an-btn an-peligro" (click)="desactivar(a)">Desactivar</button>
+                    }
+                    @if (a.creado_por === miId() && puedeCrear()) {
+                      <button type="button" class="an-btn" (click)="duplicar(a)" title="Copiar el mensaje en un anuncio nuevo">Duplicar</button>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td [attr.colspan]="columnas.length + 1" class="an-vacio">{{ cargando() ? 'Cargando…' : 'No hay anuncios.' }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="an-nota">Vencen solos al cumplirse los días. Cada usuario puede ocultar un anuncio para sí mismo desde la cinta.</p>
+      </div>
+    </div>
+  `,
+  styles: [`
+    .an { display: flex; flex-direction: column; gap: 14px; }
+    .an-panel { padding: 16px 18px; h2 { font-size: 15px; margin: 0 0 12px; } }
+    .an-titulo { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; h2 { margin: 0; } }
+    .an-filtros { display: flex; gap: 10px; align-items: center; font-size: 13px;
+      select { height: 34px; padding: 0 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); }
+      label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; } }
+    .an-tabla-caja { overflow: auto; max-height: 560px; }
+    .an-tabla { width: 100%; border-collapse: collapse; font-size: 13px;
+      th { position: sticky; top: 0; z-index: 1; text-align: center; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted);
+        padding: 8px 10px; border-bottom: 1px solid var(--border-color); background: var(--surface-color); white-space: nowrap; }
+      .an-fila-filtros th { top: 33px; padding: 4px 6px 6px;
+        input { width: 100%; min-width: 70px; height: 28px; padding: 2px 8px; font-size: 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main); } }
+      td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); color: var(--text-main); vertical-align: top;
+        small { display: block; font-size: 11px; color: var(--text-muted); } }
+      tr.apagado td { opacity: 0.6; } }
+    .an-mensaje { min-width: 260px; white-space: normal; word-break: break-word; a { color: var(--brand-600); font-weight: 700; margin-left: 4px; } }
+    .an-estado { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap;
+      &.activo { background: rgba(10, 172, 35, 0.14); color: #0aac23; } &.programado { background: rgba(51, 140, 237, 0.14); color: #338ced; }
+      &.vencido { background: rgba(148, 163, 184, 0.18); color: var(--text-muted); } &.desactivado { background: rgba(220, 60, 61, 0.12); color: #dc3c3d; } }
+    .an-acciones { white-space: nowrap; display: flex; gap: 6px; }
+    .an-btn { padding: 0.35rem 0.7rem; border-radius: 0.5rem; border: 1px solid var(--border-color); background: none; color: var(--text-main);
+      font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+      &.an-peligro { color: #dc3c3d; border-color: rgba(220, 60, 61, 0.4); } }
+    .an-vacio { text-align: center; color: var(--text-muted) !important; padding: 1.5rem !important; }
+    .an-nota { font-size: 12px; color: var(--text-muted); margin: 8px 0 0; }
+    .an-aviso { padding: 10px 12px; border-radius: 10px; background: rgba(251, 179, 21, 0.1); border: 1px dashed rgba(251, 179, 21, 0.6); color: var(--text-main); }
+  `]
+})
+export class AnunciosComponent implements OnInit {
+  private readonly svc = inject(AnunciosService);
+  private readonly session = inject(SessionService);
+  readonly columnas: Columna[] = [
+    { clave: 'estado', texto: 'Estado' }, { clave: 'mensaje', texto: 'Mensaje' }, { clave: 'tipo', texto: 'Tipo' },
+    { clave: 'remitente', texto: 'Remitente' }, { clave: 'inicio', texto: 'Desde' }, { clave: 'fin', texto: 'Vence' }
+  ];
+  cargando = signal(true);
+  error = signal('');
+  anuncios = signal<Anuncio[]>([]);
+  moderador = signal(false);
+  puedeCrear = signal(false);
+  maxActivos = signal(2);
+  soloMios = signal(false);
+  fEstado = signal('');
+  filtros = signal<Record<string, string>>({});
+  nombre = computed(() => this.session.user()?.nombre || '');
+  miId = signal(0);
+  vigentesMios = computed(() => this.anuncios().filter(a => a.creado_por === this.miId() && (a.estado === 'activo' || a.estado === 'programado')).length);
+  icono = iconoAnuncio;
+
+  tabla = computed(() => {
+    const f = this.filtros();
+    return this.anuncios().filter(a =>
+      (!this.soloMios() || a.creado_por === this.miId()) &&
+      (!this.fEstado() || a.estado === this.fEstado()) &&
+      Object.entries(f).every(([k, v]) => !v || this.texto(a, k).toLowerCase().includes(v.toLowerCase())));
+  });
+
+  constructor() {
+    // Recargar cuando se publica o desactiva (también desde la ventana rápida)
+    effect(() => { this.svc.version(); untracked(() => this.cargar()); });
+  }
+  ngOnInit(): void { /* la carga la hace el efecto */ }
+
+  async cargar(): Promise<void> {
+    this.error.set('');
+    try {
+      const d = await this.svc.lista();
+      this.anuncios.set(d.anuncios.map(a => ({ ...a, creado_por: Number(a.creado_por) })));
+      this.moderador.set(d.moderador);
+      this.miId.set(Number(d.yo));
+      this.puedeCrear.set(d.puedeCrear);
+      this.maxActivos.set(d.maxActivos);
+    } catch (e: any) {
+      this.error.set(e.message || 'Error de conexión');
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+  async desactivar(a: Anuncio): Promise<void> {
+    const ajeno = a.creado_por !== this.miId();
+    const ok = await confirmar(`${ajeno ? `Este anuncio es de ${a.remitente}. ` : ''}Dejará de verse en la cinta de todos los usuarios del capítulo.`,
+      { titulo: 'Desactivar anuncio', aceptar: 'Desactivar', peligro: true });
+    if (!ok) return;
+    try { avisar(await this.svc.desactivar(a.id), 'exito'); } catch (e: any) { avisar(e.message, 'error'); }
+  }
+  duplicar(a: Anuncio): void {
+    this.svc.borrador.set({ mensaje: a.mensaje, tipo: a.tipo, enlace: a.enlace || '' });
+    this.svc.formularioAbierto.set(true);
+  }
+  filtrar(k: string, v: string): void { this.filtros.set({ ...this.filtros(), [k]: v }); }
+  textoEstado(a: Anuncio): string { return { activo: 'Activo', programado: 'Programado', vencido: 'Vencido', desactivado: 'Desactivado' }[a.estado]; }
+  textoTipo(a: Anuncio): string { return TIPOS_ANUNCIO.find(t => t.v === a.tipo)?.t || a.tipo; }
+  fecha(iso: string): string { return iso ? `${iso.slice(0, 10).split('-').reverse().join('/')} ${iso.slice(11, 16)}` : ''; }
+  private texto(a: Anuncio, k: string): string {
+    switch (k) {
+      case 'estado': return this.textoEstado(a);
+      case 'tipo': return this.textoTipo(a);
+      case 'remitente': return `${a.remitente} ${a.rol_remitente || ''}`;
+      case 'inicio': return this.fecha(a.inicio);
+      case 'fin': return this.fecha(a.fin);
+      default: return a.mensaje;
+    }
+  }
+}

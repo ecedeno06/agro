@@ -38,6 +38,9 @@
           </div>
         }
 
+        @if (puedeAnunciar()) {
+          <button class="topbar-anunciar" type="button" (click)="anuncios.formularioAbierto.set(true)" title="Publicar un anuncio en la cinta de su capítulo">＋ Anunciar</button>
+        }
         <button class="topbar-btn" type="button" (click)="toggleTheme()" title="Cambiar tema" aria-label="Cambiar tema">
           @if (isDark()) {
             <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -126,6 +129,9 @@
       </div>
     </header>
 
+    <!-- Cinta de anuncios del capítulo -->
+    @if (user()) { <app-cinta-anuncios></app-cinta-anuncios> }
+
     <!-- AREA DE CONTENIDO: cada página vive en su propia ruta hija -->
     <main class="main-content page-shell">
       @if (user()) {
@@ -135,6 +141,19 @@
       }
     </main>
   </div>
+
+  <!-- Ventana rápida "＋ Anunciar" -->
+  @if (anuncios.formularioAbierto()) {
+    <div class="anunciar-fondo" (click)="anuncios.formularioAbierto.set(false)">
+      <div class="anunciar-modal" role="dialog" aria-modal="true" aria-label="Nuevo anuncio" (click)="$event.stopPropagation()">
+        <div class="anunciar-cab">
+          <h2>📢 Nuevo anuncio</h2>
+          <button type="button" class="anunciar-x" (click)="anuncios.formularioAbierto.set(false)" aria-label="Cerrar">✕</button>
+        </div>
+        <app-form-anuncio [remitente]="user()?.nombre || ''" [cancelable]="true" [usarBorrador]="true" (cerrar)="anuncios.formularioAbierto.set(false)"></app-form-anuncio>
+      </div>
+    </div>
+  }
 
   <!-- MODAL DE ADVERTENCIA DE EXPIRACION DE SESION -->
   <app-inactividad></app-inactividad>

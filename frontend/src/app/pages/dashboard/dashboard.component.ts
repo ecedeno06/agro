@@ -11,6 +11,9 @@ import { SelectorFotoComponent } from '../../core/components/selector-foto/selec
 import { ConsentimientoPrivacidadComponent } from '../privacidad/consentimiento-privacidad.component';
 import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
+import { AnunciosService } from '../../core/anuncios/anuncios.service';
+import { CintaAnunciosComponent } from '../../core/anuncios/cinta-anuncios.component';
+import { FormAnuncioComponent } from '../../core/anuncios/form-anuncio.component';
 
 /**
  * Shell del dashboard: sidebar + topbar + <router-outlet>.
@@ -20,7 +23,7 @@ import { confirmar } from '../../core/avisos/avisos';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, SidebarComponent, InactividadComponent, SelectorFotoComponent, ConsentimientoPrivacidadComponent],
+  imports: [CommonModule, RouterOutlet, SidebarComponent, InactividadComponent, SelectorFotoComponent, ConsentimientoPrivacidadComponent, CintaAnunciosComponent, FormAnuncioComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })
@@ -29,6 +32,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   readonly sessionService = inject(SessionService);
   readonly navigationService = inject(NavigationService);
+  readonly anuncios = inject(AnunciosService);
+  /** Botón "＋ Anunciar": permiso 'crear' del menú Anuncios (Roles y Permisos). */
+  readonly puedeAnunciar = computed(() => this.navigationService.hasPermission('/anuncios', 'crear'));
 
   readonly submenuOpenProductos = signal(false);
   readonly submenuOpenConfiguracion = signal(false);
@@ -89,6 +95,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Cargar la estructura de navegación y permisos dinámicos
     this.navigationService.loadNavigation();
 
+    // Cinta de anuncios del capítulo
+    this.anuncios.iniciar();
+
     // Inicializar el reloj de sesión activa transcurrida
     let startTime = Number(localStorage.getItem('agro_session_start_time'));
     if (!startTime || isNaN(startTime)) {
@@ -101,6 +110,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.sessionService.cleanup();
+    this.anuncios.detener();
     if (this.timerId) {
       clearInterval(this.timerId);
     }

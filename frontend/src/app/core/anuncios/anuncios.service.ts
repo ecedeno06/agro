@@ -1,0 +1,86 @@
+import { Injectable, signal } from '@angular/core';
+import { environment } from '../../../environments/environment';
+
+export type TipoAnuncio = 'info' | 'aviso' | 'urgente' | 'celebracion';
+export interface Anuncio {
+  id: number; mensaje: string; tipo: TipoAnuncio; enlace: string | null; creado_por: number;
+  inicio: string; fin: string; creado_en: string; desactivado_en: string | null;
+  remitente: string; rol_remitente: string | null; desactivado_por_nombre: string | null;
+  estado: 'activo' | 'programado' | 'vencido' | 'desactivado';
+}
+export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; dias: number; inicio: string; }
+
+export const TIPOS_ANUNCIO: { v: TipoAnuncio; t: string; icono: string }[] = [
+  { v: 'info', t: 'Información', icono: '📢' },
+  { v: 'aviso', t: 'Aviso', icono: '⚠️' },
+  { v: 'urgente', t: 'Urgente', icono: '🚨' },
+  { v: 'celebracion', t: 'Celebración', icono: '🎉' }
+];
+export const iconoAnuncio = (t: TipoAnuncio) => TIPOS_ANUNCIO.find(x => x.v === t)?.icono || '📢';
+
+/** "hace 5 min", "hace 2 d"… */
+export function haceCuanto(iso: string): string {
+  const ms = Date.now() - Date.parse(iso.length <= 16 ? iso + ':00-05:00' : iso);
+  const min = Math.max(0, Math.round(ms / 60000));
+  if (min < 1) return 'ahora';
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `hace ${h} h`;
+  return `hace ${Math.round(h / 24)} d`;
+}
+
+/**
+ * Anuncios del dashboard: los activos para la cinta (se refrescan cada 5 min)
+ * y las acciones crear / desactivar / ocultar. También abre la ventana rápida
+ * "＋ Anunciar" de la barra superior.
+ */
+@Injectable({ providedIn: 'root' })
+export class AnunciosService {
+  private readonly api = `${environment.apiUrl}/anuncios`;
+  readonly activos = signal<Anuncio[]>([]);
+  readonly formularioAbierto = signal(false);
+  /** Datos para precargar la ventana rápida (Duplicar). */
+  readonly borrador = signal<{ mensaje: string; tipo: TipoAnuncio; enlace: string } | null>(null);
+  /** Sube cuando cambia algo (para que la pantalla Anuncios recargue su lista). */
+  readonly version = signal(0);
+  private temporizador?: ReturnType<typeof setInterval>;
+
+  private headers(json = false): Record<string, string> {
+    const token = localStorage.getItem('agro_session_token');
+    return { ...(json ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  }
+  private async pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
+    const r = await fetch(`${this.api}${ruta}`, { ...opciones, headers: this.headers(!!opciones.body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.message || 'No se pudo completar.');
+    return d as T;
+  }
+
+  iniciar(): void {
+    this.cargarActivos();
+    clearInterval(this.temporizador);
+    this.temporizador = setInterval(() => { if (!document.hidden) this.cargarActivos(); }, 5 * 60000);
+  }
+  detener(): void { clearInterval(this.temporizador); this.activos.set([]); }
+
+  async cargarActivos(): Promise<void> {
+    try { this.activos.set(await this.pedir<Anuncio[]>('/activos')); } catch { /* la cinta es opcional */ }
+  }
+  lista(): Promise<{ anuncios: Anuncio[]; moderador: boolean; yo: number; puedeCrear: boolean; maxActivos: number }> { return this.pedir(''); }
+
+  async crear(a: NuevoAnuncio): Promise<string> {
+    const d = await this.pedir<{ message: string }>('', { method: 'POST', body: JSON.stringify(a) });
+    this.cambio();
+    return d.message;
+  }
+  async desactivar(id: number): Promise<string> {
+    const d = await this.pedir<{ message: string }>(`/${id}/desactivar`, { method: 'POST', body: '{}' });
+    this.cambio();
+    return d.message;
+  }
+  async ocultar(id: number): Promise<void> {
+    this.activos.set(this.activos().filter(a => a.id !== id));
+    await this.pedir(`/${id}/ocultar`, { method: 'POST', body: '{}' }).catch(() => {});
+  }
+  private cambio(): void { this.version.update(v => v + 1); this.cargarActivos(); }
+}

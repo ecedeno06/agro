@@ -1,0 +1,156 @@
+import { query } from '../db.js';
+import { resolverScope } from '../security/scope.helper.js';
+import { tienePermisoMenu } from '../security/permisos.helper.js';
+import { registrarAuditoria } from '../security/auditoria.service.js';
+
+/**
+ * Anuncios: banner (cinta) del dashboard. Reglas acordadas:
+ *  - Crean asociados y staff con el permiso 'crear' del menú /anuncios.
+ *  - Cada anuncio lo ve SOLO el capítulo de quien lo creó (nadie publica fuera).
+ *  - Se publica directo; vence a los X días (1-30) o lo desactiva antes el
+ *    creador, el administrador del capítulo o el superadmin.
+ *  - Cada usuario puede ocultarlo para sí mismo.
+ */
+export const TIPOS_ANUNCIO = ['info', 'aviso', 'urgente', 'celebracion'];
+const MAX_ACTIVOS_POR_USUARIO = 2;
+const ROLES_MODERADORES = ['adm', 'admin', 'superadmin'];
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const auditar = (req, evento, descripcion) =>
+  registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
+const rol = (req) => String(req.userRol || '').trim().toLowerCase();
+const esModerador = (req) => ROLES_MODERADORES.includes(rol(req));
+
+async function puede(req, permiso) {
+  if (resolverScope(req).esGlobal) return true;
+  if (!req.userRolId) return false;
+  const m = await query(`SELECT id FROM public.menus WHERE ruta = '/anuncios' ORDER BY id LIMIT 1`);
+  if (!m.rowCount) return false;
+  return tienePermisoMenu(req.userRolId, req.userId, m.rows[0].id, permiso);
+}
+
+const SELECT_ANUNCIO = `
+  SELECT a.id, a.mensaje, a.tipo, a.enlace, a.creado_por,
+         to_char(a.inicio AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS inicio,
+         to_char(a.fin AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS fin,
+         a.creado_en, a.desactivado_en,
+         TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS remitente,
+         COALESCE(cr.descripcion, a.rol_codigo) AS rol_remitente,
+         TRIM(CONCAT(ud.nombre, ' ', COALESCE(ud.apellidos, ''))) AS desactivado_por_nombre,
+         CASE WHEN a.desactivado_en IS NOT NULL THEN 'desactivado'
+              WHEN a.fin <= now() THEN 'vencido'
+              WHEN a.inicio > now() THEN 'programado'
+              ELSE 'activo' END AS estado
+  FROM public.anuncios a
+  LEFT JOIN public.usuarios u ON u."idUsuario" = a.creado_por
+  LEFT JOIN public.usuarios ud ON ud."idUsuario" = a.desactivado_por
+  LEFT JOIN LATERAL (SELECT descripcion FROM public.catalogo_rol WHERE LOWER(codigo) = LOWER(a.rol_codigo) LIMIT 1) cr ON true`;
+
+/** GET /api/anuncios/activos — los de la cinta: capítulo de la sesión, vigentes y no ocultados por el usuario. */
+export const getActivos = async (req, res, next) => {
+  try {
+    const r = await query(
+      `${SELECT_ANUNCIO}
+       WHERE a.id_capitulo IS NOT DISTINCT FROM $1 AND a.desactivado_en IS NULL AND a.inicio <= now() AND a.fin > now()
+         AND NOT EXISTS (SELECT 1 FROM public.anuncio_ocultos o WHERE o.id_anuncio = a.id AND o.id_usuario = $2)
+       ORDER BY CASE a.tipo WHEN 'urgente' THEN 0 WHEN 'aviso' THEN 1 ELSE 2 END, a.inicio DESC
+       LIMIT 30`,
+      [req.userCapituloId ?? null, req.userId]
+    );
+    return res.status(200).json(r.rows);
+  } catch (error) { next(error); }
+};
+
+/** GET /api/anuncios — mis anuncios; administración ve además todos los de su capítulo (moderación). */
+export const getAnuncios = async (req, res, next) => {
+  try {
+    if (!(await puede(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene acceso a Anuncios. Se asigna en Roles y Permisos.' });
+    const moderador = esModerador(req);
+    const r = await query(
+      `${SELECT_ANUNCIO}
+       WHERE (a.creado_por = $1 ${moderador ? 'OR a.id_capitulo IS NOT DISTINCT FROM $2' : ''})
+         AND a.creado_en > now() - interval '180 days'
+       ORDER BY a.creado_en DESC
+       LIMIT 300`,
+      moderador ? [req.userId, req.userCapituloId ?? null] : [req.userId]
+    );
+    return res.status(200).json({
+      anuncios: r.rows,
+      moderador,
+      yo: Number(req.userId),
+      puedeCrear: await puede(req, 'crear'),
+      maxActivos: MAX_ACTIVOS_POR_USUARIO
+    });
+  } catch (error) { next(error); }
+};
+
+/** POST /api/anuncios { mensaje, tipo, enlace?, dias, inicio? } */
+export const crearAnuncio = async (req, res, next) => {
+  try {
+    if (!(await puede(req, 'crear'))) return res.status(403).json({ message: 'Su rol no tiene permiso para crear anuncios.' });
+    const b = req.body || {};
+    const mensaje = String(b.mensaje || '').replace(/\s+/g, ' ').trim();
+    if (mensaje.length < 5 || mensaje.length > 200) return res.status(400).json({ message: 'El mensaje debe tener entre 5 y 200 caracteres.' });
+    const tipo = TIPOS_ANUNCIO.includes(b.tipo) ? b.tipo : 'info';
+    const enlace = String(b.enlace || '').trim();
+    if (enlace && (!/^https?:\/\/[^\s]+$/i.test(enlace) || enlace.length > 300)) return res.status(400).json({ message: 'El enlace debe empezar con http:// o https:// (máximo 300 caracteres).' });
+    const dias = Number(b.dias);
+    if (!Number.isInteger(dias) || dias < 1 || dias > 30) return res.status(400).json({ message: 'La duración debe ser de 1 a 30 días.' });
+    const inicio = FECHA_RE.test(String(b.inicio || '')) ? String(b.inicio) : null;
+    if (inicio) {
+      const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10); // Panamá (UTC-5)
+      const max = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+      if (inicio < hoy || inicio > max) return res.status(400).json({ message: 'La fecha de inicio debe ser hoy o dentro de los próximos 60 días.' });
+    }
+    const vigentes = await query(
+      'SELECT COUNT(*)::int AS n FROM public.anuncios WHERE creado_por = $1 AND desactivado_en IS NULL AND fin > now()', [req.userId]);
+    if (vigentes.rows[0].n >= MAX_ACTIVOS_POR_USUARIO) {
+      return res.status(409).json({ message: `Ya tiene ${MAX_ACTIVOS_POR_USUARIO} anuncios vigentes o programados. Desactive uno para publicar otro.` });
+    }
+    // Inicio: ahora, o el día elegido a las 00:00 de Panamá
+    const r = await query(
+      `INSERT INTO public.anuncios (id_capitulo, mensaje, tipo, enlace, inicio, fin, creado_por, rol_codigo)
+       SELECT $1, $2, $3, $4, i.inicio, i.inicio + make_interval(days => $5::int), $6, $7
+       FROM (SELECT CASE WHEN $8::date IS NULL OR $8::date <= (now() AT TIME ZONE 'America/Panama')::date THEN now()
+                         ELSE ($8::date)::timestamp AT TIME ZONE 'America/Panama' END AS inicio) i
+       RETURNING id`,
+      [req.userCapituloId ?? null, mensaje, tipo, enlace || null, dias, req.userId, rol(req) || null, inicio]
+    );
+    auditar(req, 'ANUNCIO_CREADO', `Anuncio #${r.rows[0].id} (${tipo}, ${dias} d): ${mensaje.slice(0, 80)}`);
+    const hoyPa = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+    return res.status(201).json({ message: inicio && inicio > hoyPa ? `Anuncio programado para el ${inicio.split('-').reverse().join('/')}.` : 'Anuncio publicado.', id: r.rows[0].id });
+  } catch (error) { next(error); }
+};
+
+/** POST /api/anuncios/:id/desactivar — creador, administrador del capítulo o superadmin. */
+export const desactivarAnuncio = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Anuncio no válido.' });
+    const a = (await query('SELECT id, creado_por, id_capitulo, desactivado_en FROM public.anuncios WHERE id = $1', [id])).rows[0];
+    if (!a) return res.status(404).json({ message: 'El anuncio no existe.' });
+    const { esGlobal } = resolverScope(req);
+    const esCreador = Number(a.creado_por) === Number(req.userId);
+    const moderaCapitulo = esModerador(req) && (esGlobal || String(a.id_capitulo ?? '') === String(req.userCapituloId ?? ''));
+    if (!esCreador && !moderaCapitulo) return res.status(403).json({ message: 'Solo quien creó el anuncio o la administración del capítulo pueden desactivarlo.' });
+    if (a.desactivado_en) return res.status(200).json({ message: 'El anuncio ya estaba desactivado.' });
+    await query('UPDATE public.anuncios SET desactivado_en = now(), desactivado_por = $2 WHERE id = $1', [id, req.userId]);
+    auditar(req, 'ANUNCIO_DESACTIVADO', `Anuncio #${id}${esCreador ? '' : ' (moderación)'}`);
+    return res.status(200).json({ message: 'Anuncio desactivado.' });
+  } catch (error) { next(error); }
+};
+
+/** POST /api/anuncios/:id/ocultar — el usuario deja de verlo (los demás lo siguen viendo). */
+export const ocultarAnuncio = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Anuncio no válido.' });
+    await query(
+      `INSERT INTO public.anuncio_ocultos (id_anuncio, id_usuario)
+       SELECT a.id, $2 FROM public.anuncios a WHERE a.id = $1 AND a.id_capitulo IS NOT DISTINCT FROM $3
+       ON CONFLICT DO NOTHING`,
+      [id, req.userId, req.userCapituloId ?? null]
+    );
+    return res.status(200).json({ message: 'Anuncio oculto.' });
+  } catch (error) { next(error); }
+};
