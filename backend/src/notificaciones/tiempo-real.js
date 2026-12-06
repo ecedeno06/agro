@@ -8,6 +8,7 @@ import { enviarSincronizacion } from './push.helper.js';
  * Un solo proceso en Render: la lista de suscriptores vive en memoria.
  */
 const suscriptores = new Map(); // idUsuario -> Set<res>
+const capituloDe = new WeakMap(); // res -> id del capítulo de la sesión (la cinta de anuncios es por capítulo)
 const LATIDO_MS = 25_000;
 const DURACION_MAX_MS = 30 * 60_000; // el navegador se vuelve a conectar (y se revalida la sesión)
 
@@ -33,6 +34,7 @@ export async function suscribir(req, res) {
   if (!suscriptores.has(id)) suscriptores.set(id, new Set());
   const grupo = suscriptores.get(id);
   grupo.add(res);
+  capituloDe.set(res, req.userCapituloId ?? null);
 
   const latido = setInterval(() => { try { res.write(': latido\n\n'); } catch { /* cerrada */ } }, LATIDO_MS);
   const fin = setTimeout(() => res.end(), DURACION_MAX_MS);
@@ -59,5 +61,16 @@ export async function avisarCambio(idUsuario, { telefonos = false } = {}) {
     if (telefonos) enviarSincronizacion(id, noLeidas);
   } catch (e) {
     console.error('[Tiempo real]', e.message);
+  }
+}
+
+/** Evento a todas las pestañas abiertas con sesión en ese capítulo (p. ej. "anuncios": recargar la cinta). */
+export function emitirCapitulo(idCapitulo, evento, datos = {}) {
+  const cap = idCapitulo == null ? null : Number(idCapitulo);
+  for (const grupo of suscriptores.values()) {
+    for (const res of grupo) {
+      const c = capituloDe.get(res);
+      if ((c == null ? null : Number(c)) === cap) escribir(res, evento, datos);
+    }
   }
 }

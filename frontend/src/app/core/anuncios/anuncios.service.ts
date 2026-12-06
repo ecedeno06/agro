@@ -88,4 +88,6 @@ export class AnunciosService {
     return d.message;
   }
   private cambio(): void { this.version.update(v => v + 1); this.cargarActivos(); }
+  /** Otro usuario publicó, editó o desactivó un anuncio del capítulo (aviso en tiempo real): recarga la cinta y la pantalla Anuncios. */
+  refrescar(): void { this.cambio(); }
 }

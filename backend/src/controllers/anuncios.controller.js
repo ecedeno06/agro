@@ -2,7 +2,7 @@ import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
-import { enSegundoPlano, notificarAnunciosPendientes } from '../notificaciones/notificaciones.service.js';
+import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios } from '../notificaciones/notificaciones.service.js';
 
 /**
  * Anuncios: banner (cinta) del dashboard. Reglas acordadas:
@@ -141,13 +141,14 @@ export const editarAnuncio = async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Anuncio no válido.' });
-    const a = (await query('SELECT id, creado_por, mensaje, desactivado_en, fin <= now() AS vencido FROM public.anuncios WHERE id = $1', [id])).rows[0];
+    const a = (await query('SELECT id, creado_por, id_capitulo, mensaje, desactivado_en, fin <= now() AS vencido FROM public.anuncios WHERE id = $1', [id])).rows[0];
     if (!a) return res.status(404).json({ message: 'El anuncio no existe.' });
     if (Number(a.creado_por) !== Number(req.userId)) return res.status(403).json({ message: 'Solo quien creó el anuncio puede editarlo.' });
     if (a.desactivado_en || a.vencido) return res.status(409).json({ message: 'El anuncio ya no está vigente; no se puede editar.' });
     const v = validarContenido(req.body || {});
     if (v.error) return res.status(400).json({ message: v.error });
     await query('UPDATE public.anuncios SET mensaje = $2, tipo = $3, enlace = $4, editado_en = now() WHERE id = $1', [id, v.mensaje, v.tipo, v.enlace || null]);
+    enSegundoPlano(() => avisarAnuncios(a.id_capitulo));
     auditar(req, 'ANUNCIO_EDITADO', `Anuncio #${id}. Antes: ${String(a.mensaje).slice(0, 80)} | Ahora: ${v.mensaje.slice(0, 80)}`);
     return res.status(200).json({ message: 'Anuncio actualizado.' });
   } catch (error) { next(error); }
@@ -166,6 +167,7 @@ export const desactivarAnuncio = async (req, res, next) => {
     if (!esCreador && !moderaCapitulo) return res.status(403).json({ message: 'Solo quien creó el anuncio o la administración del capítulo pueden desactivarlo.' });
     if (a.desactivado_en) return res.status(200).json({ message: 'El anuncio ya estaba desactivado.' });
     await query('UPDATE public.anuncios SET desactivado_en = now(), desactivado_por = $2 WHERE id = $1', [id, req.userId]);
+    enSegundoPlano(() => avisarAnuncios(a.id_capitulo));
     auditar(req, 'ANUNCIO_DESACTIVADO', `Anuncio #${id}${esCreador ? '' : ' (moderación)'}`);
     return res.status(200).json({ message: 'Anuncio desactivado.' });
   } catch (error) { next(error); }

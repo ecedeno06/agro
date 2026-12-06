@@ -71,16 +71,24 @@ async function enviar(filas) {
  * (la 1.3 mostraría un aviso vacío): las que informan su versión al registrarse.
  */
 export function enviarSincronizacion(idUsuario, noLeidas) {
+  enviarSilencioso([idUsuario], { accion: 'sincronizar', noLeidas: String(noLeidas) });
+}
+
+/** Push silencioso a los teléfonos (1.3.1+) de varios usuarios; data: solo textos. */
+export function enviarSilencioso(idsUsuario, data) {
   (async () => {
+    const ids = [...new Set((idsUsuario ?? []).map(Number).filter(Boolean))];
+    if (!ids.length) return;
     const m = await iniciarPush();
     if (!m) return;
-    const d = await query('SELECT token FROM public.dispositivos_push WHERE id_usuario = $1 AND app_version IS NOT NULL', [idUsuario]);
-    if (!d.rowCount) return;
-    const tokens = d.rows.map((x) => x.token);
-    const r = await m.sendEachForMulticast({ tokens, data: { accion: 'sincronizar', noLeidas: String(noLeidas) }, android: { priority: 'normal' } });
-    const malos = (r.responses ?? []).map((x, i) => (!x.success && INVALIDOS.includes(x.error?.code) ? tokens[i] : null)).filter(Boolean);
-    if (malos.length) await query('DELETE FROM public.dispositivos_push WHERE token = ANY($1::text[])', [malos]);
-  })().catch((err) => console.error('[Push] Error al sincronizar:', err.message));
+    const d = await query('SELECT token FROM public.dispositivos_push WHERE id_usuario = ANY($1::bigint[]) AND app_version IS NOT NULL', [ids]);
+    for (let i = 0; i < d.rows.length; i += 500) { // FCM: máximo 500 tokens por envío
+      const tokens = d.rows.slice(i, i + 500).map((x) => x.token);
+      const r = await m.sendEachForMulticast({ tokens, data, android: { priority: 'normal' } });
+      const malos = (r.responses ?? []).map((x, j) => (!x.success && INVALIDOS.includes(x.error?.code) ? tokens[j] : null)).filter(Boolean);
+      if (malos.length) await query('DELETE FROM public.dispositivos_push WHERE token = ANY($1::text[])', [malos]);
+    }
+  })().catch((err) => console.error('[Push] Error en push silencioso:', err.message));
 }
 
 /** En segundo plano: no demora la respuesta ni rompe nada si falla. */

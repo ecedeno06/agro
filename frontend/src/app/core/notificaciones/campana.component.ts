@@ -1,6 +1,7 @@
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
+import { AnunciosService } from '../anuncios/anuncios.service';
 
 interface Aviso {
   id: number;
@@ -137,6 +138,7 @@ const CADA_MS = 60_000;
 })
 export class CampanaComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
+  private readonly anuncios = inject(AnunciosService);
 
   readonly abierta = signal(false);
   readonly cargando = signal(false);
@@ -213,6 +215,7 @@ export class CampanaComponent implements OnInit, OnDestroy {
           const evento = /^event: (.+)$/m.exec(bloque)?.[1];
           const datos = /^data: (.+)$/m.exec(bloque)?.[1];
           if (evento === 'cambio' && datos) this.alCambiar(JSON.parse(datos));
+          else if (evento === 'anuncios') this.anuncios.refrescar();
         }
       }
     } catch { /* corte de red o cierre: se reintenta */ }

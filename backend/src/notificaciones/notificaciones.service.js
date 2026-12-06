@@ -1,6 +1,6 @@
 import { query } from '../db.js';
-import { enviarPush, iniciarPush } from './push.helper.js';
-import { avisarCambio } from './tiempo-real.js';
+import { enviarPush, iniciarPush, enviarSilencioso } from './push.helper.js';
+import { avisarCambio, emitirCapitulo } from './tiempo-real.js';
 
 /**
  * Campana de avisos + push. Un solo punto de envío: crearNotificaciones(filas)
@@ -62,6 +62,14 @@ export function enSegundoPlano(fn) {
   setImmediate(() => { Promise.resolve().then(fn).catch((e) => console.error('[Notificaciones]', e.message)); });
 }
 
+/** La cinta de anuncios del capítulo cambió (publicado, editado, desactivado o empezó uno programado): web y teléfonos la recargan. */
+export async function avisarAnuncios(idCapitulo) {
+  try {
+    emitirCapitulo(idCapitulo, 'anuncios');
+    enviarSilencioso(await usuariosDelCapitulo(idCapitulo), { accion: 'anuncios' });
+  } catch (e) { console.error('[Notificaciones] Cinta de anuncios:', e.message); }
+}
+
 // ---------------------------------------------------------------------------
 // Anuncios: se avisa cuando empiezan (los programados, al llegar su día).
 // ---------------------------------------------------------------------------
@@ -77,6 +85,7 @@ export async function notificarAnunciosPendientes() {
        AND notificado_en IS NULL
      RETURNING id, id_capitulo, mensaje, tipo, creado_por`
   );
+  for (const cap of new Set(r.rows.map((a) => a.id_capitulo))) await avisarAnuncios(cap);
   for (const a of r.rows) {
     const destinatarios = await usuariosDelCapitulo(a.id_capitulo, { excluir: [a.creado_por] });
     await crearNotificaciones(destinatarios.map((id) => ({
