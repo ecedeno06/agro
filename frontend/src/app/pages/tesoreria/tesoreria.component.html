@@ -149,7 +149,8 @@
           <tr *ngIf="cargandoAsociados() && asociados().length === 0"><td colspan="8" class="empty">Cargando...</td></tr>
           <tr *ngIf="!cargandoAsociados() && asociadosFiltrados().length === 0"><td colspan="8" class="empty">No hay asociados que coincidan.</td></tr>
           <tr *ngFor="let a of asociadosFiltrados()" class="clickable" [class.selected]="asociadoSel()?.id_usuario === a.id_usuario" (click)="abrirAsociado(a)">
-            <td><div class="cell-strong">{{ a.nombre }}</div><div class="mc-muted">{{ a.email }}</div></td>
+            <td><div class="cell-strong">{{ a.nombre }}</div><div class="mc-muted">{{ a.email }}</div>
+              <div class="ts-roles" *ngIf="a.roles?.length"><span class="ts-rol" *ngFor="let r of a.roles">{{ r }}</span></div></td>
             <td class="cell-num">{{ a.inicio }}</td>
             <td>
               <span class="ui-badge b-emerald" *ngIf="a.al_dia"><span class="dot"></span>Al día</span>
@@ -308,6 +309,7 @@
         <div>
           <h2>{{ a.nombre }}</h2>
           <p class="mc-muted">{{ a.email }} · asociado desde {{ a.inicio }}</p>
+          <div class="ts-roles" *ngIf="a.roles?.length"><span class="ts-rol" *ngFor="let r of a.roles">{{ r }}</span></div>
         </div>
         <button type="button" class="drawer-close" (click)="cerrarAsociado()" title="Cerrar (Esc)">&times;</button>
       </div>

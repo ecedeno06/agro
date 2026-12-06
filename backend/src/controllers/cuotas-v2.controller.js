@@ -456,7 +456,12 @@ export function situacionCuota(resumen, sinCuota) {
 async function resumenAsociados(idCapitulo) {
     const asociados = await query(
       `SELECT u."idUsuario" AS id_usuario, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre, u.email,
-              to_char(MIN(ur.fecha_creacion), 'YYYY-MM-DD') AS inicio
+              to_char(MIN(ur.fecha_creacion), 'YYYY-MM-DD') AS inicio,
+              -- Todos sus roles activos en el capítulo (o globales), p. ej. Asociado, Tesorero, Veterinario
+              (SELECT string_agg(DISTINCT COALESCE(NULLIF(TRIM(cr2.descripcion), ''), cr2.codigo), '|')
+               FROM public.usuario_rol ur2 JOIN public.catalogo_rol cr2 ON cr2.idrol = ur2.id_rol
+               WHERE ur2.id_usuario = u."idUsuario" AND ur2.activo = true
+                 AND (ur2.id_capitulo = $1 OR ur2.id_capitulo IS NULL)) AS roles
        FROM public.usuario_rol ur
        JOIN public.catalogo_rol cr ON cr.idrol = ur.id_rol
        JOIN public.usuarios u ON u."idUsuario" = ur.id_usuario
@@ -482,6 +487,7 @@ async function resumenAsociados(idCapitulo) {
         nombre: a.nombre,
         email: a.email,
         inicio: a.inicio,
+        roles: a.roles ? String(a.roles).split('|').sort((x, y) => x.localeCompare(y, 'es')) : [],
         ...est.resumen,
         por_verificar: r2(propios.filter(p => p.estado === 'por_verificar').reduce((s, p) => s + p.monto, 0)),
         ultimo_pago: ultimo?.fecha_pago || null,

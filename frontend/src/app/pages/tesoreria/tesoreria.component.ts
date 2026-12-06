@@ -15,6 +15,8 @@ interface AsociadoResumen {
   nombre: string;
   email: string;
   inicio: string;
+  /** Roles activos de la persona en el capítulo (Asociado, Tesorero, Veterinario…). */
+  roles?: string[];
   deuda_vencida: number;
   meses_vencidos: number;
   mora_total: number;

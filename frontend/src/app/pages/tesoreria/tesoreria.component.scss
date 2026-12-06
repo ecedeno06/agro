@@ -74,3 +74,7 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.3rem; font-size: 0.72rem; color: #f59e0b; font-weight: 600;
   button { border: none; background: none; padding: 0; color: var(--brand-600); text-decoration: underline; cursor: pointer; font: inherit; }
 }
+
+/* Roles de la persona */
+.ts-roles { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; }
+.ts-rol { padding: 1px 7px; border-radius: 999px; font-size: 0.66rem; font-weight: 700; background: rgba(37, 99, 235, 0.15); color: #60a5fa; white-space: nowrap; }
