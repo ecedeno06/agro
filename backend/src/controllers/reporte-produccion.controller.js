@@ -49,7 +49,7 @@ export const getReporteGanaderia = async (req, res, next) => {
 
     const r = await query(
       `WITH base AS (
-         SELECT r.id_res, r.sexo, r.categoria, r.proposito, r.origen, r.estado, r.id_finca, r.id_propietario,
+         SELECT r.id_res, r.sexo, r.categoria, r.proposito, r.origen, r.estado, r.id_finca, r.id_propietario, r.demo,
                 COALESCE(cr.nombre, 'Sin raza') AS raza, r.peso_actual::float AS peso,
                 COALESCE(CASE WHEN r.origen = 'nacida' THEN r.fecha_nacimiento END, r.fecha_ingreso, r.fecha_nacimiento, r.creado_en::date) AS alta,
                 CASE WHEN r.estado <> 'activa' THEN COALESCE(r.fecha_baja, r.actualizado_en::date) END AS baja,
@@ -61,7 +61,7 @@ export const getReporteGanaderia = async (req, res, next) => {
          LEFT JOIN public.cat_raza cr ON cr.id = r.id_raza
          WHERE ${alcance}
        )
-       SELECT b.id_res, b.sexo, b.categoria, b.proposito, b.origen, b.estado, b.id_finca, b.id_propietario, b.raza, b.peso,
+       SELECT b.id_res, b.sexo, b.categoria, b.proposito, b.origen, b.estado, b.id_finca, b.id_propietario, b.raza, b.peso, b.demo,
               to_char(b.alta, 'YYYY-MM-DD') AS alta, to_char(b.baja, 'YYYY-MM-DD') AS baja,
               b.provincia, b.distrito, b.corregimiento,
               v.kg_venta, v.monto_venta
@@ -77,6 +77,130 @@ export const getReporteGanaderia = async (req, res, next) => {
       params
     );
     return res.status(200).json({ desde, hasta, reses: r.rows });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/reportes/ganaderia/demo { meses }
+ * Simula un hato de PRUEBA (reses con demo = true) en las fincas propias de la
+ * sesión: un inventario inicial y, mes a mes, nacimientos, compras, ventas y
+ * muertes, para ver el reporte de ganadería y su proyección.
+ */
+export const generarDemoGanaderia = async (req, res, next) => {
+  try {
+    if (!(await puedeVer(req))) return res.status(403).json({ message: 'Su rol no tiene permiso para el reporte de producción.' });
+    const fincas = (await query('SELECT id_finca FROM public.fincas WHERE id_propietario = $1 ORDER BY id_finca', [req.userId])).rows.map(f => Number(f.id_finca));
+    if (!fincas.length) return res.status(400).json({ message: 'No tiene fincas propias donde crear reses de prueba.' });
+    const razas = (await query('SELECT id FROM public.cat_raza WHERE activo = true ORDER BY id LIMIT 20')).rows.map(r => r.id);
+    const meses = Math.min(Math.max(Number(req.body?.meses) || 18, 6), 36);
+
+    const azar = (a, b) => a + Math.random() * (b - a);
+    const elegir = (lista) => lista[Math.floor(Math.random() * lista.length)];
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const hoy = new Date();
+    const diaDelMes = (k) => { // fecha al azar del mes que está k meses atrás
+      const ini = new Date(hoy.getFullYear(), hoy.getMonth() - k, 1);
+      const dias = new Date(ini.getFullYear(), ini.getMonth() + 1, 0).getDate();
+      return new Date(ini.getFullYear(), ini.getMonth(), 1 + Math.floor(Math.random() * dias));
+    };
+    const restarAnios = (d, a) => new Date(d.getFullYear() - Math.floor(a), d.getMonth() - Math.round((a % 1) * 12), Math.min(d.getDate(), 28));
+    const PERFILES = [
+      { categoria: 'vaca', sexo: 'H', edad: [3, 9], peso: [380, 520] },
+      { categoria: 'vaca', sexo: 'H', edad: [3, 9], peso: [380, 520] },
+      { categoria: 'novilla', sexo: 'H', edad: [1.5, 3], peso: [260, 380] },
+      { categoria: 'novillo', sexo: 'M', edad: [1.5, 3], peso: [280, 420] },
+      { categoria: 'toro', sexo: 'M', edad: [3, 8], peso: [550, 800] },
+      { categoria: 'ternera', sexo: 'H', edad: [0.2, 1], peso: [80, 180] },
+      { categoria: 'ternero', sexo: 'M', edad: [0.2, 1], peso: [80, 190] }
+    ];
+
+    const reses = [];
+    let n = 0;
+    const nueva = (perfil, alta, origen) => {
+      n++;
+      const r = {
+        id_finca: elegir(fincas), arete: `DEMO-${String(n).padStart(3, '0')}`, sexo: perfil.sexo,
+        id_raza: razas.length ? elegir(razas) : null, categoria: perfil.categoria,
+        proposito: elegir(['carne', 'carne', 'doble', 'leche']), peso: Math.round(azar(perfil.peso[0], perfil.peso[1])),
+        origen, nacimiento: origen === 'nacida' ? alta : restarAnios(alta, azar(perfil.edad[0], perfil.edad[1])),
+        ingreso: origen === 'nacida' ? null : alta, estado: 'activa', baja: null, motivo: null
+      };
+      reses.push(r);
+      return r;
+    };
+
+    // 1) Inventario inicial (comprado al inicio del período)
+    const inicial = Math.round(azar(18, 40));
+    for (let i = 0; i < inicial; i++) nueva(elegir(PERFILES), diaDelMes(meses), 'comprada');
+    // Cada hato tiene su propio ritmo: algunos crecen, otros bajan
+    const ritmoVenta = azar(0.01, 0.07);
+    const ritmoCompra = azar(0, 0.05);
+
+    // 2) Mes a mes
+    for (let k = meses - 1; k >= 1; k--) {
+      const activas = reses.filter(r => r.estado === 'activa');
+      const vacas = activas.filter(r => r.categoria === 'vaca' || r.categoria === 'novilla');
+      // Nacimientos (~6 % mensual de las hembras adultas)
+      const nac = Math.round(vacas.length * azar(0.03, 0.09));
+      for (let i = 0; i < nac; i++) {
+        const macho = Math.random() < 0.5;
+        nueva({ categoria: macho ? 'ternero' : 'ternera', sexo: macho ? 'M' : 'H', edad: [0, 0], peso: [28, 40] }, diaDelMes(k), 'nacida');
+      }
+      // Compras ocasionales
+      const comp = Math.round(activas.length * ritmoCompra * azar(0, 2));
+      for (let i = 0; i < comp; i++) nueva(elegir(PERFILES.filter(p => p.categoria !== 'ternero' && p.categoria !== 'ternera')), diaDelMes(k), 'comprada');
+      // Ventas (sobre todo novillos y toros) y muertes (raras)
+      for (const r of activas) {
+        const p = Math.random();
+        const venta = r.categoria === 'novillo' || r.categoria === 'toro' ? ritmoVenta * 3 : ritmoVenta * 0.6;
+        if (p < venta) { r.estado = 'vendida'; r.baja = diaDelMes(k); r.motivo = 'Venta (dato de prueba)'; }
+        else if (p < venta + 0.005) { r.estado = 'muerta'; r.baja = diaDelMes(k); r.motivo = 'Muerte (dato de prueba)'; }
+      }
+    }
+    // La baja no puede ser antes del alta
+    for (const r of reses) {
+      const alta = r.ingreso || r.nacimiento;
+      if (r.baja && r.baja < alta) r.baja = alta;
+    }
+
+    for (let i = 0; i < reses.length; i += 300) {
+      const bloque = reses.slice(i, i + 300);
+      const params = [];
+      const valores = bloque.map((r, j) => {
+        const b = j * 14;
+        params.push(r.id_finca, r.arete, r.sexo, r.id_raza, iso(r.nacimiento), r.categoria, r.proposito, r.peso, r.origen,
+          r.ingreso ? iso(r.ingreso) : null, r.estado, r.baja ? iso(r.baja) : null, r.motivo, req.userId);
+        return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6}, $${b + 7}, $${b + 8}, $${b + 9}, $${b + 10}, $${b + 11}, $${b + 12}, $${b + 13}, 'Dato de prueba', $${b + 14}, $${b + 14}, true)`;
+      });
+      await query(
+        `INSERT INTO public.reses (id_finca, arete, sexo, id_raza, fecha_nacimiento, categoria, proposito, peso_actual, origen,
+           fecha_ingreso, estado, fecha_baja, motivo_baja, notas, creado_por, id_propietario, demo)
+         VALUES ${valores.join(', ')}`,
+        params
+      );
+    }
+    const activas = reses.filter(r => r.estado === 'activa').length;
+    return res.status(201).json({ message: `Se generaron ${reses.length} reses de prueba (${activas} activas hoy) con ${meses} meses de historia. Aparecen con arete DEMO-… en Mis Reses.` });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** DELETE /api/reportes/ganaderia/demo — borra las reses de prueba propias (las que no se usaron en ventas). */
+export const borrarDemoGanaderia = async (req, res, next) => {
+  try {
+    if (!(await puedeVer(req))) return res.status(403).json({ message: 'Su rol no tiene permiso para el reporte de producción.' });
+    const r = await query(
+      `DELETE FROM public.reses r
+       WHERE r.demo = true AND r.id_propietario = $1
+         AND NOT EXISTS (SELECT 1 FROM public.venta_reses vr WHERE vr.id_res = r.id_res)`,
+      [req.userId]
+    );
+    const quedan = await query('SELECT COUNT(*)::int AS n FROM public.reses WHERE demo = true AND id_propietario = $1', [req.userId]);
+    const extra = quedan.rows[0].n ? ` Quedan ${quedan.rows[0].n} que se usaron en ventas: anule esas ventas y vuelva a borrar.` : '';
+    return res.status(200).json({ message: (r.rowCount ? `Se borraron ${r.rowCount} reses de prueba.` : 'No había reses de prueba.') + extra });
   } catch (error) {
     next(error);
   }

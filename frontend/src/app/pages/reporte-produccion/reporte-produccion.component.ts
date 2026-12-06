@@ -15,7 +15,7 @@ interface ResReporte {
   id_res: number; sexo: 'M' | 'H'; categoria: string | null; proposito: string | null; origen: string; estado: string;
   id_finca: number; id_propietario: number; raza: string; peso: number | null;
   alta: string; baja: string | null; provincia: string; distrito: string; corregimiento: string;
-  kg_venta: number | null; monto_venta: number | null;
+  kg_venta: number | null; monto_venta: number | null; demo?: boolean;
 }
 interface FilaGan {
   sector: string; categoria: string; cabezas: number; hembras: number; machos: number; pesoProm: number;
@@ -627,7 +627,7 @@ export class ReporteProduccionComponent implements OnInit {
       ],
       columnas: this.columnasGan.map(c => ({ texto: c.texto, num: c.num })),
       filas: this.tablaGanVisible().map(r => this.columnasGan.map(c => this.textoCeldaGan(r, c.clave))),
-      demo: 0,
+      demo: this.reses().filter(r => r.demo).length,
       notaSerie: 'Inventario: reses activas al cierre de cada mes. La proyección sigue la tendencia lineal de los meses completos.'
     });
   }
@@ -706,7 +706,7 @@ export class ReporteProduccionComponent implements OnInit {
         ],
         columnas: this.columnas.map(c => ({ texto: c.texto, num: c.num })),
         filas: this.tablaVisible().map(r => this.columnas.map(c => this.textoCelda(r, c.clave))),
-        demo: this.registrosDemo()
+        demo: this.filas().reduce((s, f) => s + (f.demo || 0), 0)
       });
     } catch (e: any) {
       avisar(e.message || 'No se pudo generar el PDF.', 'error');
@@ -718,18 +718,26 @@ export class ReporteProduccionComponent implements OnInit {
   // ---------- Datos de prueba ----------
   generandoDemo = signal(false);
   /** Registros de prueba dentro de lo que se está viendo. */
-  registrosDemo = computed(() => this.filas().reduce((s, f) => s + (f.demo || 0), 0));
+  registrosDemo = computed(() => this.rubro() === 'ganaderia'
+    ? this.reses().filter(r => r.demo).length
+    : this.filas().reduce((s, f) => s + (f.demo || 0), 0));
 
   async generarDemo(): Promise<void> {
+    const gan = this.rubro() === 'ganaderia';
     const ok = await confirmar(
-      'Se crearán registros de producción de PRUEBA en tus propias fincas (18 meses, en cada producto activo) para ver el reporte y la proyección. No cambian la existencia y se pueden borrar con "Borrar datos de prueba".',
+      gan
+        ? 'Se creará un hato de PRUEBA en tus propias fincas: un inventario inicial y 18 meses de nacimientos, compras, ventas y muertes. Las reses aparecen en Mis Reses con arete DEMO-… y se borran con "Borrar datos de prueba".'
+        : 'Se crearán registros de producción de PRUEBA en tus propias fincas (18 meses, en cada producto activo) para ver el reporte y la proyección. No cambian la existencia y se pueden borrar con "Borrar datos de prueba".',
       { titulo: 'Generar datos de prueba', aceptar: 'Generar' }
     );
     if (!ok) return;
     await this.llamarDemo('POST');
   }
   async borrarDemo(): Promise<void> {
-    const ok = await confirmar('Se borrarán todos los registros de prueba de tus fincas. Los registros reales no se tocan.', { titulo: 'Borrar datos de prueba', aceptar: 'Borrar', peligro: true });
+    const gan = this.rubro() === 'ganaderia';
+    const ok = await confirmar(
+      gan ? 'Se borrarán las reses de prueba (arete DEMO-…) de tus fincas. Las reses reales no se tocan.' : 'Se borrarán todos los registros de prueba de tus fincas. Los registros reales no se tocan.',
+      { titulo: 'Borrar datos de prueba', aceptar: 'Borrar', peligro: true });
     if (!ok) return;
     await this.llamarDemo('DELETE');
   }
@@ -737,7 +745,8 @@ export class ReporteProduccionComponent implements OnInit {
     this.generandoDemo.set(true);
     try {
       const token = localStorage.getItem('agro_session_token');
-      const r = await fetch(`${this.api}/reportes/produccion/demo`, {
+      const ruta = this.rubro() === 'ganaderia' ? 'ganaderia' : 'produccion';
+      const r = await fetch(`${this.api}/reportes/${ruta}/demo`, {
         method: metodo,
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: metodo === 'POST' ? JSON.stringify({ meses: 18 }) : undefined

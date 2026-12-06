@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getReporteProduccion, getReporteGanaderia, generarDemoProduccion, borrarDemoProduccion } from '../controllers/reporte-produccion.controller.js';
+import { getReporteProduccion, getReporteGanaderia, generarDemoProduccion, borrarDemoProduccion, generarDemoGanaderia, borrarDemoGanaderia } from '../controllers/reporte-produccion.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -12,5 +12,7 @@ router.get('/ganaderia', getReporteGanaderia);
 // Datos de prueba: solo en las fincas propias de la sesión
 router.post('/produccion/demo', generarDemoProduccion);
 router.delete('/produccion/demo', borrarDemoProduccion);
+router.post('/ganaderia/demo', generarDemoGanaderia);
+router.delete('/ganaderia/demo', borrarDemoGanaderia);
 
 export default router;

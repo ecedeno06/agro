@@ -13,11 +13,10 @@
       <button type="button" class="rp-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
       <button type="button" class="rp-btn rp-pdf" (click)="imprimirPdf()" [disabled]="generandoPdf() || cargando() || (rubro() === 'ganaderia' ? !resesFiltradas().length : !datos().length)" title="Informe ejecutivo en PDF con los datos y gráficos de esta pantalla">🖨 {{ generandoPdf() ? 'Generando…' : 'Imprimir informe PDF' }}</button>
       <button type="button" class="rp-btn" (click)="exportar()" [disabled]="rubro() === 'ganaderia' ? !tablaGanVisible().length : !tablaVisible().length">⬇ Exportar CSV</button>
-      @if (!(rubro() === 'ganaderia')) {
-      <button type="button" class="rp-btn rp-demo" (click)="generarDemo()" [disabled]="generandoDemo()" title="Crea producción de prueba en tus fincas para ver la proyección">🧪 Generar datos de prueba</button>
+      <button type="button" class="rp-btn rp-demo" (click)="generarDemo()" [disabled]="generandoDemo()"
+              [title]="rubro() === 'ganaderia' ? 'Crea un hato de prueba en tus fincas para ver la proyección' : 'Crea producción de prueba en tus fincas para ver la proyección'">🧪 Generar datos de prueba</button>
       @if (registrosDemo()) {
         <button type="button" class="rp-btn rp-peligro" (click)="borrarDemo()" [disabled]="generandoDemo()">🗑 Borrar datos de prueba</button>
-      }
       }
     </div>
   </div>
@@ -29,8 +28,8 @@
     <button type="button" role="tab" [class.activa]="rubro() === 'ganaderia'" (click)="cambiarRubro('ganaderia')">🐄 Ganadería <small>{{ reses().length ? '' : '(sin reses)' }}</small></button>
   </div>
 
-  @if (registrosDemo() && !(rubro() === 'ganaderia')) {
-    <div class="rp-aviso-demo">🧪 Este reporte incluye {{ registrosDemo() }} registros de <strong>prueba</strong> (generados al azar). Bórralos cuando termines de revisar.</div>
+  @if (registrosDemo()) {
+    <div class="rp-aviso-demo">🧪 Este reporte incluye {{ registrosDemo() }} {{ rubro() === 'ganaderia' ? 'reses' : 'registros' }} de <strong>prueba</strong> (generados al azar{{ rubro() === 'ganaderia' ? ', arete DEMO-…' : '' }}). Bórralos cuando termines de revisar.</div>
   }
 
   <!-- Filtros -->
