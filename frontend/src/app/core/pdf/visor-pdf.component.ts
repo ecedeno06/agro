@@ -92,7 +92,8 @@ export class VisorPdfComponent {
     if (!p) return;
     const archivo = new File([p.blob], p.nombreArchivo, { type: 'application/pdf' });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-    if (nav.share && nav.canShare?.({ files: [archivo] })) {
+    // Solo en el celular: en Windows el menú del sistema no lleva a WhatsApp
+    if (this.esMovil && nav.share && nav.canShare?.({ files: [archivo] })) {
       nav.share({ files: [archivo], title: p.titulo }).catch(() => {});
       return;
     }
