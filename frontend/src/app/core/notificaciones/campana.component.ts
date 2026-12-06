@@ -69,10 +69,6 @@ const CADA_MS = 60_000;
               }
             }
           </div>
-          <footer class="campana-pie">
-            <button type="button" class="campana-link" (click)="probar()" [disabled]="probando()">📱 Enviar aviso de prueba a mis teléfonos</button>
-            @if (mensajePrueba()) { <small class="campana-prueba">{{ mensajePrueba() }}</small> }
-          </footer>
         </div>
       }
     </div>
@@ -129,10 +125,6 @@ const CADA_MS = 60_000;
     }
     .campana-hace { font-size: .72rem; color: var(--text-muted); }
     .campana-punto { flex: 0 0 .5rem; height: .5rem; margin-top: .4rem; border-radius: 999px; background: var(--brand-600); }
-    .campana-pie { padding: .65rem 1rem; border-top: 1px solid var(--border-color); display: flex; flex-direction: column; gap: .3rem; }
-    .campana-pie .campana-link { text-align: left; }
-    .campana-pie .campana-link:disabled { opacity: .6; cursor: default; text-decoration: none; }
-    .campana-prueba { font-size: .76rem; color: var(--text-muted); line-height: 1.35; }
     .campana-vacia { padding: 1.6rem 1.2rem; text-align: center; color: var(--text-muted); margin: 0; }
     .campana-vacia p { margin: .4rem 0 .2rem; color: var(--text-main); font-weight: 600; }
     .campana-vacia small { font-size: .78rem; }
@@ -149,8 +141,6 @@ export class CampanaComponent implements OnInit, OnDestroy {
   readonly cargando = signal(false);
   readonly avisos = signal<Aviso[]>([]);
   readonly noLeidas = signal(0);
-  readonly probando = signal(false);
-  readonly mensajePrueba = signal('');
   private readonly ahora = signal(Date.now());
   private temporizador: ReturnType<typeof setInterval> | null = null;
 
@@ -212,23 +202,6 @@ export class CampanaComponent implements OnInit, OnDestroy {
     this.avisos.update(l => l.map(x => x.leida_en ? x : { ...x, leida_en: marca }));
     this.noLeidas.set(0);
     await this.api('/notificaciones/leidas', 'PUT');
-  }
-
-  async probar(): Promise<void> {
-    this.probando.set(true);
-    this.mensajePrueba.set('');
-    try {
-      const token = localStorage.getItem('agro_session_token');
-      const r = await fetch(`${environment.apiUrl}/notificaciones/prueba`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
-      const d = await r.json().catch(() => ({}));
-      this.mensajePrueba.set(r.ok
-        ? `Enviado. Llegará en ${d.segundos} s a ${d.dispositivos === 1 ? 'su teléfono' : 'sus ' + d.dispositivos + ' teléfonos'}: deje la app abierta, minimícela o ciérrela para probar.`
-        : (d.message || 'No se pudo enviar el aviso de prueba.'));
-      if (r.ok) setTimeout(() => this.cargar(), (d.segundos + 3) * 1000);
-    } catch {
-      this.mensajePrueba.set('Sin conexión con el servidor.');
-    }
-    this.probando.set(false);
   }
 
   private async cargar(): Promise<void> {
