@@ -501,6 +501,12 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
   private capa?: L.LayerGroup;
   private encuadreClave = '';
   maximizado = signal(false);
+  /** Etiquetas fijas (nombre y estado) sobre cada potrero; se ocultan con el botón 🏷. */
+  etiquetas = signal(localStorage.getItem('rpo_etiquetas') !== '0');
+  alternarEtiquetas(): void {
+    this.etiquetas.set(!this.etiquetas());
+    localStorage.setItem('rpo_etiquetas', this.etiquetas() ? '1' : '0');
+  }
   potreroElegido = signal<number | null>(null);
   @ViewChild('cajaMapa') cajaMapa?: ElementRef<HTMLElement>;
   @ViewChild('mapaPotreros') set elMapa(el: ElementRef<HTMLElement> | undefined) {
@@ -520,6 +526,7 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
     effect(() => {
       const l = this.lista();
       this.potreroElegido();
+      this.etiquetas();
       const clave = l.map(p => p.id_potrero).join(',');
       const reencuadrar = clave !== this.encuadreClave;
       this.encuadreClave = clave;
@@ -533,6 +540,7 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
     const l = this.lista();
     const limites: L.LatLngTuple[] = [];
     const elegido = this.potreroElegido();
+    const fijas = this.etiquetas();
     // Contorno de las fincas con potreros a la vista
     const fincas = new Map<number, Finca>();
     for (const p of l) fincas.set(Number(p.finca.id_finca), p.finca);
@@ -549,7 +557,9 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
       const pop = this.popup(p);
       if (p.poli.length >= 3) {
         const pol = L.polygon(p.poli, { color: p.id_potrero === elegido ? '#ffffff' : color, weight: p.id_potrero === elegido ? 4 : 2, fillColor: color, fillOpacity: 0.45 })
-          .bindTooltip(`<b>${this.esc(p.nombre)}</b><br>${this.esc(ESTADOS.find(e => e.clave === p.estado)!.texto)}`, { sticky: true })
+          .bindTooltip(this.etiqueta(p), fijas
+            ? { permanent: true, direction: 'center', className: 'rpo-etiqueta', opacity: 1 }
+            : { sticky: true })
           .bindPopup(pop)
           .on('click', () => this.potreroElegido.set(p.id_potrero));
         pol.addTo(this.capa);
@@ -565,7 +575,9 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
       const html = `<b>${this.esc(ps[0].finca.nombre_finca)}</b><br><i>${ps.length} potrero(s) sin dibujo</i><br>` +
         ps.map(p => `<span style="color:${this.colorEstado(p.estado)}">●</span> ${this.esc(p.nombre)} · ${this.num(p.hectareas)} ha · ${this.esc(p.detalle)}`).join('<br>');
       L.circleMarker(c, { radius: 8 + Math.min(10, ps.length * 1.5), color: '#ffffff', weight: 2, fillColor: principal.color, fillOpacity: 0.9 })
-        .bindTooltip(`${this.esc(ps[0].finca.nombre_finca)} · ${ps.length} potrero(s)`).bindPopup(html).addTo(this.capa);
+        .bindTooltip(`<b>${this.esc(ps[0].finca.nombre_finca)}</b><span>${ps.length} potrero(s) sin dibujo</span>`,
+          fijas ? { permanent: true, direction: 'top', offset: [0, -10], className: 'rpo-etiqueta', opacity: 1 } : {})
+        .bindPopup(html).addTo(this.capa);
       limites.push(c);
     }
     // Fuentes de agua de esas fincas
@@ -578,6 +590,15 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
     }
     if (encuadrar && limites.length) this.mapa.fitBounds(L.latLngBounds(limites), { padding: [30, 30], maxZoom: 16 });
   }
+  /** Etiqueta del potrero: nombre, estado corto y ganado. */
+  private etiqueta(p: Potrero): string {
+    const e = ESTADOS.find(x => x.clave === p.estado)!;
+    const corto = p.estado === 'produccion' ? (p.tipoProduccion || 'Producción') : p.estado === 'alquiler' ? 'Alquiler'
+      : p.estado === 'descanso' ? `Descanso ${p.avance} %` : p.estado === 'listo' ? 'Listo' : 'Sin registro';
+    return `<b>${this.esc(p.nombre)}</b><span style="color:${e.color}">● ${this.esc(corto)}</span>` +
+      (p.cabezas ? `<span>🐄 ${p.cabezas} · ${this.num(p.hectareas)} ha</span>` : `<span>${this.num(p.hectareas)} ha</span>`);
+  }
+
   private popup(p: Potrero): string {
     return `<b>${this.esc(p.nombre)}</b> · ${this.esc(p.finca.nombre_finca)}<br>` +
       `${this.esc(p.pasto)} · ${this.num(p.hectareas)} ha<br>` +
@@ -732,7 +753,8 @@ export class ReportePotrerosComponent implements OnInit, OnDestroy {
         l.filter(p => p.poli.length >= 3).map(p => ({ puntos: p.poli, color: this.colorEstado(p.estado), nombre: p.nombre })),
         [...sinDibujo.values()].map(p => ({ lat: p.centro![0], lng: p.centro![1], color: this.colorEstado(p.estado), nombre: p.finca.nombre_finca })),
         this.fuentes().filter(f => f.lat != null && f.lng != null && ids.has(Number(f.id_finca))).map(f => ({ lat: f.lat!, lng: f.lng!, permanente: f.permanente })),
-        ESTADOS.filter(e => l.some(p => p.estado === e.clave)).map(e => ({ color: e.color, texto: e.texto }))
+        ESTADOS.filter(e => l.some(p => p.estado === e.clave)).map(e => ({ color: e.color, texto: e.texto })),
+        this.etiquetas()
       );
       const { verInformePotreros } = await import('../../core/pdf/reporte-potreros-pdf');
       await verInformePotreros({

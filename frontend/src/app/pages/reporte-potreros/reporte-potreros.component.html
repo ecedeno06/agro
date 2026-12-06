@@ -346,6 +346,10 @@
       <div class="rp-mapa-botones">
         <button type="button" (click)="verTodoMapa()" title="Ver todos">⤢</button>
         <button type="button" (click)="alternarMaximizado()" [title]="maximizado() ? 'Salir de pantalla completa' : 'Pantalla completa'">{{ maximizado() ? '✕' : '⛶' }}</button>
+        <button type="button" (click)="alternarEtiquetas()" [class.activo]="etiquetas()" [attr.aria-pressed]="etiquetas()"
+                [title]="etiquetas() ? 'Ocultar etiquetas de los potreros' : 'Mostrar etiquetas de los potreros'">🏷</button>
+        <button type="button" class="rpo-btn-pdf" (click)="imprimirPdf()" [disabled]="generandoPdf() || cargando() || !lista().length"
+                title="Generar el informe en PDF">{{ generandoPdf() ? 'Generando…' : '🖨 PDF' }}</button>
       </div>
     </div>
     <p class="rp-nota">

@@ -40,3 +40,18 @@
   border: 2px solid #1d4ed8; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   &.temporal { border-style: dashed; border-color: #00b894; }
 }
+
+/* Botones del mapa: etiquetas (activo) y PDF */
+.rp-mapa-botones {
+  button.activo { background: #dbeafe; border-color: #257de0; }
+  button.rpo-btn-pdf { width: auto; padding: 0 10px; font-size: 13px; font-weight: 700; background: #0f766e; color: #fff; border-color: #0f766e;
+    &:hover:not(:disabled) { filter: brightness(1.1); background: #0f766e; } &:disabled { opacity: 0.6; cursor: not-allowed; } }
+}
+/* Etiqueta fija de cada potrero */
+:host ::ng-deep .leaflet-tooltip.rpo-etiqueta {
+  display: flex; flex-direction: column; align-items: center; padding: 3px 7px; line-height: 1.25; white-space: nowrap;
+  font-size: 10.5px; color: #0f172a; background: rgba(255, 255, 255, 0.9); border: 1px solid rgba(15, 23, 42, 0.2);
+  border-radius: 6px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); pointer-events: none;
+  b { font-size: 11.5px; } span { font-weight: 600; }
+  &::before { display: none; }
+}

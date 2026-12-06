@@ -141,7 +141,7 @@ export interface FuentePng { lat: number; lng: number; permanente: boolean; }
 
 export async function mapaPotrerosPng(
   poligonos: PoligonoPng[], puntos: PuntoPng[], fuentes: FuentePng[], leyenda: { color: string; texto: string }[],
-  ancho = 1100, alto = 680
+  conEtiquetas = true, ancho = 1100, alto = 680
 ): Promise<string | null> {
   const todos: [number, number][] = [
     ...poligonos.flatMap(p => p.puntos), ...puntos.map(p => [p.lat, p.lng] as [number, number]), ...fuentes.map(f => [f.lat, f.lng] as [number, number])
@@ -191,7 +191,7 @@ export async function mapaPotrerosPng(
   // Nombres de los polígonos (si caben)
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = 'bold 11px Roboto, Arial, sans-serif';
-  for (const p of poligonos) {
+  for (const p of conEtiquetas ? poligonos : []) {
     if (p.puntos.length < 3) continue;
     const pts = p.puntos.map(q => px(q[0], q[1]));
     const w = Math.max(...pts.map(q => q[0])) - Math.min(...pts.map(q => q[0]));
