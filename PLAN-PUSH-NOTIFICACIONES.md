@@ -1,6 +1,6 @@
 # Plan: notificaciones push en AgroAzuero (adaptado de ISE)
 
-Estado: **aprobado (2026-12-06), se avanza paso a paso.** Fases 1, 2 y 3 hechas (Firebase `agronetpty` en Render; backend en `backend/src/notificaciones`; campana real en la web). Sigue la fase 4 (app 1.3 en agro-movil).
+Estado: **aprobado (2026-12-06), se avanza paso a paso.** Fases 1 a 4 hechas (Firebase `agronetpty` en Render; backend `backend/src/notificaciones`; campana web; app 1.3 en agro-movil). Sigue la fase 5 (prueba en un teléfono).
 
 **Objetivo:** cada aviso importante llega al celular en 1 o 2 segundos, con sonido, aunque la app esté cerrada. También queda en una **campana real** en la web y en la app. Al tocarlo se abre la pantalla correspondiente.
 
@@ -78,7 +78,7 @@ Sin la cuenta de servicio, el push queda apagado sin errores y la campana funcio
 | 1 ✅ | Crear el proyecto de Firebase y el Secret File en Render | Archivos listos |
 | 2 ✅ | Backend: tablas, push, campana y rutas, con los eventos de cuotas y anuncios | Pruebas de la API |
 | 3 ✅ | Campana real en la web | Se ve y navega |
-| 4 | App 1.3: push y campana | APK compilado |
+| 4 ✅ | App 1.3: push y campana | APK compilado |
 | 5 | Pruebas en un teléfono: con la app abierta, en segundo plano y cerrada | Llegan los tres casos |
 | 6 | Eventos de ventas/transferencias y ganado, más el aviso diario de cuotas por vencer | Avisos correctos |
 
