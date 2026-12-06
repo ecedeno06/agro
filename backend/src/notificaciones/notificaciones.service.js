@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { enviarPush, iniciarPush } from './push.helper.js';
+import { avisarCambio } from './tiempo-real.js';
 
 /**
  * Campana de avisos + push. Un solo punto de envío: crearNotificaciones(filas)
@@ -31,6 +32,8 @@ export async function crearNotificaciones(filas) {
        validas.map((f) => f.mensaje), validas.map((f) => f.enlace)]
     );
     enviarPush(validas);
+    // Las pestañas abiertas de la web se actualizan al instante (los teléfonos ya reciben el push visible).
+    for (const id of new Set(validas.map((f) => f.idUsuario))) avisarCambio(id);
     return validas.length;
   } catch (error) {
     console.error('[Notificaciones] No se pudieron crear:', error.message);
@@ -116,6 +119,8 @@ export async function ensureNotificaciones() {
         ultimo_uso_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS idx_dispositivos_push_usuario ON public.dispositivos_push (id_usuario)');
+    // Versión de la app (1.3.1+ la envía): solo esas reciben el push silencioso de sincronización.
+    await query('ALTER TABLE public.dispositivos_push ADD COLUMN IF NOT EXISTS app_version varchar(20)');
     // Anuncios: marca de aviso enviado. Al crearla, los anuncios existentes quedan como ya avisados.
     const col = await query(
       `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'anuncios' AND column_name = 'notificado_en'`);
@@ -170,13 +175,13 @@ export async function marcarTodas(idUsuario) {
 }
 
 /** Registra (o reasigna) el token de un teléfono. Máximo 10 por usuario: se borran los más viejos. */
-export async function registrarDispositivo(idUsuario, { token, plataforma, dispositivo }) {
+export async function registrarDispositivo(idUsuario, { token, plataforma, dispositivo, version = null }) {
   await query(
-    `INSERT INTO public.dispositivos_push (token, id_usuario, plataforma, dispositivo)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO public.dispositivos_push (token, id_usuario, plataforma, dispositivo, app_version)
+     VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (token) DO UPDATE SET id_usuario = EXCLUDED.id_usuario, plataforma = EXCLUDED.plataforma,
-       dispositivo = EXCLUDED.dispositivo, ultimo_uso_en = now()`,
-    [token, idUsuario, plataforma, dispositivo]
+       dispositivo = EXCLUDED.dispositivo, app_version = EXCLUDED.app_version, ultimo_uso_en = now()`,
+    [token, idUsuario, plataforma, dispositivo, version]
   );
   await query(
     `DELETE FROM public.dispositivos_push WHERE id_usuario = $1 AND id NOT IN (

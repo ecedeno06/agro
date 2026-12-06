@@ -65,6 +65,24 @@ async function enviar(filas) {
   return enviados;
 }
 
+/**
+ * Push silencioso (solo datos, sin aviso visible) para que la campana de la app se actualice
+ * cuando el usuario lee avisos en otro dispositivo. Solo a teléfonos con app 1.3.1 o superior
+ * (la 1.3 mostraría un aviso vacío): las que informan su versión al registrarse.
+ */
+export function enviarSincronizacion(idUsuario, noLeidas) {
+  (async () => {
+    const m = await iniciarPush();
+    if (!m) return;
+    const d = await query('SELECT token FROM public.dispositivos_push WHERE id_usuario = $1 AND app_version IS NOT NULL', [idUsuario]);
+    if (!d.rowCount) return;
+    const tokens = d.rows.map((x) => x.token);
+    const r = await m.sendEachForMulticast({ tokens, data: { accion: 'sincronizar', noLeidas: String(noLeidas) }, android: { priority: 'normal' } });
+    const malos = (r.responses ?? []).map((x, i) => (!x.success && INVALIDOS.includes(x.error?.code) ? tokens[i] : null)).filter(Boolean);
+    if (malos.length) await query('DELETE FROM public.dispositivos_push WHERE token = ANY($1::text[])', [malos]);
+  })().catch((err) => console.error('[Push] Error al sincronizar:', err.message));
+}
+
 /** En segundo plano: no demora la respuesta ni rompe nada si falla. */
 export function enviarPush(filas) {
   enviar(filas).catch((err) => console.error('[Push] Error al enviar:', err.message));

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import authMiddleware from '../middlewares/auth.middleware.js';
 import { listar, contarNoLeidas, marcarLeida, marcarTodas, registrarDispositivo, quitarDispositivo } from './notificaciones.service.js';
 import { pushActivo } from './push.helper.js';
+import { suscribir, avisarCambio } from './tiempo-real.js';
 
 const idValido = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 
@@ -19,18 +20,26 @@ notificacionesRouter.get('/', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/** GET /api/notificaciones/flujo — SSE: la campana de la web se actualiza al instante. */
+notificacionesRouter.get('/flujo', (req, res, next) => { suscribir(req, res).catch(next); });
+
 notificacionesRouter.get('/no-leidas', async (req, res, next) => {
   try { res.json({ noLeidas: await contarNoLeidas(req.userId) }); } catch (e) { next(e); }
 });
 
 notificacionesRouter.put('/leidas', async (req, res, next) => {
-  try { res.json({ marcadas: await marcarTodas(req.userId) }); } catch (e) { next(e); }
+  try {
+    const marcadas = await marcarTodas(req.userId);
+    if (marcadas) avisarCambio(req.userId, { telefonos: true });
+    res.json({ marcadas });
+  } catch (e) { next(e); }
 });
 
 notificacionesRouter.put('/:id/leida', async (req, res, next) => {
   try {
     const id = idValido(req.params.id);
     if (!id || !(await marcarLeida(req.userId, id))) return res.status(404).json({ message: 'Aviso no encontrado.' });
+    avisarCambio(req.userId, { telefonos: true });
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -49,6 +58,7 @@ dispositivosRouter.post('/', async (req, res, next) => {
       token,
       plataforma: ['android', 'ios', 'web'].includes(plataforma) ? plataforma : 'android',
       dispositivo: dispositivo ? String(dispositivo).slice(0, 120) : null,
+      version: /^\d+(\.\d+){0,3}$/.test(String(req.body?.version || '')) ? String(req.body.version) : null,
     });
     res.status(201).json({ ok: true });
   } catch (e) { next(e); }

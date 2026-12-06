@@ -18,7 +18,8 @@ const CADA_MS = 60_000;
 
 /**
  * Campana de avisos del usuario de la sesión (solo los suyos).
- * Badge de no leídas (se actualiza cada 60 s con la pestaña visible), lista desplegable,
+ * Badge de no leídas en tiempo real (flujo SSE /notificaciones/flujo; si se corta, se revisa cada 60 s),
+ * lista desplegable,
  * "Marcar todas como leídas" y, al tocar un aviso, lo marca leído y abre su pantalla.
  */
 @Component({
@@ -143,6 +144,11 @@ export class CampanaComponent implements OnInit, OnDestroy {
   readonly noLeidas = signal(0);
   private readonly ahora = signal(Date.now());
   private temporizador: ReturnType<typeof setInterval> | null = null;
+  private flujo: AbortController | null = null;
+  private flujoConectado = false;
+  private esperaReintento = 5_000;
+  private reintento: ReturnType<typeof setTimeout> | null = null;
+  private destruido = false;
 
   readonly vista = computed(() => {
     const ahora = this.ahora();
@@ -161,17 +167,66 @@ export class CampanaComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.contar();
+    this.conectarFlujo();
+    // Respaldo: si el flujo en tiempo real está cortado, se revisa cada 60 s.
     this.temporizador = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       this.ahora.set(Date.now());
+      if (this.flujoConectado) return;
       this.abierta() ? this.cargar() : this.contar();
     }, CADA_MS);
     document.addEventListener('visibilitychange', this.alVolver);
   }
 
   ngOnDestroy(): void {
+    this.destruido = true;
     if (this.temporizador) clearInterval(this.temporizador);
+    if (this.reintento) clearTimeout(this.reintento);
+    this.flujo?.abort();
     document.removeEventListener('visibilitychange', this.alVolver);
+  }
+
+  /** Flujo SSE con el token de la sesión: cada "cambio" trae el número de no leídas (aviso nuevo o leído en otro dispositivo). */
+  private async conectarFlujo(): Promise<void> {
+    if (this.destruido) return;
+    const token = localStorage.getItem('agro_session_token');
+    if (!token) return;
+    this.flujo = new AbortController();
+    try {
+      const r = await fetch(`${environment.apiUrl}/notificaciones/flujo`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' }, signal: this.flujo.signal, cache: 'no-store',
+      });
+      if (r.status === 401 || r.status === 403) return; // sesión cerrada: no se reintenta
+      if (!r.ok || !r.body) throw new Error('flujo ' + r.status);
+      this.flujoConectado = true;
+      this.esperaReintento = 5_000;
+      const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pendiente = '';
+      for (;;) {
+        const { value, done } = await lector.read();
+        if (done) break;
+        pendiente += value;
+        let fin: number;
+        while ((fin = pendiente.indexOf('\n\n')) >= 0) {
+          const bloque = pendiente.slice(0, fin);
+          pendiente = pendiente.slice(fin + 2);
+          const evento = /^event: (.+)$/m.exec(bloque)?.[1];
+          const datos = /^data: (.+)$/m.exec(bloque)?.[1];
+          if (evento === 'cambio' && datos) this.alCambiar(JSON.parse(datos));
+        }
+      }
+    } catch { /* corte de red o cierre: se reintenta */ }
+    this.flujoConectado = false;
+    if (this.destruido) return;
+    this.reintento = setTimeout(() => this.conectarFlujo(), this.esperaReintento);
+    this.esperaReintento = Math.min(this.esperaReintento * 2, 60_000);
+  }
+
+  private alCambiar(d: { noLeidas?: number }): void {
+    const antes = this.noLeidas();
+    this.noLeidas.set(d.noLeidas || 0);
+    // Con la lista abierta (o si cambió el número) se recarga para reflejar leídos y nuevos.
+    if (this.abierta() || (this.avisos().length && antes !== d.noLeidas)) this.cargar();
   }
 
   @HostListener('document:click')
