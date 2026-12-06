@@ -80,7 +80,7 @@ export const getReporteCompras = async (req, res, next) => {
             ...(fincaRes ? { id_finca: fincaRes.id_finca, nombre_finca: fincaRes.nombre_finca, region: fincaRes.region, lat: fincaRes.lat, lng: fincaRes.lng, poligono_finca: fincaRes.poligono_finca }
               : { id_finca: x.id_finca, nombre_finca: x.nombre_finca, region: x.region, lat: x.lat, lng: x.lng, poligono_finca: x.poligono_finca }),
             items: x.tipo === 'reses'
-              ? reses.map(r => ({ concepto: categoriaRes(r), descripcion: r.arete || r.nombre || `#${r.id_res}`, cantidad: 1, unidad: 'cab.', peso: r.peso, total: r.precio }))
+              ? reses.map(r => ({ concepto: categoriaRes(r), descripcion: r.arete || r.nombre || `#${r.id_res}`, cantidad: 1, unidad: 'cab.', peso: r.peso, total: r.precio, sexo: r.sexo }))
               : prods.map(r => ({ concepto: r.producto, descripcion: r.producto, cantidad: r.cantidad, unidad: r.unidad, total: r.total }))
           });
         }
@@ -108,7 +108,7 @@ export const getReporteCompras = async (req, res, next) => {
             id: `r${x.id_res}`, origen: 'ganado', fuente: 'externo', fecha: x.fecha, estado: 'activa', proveedor: 'Compra externa',
             forma_pago: 'contado', saldo: 0, fecha_vencimiento: null, total: x.precio, kg: 0, reses: 1,
             id_finca: x.id_finca, nombre_finca: x.nombre_finca, region: x.region, lat: x.lat, lng: x.lng, poligono_finca: x.poligono_finca,
-            items: [{ concepto: categoriaRes(x), descripcion: x.arete || x.nombre || `#${x.id_res}`, cantidad: 1, unidad: 'cab.', peso: null, total: x.precio }]
+            items: [{ concepto: categoriaRes(x), descripcion: x.arete || x.nombre || `#${x.id_res}`, cantidad: 1, unidad: 'cab.', peso: null, total: x.precio, sexo: x.sexo }]
           });
         }
       }

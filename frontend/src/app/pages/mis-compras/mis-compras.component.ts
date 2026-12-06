@@ -9,7 +9,7 @@ import { GRADIENTE_CALOR, agruparPorZoom, crearMapaCalor, dibujarFoco } from '..
 import { leerPoligono } from '../../core/geo/potreros-geo';
 
 type Origen = 'ganado' | 'producto' | 'insumo';
-interface Item { concepto: string; descripcion: string; cantidad: number; unidad: string | null; peso?: number | null; total: number; }
+interface Item { concepto: string; descripcion: string; cantidad: number; unidad: string | null; peso?: number | null; total: number; sexo?: 'M' | 'H' | null; }
 interface Compra {
   id: string; id_venta?: number; id_compra?: number; tiene_comprobante?: boolean; origen: Origen; fuente: 'asociado' | 'externo' | 'compartido' | 'traslado' | 'individual';
   fecha: string; estado: 'activa' | 'anulada'; proveedor: string; forma_pago: 'contado' | 'credito'; saldo: number; fecha_vencimiento: string | null;
@@ -186,6 +186,19 @@ export class MisComprasComponent implements OnInit, OnDestroy {
   private totalVisible(c: Compra): number {
     const con = this.fConcepto();
     return con ? c.items.filter(i => i.concepto === con).reduce((s, i) => s + i.total, 0) : c.total;
+  }
+
+  /** Reses de una compra agrupadas por categoría y sexo (para mostrar ♀ / ♂). */
+  gruposGanado(c: Compra): { categoria: string; sexo: 'M' | 'H' | null; n: number }[] {
+    const m = new Map<string, { categoria: string; sexo: 'M' | 'H' | null; n: number }>();
+    for (const i of c.items) {
+      const categoria = i.concepto.replace('Ganado · ', '');
+      const k = categoria + '|' + (i.sexo || '');
+      const g = m.get(k) || { categoria, sexo: i.sexo || null, n: 0 };
+      g.n += 1;
+      m.set(k, g);
+    }
+    return [...m.values()];
   }
 
   resumenItems(c: Compra): string {
