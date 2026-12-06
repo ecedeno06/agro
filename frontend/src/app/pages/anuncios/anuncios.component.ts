@@ -85,7 +85,7 @@ type Columna = { clave: string; texto: string };
             </tbody>
           </table>
         </div>
-        <p class="an-nota">Vencen solos al cumplirse los días. Cada usuario puede ocultar un anuncio para sí mismo desde la cinta.</p>
+        <p class="an-nota">Vencen solos al cumplirse los días. Solo quien lo creó, el administrador del capítulo o el superadmin pueden desactivarlo antes.</p>
       </div>
     </div>
   `,

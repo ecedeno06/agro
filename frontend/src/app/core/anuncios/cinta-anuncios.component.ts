@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { avisar, confirmar } from '../avisos/avisos';
 import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.service';
 
 /**
@@ -49,7 +50,9 @@ import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.s
           <p class="ca-modal-texto">{{ a.mensaje }}</p>
           @if (a.enlace) { <a class="ca-enlace" [href]="a.enlace" target="_blank" rel="noopener noreferrer">Abrir enlace ↗</a> }
           <div class="ca-modal-acciones">
-            <button type="button" class="ca-btn" (click)="ocultar(a)" title="Deja de verlo solo usted">✕ No mostrar más</button>
+            @if (a.puede_desactivar) {
+              <button type="button" class="ca-btn ca-peligro" (click)="desactivar(a)" title="Lo quita de la cinta de todo el capítulo">Desactivar anuncio</button>
+            }
             <button type="button" class="ca-btn ca-primario" (click)="abierto.set(null)">Cerrar</button>
           </div>
         </div>
@@ -105,6 +108,7 @@ import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.s
       padding: 0.5rem 0.9rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: none; color: var(--text-main);
       font: inherit; font-weight: 600; font-size: 0.85rem; cursor: pointer;
       &.ca-primario { background: var(--brand-600); border-color: var(--brand-600); color: #fff; }
+      &.ca-peligro { color: #dc3c3d; border-color: rgba(220, 60, 61, 0.45); }
     }
   `]
 })
@@ -119,5 +123,10 @@ export class CintaAnunciosComponent {
   hace = haceCuanto;
   fecha(iso: string): string { return iso.slice(0, 10).split('-').reverse().join('/'); }
   abrir(a: Anuncio): void { this.abierto.set(a); }
-  async ocultar(a: Anuncio): Promise<void> { this.abierto.set(null); await this.svc.ocultar(a.id); }
+  async desactivar(a: Anuncio): Promise<void> {
+    const ok = await confirmar('Dejará de verse en la cinta de todos los usuarios del capítulo.', { titulo: 'Desactivar anuncio', aceptar: 'Desactivar', peligro: true });
+    if (!ok) return;
+    this.abierto.set(null);
+    try { avisar(await this.svc.desactivar(a.id), 'exito'); } catch (e: any) { avisar(e.message, 'error'); }
+  }
 }

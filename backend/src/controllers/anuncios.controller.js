@@ -9,7 +9,7 @@ import { registrarAuditoria } from '../security/auditoria.service.js';
  *  - Cada anuncio lo ve SOLO el capítulo de quien lo creó (nadie publica fuera).
  *  - Se publica directo; vence a los X días (1-30) o lo desactiva antes el
  *    creador, el administrador del capítulo o el superadmin.
- *  - Cada usuario puede ocultarlo para sí mismo.
+ *  - Nadie más puede quitarlo de la cinta (no hay "ocultar para mí").
  */
 export const TIPOS_ANUNCIO = ['info', 'aviso', 'urgente', 'celebracion'];
 const MAX_ACTIVOS_POR_USUARIO = 2;
@@ -46,18 +46,18 @@ const SELECT_ANUNCIO = `
   LEFT JOIN public.usuarios ud ON ud."idUsuario" = a.desactivado_por
   LEFT JOIN LATERAL (SELECT descripcion FROM public.catalogo_rol WHERE LOWER(codigo) = LOWER(a.rol_codigo) LIMIT 1) cr ON true`;
 
-/** GET /api/anuncios/activos — los de la cinta: capítulo de la sesión, vigentes y no ocultados por el usuario. */
+/** GET /api/anuncios/activos — los de la cinta: capítulo de la sesión y vigentes. puede_desactivar: creador o administración. */
 export const getActivos = async (req, res, next) => {
   try {
     const r = await query(
       `${SELECT_ANUNCIO}
        WHERE a.id_capitulo IS NOT DISTINCT FROM $1 AND a.desactivado_en IS NULL AND a.inicio <= now() AND a.fin > now()
-         AND NOT EXISTS (SELECT 1 FROM public.anuncio_ocultos o WHERE o.id_anuncio = a.id AND o.id_usuario = $2)
        ORDER BY CASE a.tipo WHEN 'urgente' THEN 0 WHEN 'aviso' THEN 1 ELSE 2 END, a.inicio DESC
        LIMIT 30`,
-      [req.userCapituloId ?? null, req.userId]
+      [req.userCapituloId ?? null]
     );
-    return res.status(200).json(r.rows);
+    const moderador = esModerador(req);
+    return res.status(200).json(r.rows.map(a => ({ ...a, puede_desactivar: moderador || Number(a.creado_por) === Number(req.userId) })));
   } catch (error) { next(error); }
 };
 
@@ -137,20 +137,5 @@ export const desactivarAnuncio = async (req, res, next) => {
     await query('UPDATE public.anuncios SET desactivado_en = now(), desactivado_por = $2 WHERE id = $1', [id, req.userId]);
     auditar(req, 'ANUNCIO_DESACTIVADO', `Anuncio #${id}${esCreador ? '' : ' (moderación)'}`);
     return res.status(200).json({ message: 'Anuncio desactivado.' });
-  } catch (error) { next(error); }
-};
-
-/** POST /api/anuncios/:id/ocultar — el usuario deja de verlo (los demás lo siguen viendo). */
-export const ocultarAnuncio = async (req, res, next) => {
-  try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Anuncio no válido.' });
-    await query(
-      `INSERT INTO public.anuncio_ocultos (id_anuncio, id_usuario)
-       SELECT a.id, $2 FROM public.anuncios a WHERE a.id = $1 AND a.id_capitulo IS NOT DISTINCT FROM $3
-       ON CONFLICT DO NOTHING`,
-      [id, req.userId, req.userCapituloId ?? null]
-    );
-    return res.status(200).json({ message: 'Anuncio oculto.' });
   } catch (error) { next(error); }
 };

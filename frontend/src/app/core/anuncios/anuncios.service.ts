@@ -7,6 +7,8 @@ export interface Anuncio {
   inicio: string; fin: string; creado_en: string; desactivado_en: string | null;
   remitente: string; rol_remitente: string | null; desactivado_por_nombre: string | null;
   estado: 'activo' | 'programado' | 'vencido' | 'desactivado';
+  /** Solo en la cinta: el usuario es el creador o la administración del capítulo. */
+  puede_desactivar?: boolean;
 }
 export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; dias: number; inicio: string; }
 
@@ -31,7 +33,7 @@ export function haceCuanto(iso: string): string {
 
 /**
  * Anuncios del dashboard: los activos para la cinta (se refrescan cada 5 min)
- * y las acciones crear / desactivar / ocultar. También abre la ventana rápida
+ * y las acciones crear / desactivar. También abre la ventana rápida
  * "＋ Anunciar" de la barra superior.
  */
 @Injectable({ providedIn: 'root' })
@@ -77,10 +79,6 @@ export class AnunciosService {
     const d = await this.pedir<{ message: string }>(`/${id}/desactivar`, { method: 'POST', body: '{}' });
     this.cambio();
     return d.message;
-  }
-  async ocultar(id: number): Promise<void> {
-    this.activos.set(this.activos().filter(a => a.id !== id));
-    await this.pedir(`/${id}/ocultar`, { method: 'POST', body: '{}' }).catch(() => {});
   }
   private cambio(): void { this.version.update(v => v + 1); this.cargarActivos(); }
 }

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getActivos, getAnuncios, crearAnuncio, desactivarAnuncio, ocultarAnuncio } from '../controllers/anuncios.controller.js';
+import { getActivos, getAnuncios, crearAnuncio, desactivarAnuncio } from '../controllers/anuncios.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -11,6 +11,5 @@ router.get('/activos', getActivos);
 router.get('/', getAnuncios);
 router.post('/', crearAnuncio);
 router.post('/:id/desactivar', desactivarAnuncio);
-router.post('/:id/ocultar', ocultarAnuncio);
 
 export default router;
