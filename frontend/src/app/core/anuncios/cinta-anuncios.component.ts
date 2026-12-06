@@ -78,9 +78,9 @@ import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.s
     }
     .ca-remitente { font-weight: 700; color: var(--text-muted); font-size: 12px; }
     .ca-sep { color: var(--text-muted); }
-    /* Urgente: el texto parpadea (sin parpadeo con "reducir movimiento") */
-    .ca-item.urgente .ca-mensaje { color: #dc3c3d; font-weight: 700; animation: ca-parpadeo 1.1s ease-in-out infinite; }
-    @keyframes ca-parpadeo { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+    /* Urgente: el texto brilla (resplandor rojo que late; fijo con "reducir movimiento") */
+    .ca-item.urgente .ca-mensaje { color: #ef4444; font-weight: 700; animation: ca-brillo 1.6s ease-in-out infinite; }
+    @keyframes ca-brillo { 0%, 100% { text-shadow: 0 0 0 rgba(255, 70, 70, 0); } 50% { text-shadow: 0 0 6px rgba(255, 70, 70, 0.95), 0 0 14px rgba(255, 70, 70, 0.7), 0 0 22px rgba(255, 120, 120, 0.45); } }
     .ca-item.aviso .ca-mensaje { font-weight: 600; }
     .ca-punto { color: var(--text-muted); padding: 0 10px; }
     .ca-cuenta {

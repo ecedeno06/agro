@@ -81,8 +81,8 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from './anu
       background: var(--surface-color);
     }
     .fa-cinta-etq { height: 100%; display: flex; align-items: center; padding: 0 10px; background: var(--brand-600); color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap; }
-    .fa-item { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-main); b { color: var(--text-muted); } &.urgente { color: #dc3c3d; font-weight: 700; animation: fa-parpadeo 1.1s ease-in-out infinite; } }
-    @keyframes fa-parpadeo { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+    .fa-item { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-main); b { color: var(--text-muted); } &.urgente { color: #ef4444; font-weight: 700; animation: fa-brillo 1.6s ease-in-out infinite; } }
+    @keyframes fa-brillo { 0%, 100% { text-shadow: 0 0 0 rgba(255, 70, 70, 0); } 50% { text-shadow: 0 0 6px rgba(255, 70, 70, 0.95), 0 0 14px rgba(255, 70, 70, 0.7), 0 0 22px rgba(255, 120, 120, 0.45); } }
     @media (prefers-reduced-motion: reduce) { .fa-item.urgente { animation: none; } }
     .fa-acciones { display: flex; justify-content: flex-end; gap: 8px; }
     .fa-btn {
