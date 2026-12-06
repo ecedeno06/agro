@@ -5,6 +5,14 @@ import { tienePermisoMenu } from '../security/permisos.helper.js';
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const esAsociado = (req) => ['aso', 'asociado'].includes(String(req.userRol || '').trim().toLowerCase());
 
+/** Área (polígono) de las fincas que no tienen punto en el mapa, para ubicarlas por su centro. */
+async function poligonosSinPunto(filas) {
+  const ids = [...new Set(filas.filter(x => x.lat == null || x.lng == null).map(x => Number(x.id_finca)))];
+  if (!ids.length) return {};
+  const r = await query('SELECT id_finca, ubicacion_mapa FROM public.fincas WHERE id_finca = ANY($1::bigint[]) AND ubicacion_mapa IS NOT NULL', [ids]);
+  return Object.fromEntries(r.rows.map(x => [x.id_finca, x.ubicacion_mapa]));
+}
+
 /** ¿El rol de la sesión tiene 'ver' sobre el menú del reporte en Roles y Permisos? */
 async function puedeVer(req) {
   if (resolverScope(req).esGlobal) return true;
@@ -77,7 +85,7 @@ export const getReporteGanaderia = async (req, res, next) => {
        LIMIT 50000`,
       params
     );
-    return res.status(200).json({ desde, hasta, reses: r.rows });
+    return res.status(200).json({ desde, hasta, reses: r.rows, poligonos: await poligonosSinPunto(r.rows) });
   } catch (error) {
     next(error);
   }
@@ -362,7 +370,7 @@ export const getReporteProduccion = async (req, res, next) => {
     const capitulos = esGlobal
       ? (await query('SELECT id_capitulo, nombre_capitulo FROM public.capitulo ORDER BY nombre_capitulo')).rows
       : [];
-    return res.status(200).json({ desde, hasta, modo, filas: filas.rows, capitulos });
+    return res.status(200).json({ desde, hasta, modo, filas: filas.rows, capitulos, poligonos: await poligonosSinPunto(filas.rows) });
   } catch (error) {
     next(error);
   }

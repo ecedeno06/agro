@@ -5,6 +5,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
+import { leerPoligono } from '../../core/geo/potreros-geo';
 
 interface Fila {
   mes: string; id_finca: number; nombre_finca: string; id_propietario: number; lat: number | null; lng: number | null;
@@ -735,11 +736,11 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
       ]);
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.message || 'No se pudo cargar el reporte.');
-      this.filas.set(d.filas || []);
+      this.filas.set(this.ubicar(d.filas || [], d.poligonos));
       this.modo.set(d.modo || 'capitulo');
       if (d.capitulos?.length) this.capitulos.set(d.capitulos);
       const g = await rg.json().catch(() => ({}));
-      this.reses.set(rg.ok ? (g.reses || []) : []);
+      this.reses.set(rg.ok ? this.ubicar(g.reses || [], g.poligonos) : []);
     } catch (e: any) {
       this.error.set(e.message || 'Error de conexión');
       this.filas.set([]);
@@ -747,6 +748,21 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  /** Fincas sin punto en el mapa: se ubican en el centro de su área (como en Mis Ventas). */
+  private ubicar<T extends { id_finca: number; lat: number | null; lng: number | null }>(lista: T[], poligonos: Record<string, any> | undefined): T[] {
+    if (!poligonos) return lista;
+    const centros = new Map<number, [number, number]>();
+    for (const [id, geo] of Object.entries(poligonos)) {
+      const pol = leerPoligono(geo);
+      if (pol.length >= 3) centros.set(Number(id), [pol.reduce((a, p) => a + p[0], 0) / pol.length, pol.reduce((a, p) => a + p[1], 0) / pol.length]);
+    }
+    return lista.map(x => {
+      if (x.lat != null && x.lng != null) return x;
+      const c = centros.get(Number(x.id_finca));
+      return c ? { ...x, lat: c[0], lng: c[1] } : x;
+    });
   }
 
   exportar(): void {
