@@ -166,4 +166,3 @@ td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); color: var
 /* Sexo de la res (♀ hembra / ♂ macho): mismos colores que los gráficos de ganado, con título accesible */
 .mc-sexo { display: inline-grid; place-items: center; width: 17px; height: 17px; margin-right: 4px; border-radius: 50%; font-size: 12px; font-weight: 800; line-height: 1; vertical-align: -2px; color: #fff;
   &.h { background: #e76624; } &.m { background: #338ced; } }
-.mc-grupo { white-space: nowrap; }

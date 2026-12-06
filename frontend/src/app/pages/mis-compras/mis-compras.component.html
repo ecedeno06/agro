@@ -203,17 +203,7 @@
             <td>{{ c.fecha }}</td>
             <td><span class="mv-badge" [class.b-azul]="c.origen === 'ganado'" [class.b-teal]="c.origen !== 'ganado'">{{ origenTexto[c.origen] }}</span>
               <small class="mv-sub-linea">{{ fuenteTexto[c.fuente] }}</small></td>
-            <td class="mv-productos">
-              <ng-container *ngIf="c.origen === 'ganado'; else textoItems">
-                {{ c.reses }} res(es) ·
-                <span *ngFor="let g of gruposGanado(c); let ultimo = last" class="mc-grupo">
-                  <span class="mc-sexo" [class.h]="g.sexo === 'H'" [class.m]="g.sexo === 'M'" *ngIf="g.sexo"
-                        [title]="g.sexo === 'H' ? 'Hembra' : 'Macho'" [attr.aria-label]="g.sexo === 'H' ? 'Hembra' : 'Macho'">{{ g.sexo === 'H' ? '♀' : '♂' }}</span>{{ g.categoria }}<ng-container *ngIf="g.n > 1"> ×{{ g.n }}</ng-container><ng-container *ngIf="!ultimo">, </ng-container>
-                </span>
-                <ng-container *ngIf="c.kg"> · {{ c.kg | number }} kg</ng-container>
-              </ng-container>
-              <ng-template #textoItems>{{ resumenItems(c) }}</ng-template>
-            </td>
+            <td class="mv-productos">{{ resumenItems(c) }}</td>
             <td>{{ c.proveedor }}<small *ngIf="c.tiene_comprobante" class="mv-sub-linea">📎 comprobante adjunto</small></td>
             <td>{{ c.region }}<small *ngIf="c.nombre_finca" class="mv-sub-linea">{{ c.nombre_finca }}</small></td>
             <td><span class="mv-pago" [class.vencido]="vencida(c)" [class.pendiente]="c.saldo > 0 && !vencida(c) && c.estado === 'activa'">{{ textoPago(c) }}</span></td>
