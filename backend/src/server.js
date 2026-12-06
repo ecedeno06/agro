@@ -25,7 +25,6 @@ app.listen(PORT, async () => {
   console.log(`=========================================`);
   
   // Auto-creación / verificación del usuario superadmin al arrancar el servidor
-  await ensureIndicesSesiones();
   await ensureTablaConsentimientos();
   await ensureSuperadminExists();
   await ensureMenuCapitulos();
@@ -45,6 +44,8 @@ app.listen(PORT, async () => {
   await ensureMenuPastos();
   await ensureTablasCuotas();
   await ensureMenusCuotas();
+  // Índices de rendimiento al final (las tablas ya existen)
+  await ensureIndicesSesiones();
 
   // Verificar configuración de identidad firmada SUPERADMIN
   if (process.env.SUPERUSER_PUBLIC_KEY_PATH) {

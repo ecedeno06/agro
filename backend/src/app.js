@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import cors from 'cors';
 import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
@@ -58,6 +59,8 @@ app.set('trust proxy', true);
 app.disable('x-powered-by');
 app.use(encabezadosSeguridad);
 app.use(cors(opcionesCors()));
+// Respuestas comprimidas (gzip): los listados y reportes viajan varias veces más livianos
+app.use(compression({ threshold: 1024 }));
 // Default de Express es 100kb — insuficiente para el avatar de usuario (hasta
 // 2MB) y los íconos de menú subidos en base64.
 app.use(express.json({ limit: '5mb' }));

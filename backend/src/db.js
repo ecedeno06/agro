@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { revisarSentencia } from './security/cache-sesiones.js';
 import dotenv from 'dotenv';
 
 import path from 'path';
@@ -17,9 +18,18 @@ const pool = new Pool({
   database: process.env.DB_NAME || process.env.DB_DATABASE || 'postgres',
   password: process.env.DB_PASSWORD,
   port: parseInt(process.env.DB_PORT || '5432'),
+  // Rendimiento: conexiones reutilizadas y vivas (evita reconectar en cada petición)
+  max: parseInt(process.env.DB_POOL_MAX || '15'),
+  idleTimeoutMillis: 60000,
+  connectionTimeoutMillis: 15000,
+  keepAlive: true,
 });
 
-export const query = (text, params) => pool.query(text, params);
+// Si alguna sentencia modifica la tabla de sesiones, se vacía el caché de sesiones
+export const query = (text, params) => {
+  revisarSentencia(text);
+  return pool.query(text, params);
+};
 
 /**
  * Ejecuta un bloque de sentencias dentro de una única transacción.
@@ -41,7 +51,7 @@ export const withTransaction = async (callback) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const tx = (text, params) => client.query(text, params);
+    const tx = (text, params) => { revisarSentencia(text); return client.query(text, params); };
     const resultado = await callback(tx);
     await client.query('COMMIT');
     return resultado;

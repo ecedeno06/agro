@@ -1,17 +1,38 @@
 import { query } from '../db.js';
 import { esRolGlobal } from '../security/scope.helper.js';
 import { AVISO_VERSION } from '../security/privacidad.js';
+import { CACHE_SESION_MS, cacheSesiones } from '../security/cache-sesiones.js';
 
 /** Última limpieza de sesiones vencidas (se hace como máximo una vez por minuto). */
 let ultimaLimpiezaSesiones = 0;
 
-/** Índices para que validar la sesión en cada petición sea inmediato. */
+
+/**
+ * Índices de rendimiento: validar la sesión en cada petición y las búsquedas más
+ * frecuentes (roles por usuario y capítulo, fincas por dueño, crías por madre/padre,
+ * traslados, gastos y ventas). Cada uno por separado: si una tabla aún no existe, sigue.
+ */
+const INDICES = [
+  'CREATE INDEX IF NOT EXISTS sesiones_token_idx ON public.sesiones (token)',
+  'CREATE INDEX IF NOT EXISTS sesiones_activas_expira_idx ON public.sesiones (expira_en) WHERE activo = true',
+  'CREATE INDEX IF NOT EXISTS usuario_rol_usuario_idx ON public.usuario_rol (id_usuario)',
+  'CREATE INDEX IF NOT EXISTS usuario_rol_capitulo_idx ON public.usuario_rol (id_capitulo) WHERE activo = true',
+  'CREATE INDEX IF NOT EXISTS rol_menu_permiso_rol_idx ON public.rol_menu_permiso (rol_id)',
+  'CREATE INDEX IF NOT EXISTS fincas_propietario_idx ON public.fincas (id_propietario)',
+  'CREATE INDEX IF NOT EXISTS fincas_propietario_legal_idx ON public.fincas (id_propietario_legal)',
+  'CREATE INDEX IF NOT EXISTS finca_productos_finca_idx ON public.finca_productos (finca_id)',
+  'CREATE INDEX IF NOT EXISTS reses_madre_idx ON public.reses (id_madre)',
+  'CREATE INDEX IF NOT EXISTS reses_padre_idx ON public.reses (id_padre)',
+  'CREATE INDEX IF NOT EXISTS res_gastos_propietario_idx ON public.res_gastos (id_propietario, fecha)',
+  'CREATE INDEX IF NOT EXISTS movimiento_reses_res_idx ON public.movimiento_reses (id_res)',
+  'CREATE INDEX IF NOT EXISTS movimientos_hato_origen_idx ON public.movimientos_hato (id_finca_origen)',
+  'CREATE INDEX IF NOT EXISTS movimientos_hato_destino_idx ON public.movimientos_hato (id_finca_destino)',
+  'CREATE INDEX IF NOT EXISTS ventas_finca_idx ON public.ventas (id_finca)',
+  'CREATE INDEX IF NOT EXISTS venta_productos_fp_idx ON public.venta_productos (id_finca_producto)'
+];
 export const ensureIndicesSesiones = async () => {
-  try {
-    await query('CREATE INDEX IF NOT EXISTS sesiones_token_idx ON public.sesiones (token)');
-    await query('CREATE INDEX IF NOT EXISTS sesiones_activas_expira_idx ON public.sesiones (expira_en) WHERE activo = true');
-  } catch (error) {
-    console.error('[DB Init] ❌ No se pudieron crear los índices de sesiones:', error.message);
+  for (const sql of INDICES) {
+    try { await query(sql); } catch { /* tabla o columna aún no creada: se crea en el próximo arranque */ }
   }
 };
 
@@ -47,26 +68,38 @@ export default async function authMiddleware(req, res, next) {
       ).catch(() => {});
     }
 
-    // Consultar validez de la sesión activa (incluye el capítulo del rol activo)
-    const result = await query(
-      `SELECT s.id_usuario, s.rol_codigo, s.id_capitulo, r.idrol AS rol_id, u.debe_cambiar_password,
-              EXISTS (
-                SELECT 1 FROM public.consentimientos c
-                WHERE c.id_usuario = s.id_usuario AND c.tipo = 'privacidad'
-                  AND c.version = $2 AND c.revocado_en IS NULL
-              ) AS tiene_consentimiento
-       FROM public.sesiones s
-       JOIN public.usuarios u ON u."idUsuario" = s.id_usuario
-       LEFT JOIN public.catalogo_rol r ON r.codigo = s.rol_codigo
-       WHERE s.token = $1 AND s.activo = true AND s.expira_en > NOW()`,
-      [token, AVISO_VERSION]
-    );
-
-    if (result.rowCount === 0) {
-      return res.status(401).json({ message: 'Sesión expirada o inválida. Inicie sesión nuevamente.' });
+    // Consultar validez de la sesión activa (incluye el capítulo del rol activo).
+    // Las sesiones normales se recuerdan 15 s para no consultar la DB en cada petición
+    // (al abrir una pantalla se hacen varias); cerrar o revocar sesiones vacía el caché.
+    let sessionUser = null;
+    const enCache = cacheSesiones.get(token);
+    if (enCache && enCache.hasta > Date.now() && enCache.expira > Date.now()) {
+      sessionUser = enCache.datos;
+    } else {
+      if (enCache) cacheSesiones.delete(token);
+      const result = await query(
+        `SELECT s.id_usuario, s.rol_codigo, s.id_capitulo, r.idrol AS rol_id, u.debe_cambiar_password, s.expira_en,
+                EXISTS (
+                  SELECT 1 FROM public.consentimientos c
+                  WHERE c.id_usuario = s.id_usuario AND c.tipo = 'privacidad'
+                    AND c.version = $2 AND c.revocado_en IS NULL
+                ) AS tiene_consentimiento
+         FROM public.sesiones s
+         JOIN public.usuarios u ON u."idUsuario" = s.id_usuario
+         LEFT JOIN public.catalogo_rol r ON r.codigo = s.rol_codigo
+         WHERE s.token = $1 AND s.activo = true AND s.expira_en > NOW()`,
+        [token, AVISO_VERSION]
+      );
+      if (result.rowCount === 0) {
+        return res.status(401).json({ message: 'Sesión expirada o inválida. Inicie sesión nuevamente.' });
+      }
+      sessionUser = result.rows[0];
+      // Solo se recuerdan sesiones "normales" (no las que deben cambiar contraseña o aceptar el aviso)
+      if (sessionUser.tiene_consentimiento && !sessionUser.debe_cambiar_password) {
+        if (cacheSesiones.size > 5000) cacheSesiones.clear();
+        cacheSesiones.set(token, { datos: sessionUser, hasta: Date.now() + CACHE_SESION_MS, expira: new Date(sessionUser.expira_en).getTime() });
+      }
     }
-
-    const sessionUser = result.rows[0];
     const isChangePasswordRoute = 
       req.path === '/usuarios/cambiar-password' || 
       req.originalUrl === '/api/usuarios/cambiar-password';
