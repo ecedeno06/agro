@@ -11,7 +11,7 @@ const CONSULTAS = {
   dos_pasos: `SELECT COALESCE(two_factor_enabled, false) AS ok FROM public.usuarios WHERE "idUsuario" = $1`,
   finca: `SELECT EXISTS (SELECT 1 FROM public.fincas WHERE id_propietario = $1 OR id_propietario_legal = $1) AS ok`,
   ubicacion: `SELECT EXISTS (SELECT 1 FROM public.fincas WHERE (id_propietario = $1 OR id_propietario_legal = $1)
-                AND (poligono_finca IS NOT NULL OR mapa_latitud IS NOT NULL)) AS ok`,
+                AND (ubicacion_mapa IS NOT NULL OR mapa_latitud IS NOT NULL)) AS ok`,
   potrero: `SELECT EXISTS (SELECT 1 FROM public.potreros p JOIN public.fincas f ON f.id_finca = p.id_finca
               WHERE f.id_propietario = $1 OR f.id_propietario_legal = $1) AS ok`,
   agua: `SELECT EXISTS (SELECT 1 FROM public.finca_fuentes_hidricas a JOIN public.fincas f ON f.id_finca = a.id_finca
