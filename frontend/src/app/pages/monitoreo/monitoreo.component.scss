@@ -1,6 +1,97 @@
+/* Monitoreo: gráficos con el método dataviz.
+   Una serie → un tono (azul, slot 1). Machos/hembras → slots 1 y 2 (azul/naranja),
+   siempre con leyenda y números. Cuotas → colores de estado con ícono y texto. */
 :host {
   display: block;
   width: 100%;
+  --viz-serie: #338ced;
+  --viz-m: #338ced;
+  --viz-h: #e76624;
+  --viz-neutro: #6b7280;
+  --viz-pista: rgba(148, 163, 184, 0.12);
 }
+:host-context(.light-theme) {
+  --viz-serie: #257de0;
+  --viz-m: #257de0;
+  --viz-h: #f47230;
+  --viz-neutro: #9ca3af;
+  --viz-pista: rgba(100, 116, 139, 0.1);
+}
+
+.mo-filtros { display: flex; gap: 12px; flex-wrap: wrap; margin: 1.25rem 0 0.75rem; }
+.mo-campo {
+  display: flex; flex-direction: column; gap: 4px;
+  span { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  select { height: 36px; min-width: 200px; padding: 0 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); font-size: 0.85rem; }
+}
+
+.mo-graficos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .mo-graficos { grid-template-columns: minmax(0, 1fr); } }
+.mo-panel { padding: 14px 16px; min-width: 0; }
+.mo-titulo {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+  h2 { font-size: 15px; margin: 0; color: var(--text-main); }
+  a { color: var(--brand-600); text-decoration: none; font-weight: 600; }
+}
+.mo-sub { font-size: 12px; color: var(--text-muted); }
+.mo-link { border: none; background: none; padding: 0; color: var(--brand-600); font: inherit; font-weight: 600; cursor: pointer; }
+
+/* Barras horizontales */
+.mo-hbarras { display: flex; flex-direction: column; gap: 4px; }
+.mo-hfila {
+  display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; align-items: center; gap: 8px;
+  padding: 5px 6px; border: 1px solid transparent; border-radius: 8px; background: none; font: inherit; text-align: left; color: var(--text-main);
+  &:hover { background: rgba(148, 163, 184, 0.08); }
+  &.clic { cursor: pointer; }
+  &.activa { border-color: var(--viz-serie); }
+}
+.mo-hetiqueta { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.mo-hpista {
+  height: 12px; display: flex; gap: 2px;
+  i { display: block; height: 100%; min-width: 2px; background: var(--viz-serie); border-radius: 0 4px 4px 0; }
+  &.apilada i.m { border-radius: 0; background: var(--viz-m); }
+  &.apilada i.h { background: var(--viz-h); }
+  &.apilada i:only-child { border-radius: 0 4px 4px 0; }
+}
+.mo-hvalor {
+  font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-main); min-width: 64px; text-align: right; white-space: nowrap;
+  small { display: block; font-size: 10.5px; color: var(--text-muted); }
+}
+.mo-icono { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; color: #0b0b0b; font-size: 11px; font-weight: 800; flex-shrink: 0; }
+
+.mo-leyenda {
+  display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted);
+  i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  i.m { background: var(--viz-m); } i.h { background: var(--viz-h); margin-left: 8px; }
+}
+
+/* Tira de meses de cuotas */
+.mo-tira { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 12px; }
+.mo-mes {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 34px;
+  i { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: #0b0b0b; font-style: normal; font-size: 11px; font-weight: 800; }
+  i.futura { background: transparent !important; border: 1.5px dashed var(--viz-neutro); color: var(--text-muted); }
+  small { font-size: 9.5px; color: var(--text-muted); white-space: nowrap; }
+}
+.mo-notas { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; }
+.mo-alerta { color: #fbb315; font-weight: 700; }
+.mo-ok { color: #0aac23; font-weight: 700; }
+
+/* Pirámide de edades */
+.mo-piramide { display: flex; flex-direction: column; gap: 5px; }
+.mo-pir-cab {
+  display: grid; grid-template-columns: 1fr 120px 1fr; font-size: 11.5px; font-weight: 700; color: var(--text-muted);
+  span:first-child { text-align: right; padding-right: 6px; } span:last-child { padding-left: 6px; }
+}
+.mo-pir-fila { display: grid; grid-template-columns: 1fr 120px 1fr; align-items: center; }
+.mo-pir-lado {
+  display: flex; align-items: center; gap: 6px; height: 16px;
+  &.izq { justify-content: flex-end; }
+  i { display: block; height: 100%; min-width: 0; }
+  i.m { background: var(--viz-m); border-radius: 4px 0 0 4px; }
+  i.h { background: var(--viz-h); border-radius: 0 4px 4px 0; }
+}
+.mo-pir-num { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--text-main); min-width: 18px; text-align: center; }
+.mo-pir-edad { font-size: 11.5px; text-align: center; color: var(--text-main); }
 
 .dash-cuotas { margin-top: 1.25rem; max-width: 640px; }

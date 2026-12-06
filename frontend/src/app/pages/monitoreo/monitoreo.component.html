@@ -1,7 +1,7 @@
 <div class="page-header">
   <div>
     <h1>Monitoreo general</h1>
-    <div class="desc">Resumen de tus fincas, terreno y producción registrada</div>
+    <div class="desc">Resumen de tus fincas, terreno, ganado, producción registrada y cuotas</div>
   </div>
 </div>
 
@@ -22,9 +22,170 @@
     <div class="label">Fincas con producción activa</div>
     <div class="value">{{ loading() ? '—' : fincasConProduccion() }}</div>
   </div>
+  <div class="stat-card">
+    <div class="label">Cabezas de ganado</div>
+    <div class="value">{{ cargandoGanado() ? '—' : totalCabezas() }}</div>
+  </div>
 </div>
 
-<!-- Estado general de las cuotas (solo tesorero / superadmin) -->
+<!-- Filtros de producción -->
+<div class="mo-filtros">
+  <label class="mo-campo"><span>Período de producción</span>
+    <select [ngModel]="periodo()" (ngModelChange)="cambiarPeriodo($event)">
+      @for (p of periodos; track p.v) { <option [value]="p.v">{{ p.t }}</option> }
+    </select>
+  </label>
+  <label class="mo-campo"><span>Producto (región)</span>
+    <select [ngModel]="fProducto()" (ngModelChange)="fProducto.set($event)">
+      <option value="">Todos (valor estimado)</option>
+      @for (p of productos(); track p) { <option [value]="p">{{ p }}</option> }
+    </select>
+  </label>
+</div>
+
+<div class="mo-graficos">
+  <!-- Producción por región -->
+  <section class="glass-card mo-panel">
+    <div class="mo-titulo">
+      <h2>🗺️ Producción por región</h2>
+      <span class="mo-sub">{{ fProducto() ? fProducto() + ' · cantidad' : 'valor estimado al precio actual' }}</span>
+    </div>
+    @if (cargandoProd()) { <p class="mo-sub">Cargando…</p> }
+    @else {
+      <div class="mo-hbarras">
+        @for (b of porRegion(); track b.etiqueta) {
+          <div class="mo-hfila" [title]="b.ayuda">
+            <span class="mo-hetiqueta">{{ b.etiqueta }}</span>
+            <span class="mo-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="mo-hvalor">{{ b.texto }}</span>
+          </div>
+        }
+        @if (!porRegion().length) { <p class="mo-sub">No hay producción registrada en este período.</p> }
+      </div>
+    }
+  </section>
+
+  <!-- Producción por producto -->
+  <section class="glass-card mo-panel">
+    <div class="mo-titulo">
+      <h2>🥚 Producción por producto</h2>
+      <span class="mo-sub">{{ productoPorValor() ? 'barra = valor estimado · texto = cantidad' : 'cantidad registrada' }}</span>
+    </div>
+    @if (cargandoProd()) { <p class="mo-sub">Cargando…</p> }
+    @else {
+      <div class="mo-hbarras">
+        @for (b of porProducto(); track b.etiqueta) {
+          <button type="button" class="mo-hfila clic" [class.activa]="fProducto() === b.etiqueta" [title]="b.ayuda + ' · toque para verla por región'"
+                  (click)="fProducto.set(fProducto() === b.etiqueta ? '' : b.etiqueta)">
+            <span class="mo-hetiqueta">{{ b.etiqueta }}</span>
+            <span class="mo-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="mo-hvalor">{{ b.texto }}</span>
+          </button>
+        }
+        @if (!porProducto().length) { <p class="mo-sub">No hay producción registrada en este período.</p> }
+      </div>
+    }
+  </section>
+
+  <!-- Mis cuotas -->
+  @if (esAsociado()) {
+    <section class="glass-card mo-panel">
+      <div class="mo-titulo">
+        <h2>💳 Mis cuotas</h2>
+        <span class="mo-sub">{{ nombreCapitulo() }} · <a routerLink="/dashboard/mis-cuotas">ver detalle ›</a></span>
+      </div>
+      <div class="mo-hbarras">
+        @for (g of gruposCuota; track g.clave) {
+          <div class="mo-hfila" [title]="g.ayuda">
+            <span class="mo-hetiqueta"><b class="mo-icono" [style.background]="g.color">{{ g.icono }}</b>{{ g.texto }}</span>
+            <span class="mo-hpista"><i [style.width.%]="(resumenCuotas()[g.clave].meses / maxMesesCuota()) * 100" [style.background]="g.color"></i></span>
+            <span class="mo-hvalor">
+              {{ resumenCuotas()[g.clave].meses }} {{ resumenCuotas()[g.clave].meses === 1 ? 'mes' : 'meses' }}
+              <small>B/. {{ dinero(resumenCuotas()[g.clave].monto) }}</small>
+            </span>
+          </div>
+        }
+      </div>
+      <div class="mo-tira" aria-label="Estado de cada mes">
+        @for (m of tiraCuotas(); track m.etiqueta) {
+          <div class="mo-mes" [title]="m.ayuda">
+            <i [style.background]="m.color" [class.futura]="m.grupo === 'futura'">{{ m.icono }}</i>
+            <small>{{ m.etiqueta }}</small>
+          </div>
+        }
+      </div>
+      <div class="mo-notas">
+        @if (deudaVencida() > 0) {
+          <span class="mo-alerta">! Deuda vencida: B/. {{ dinero(deudaVencida()) }} ({{ resumenCuotas().pendiente.vencidos }} {{ resumenCuotas().pendiente.vencidos === 1 ? 'mes' : 'meses' }})</span>
+        } @else {
+          <span class="mo-ok">✓ Sin deuda vencida</span>
+        }
+        @if (proximoPago(); as p) {
+          <span class="mo-sub">Próximo pago: B/. {{ dinero(p.monto) }} · vence {{ p.vencimiento }}</span>
+        }
+      </div>
+    </section>
+  }
+
+  <!-- Ganado por región -->
+  <section class="glass-card mo-panel">
+    <div class="mo-titulo">
+      <h2>🐄 Ganado por región</h2>
+      <span class="mo-leyenda"><i class="m"></i>Machos <i class="h"></i>Hembras</span>
+    </div>
+    @if (cargandoGanado()) { <p class="mo-sub">Cargando…</p> }
+    @else {
+      <div class="mo-hbarras">
+        @for (r of ganadoPorRegion(); track r.region) {
+          <button type="button" class="mo-hfila clic" [class.activa]="fRegionGanado() === r.region"
+                  [title]="r.region + ': ' + r.M + ' machos, ' + r.H + ' hembras · toque para ver sus edades'" (click)="filtrarRegionGanado(r.region)">
+            <span class="mo-hetiqueta">{{ r.region }}</span>
+            <span class="mo-hpista apilada">
+              @if (r.M) { <i class="m" [style.width.%]="r.pctM"></i> }
+              @if (r.H) { <i class="h" [style.width.%]="r.pctH"></i> }
+            </span>
+            <span class="mo-hvalor">{{ r.total }} <small>{{ r.M }} M · {{ r.H }} H</small></span>
+          </button>
+        }
+        @if (!ganadoPorRegion().length) { <p class="mo-sub">No tienes reses activas registradas.</p> }
+      </div>
+    }
+  </section>
+
+  <!-- Rango de edades -->
+  <section class="glass-card mo-panel">
+    <div class="mo-titulo">
+      <h2>📊 Edades del ganado</h2>
+      <span class="mo-sub">
+        {{ fRegionGanado() || 'Todas las regiones' }}
+        @if (fRegionGanado()) { · <button type="button" class="mo-link" (click)="fRegionGanado.set('')">ver todas</button> }
+      </span>
+    </div>
+    @if (cargandoGanado()) { <p class="mo-sub">Cargando…</p> }
+    @else if (totalCabezas()) {
+      <div class="mo-piramide">
+        <div class="mo-pir-cab"><span>Machos · {{ totalesPiramide().M }}</span><span></span><span>Hembras · {{ totalesPiramide().H }}</span></div>
+        @for (e of piramide(); track e.clave) {
+          <div class="mo-pir-fila" [title]="e.texto + ': ' + e.M + ' machos, ' + e.H + ' hembras'">
+            <div class="mo-pir-lado izq">
+              <span class="mo-pir-num">{{ e.M || '' }}</span>
+              <i class="m" [style.width.%]="e.pctM"></i>
+            </div>
+            <span class="mo-pir-edad">{{ e.texto }}</span>
+            <div class="mo-pir-lado der">
+              <i class="h" [style.width.%]="e.pctH"></i>
+              <span class="mo-pir-num">{{ e.H || '' }}</span>
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="mo-sub">No tienes reses activas registradas.</p>
+    }
+  </section>
+</div>
+
+<!-- Estado general de las cuotas del capítulo (solo tesorero / superadmin) -->
 <div class="dash-cuotas">
   <app-cuotas-resumen></app-cuotas-resumen>
 </div>
