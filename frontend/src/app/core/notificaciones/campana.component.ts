@@ -83,6 +83,8 @@ const CADA_MS = 60_000;
     }
     .campana-btn svg { width: 1.25rem; height: 1.25rem; }
     .campana-btn:hover, .campana-btn[aria-expanded="true"] { color: var(--text-main); background: var(--surface-raised); }
+    .campana-btn:focus { outline: none; }
+    .campana-btn:focus-visible { outline: 2px solid var(--brand-600); outline-offset: 2px; }
     .campana-badge {
       position: absolute; top: .15rem; right: .1rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .3rem;
       border-radius: 999px; background: #dc2626; color: #fff; font-size: .68rem; font-weight: 700; line-height: 1.1rem;
