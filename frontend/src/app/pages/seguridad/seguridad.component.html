@@ -3,20 +3,22 @@
   <div class="page-header">
     <div>
       <h1>🔒 Seguridad y cuenta</h1>
-      <div class="desc">Tu contraseña de acceso y la verificación en dos pasos de tu cuenta.</div>
+      <div class="desc">Su contraseña de acceso y la verificación en dos pasos de su cuenta.</div>
     </div>
   </div>
 
   <!-- Pastillas de estado -->
   <div class="sg-kpis">
-    <div class="sg-kpi">
-      <span class="sg-kpi-ico">👤</span>
-      <div><small>Usuario</small><strong>{{ user()?.nombre || user()?.username || '—' }}</strong></div>
-    </div>
-    <div class="sg-kpi" [class.ok]="user()?.twoFactorEnabled" [class.warn]="!user()?.twoFactorEnabled">
+    <button type="button" class="sg-kpi sg-kpi-btn" [class.ok]="user()?.twoFactorEnabled" [class.warn]="!user()?.twoFactorEnabled" (click)="irA('sg-2fa')">
       <span class="sg-kpi-ico">{{ user()?.twoFactorEnabled ? '🔐' : '🔓' }}</span>
-      <div><small>Verificación en dos pasos</small><strong>{{ user()?.twoFactorEnabled ? 'Activada' : 'Desactivada' }}</strong></div>
-    </div>
+      <div><small>Verificación en dos pasos</small><strong>{{ user()?.twoFactorEnabled ? 'Activada' : 'Desactivada' }}</strong>
+        @if (!user()?.twoFactorEnabled) { <em>Actívela →</em> }</div>
+    </button>
+    <button type="button" class="sg-kpi sg-kpi-btn" [class.ok]="user()?.twoFactorEnabled && estado2fa().tieneFrase" [class.warn]="user()?.twoFactorEnabled && estado2fa().cargado && !estado2fa().tieneFrase" (click)="irA('sg-2fa')">
+      <span class="sg-kpi-ico">🗝️</span>
+      <div><small>Frase de recuperación</small>
+        <strong>{{ !user()?.twoFactorEnabled ? 'Se crea al activar' : (estado2fa().tieneFrase ? 'Registrada' : (estado2fa().cargado ? 'Falta registrarla' : '…')) }}</strong></div>
+    </button>
     <div class="sg-kpi">
       <span class="sg-kpi-ico">🛡️</span>
       <div><small>Política de contraseña</small><strong>Mínimo {{ politica().minLength }} caracteres</strong></div>
@@ -30,7 +32,7 @@
         <span class="sg-ico">🔑</span>
         <div>
           <h2>Contraseña</h2>
-          <p>Cámbiala cuando quieras. Usa una que no uses en otros sitios.</p>
+          <p>Cámbiela cuando quiera. Use una que no use en otros sitios.</p>
         </div>
       </header>
 
@@ -42,7 +44,7 @@
           <span>Contraseña actual</span>
           <div class="sg-input">
             <input [type]="showPasswordActual() ? 'text' : 'password'" [ngModel]="passwordActual()" (ngModelChange)="passwordActual.set($event)"
-                   name="passwordActual" placeholder="Tu contraseña actual" autocomplete="current-password" [disabled]="pwdLoading()" />
+                   name="passwordActual" placeholder="Su contraseña actual" autocomplete="current-password" [disabled]="pwdLoading()" />
             <button type="button" class="sg-ojo" (click)="toggleShowPasswordActual()" tabindex="-1">{{ showPasswordActual() ? 'Ocultar' : 'Mostrar' }}</button>
           </div>
         </label>
@@ -76,7 +78,7 @@
           <span>Confirmar nueva contraseña</span>
           <div class="sg-input" [class.error]="confirmarPassword() && !coinciden()" [class.bien]="coinciden()">
             <input [type]="showConfirmarPassword() ? 'text' : 'password'" [ngModel]="confirmarPassword()" (ngModelChange)="confirmarPassword.set($event)"
-                   name="confirmarPassword" placeholder="Repite la nueva contraseña" autocomplete="new-password" [disabled]="pwdLoading()" />
+                   name="confirmarPassword" placeholder="Repita la nueva contraseña" autocomplete="new-password" [disabled]="pwdLoading()" />
             <button type="button" class="sg-ojo" (click)="toggleShowConfirmarPassword()" tabindex="-1">{{ showConfirmarPassword() ? 'Ocultar' : 'Mostrar' }}</button>
           </div>
           @if (confirmarPassword() && !coinciden()) { <small class="sg-msg error">Las contraseñas no coinciden.</small> }
@@ -86,7 +88,7 @@
         <label class="sg-campo">
           <span>Pista para recordarla</span>
           <input class="sg-solo" type="text" [ngModel]="pista()" (ngModelChange)="pista.set($event); validarSimilitud()"
-                 name="pista" placeholder="Ej.: mi lugar favorito y un año especial" [disabled]="pwdLoading()" />
+                 name="pista" placeholder="Ej.: mi lugar favorito y un año especial (sin decir la contraseña)" [disabled]="pwdLoading()" />
           @if (nuevoPassword() && pista()) {
             <small class="sg-msg" [class.error]="similitudPorcentaje() > maxSimilitud()" [class.bien]="similitudPorcentaje() <= maxSimilitud()">
               Parecido con la contraseña: {{ similitudPorcentaje() }}%
@@ -97,8 +99,11 @@
           }
         </label>
 
-        <div class="sg-nota">ℹ️ Al cambiarla se cerrarán tus sesiones abiertas en otros equipos.</div>
+        <div class="sg-nota">ℹ️ Al cambiarla se cierran sus sesiones abiertas en otros equipos.</div>
 
+        @if ((passwordActual() || nuevoPassword()) && !canSubmitChangePassword() && !pwdLoading()) {
+          <small class="sg-falta">Para guardar: {{ faltaParaGuardar() }}</small>
+        }
         <div class="sg-acciones">
           <button type="button" class="sg-btn" (click)="limpiarPassword()" [disabled]="pwdLoading()">Limpiar</button>
           <button type="submit" class="primary-btn" [disabled]="!canSubmitChangePassword() || pwdLoading()">
@@ -109,12 +114,12 @@
     </section>
 
     <!-- ===== Verificación en dos pasos ===== -->
-    <section class="glass-card sg-card">
+    <section class="glass-card sg-card" id="sg-2fa">
       <header class="sg-card-head">
         <span class="sg-ico">🛡️</span>
         <div>
           <h2>Verificación en dos pasos</h2>
-          <p>Además de la contraseña, se pide un código de 6 dígitos de tu app de autenticación (Google Authenticator, Microsoft Authenticator, Authy…).</p>
+          <p>Además de la contraseña, al ingresar se pide un código de 6 dígitos que genera una app en su celular.</p>
         </div>
         <span class="sg-badge" [class.on]="user()?.twoFactorEnabled">{{ user()?.twoFactorEnabled ? '● Activada' : '○ Desactivada' }}</span>
       </header>
@@ -125,8 +130,8 @@
       @if (!show2faSetup() && !show2faDisable()) {
         @if (user()?.twoFactorEnabled) {
           <div class="sg-estado on">
-            <strong>Tu cuenta está protegida.</strong>
-            <span>Al iniciar sesión se te pedirá el código de tu app.</span>
+            <strong>✅ Su cuenta está protegida.</strong>
+            <span>Al iniciar sesión se le pedirá el código de su app.</span>
           </div>
           @if (estado2fa().cargado && !estado2fa().tieneFrase && !mostrarFrase()) {
             <div class="sg-estado peligro">
@@ -142,7 +147,7 @@
               <small class="sg-ayuda">No distingue mayúsculas. Anótela en un lugar seguro: se la pediremos si pierde su autenticador.</small>
               <div class="sg-paso"><b>2</b> Confirme con el código de 6 dígitos de su app</div>
               <input class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"
-                     [ngModel]="fraseCode()" (ngModelChange)="fraseCode.set($event)" (keyup.enter)="puedeGuardarFrase() && guardarFrase()" />
+                     [ngModel]="fraseCode()" (ngModelChange)="fraseCode.set(soloDigitos($event))" (keyup.enter)="puedeGuardarFrase() && guardarFrase()" />
               <div class="sg-acciones">
                 <button type="button" class="sg-btn" (click)="mostrarFrase.set(false)" [disabled]="loading2fa()">Cancelar</button>
                 <button class="primary-btn" type="button" (click)="guardarFrase()" [disabled]="!puedeGuardarFrase() || loading2fa()">
@@ -163,12 +168,14 @@
         } @else {
           <div class="sg-estado">
             <strong>Recomendado.</strong>
-            <span>Si alguien obtiene tu contraseña, no podrá entrar sin el código de tu teléfono.</span>
+            <span>Si alguien obtiene su contraseña, no podrá entrar sin el código de su celular.</span>
           </div>
-          <ol class="sg-pasos">
-            <li>Instala una app de autenticación en tu teléfono.</li>
-            <li>Escanea el código QR que te mostraremos.</li>
-            <li>Escribe el código de 6 dígitos para confirmar.</li>
+          <ol class="sg-pasos-vis">
+            <li><b>1</b><div><strong>Instale una app de autenticación</strong><span>Gratis:
+              <a href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2" target="_blank" rel="noopener noreferrer">Google Authenticator</a> o
+              <a href="https://play.google.com/store/apps/details?id=com.azure.authenticator" target="_blank" rel="noopener noreferrer">Microsoft Authenticator</a>.</span></div></li>
+            <li><b>2</b><div><strong>Escanee el código QR</strong><span>Se lo mostramos al pulsar «Activar verificación».</span></div></li>
+            <li><b>3</b><div><strong>Confirme con el código y una frase</strong><span>La frase le sirve si un día pierde el celular.</span></div></li>
           </ol>
           <div class="sg-acciones">
             <button class="primary-btn" type="button" (click)="iniciarSetup2FA()" [disabled]="loading2fa()">
@@ -180,17 +187,18 @@
 
       @if (show2faSetup()) {
         <div class="sg-flujo animate-in">
-          <div class="sg-paso"><b>1</b> Escanea este código con tu app de autenticación</div>
+          <div class="sg-paso"><b>1</b> Abra la app, toque «+» y escanee este código</div>
           <div class="sg-qr">
             @if (qrCode()) { <img [src]="qrCode()" alt="Código QR para la verificación en dos pasos" /> }
           </div>
           <div class="sg-secreto">
-            <small>¿No puedes escanear? Escribe esta clave en la app:</small>
+            <small>¿No puede escanear? Escriba esta clave en la app:</small>
             <code>{{ secretKey() }}</code>
+            <button type="button" class="sg-link" (click)="copiarClave()">{{ copiada() ? '✓ Copiada' : 'Copiar clave' }}</button>
           </div>
-          <div class="sg-paso"><b>2</b> Escribe el código de 6 dígitos que muestra la app</div>
+          <div class="sg-paso"><b>2</b> Escriba el código de 6 dígitos que muestra la app</div>
           <input class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"
-                 [ngModel]="confirmCode()" (ngModelChange)="confirmCode.set($event)" (keyup.enter)="canSubmitConfirm2fa() && activar2FA()" />
+                 [ngModel]="confirmCode()" (ngModelChange)="confirmCode.set(soloDigitos($event))" (keyup.enter)="canSubmitConfirm2fa() && activar2FA()" />
           <div class="sg-paso"><b>3</b> Escriba una frase de recuperación (distinta de su contraseña)</div>
           <input class="sg-frase" type="text" maxlength="100" autocomplete="off" placeholder="Ej.: el potrero del mango grande"
                  [ngModel]="frase()" (ngModelChange)="frase.set($event)" (keyup.enter)="canSubmitConfirm2fa() && activar2FA()" />
@@ -208,10 +216,10 @@
         <div class="sg-flujo animate-in">
           <div class="sg-estado peligro">
             <strong>¿Desactivar la verificación?</strong>
-            <span>Tu cuenta quedará protegida solo con la contraseña. Escribe el código actual de tu app para confirmar.</span>
+            <span>Su cuenta quedará protegida solo con la contraseña. Escriba el código actual de su app para confirmar.</span>
           </div>
           <input class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"
-                 [ngModel]="disableCode()" (ngModelChange)="disableCode.set($event)" (keyup.enter)="canSubmitDisable2fa() && desactivar2FA()" />
+                 [ngModel]="disableCode()" (ngModelChange)="disableCode.set(soloDigitos($event))" (keyup.enter)="canSubmitDisable2fa() && desactivar2FA()" />
           <div class="sg-acciones">
             <button type="button" class="sg-btn" (click)="cancelarFlujo2fa()" [disabled]="loading2fa()">Cancelar</button>
             <button class="sg-btn peligro lleno" type="button" (click)="desactivar2FA()" [disabled]="!canSubmitDisable2fa() || loading2fa()">

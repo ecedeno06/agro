@@ -228,6 +228,21 @@ export class SeguridadComponent implements OnInit {
     } catch { /* sin datos extra: se muestra lo básico */ }
   }
 
+  readonly copiada = signal(false);
+  soloDigitos(v: string): string { return String(v || '').replace(/\D/g, '').slice(0, 6); }
+  irA(id: string): void { document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  async copiarClave(): Promise<void> {
+    try { await navigator.clipboard.writeText(this.secretKey()); this.copiada.set(true); setTimeout(() => this.copiada.set(false), 2000); } catch { /* sin portapapeles */ }
+  }
+  /** Qué falta para poder guardar la contraseña (texto corto). */
+  faltaParaGuardar(): string {
+    const f: string[] = [];
+    if (!this.passwordActual()) f.push('escriba su contraseña actual');
+    if (!this.cumplePolitica()) f.push('cumpla los requisitos de la lista');
+    if (!this.coinciden()) f.push('repita la nueva contraseña igual');
+    return f.join(', ') || 'revise la pista (muy parecida a la contraseña)';
+  }
+
   abrirFrase(): void {
     this.error2faMsg.set('');
     this.success2faMsg.set('');
