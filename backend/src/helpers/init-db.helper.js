@@ -786,10 +786,13 @@ export const ensureVentaProductos = async () => {
   }
 };
 
-/** Menú "Mis Ventas" (reporte de ventas): mismos permisos que Mis Reses. */
+/**
+ * Menús "Mis Ventas" y "Mis Compras": muestran solo los datos propios del
+ * asociado, así que son exclusivos del rol asociado (con los permisos que ese
+ * rol tiene en Mis Reses). A cualquier otro rol se le quitan.
+ */
 export const ensureMenuVentas = async () => {
   try {
-    // Mis Ventas y Mis Compras (reportes): mismos permisos que Mis Reses
     const menuVentas = await asegurarMenu({ nombre: 'Mis Ventas', ruta: '/mis-ventas', icono: '💰', padreId: null });
     const menuCompras = await asegurarMenu({ nombre: 'Mis Compras', ruta: '/mis-compras', icono: '🛒', padreId: null });
     for (const menu of [menuVentas, menuCompras]) {
@@ -798,8 +801,15 @@ export const ensureMenuVentas = async () => {
          SELECT DISTINCT x.rol_id, $1::bigint, x.permiso_id
          FROM public.rol_menu_permiso x
          JOIN public.menus m ON m.id = x.menu_id
-         WHERE m.ruta = '/mis-reses'
-           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso y WHERE y.menu_id = $1::bigint)`,
+         JOIN public.catalogo_rol cr ON cr.idrol = x.rol_id
+         WHERE m.ruta = '/mis-reses' AND LOWER(cr.codigo) IN ('aso', 'asociado')
+           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso y WHERE y.menu_id = $1::bigint AND y.rol_id = x.rol_id AND y.permiso_id = x.permiso_id)`,
+        [menu.id]
+      );
+      await query(
+        `DELETE FROM public.rol_menu_permiso rmp
+         USING public.catalogo_rol cr
+         WHERE rmp.rol_id = cr.idrol AND rmp.menu_id = $1::bigint AND LOWER(cr.codigo) NOT IN ('aso', 'asociado')`,
         [menu.id]
       );
     }

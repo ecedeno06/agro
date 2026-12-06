@@ -1,5 +1,4 @@
 import { query } from '../db.js';
-import { resolverScope } from '../security/scope.helper.js';
 import { tienePermiso, esAsociado } from './reses.controller.js';
 
 /**
@@ -8,7 +7,7 @@ import { tienePermiso, esAsociado } from './reses.controller.js';
  *  - Ganado comprado afuera (reses registradas como "comprada" con precio de compra).
  *  - Productos comprados a otro asociado.
  *  - Insumos: gastos compartidos (alimento, vacunas, transporte...) y gastos de una res.
- * Alcance: el asociado ve lo suyo; roles de capítulo, lo de sus asociados; superadmin, todo.
+ * Alcance: solo las compras propias del asociado de la sesión (ningún otro rol ni datos ajenos).
  */
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,13 +19,10 @@ const TIPOS_GASTO = {
 const categoriaRes = (r) => `Ganado · ${CATEGORIAS[r.categoria] || (r.sexo === 'H' ? 'Hembra' : 'Macho')}`;
 
 /** Condición SQL de alcance sobre una columna de usuario (comprador / dueño). */
+/** "Mis Compras" = las compras propias: siempre filtra por el usuario de la sesión. */
 function alcance(req, params, columna) {
-  const { esGlobal, idCapitulo } = resolverScope(req);
-  if (esGlobal) return 'TRUE';
-  if (esAsociado(req)) { params.push(req.userId); return `${columna} = $${params.length}`; }
-  if (idCapitulo == null) return null;
-  params.push(idCapitulo);
-  return `${columna} IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${params.length})`;
+  params.push(req.userId);
+  return `${columna} = $${params.length}`;
 }
 
 const FINCA_COLS = `f.id_finca, f.nombre_finca, COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS region,
@@ -36,6 +32,10 @@ const FINCA_COLS = `f.id_finca, f.nombre_finca, COALESCE(NULLIF(TRIM(f.id_privin
 export const getReporteCompras = async (req, res, next) => {
   try {
     if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver compras.' });
+    // Solo con el rol de asociado y solo sus propias compras
+    if (!esAsociado(req)) {
+      return res.status(403).json({ message: 'Mis Compras es solo para asociados: muestra únicamente sus propias compras. Ingrese con su perfil de asociado.' });
+    }
     const hoy = new Date().toISOString().slice(0, 10);
     const desde = FECHA_RE.test(String(req.query.desde || '')) ? String(req.query.desde) : `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4)}`;
     const hasta = FECHA_RE.test(String(req.query.hasta || '')) ? String(req.query.hasta) : hoy;

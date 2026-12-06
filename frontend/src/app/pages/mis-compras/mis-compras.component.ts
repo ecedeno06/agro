@@ -150,6 +150,7 @@ export class MisComprasComponent implements OnInit, OnDestroy {
       if (!res.ok) throw new Error(data?.message || 'No se pudo cargar el reporte.');
       this.compras.set(data.compras || []);
     } catch (e: any) {
+      this.compras.set([]);
       this.error.set(e.message || 'Error de conexión.');
     } finally {
       this.cargando.set(false);

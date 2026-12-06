@@ -1,10 +1,9 @@
 import { query } from '../db.js';
-import { resolverScope } from '../security/scope.helper.js';
 import { tienePermiso, esAsociado } from './reses.controller.js';
 
 /**
- * Reporte "Mis Ventas": ventas como vendedor (asociado), las del capítulo
- * (roles de capítulo) o todas (superadmin), con su detalle por res o por
+ * Reporte "Mis Ventas": las ventas propias del asociado de la sesión (nunca las
+ * de otros), con su detalle por res o por
  * producto y la región (provincia) de la finca de origen.
  * El filtrado fino (producto, región, estado...) se hace en pantalla.
  */
@@ -16,20 +15,12 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const getReporteVentas = async (req, res, next) => {
   try {
     if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver ventas.' });
-    const { esGlobal, idCapitulo } = resolverScope(req);
-    const params = [];
-    let cond;
-    if (esGlobal) {
-      cond = 'TRUE';
-    } else if (esAsociado(req)) {
-      params.push(req.userId);
-      cond = `v.id_vendedor = $${params.length}`;
-    } else if (idCapitulo != null) {
-      params.push(idCapitulo);
-      cond = `v.id_vendedor IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${params.length})`;
-    } else {
-      return res.status(200).json({ ventas: [] });
+    // "Mis Ventas" = las ventas propias. Solo con el rol de asociado y nunca las de otros (ningún rol ve las ajenas aquí).
+    if (!esAsociado(req)) {
+      return res.status(403).json({ message: 'Mis Ventas es solo para asociados: muestra únicamente sus propias ventas. Ingrese con su perfil de asociado.' });
     }
+    const params = [req.userId];
+    const cond = 'v.id_vendedor = $1';
 
     const hoy = new Date().toISOString().slice(0, 10);
     const desde = FECHA_RE.test(String(req.query.desde || '')) ? String(req.query.desde) : `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4)}`;
