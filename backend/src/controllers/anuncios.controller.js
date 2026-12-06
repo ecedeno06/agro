@@ -33,7 +33,7 @@ const SELECT_ANUNCIO = `
   SELECT a.id, a.mensaje, a.tipo, a.enlace, a.creado_por,
          to_char(a.inicio AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS inicio,
          to_char(a.fin AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS fin,
-         a.creado_en, a.desactivado_en,
+         a.creado_en, a.desactivado_en, a.editado_en,
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS remitente,
          COALESCE(cr.descripcion, a.rol_codigo) AS rol_remitente,
          TRIM(CONCAT(ud.nombre, ' ', COALESCE(ud.apellidos, ''))) AS desactivado_por_nombre,
@@ -84,16 +84,24 @@ export const getAnuncios = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
+/** Valida mensaje, tipo y enlace. Devuelve { error } o { mensaje, tipo, enlace }. */
+function validarContenido(b) {
+  const mensaje = String(b.mensaje || '').replace(/\s+/g, ' ').trim();
+  if (mensaje.length < 5 || mensaje.length > 200) return { error: 'El mensaje debe tener entre 5 y 200 caracteres.' };
+  const tipo = TIPOS_ANUNCIO.includes(b.tipo) ? b.tipo : 'info';
+  const enlace = String(b.enlace || '').trim();
+  if (enlace && (!/^https?:\/\/[^\s]+$/i.test(enlace) || enlace.length > 300)) return { error: 'El enlace debe empezar con http:// o https:// (máximo 300 caracteres).' };
+  return { mensaje, tipo, enlace };
+}
+
 /** POST /api/anuncios { mensaje, tipo, enlace?, dias, inicio? } */
 export const crearAnuncio = async (req, res, next) => {
   try {
     if (!(await puede(req, 'crear'))) return res.status(403).json({ message: 'Su rol no tiene permiso para crear anuncios.' });
     const b = req.body || {};
-    const mensaje = String(b.mensaje || '').replace(/\s+/g, ' ').trim();
-    if (mensaje.length < 5 || mensaje.length > 200) return res.status(400).json({ message: 'El mensaje debe tener entre 5 y 200 caracteres.' });
-    const tipo = TIPOS_ANUNCIO.includes(b.tipo) ? b.tipo : 'info';
-    const enlace = String(b.enlace || '').trim();
-    if (enlace && (!/^https?:\/\/[^\s]+$/i.test(enlace) || enlace.length > 300)) return res.status(400).json({ message: 'El enlace debe empezar con http:// o https:// (máximo 300 caracteres).' });
+    const v = validarContenido(b);
+    if (v.error) return res.status(400).json({ message: v.error });
+    const { mensaje, tipo, enlace } = v;
     const dias = Number(b.dias);
     if (!Number.isInteger(dias) || dias < 1 || dias > 30) return res.status(400).json({ message: 'La duración debe ser de 1 a 30 días.' });
     const inicio = FECHA_RE.test(String(b.inicio || '')) ? String(b.inicio) : null;
@@ -119,6 +127,23 @@ export const crearAnuncio = async (req, res, next) => {
     auditar(req, 'ANUNCIO_CREADO', `Anuncio #${r.rows[0].id} (${tipo}, ${dias} d): ${mensaje.slice(0, 80)}`);
     const hoyPa = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
     return res.status(201).json({ message: inicio && inicio > hoyPa ? `Anuncio programado para el ${inicio.split('-').reverse().join('/')}.` : 'Anuncio publicado.', id: r.rows[0].id });
+  } catch (error) { next(error); }
+};
+
+/** PUT /api/anuncios/:id { mensaje, tipo, enlace? } — solo el creador, mientras esté activo o programado. */
+export const editarAnuncio = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Anuncio no válido.' });
+    const a = (await query('SELECT id, creado_por, mensaje, desactivado_en, fin <= now() AS vencido FROM public.anuncios WHERE id = $1', [id])).rows[0];
+    if (!a) return res.status(404).json({ message: 'El anuncio no existe.' });
+    if (Number(a.creado_por) !== Number(req.userId)) return res.status(403).json({ message: 'Solo quien creó el anuncio puede editarlo.' });
+    if (a.desactivado_en || a.vencido) return res.status(409).json({ message: 'El anuncio ya no está vigente; no se puede editar.' });
+    const v = validarContenido(req.body || {});
+    if (v.error) return res.status(400).json({ message: v.error });
+    await query('UPDATE public.anuncios SET mensaje = $2, tipo = $3, enlace = $4, editado_en = now() WHERE id = $1', [id, v.mensaje, v.tipo, v.enlace || null]);
+    auditar(req, 'ANUNCIO_EDITADO', `Anuncio #${id}. Antes: ${String(a.mensaje).slice(0, 80)} | Ahora: ${v.mensaje.slice(0, 80)}`);
+    return res.status(200).json({ message: 'Anuncio actualizado.' });
   } catch (error) { next(error); }
 };
 

@@ -4,7 +4,7 @@ import { environment } from '../../../environments/environment';
 export type TipoAnuncio = 'info' | 'aviso' | 'urgente' | 'celebracion';
 export interface Anuncio {
   id: number; mensaje: string; tipo: TipoAnuncio; enlace: string | null; creado_por: number;
-  inicio: string; fin: string; creado_en: string; desactivado_en: string | null;
+  inicio: string; fin: string; creado_en: string; desactivado_en: string | null; editado_en?: string | null;
   remitente: string; rol_remitente: string | null; desactivado_por_nombre: string | null;
   estado: 'activo' | 'programado' | 'vencido' | 'desactivado';
   /** Solo en la cinta: el usuario es el creador o la administración del capítulo. */
@@ -72,6 +72,11 @@ export class AnunciosService {
 
   async crear(a: NuevoAnuncio): Promise<string> {
     const d = await this.pedir<{ message: string }>('', { method: 'POST', body: JSON.stringify(a) });
+    this.cambio();
+    return d.message;
+  }
+  async editar(id: number, a: { mensaje: string; tipo: TipoAnuncio; enlace: string }): Promise<string> {
+    const d = await this.pedir<{ message: string }>(`/${id}`, { method: 'PUT', body: JSON.stringify(a) });
     this.cambio();
     return d.message;
   }

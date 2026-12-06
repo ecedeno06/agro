@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getActivos, getAnuncios, crearAnuncio, desactivarAnuncio } from '../controllers/anuncios.controller.js';
+import { getActivos, getAnuncios, crearAnuncio, editarAnuncio, desactivarAnuncio } from '../controllers/anuncios.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -10,6 +10,7 @@ router.get('/activos', getActivos);
 // Permisos (Roles y Permisos) y quién puede desactivar se validan en el controlador
 router.get('/', getAnuncios);
 router.post('/', crearAnuncio);
+router.put('/:id', editarAnuncio);
 router.post('/:id/desactivar', desactivarAnuncio);
 
 export default router;

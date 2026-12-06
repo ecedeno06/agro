@@ -2,7 +2,7 @@ import { Component, OnInit, computed, effect, inject, signal, untracked } from '
 import { FormsModule } from '@angular/forms';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { SessionService } from '../../core/services/session.service';
-import { Anuncio, AnunciosService, TIPOS_ANUNCIO, iconoAnuncio } from '../../core/anuncios/anuncios.service';
+import { Anuncio, AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from '../../core/anuncios/anuncios.service';
 import { FormAnuncioComponent } from '../../core/anuncios/form-anuncio.component';
 
 type Columna = { clave: string; texto: string };
@@ -65,14 +65,37 @@ type Columna = { clave: string; texto: string };
               @for (a of tabla(); track a.id) {
                 <tr [class.apagado]="a.estado === 'vencido' || a.estado === 'desactivado'">
                   <td><span class="an-estado" [class]="'an-estado ' + a.estado">{{ textoEstado(a) }}</span></td>
-                  <td class="an-mensaje">{{ icono(a.tipo) }} {{ a.mensaje }} @if (a.enlace) { <a [href]="a.enlace" target="_blank" rel="noopener noreferrer">↗</a> }</td>
-                  <td>{{ textoTipo(a) }}</td>
+                  @if (editando()?.id === a.id) {
+                    <td class="an-mensaje" colspan="2">
+                      <div class="an-editor">
+                        <textarea rows="3" maxlength="200" [ngModel]="edMensaje()" (ngModelChange)="edMensaje.set($event)" aria-label="Mensaje"></textarea>
+                        <small>{{ edMensaje().length }}/200</small>
+                        <div class="an-ed-fila">
+                          <select [ngModel]="edTipo()" (ngModelChange)="edTipo.set($event)" aria-label="Tipo">
+                            @for (t of tipos; track t.v) { <option [value]="t.v">{{ t.icono }} {{ t.t }}</option> }
+                          </select>
+                          <input type="url" maxlength="300" placeholder="Enlace (opcional) https://…" [ngModel]="edEnlace()" (ngModelChange)="edEnlace.set($event)" aria-label="Enlace" />
+                        </div>
+                        <div class="an-ed-fila an-ed-botones">
+                          <button type="button" class="an-btn" (click)="editando.set(null)">Cancelar</button>
+                          <button type="button" class="an-btn an-primario" (click)="guardarEdicion(a)" [disabled]="guardando() || edMensaje().trim().length < 5">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
+                        </div>
+                      </div>
+                    </td>
+                  } @else {
+                    <td class="an-mensaje">{{ icono(a.tipo) }} {{ a.mensaje }} @if (a.enlace) { <a [href]="a.enlace" target="_blank" rel="noopener noreferrer">↗</a> }
+                      @if (a.editado_en) { <small>(editado)</small> }</td>
+                    <td>{{ textoTipo(a) }}</td>
+                  }
                   <td>{{ a.remitente }}<small>{{ a.rol_remitente || '' }}</small></td>
                   <td>{{ fecha(a.inicio) }}</td>
                   <td>{{ fecha(a.fin) }}@if (a.desactivado_por_nombre) { <small>Desactivó: {{ a.desactivado_por_nombre }}</small> }</td>
                   <td class="an-acciones">
                     @if ((a.estado === 'activo' || a.estado === 'programado') && (a.creado_por === miId() || moderador())) {
                       <button type="button" class="an-btn an-peligro" (click)="desactivar(a)">Desactivar</button>
+                    }
+                    @if ((a.estado === 'activo' || a.estado === 'programado') && a.creado_por === miId() && editando()?.id !== a.id) {
+                      <button type="button" class="an-btn" (click)="editar(a)" title="Editar el texto, el tipo o el enlace">Editar</button>
                     }
                     @if (a.creado_por === miId() && puedeCrear()) {
                       <button type="button" class="an-btn" (click)="duplicar(a)" title="Copiar el mensaje en un anuncio nuevo">Duplicar</button>
@@ -112,7 +135,13 @@ type Columna = { clave: string; texto: string };
     .an-acciones { white-space: nowrap; display: flex; gap: 6px; }
     .an-btn { padding: 0.35rem 0.7rem; border-radius: 0.5rem; border: 1px solid var(--border-color); background: none; color: var(--text-main);
       font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
-      &.an-peligro { color: #dc3c3d; border-color: rgba(220, 60, 61, 0.4); } }
+      &.an-peligro { color: #dc3c3d; border-color: rgba(220, 60, 61, 0.4); }
+      &.an-primario { background: var(--brand-600); border-color: var(--brand-600); color: #fff; } &:disabled { opacity: 0.55; cursor: not-allowed; } }
+    .an-editor { display: flex; flex-direction: column; gap: 6px; min-width: 320px;
+      textarea, select, input { padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid var(--brand-600); background: var(--surface-raised); color: var(--text-main); font: inherit; font-size: 13px; }
+      textarea { resize: vertical; } small { text-align: right; } }
+    .an-ed-fila { display: flex; gap: 6px; select { flex: none; } input { flex: 1; min-width: 0; } }
+    .an-ed-botones { justify-content: flex-end; }
     .an-vacio { text-align: center; color: var(--text-muted) !important; padding: 1.5rem !important; }
     .an-nota { font-size: 12px; color: var(--text-muted); margin: 8px 0 0; }
     .an-aviso { padding: 10px 12px; border-radius: 10px; background: rgba(251, 179, 21, 0.1); border: 1px dashed rgba(251, 179, 21, 0.6); color: var(--text-main); }
@@ -138,6 +167,27 @@ export class AnunciosComponent implements OnInit {
   miId = signal(0);
   vigentesMios = computed(() => this.anuncios().filter(a => a.creado_por === this.miId() && (a.estado === 'activo' || a.estado === 'programado')).length);
   icono = iconoAnuncio;
+  readonly tipos = TIPOS_ANUNCIO;
+  // Edición en la fila (solo el creador, anuncios vigentes)
+  editando = signal<Anuncio | null>(null);
+  edMensaje = signal('');
+  edTipo = signal<TipoAnuncio>('info');
+  edEnlace = signal('');
+  guardando = signal(false);
+  editar(a: Anuncio): void {
+    this.editando.set(a); this.edMensaje.set(a.mensaje); this.edTipo.set(a.tipo); this.edEnlace.set(a.enlace || '');
+  }
+  async guardarEdicion(a: Anuncio): Promise<void> {
+    this.guardando.set(true);
+    try {
+      avisar(await this.svc.editar(a.id, { mensaje: this.edMensaje().trim(), tipo: this.edTipo(), enlace: this.edEnlace().trim() }), 'exito');
+      this.editando.set(null);
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo guardar.', 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
 
   tabla = computed(() => {
     const f = this.filtros();

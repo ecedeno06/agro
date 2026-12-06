@@ -911,6 +911,7 @@ export const ensureAnuncios = async () => {
       )`);
     await query('CREATE INDEX IF NOT EXISTS anuncios_capitulo_vigentes_idx ON public.anuncios (id_capitulo, fin) WHERE desactivado_en IS NULL');
     await query('CREATE INDEX IF NOT EXISTS anuncios_creado_por_idx ON public.anuncios (creado_por, creado_en DESC)');
+    await query('ALTER TABLE public.anuncios ADD COLUMN IF NOT EXISTS editado_en timestamptz');
     await query(`
       CREATE TABLE IF NOT EXISTS public.anuncio_ocultos (
         id_anuncio bigint NOT NULL REFERENCES public.anuncios(id) ON DELETE CASCADE,
