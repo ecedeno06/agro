@@ -6,6 +6,8 @@ export interface Anuncio {
   id: number; mensaje: string; tipo: TipoAnuncio; enlace: string | null; creado_por: number;
   inicio: string; fin: string; creado_en: string; desactivado_en: string | null; editado_en?: string | null;
   remitente: string; rol_remitente: string | null; desactivado_por_nombre: string | null;
+  /** Teléfono del remitente si tiene WhatsApp (no viene en los anuncios propios de la cinta). */
+  whatsapp_remitente?: string | null;
   estado: 'activo' | 'programado' | 'vencido' | 'desactivado';
   /** Solo en la cinta: el usuario es el creador o la administración del capítulo. */
   puede_desactivar?: boolean;

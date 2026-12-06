@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { avisar, confirmar } from '../avisos/avisos';
 import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.service';
+import { enlaceWhatsapp } from './whatsapp';
 
 /**
  * Cinta de anuncios bajo la barra superior: los anuncios activos del capítulo
@@ -36,6 +37,10 @@ import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.s
                             title="Su anuncio: toque para desactivarlo"><ng-container [ngTemplateOutlet]="contenido"></ng-container></button>
                   } @else {
                     <span [class]="'ca-item ' + a.tipo"><ng-container [ngTemplateOutlet]="contenido"></ng-container></span>
+                  }
+                  @if (wa(a); as url) {
+                    <a class="ca-wa" [href]="url" target="_blank" rel="noopener noreferrer" [attr.tabindex]="vuelta === 1 ? -1 : 0"
+                       [title]="'Escribir a ' + a.remitente + ' por WhatsApp'" [attr.aria-label]="'Escribir a ' + a.remitente + ' por WhatsApp'"><svg width="15" height="15" viewBox="0 0 24 24" fill="#25d366" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.85 9.85 0 0 0 12.04 2Zm5.8 14.13c-.24.68-1.42 1.3-1.950 1.34-.5.05-.97.23-3.27-.68-2.76-1.090-4.5-3.91-4.64-4.09-.13-.18-1.1-1.47-1.1-2.8 0-1.33.7-1.99.95-2.26.24-.27.53-.34.71-.34h.51c.16 0 .38-.06.6.46.23.54.77 1.87.84 2 .07.14.11.3.02.48-.09.18-.14.29-.27.45-.14.16-.29.35-.41.47-.14.14-.28.28-.12.55.16.27.7 1.16 1.51 1.88 1.04.93 1.91 1.21 2.18 1.35.27.14.43.11.59-.07.16-.18.68-.79.86-1.070.18-.27.36-.23.6-.14.25.09 1.57.74 1.84.88.27.14.45.2.52.32.07.11.07.66-.17 1.33Z"/></svg></a>
                   }
                   @if (a.enlace) {
                     <a class="ca-link" [href]="a.enlace" target="_blank" rel="noopener noreferrer" [attr.tabindex]="vuelta === 1 ? -1 : 0" title="Abrir enlace">↗</a>
@@ -93,6 +98,7 @@ import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.s
       &.ca-accion { cursor: pointer; &:hover, &:focus-visible { background: rgba(148, 163, 184, 0.12); } }
     }
     .ca-link { color: var(--brand-600); font-weight: 800; text-decoration: none; padding: 2px 4px; }
+    .ca-wa { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(37, 211, 102, 0.14); margin-left: 2px; &:hover { background: rgba(37, 211, 102, 0.3); } }
     .ca-remitente { font-weight: 700; color: var(--text-muted); font-size: 12px; }
     .ca-sep { color: var(--text-muted); }
     /* Urgente: el texto brilla (resplandor rojo que late; fijo con "reducir movimiento") */
@@ -137,6 +143,9 @@ export class CintaAnunciosComponent {
   hace = haceCuanto;
   fecha(iso: string): string { return iso.slice(0, 10).split('-').reverse().join('/'); }
   abrir(a: Anuncio): void { this.abierto.set(a); }
+  wa(a: Anuncio): string | null {
+    return enlaceWhatsapp(a.whatsapp_remitente, `Hola ${a.remitente || ''}, te escribo por tu anuncio en AgroAzuero: "${a.mensaje.slice(0, 80)}${a.mensaje.length > 80 ? '…' : ''}"`);
+  }
   async desactivar(a: Anuncio): Promise<void> {
     const ok = await confirmar('Dejará de verse en la cinta de todos los usuarios del capítulo.', { titulo: 'Desactivar anuncio', aceptar: 'Desactivar', peligro: true });
     if (!ok) return;

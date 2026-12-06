@@ -36,6 +36,7 @@ const SELECT_ANUNCIO = `
          a.creado_en, a.desactivado_en, a.editado_en,
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS remitente,
          COALESCE(cr.descripcion, a.rol_codigo) AS rol_remitente,
+         CASE WHEN u.telefono_whatsapp THEN NULLIF(TRIM(u.telefono), '') END AS whatsapp_remitente,
          TRIM(CONCAT(ud.nombre, ' ', COALESCE(ud.apellidos, ''))) AS desactivado_por_nombre,
          CASE WHEN a.desactivado_en IS NOT NULL THEN 'desactivado'
               WHEN a.fin <= now() THEN 'vencido'
@@ -57,7 +58,10 @@ export const getActivos = async (req, res, next) => {
       [req.userCapituloId ?? null]
     );
     const moderador = esModerador(req);
-    return res.status(200).json(r.rows.map(a => ({ ...a, puede_desactivar: moderador || Number(a.creado_por) === Number(req.userId) })));
+    return res.status(200).json(r.rows.map(a => {
+      const mio = Number(a.creado_por) === Number(req.userId);
+      return { ...a, puede_desactivar: moderador || mio, whatsapp_remitente: mio ? null : a.whatsapp_remitente };
+    }));
   } catch (error) { next(error); }
 };
 

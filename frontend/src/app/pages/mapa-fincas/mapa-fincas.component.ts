@@ -1179,7 +1179,7 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /** Enlace de chat de WhatsApp con el dueño (null si no tiene celular con WhatsApp). */
   enlaceWhatsapp(f: FincaMapa): string | null {
-    let d = String(f.whatsapp_propietario || '').replace(/D/g, '');
+    let d = String(f.whatsapp_propietario || '').replace(/\D/g, '');
     if (!d) return null;
     if (d.length <= 8) d = '507' + d; // número local de Panamá
     const texto = `Hola ${f.nombre_propietario || ''}, te escribo por la finca ${f.nombre_finca} (AgroAzuero).`;

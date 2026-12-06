@@ -4,6 +4,7 @@ import { avisar, confirmar } from '../../core/avisos/avisos';
 import { SessionService } from '../../core/services/session.service';
 import { Anuncio, AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from '../../core/anuncios/anuncios.service';
 import { FormAnuncioComponent } from '../../core/anuncios/form-anuncio.component';
+import { enlaceWhatsapp } from '../../core/anuncios/whatsapp';
 
 type Columna = { clave: string; texto: string };
 
@@ -87,7 +88,11 @@ type Columna = { clave: string; texto: string };
                       @if (a.editado_en) { <small>(editado)</small> }</td>
                     <td>{{ textoTipo(a) }}</td>
                   }
-                  <td>{{ a.remitente }}<small>{{ a.rol_remitente || '' }}</small></td>
+                  <td>{{ a.remitente }}
+                    @if (a.creado_por !== miId() && wa(a); as url) {
+                      <a class="an-wa" [href]="url" target="_blank" rel="noopener noreferrer" [title]="'Escribir a ' + a.remitente + ' por WhatsApp'" [attr.aria-label]="'Escribir a ' + a.remitente + ' por WhatsApp'"><svg width="15" height="15" viewBox="0 0 24 24" fill="#25d366" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.85 9.85 0 0 0 12.04 2Zm5.8 14.13c-.24.68-1.42 1.3-1.950 1.34-.5.05-.97.23-3.27-.68-2.76-1.090-4.5-3.91-4.64-4.09-.13-.18-1.1-1.47-1.1-2.8 0-1.33.7-1.99.95-2.26.24-.27.53-.34.71-.34h.51c.16 0 .38-.06.6.46.23.54.77 1.87.84 2 .07.14.11.3.02.48-.09.18-.14.29-.27.45-.14.16-.29.35-.41.47-.14.14-.28.28-.12.55.16.27.7 1.16 1.51 1.88 1.04.93 1.91 1.21 2.18 1.35.27.14.43.11.59-.07.16-.18.68-.79.86-1.070.18-.27.36-.23.6-.14.25.09 1.57.74 1.84.88.27.14.45.2.52.32.07.11.07.66-.17 1.33Z"/></svg></a>
+                    }
+                    <small>{{ a.rol_remitente || '' }}</small></td>
                   <td>{{ fecha(a.inicio) }}</td>
                   <td>{{ fecha(a.fin) }}@if (a.desactivado_por_nombre) { <small>Desactivó: {{ a.desactivado_por_nombre }}</small> }</td>
                   <td class="an-acciones">
@@ -142,6 +147,7 @@ type Columna = { clave: string; texto: string };
       textarea { resize: vertical; } small { text-align: right; } }
     .an-ed-fila { display: flex; gap: 6px; select { flex: none; } input { flex: 1; min-width: 0; } }
     .an-ed-botones { justify-content: flex-end; }
+    .an-wa { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 4px; vertical-align: middle; border-radius: 50%; background: rgba(37, 211, 102, 0.14); &:hover { background: rgba(37, 211, 102, 0.3); } }
     .an-vacio { text-align: center; color: var(--text-muted) !important; padding: 1.5rem !important; }
     .an-nota { font-size: 12px; color: var(--text-muted); margin: 8px 0 0; }
     .an-aviso { padding: 10px 12px; border-radius: 10px; background: rgba(251, 179, 21, 0.1); border: 1px dashed rgba(251, 179, 21, 0.6); color: var(--text-main); }
@@ -229,6 +235,7 @@ export class AnunciosComponent implements OnInit {
     this.svc.borrador.set({ mensaje: a.mensaje, tipo: a.tipo, enlace: a.enlace || '' });
     this.svc.formularioAbierto.set(true);
   }
+  wa(a: Anuncio): string | null { return enlaceWhatsapp(a.whatsapp_remitente, `Hola ${a.remitente || ''}, te escribo por tu anuncio en AgroAzuero: "${a.mensaje.slice(0, 80)}"`); }
   filtrar(k: string, v: string): void { this.filtros.set({ ...this.filtros(), [k]: v }); }
   textoEstado(a: Anuncio): string { return { activo: 'Activo', programado: 'Programado', vencido: 'Vencido', desactivado: 'Desactivado' }[a.estado]; }
   textoTipo(a: Anuncio): string { return TIPOS_ANUNCIO.find(t => t.v === a.tipo)?.t || a.tipo; }
