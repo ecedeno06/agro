@@ -22,6 +22,7 @@ router.get('/session-config', authController.getSessionConfig);
 router.post('/2fa/setup', authMiddleware, authController.setup2FA);
 router.post('/2fa/enable', authMiddleware, limite2FA, authController.enable2FA);
 router.post('/2fa/disable', authMiddleware, limite2FA, authController.disable2FA);
+router.post('/2fa/frase', authMiddleware, limite2FA, authController.guardarFrase2FA);
 router.post('/2fa/verify-login', limite2FAIp, limite2FA, authController.verifyLogin2FA);
 
 export default router;

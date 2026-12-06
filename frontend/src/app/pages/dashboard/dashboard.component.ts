@@ -142,6 +142,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.showUserMenu.set(false);
   }
 
+  /** Seguridad y cuenta (contraseña y 2FA): disponible para todos desde el menú del avatar. */
+  irASeguridad(): void {
+    this.showUserMenu.set(false);
+    this.router.navigate(['/dashboard/seguridad']);
+  }
+
   logout(): void {
     this.showUserMenu.set(false);
     this.sessionService.cerrarSesion('logout_usuario');

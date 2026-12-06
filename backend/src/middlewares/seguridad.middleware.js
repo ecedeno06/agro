@@ -101,7 +101,7 @@ export const limiteLoginIp = limitarIntentos({
 /** Código de doble factor: por usuario y por IP. */
 export const limite2FA = limitarIntentos({
   ventanaMs: QUINCE_MIN, max: 8,
-  clave: (req) => `2fa:${req.body?.idUsuario ?? req.body?.id_usuario ?? req.ip}`,
+  clave: (req) => `2fa:${req.userId ?? req.body?.idUsuario ?? req.body?.id_usuario ?? req.ip}`,
   mensaje: 'Demasiados intentos de código de verificación.'
 });
 export const limite2FAIp = limitarIntentos({

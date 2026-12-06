@@ -128,9 +128,38 @@
             <strong>Tu cuenta está protegida.</strong>
             <span>Al iniciar sesión se te pedirá el código de tu app.</span>
           </div>
-          <div class="sg-acciones">
-            <button class="sg-btn peligro" type="button" (click)="iniciarDesactivacion2FA()">Desactivar</button>
-          </div>
+          @if (estado2fa().cargado && !estado2fa().tieneFrase && !mostrarFrase()) {
+            <div class="sg-estado peligro">
+              <strong>Falta su frase de recuperación.</strong>
+              <span>Si pierde el teléfono, la frase le permite recuperar el acceso por correo. Mientras no la tenga, solo un administrador puede reiniciar su verificación.</span>
+            </div>
+          }
+          @if (mostrarFrase()) {
+            <div class="sg-flujo animate-in">
+              <div class="sg-paso"><b>1</b> Escriba una frase de recuperación (distinta de su contraseña)</div>
+              <input class="sg-frase" type="text" maxlength="100" autocomplete="off" placeholder="Ej.: el potrero del mango grande"
+                     [ngModel]="frase()" (ngModelChange)="frase.set($event)" />
+              <small class="sg-ayuda">No distingue mayúsculas. Anótela en un lugar seguro: se la pediremos si pierde su autenticador.</small>
+              <div class="sg-paso"><b>2</b> Confirme con el código de 6 dígitos de su app</div>
+              <input class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"
+                     [ngModel]="fraseCode()" (ngModelChange)="fraseCode.set($event)" (keyup.enter)="puedeGuardarFrase() && guardarFrase()" />
+              <div class="sg-acciones">
+                <button type="button" class="sg-btn" (click)="mostrarFrase.set(false)" [disabled]="loading2fa()">Cancelar</button>
+                <button class="primary-btn" type="button" (click)="guardarFrase()" [disabled]="!puedeGuardarFrase() || loading2fa()">
+                  {{ loading2fa() ? 'Guardando…' : 'Guardar frase' }}
+                </button>
+              </div>
+            </div>
+          } @else {
+            <div class="sg-acciones">
+              <button class="sg-btn" type="button" (click)="abrirFrase()">{{ estado2fa().tieneFrase ? 'Cambiar frase de recuperación' : 'Registrar frase de recuperación' }}</button>
+              @if (estado2fa().exige) {
+                <span class="sg-ayuda">🔒 Obligatoria para su rol o su cuenta: no se puede desactivar.</span>
+              } @else {
+                <button class="sg-btn peligro" type="button" (click)="iniciarDesactivacion2FA()">Desactivar</button>
+              }
+            </div>
+          }
         } @else {
           <div class="sg-estado">
             <strong>Recomendado.</strong>
@@ -162,6 +191,10 @@
           <div class="sg-paso"><b>2</b> Escribe el código de 6 dígitos que muestra la app</div>
           <input class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"
                  [ngModel]="confirmCode()" (ngModelChange)="confirmCode.set($event)" (keyup.enter)="canSubmitConfirm2fa() && activar2FA()" />
+          <div class="sg-paso"><b>3</b> Escriba una frase de recuperación (distinta de su contraseña)</div>
+          <input class="sg-frase" type="text" maxlength="100" autocomplete="off" placeholder="Ej.: el potrero del mango grande"
+                 [ngModel]="frase()" (ngModelChange)="frase.set($event)" (keyup.enter)="canSubmitConfirm2fa() && activar2FA()" />
+          <small class="sg-ayuda">Si pierde el teléfono, con esta frase recupera el acceso por correo. No distingue mayúsculas; anótela en un lugar seguro.</small>
           <div class="sg-acciones">
             <button type="button" class="sg-btn" (click)="cancelarFlujo2fa()" [disabled]="loading2fa()">Cancelar</button>
             <button class="primary-btn" type="button" (click)="activar2FA()" [disabled]="!canSubmitConfirm2fa() || loading2fa()">

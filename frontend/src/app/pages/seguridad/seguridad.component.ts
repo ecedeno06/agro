@@ -20,6 +20,7 @@ export class SeguridadComponent implements OnInit {
   readonly activeSeguridadTab = signal<'password' | 'two-factor'>('password');
 
   async ngOnInit(): Promise<void> {
+    this.cargarEstado2fa();
     try {
       const response = await fetch(`${this.apiBaseUrl}/auth/session-config`);
       if (response.ok) {
@@ -208,7 +209,55 @@ export class SeguridadComponent implements OnInit {
   readonly success2faMsg = signal('');
   readonly loading2fa = signal(false);
 
-  readonly canSubmitConfirm2fa = computed(() => /^\d{6}$/.test(this.confirmCode().trim()));
+  /** Frase de recuperación (al activar o al registrarla después). */
+  readonly frase = signal('');
+  readonly fraseCode = signal('');
+  readonly mostrarFrase = signal(false);
+  /** Datos del 2FA que no trae la sesión guardada: frase registrada y si es obligatorio. */
+  readonly estado2fa = signal<{ cargado: boolean; tieneFrase: boolean; exige: boolean }>({ cargado: false, tieneFrase: false, exige: false });
+  private readonly fraseValida = computed(() => this.frase().trim().length >= 4);
+  readonly puedeGuardarFrase = computed(() => this.fraseValida() && /^\d{6}$/.test(this.fraseCode().trim()));
+  readonly canSubmitConfirm2fa = computed(() => /^\d{6}$/.test(this.confirmCode().trim()) && this.fraseValida());
+
+  async cargarEstado2fa(): Promise<void> {
+    try {
+      const r = await fetch(`${this.apiBaseUrl}/auth/me`, { headers: this.headersSesion() });
+      if (!r.ok) return;
+      const u = (await r.json()).usuario || {};
+      this.estado2fa.set({ cargado: true, tieneFrase: !!u.tieneFrase2FA, exige: !!u.exige2FA });
+    } catch { /* sin datos extra: se muestra lo básico */ }
+  }
+
+  abrirFrase(): void {
+    this.error2faMsg.set('');
+    this.success2faMsg.set('');
+    this.frase.set('');
+    this.fraseCode.set('');
+    this.mostrarFrase.set(true);
+  }
+
+  async guardarFrase(): Promise<void> {
+    if (!this.puedeGuardarFrase() || this.loading2fa()) return;
+    this.loading2fa.set(true);
+    this.error2faMsg.set('');
+    this.success2faMsg.set('');
+    try {
+      const r = await fetch(`${this.apiBaseUrl}/auth/2fa/frase`, {
+        method: 'POST', headers: this.headersSesion(), body: JSON.stringify({ code: this.fraseCode().trim(), frase: this.frase() })
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.message || 'No se pudo guardar la frase.');
+      this.success2faMsg.set(d.message || 'Frase de recuperación guardada.');
+      this.mostrarFrase.set(false);
+      this.frase.set('');
+      this.fraseCode.set('');
+      this.estado2fa.update(e => ({ ...e, tieneFrase: true }));
+    } catch (e: any) {
+      this.error2faMsg.set(e.message || 'No se pudo guardar la frase.');
+    } finally {
+      this.loading2fa.set(false);
+    }
+  }
   readonly canSubmitDisable2fa = computed(() => /^\d{6}$/.test(this.disableCode().trim()));
 
   async iniciarSetup2FA(): Promise<void> {
@@ -253,7 +302,8 @@ export class SeguridadComponent implements OnInit {
         headers: this.headersSesion(),
         body: JSON.stringify({
           secret: this.secretKey(),
-          code: this.confirmCode().trim()
+          code: this.confirmCode().trim(),
+          frase: this.frase()
         })
       });
 
@@ -267,6 +317,8 @@ export class SeguridadComponent implements OnInit {
 
       this.show2faSetup.set(false);
       this.confirmCode.set('');
+      this.frase.set('');
+      this.estado2fa.update(e => ({ ...e, tieneFrase: true }));
     } catch (error: any) {
       this.error2faMsg.set(error.message || 'Error al validar el código 2FA.');
     } finally {

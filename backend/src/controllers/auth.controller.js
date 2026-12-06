@@ -1,5 +1,4 @@
 import bcrypt from 'bcrypt';
-import crypto from 'crypto';
 import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
 import { query } from '../db.js';
@@ -9,52 +8,26 @@ import { esSuperadmin } from '../security/superuser.service.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { enviarCorreo, escaparHtml } from '../utils/correo.js';
 import { emitirTicket, ticketValido, consumirTicket } from '../security/ticket-login.js';
+import { cifrarSecreto2FA, descifrarSecreto2FA, normalizarFrase } from '../security/cifrado-2fa.js';
 
-// Encriptación simétrica para guardar el secret key del 2FA de forma segura
-const ALGORITHM = 'aes-256-cbc';
-const IV_LENGTH = 16;
+/** Secreto TOTP cifrado (security/cifrado-2fa.js). */
+const encrypt = cifrarSecreto2FA;
+const decrypt = descifrarSecreto2FA;
 
-function getEncryptionKey() {
-  const rawKey = process.env.CRYPTO_SECRET_KEY;
-  if (!rawKey) {
-    throw new Error('Error de configuración: CRYPTO_SECRET_KEY no está definida en las variables de entorno.');
-  }
-
-  if (rawKey.length === 64) {
-    try {
-      const hexBuf = Buffer.from(rawKey, 'hex');
-      if (hexBuf.length === 32) return hexBuf;
-    } catch (e) {}
-  }
-  const buf = Buffer.from(rawKey);
-  if (buf.length === 32) return buf;
-
-  throw new Error('Error de configuración: CRYPTO_SECRET_KEY debe tener exactamente 32 caracteres (o 64 caracteres en formato hexadecimal).');
+/** Auditoría de eventos de doble factor (no interrumpe la respuesta si falla). */
+function auditar2FA(req, idUsuario, evento, descripcion) {
+  registrarAuditoria({ idUsuario, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
 }
 
-function encrypt(text) {
-  const iv = crypto.randomBytes(IV_LENGTH);
-  const key = getEncryptionKey();
-  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-  let encrypted = cipher.update(text);
-  encrypted = Buffer.concat([encrypted, cipher.final()]);
-  return iv.toString('hex') + ':' + encrypted.toString('hex');
-}
-
-function decrypt(text) {
-  try {
-    const key = getEncryptionKey();
-    const textParts = text.split(':');
-    const iv = Buffer.from(textParts.shift(), 'hex');
-    const encryptedText = Buffer.from(textParts.join(':'), 'hex');
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-    let decrypted = decipher.update(encryptedText);
-    decrypted = Buffer.concat([decrypted, decipher.final()]);
-    return decrypted.toString();
-  } catch (error) {
-    console.error('Error al desencriptar secret de 2FA:', error);
-    throw new Error('Error al descifrar el secreto de doble factor.');
-  }
+/** ¿El usuario (o el rol con que entró) tiene el doble factor obligatorio? */
+export async function exige2FA(idUsuario, rolId) {
+  const r = await query(
+    `SELECT COALESCE(u.exige_2fa, false)
+             OR COALESCE((SELECT cr.exige_2fa FROM public.catalogo_rol cr WHERE cr.idrol = $2), false) AS exige
+     FROM public.usuarios u WHERE u."idUsuario" = $1`,
+    [idUsuario, rolId ?? null]
+  );
+  return Boolean(r.rows[0]?.exige);
 }
 
 async function getUserRoles(idUsuario) {
@@ -223,6 +196,7 @@ export const me = async (req, res, next) => {
   try {
     const result = await query(
       `SELECT "idUsuario", nombre, email, rol, telefono, telefono_whatsapp, activo, debe_cambiar_password, two_factor_enabled, avatar,
+              (two_factor_frase_hash IS NOT NULL) AS tiene_frase_2fa,
               direccion, ocupacion, fecha_nacimiento, tipo_persona, dni
        FROM usuarios WHERE "idUsuario" = $1 AND activo = true`,
       [req.userId]
@@ -255,6 +229,8 @@ export const me = async (req, res, next) => {
         dni: usuario.dni,
         debeCambiarPassword: usuario.debe_cambiar_password,
         twoFactorEnabled: usuario.two_factor_enabled,
+        tieneFrase2FA: usuario.tiene_frase_2fa,
+        exige2FA: await exige2FA(usuario.idUsuario, req.userRolId),
         avatar: usuario.avatar || null,
         isSuperadmin
       }
@@ -305,9 +281,13 @@ export const setup2FA = async (req, res, next) => {
 export const enable2FA = async (req, res, next) => {
   const idUsuario = req.userId;
   const { secret, code } = req.body;
+  const frase = normalizarFrase(req.body?.frase);
 
   if (!secret || !code) {
     return res.status(400).json({ message: 'El secreto y el código de verificación son requeridos' });
+  }
+  if (frase.length < 4 || frase.length > 100) {
+    return res.status(400).json({ message: 'Escriba una frase de recuperación de 4 a 100 caracteres.' });
   }
 
   try {
@@ -327,10 +307,12 @@ export const enable2FA = async (req, res, next) => {
     // Encriptar el secret key antes de guardarlo en Supabase
     const encryptedSecret = encrypt(secret);
 
+    const fraseHash = await bcrypt.hash(frase, 10);
     await query(
-      'UPDATE public.usuarios SET two_factor_secret = $1, two_factor_enabled = true WHERE "idUsuario" = $2',
-      [encryptedSecret, idUsuario]
+      'UPDATE public.usuarios SET two_factor_secret = $1, two_factor_enabled = true, two_factor_frase_hash = $3 WHERE "idUsuario" = $2',
+      [encryptedSecret, idUsuario, fraseHash]
     );
+    auditar2FA(req, idUsuario, '2FA_ACTIVADO', 'Activó la verificación en dos pasos (con frase de recuperación).');
 
     return res.json({ success: true, message: 'Autenticación de doble factor activada correctamente' });
 
@@ -363,6 +345,9 @@ export const disable2FA = async (req, res, next) => {
     if (!user.two_factor_enabled || !user.two_factor_secret) {
       return res.status(400).json({ message: 'El doble factor no está habilitado para este usuario' });
     }
+    if (await exige2FA(idUsuario, req.userRolId)) {
+      return res.status(400).json({ message: 'Su rol o su cuenta exige la verificación en dos pasos: no se puede desactivar.' });
+    }
 
     // Desencriptar el secreto y verificar el código TOTP
     const secret = decrypt(user.two_factor_secret);
@@ -374,15 +359,33 @@ export const disable2FA = async (req, res, next) => {
 
     // Desactivar
     await query(
-      'UPDATE public.usuarios SET two_factor_secret = NULL, two_factor_enabled = false WHERE "idUsuario" = $1',
+      'UPDATE public.usuarios SET two_factor_secret = NULL, two_factor_enabled = false, two_factor_frase_hash = NULL WHERE "idUsuario" = $1',
       [idUsuario]
     );
+    auditar2FA(req, idUsuario, '2FA_DESACTIVADO', 'Desactivó la verificación en dos pasos.');
 
     return res.json({ success: true, message: 'Autenticación de doble factor desactivada correctamente' });
 
   } catch (error) {
     next(error);
   }
+};
+
+/** POST /api/auth/2fa/frase { code, frase } — registra o cambia la frase de recuperación (2FA activo). */
+export const guardarFrase2FA = async (req, res, next) => {
+  const idUsuario = req.userId;
+  const frase = normalizarFrase(req.body?.frase);
+  const code = String(req.body?.code || '').trim();
+  if (!code) return res.status(400).json({ message: 'El código de verificación es requerido.' });
+  if (frase.length < 4 || frase.length > 100) return res.status(400).json({ message: 'Escriba una frase de recuperación de 4 a 100 caracteres.' });
+  try {
+    const u = (await query('SELECT two_factor_enabled, two_factor_secret, (two_factor_frase_hash IS NOT NULL) AS tenia FROM public.usuarios WHERE "idUsuario" = $1 AND activo = true', [idUsuario])).rows[0];
+    if (!u?.two_factor_enabled || !u.two_factor_secret) return res.status(400).json({ message: 'Primero active la verificación en dos pasos.' });
+    if (!authenticator.check(code, decrypt(u.two_factor_secret))) return res.status(400).json({ message: 'Código de verificación incorrecto.' });
+    await query('UPDATE public.usuarios SET two_factor_frase_hash = $2 WHERE "idUsuario" = $1', [idUsuario, await bcrypt.hash(frase, 10)]);
+    auditar2FA(req, idUsuario, u.tenia ? '2FA_FRASE_CAMBIADA' : '2FA_FRASE_REGISTRADA', u.tenia ? 'Cambió su frase de recuperación del 2FA.' : 'Registró su frase de recuperación del 2FA.');
+    return res.json({ message: 'Frase de recuperación guardada.' });
+  } catch (error) { next(error); }
 };
 
 export const verifyLogin2FA = async (req, res, next) => {

@@ -936,6 +936,28 @@ export const ensureAnuncios = async () => {
   }
 };
 
+/**
+ * Doble factor (2FA): frase de recuperación y 2FA obligatorio por usuario o por rol.
+ * Al crear catalogo_rol.exige_2fa por primera vez, quedan obligatorios administración,
+ * tesorería y superadmin (decisión 2026-12-06); luego se cambia por rol en Roles y Permisos.
+ */
+export const ensureDosFactor = async () => {
+  try {
+    await query('ALTER TABLE public.usuarios ADD COLUMN IF NOT EXISTS two_factor_frase_hash text');
+    await query('ALTER TABLE public.usuarios ADD COLUMN IF NOT EXISTS exige_2fa boolean NOT NULL DEFAULT false');
+    const existia = await query(
+      `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'catalogo_rol' AND column_name = 'exige_2fa'`
+    );
+    if (existia.rowCount === 0) {
+      await query('ALTER TABLE public.catalogo_rol ADD COLUMN IF NOT EXISTS exige_2fa boolean NOT NULL DEFAULT false');
+      await query(`UPDATE public.catalogo_rol SET exige_2fa = true WHERE LOWER(codigo) IN ('adm', 'admin', 'tes', 'superadmin')`);
+      console.log('[DB Init] ✅ 2FA obligatorio marcado para administración, tesorería y superadmin.');
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el doble factor:', error.message);
+  }
+};
+
 /** Menú "Guía del asociado" (raíz): paso a paso para el primer ingreso; lo ven todos los roles de trabajo. */
 export const ensureMenuGuia = async () => {
   try {

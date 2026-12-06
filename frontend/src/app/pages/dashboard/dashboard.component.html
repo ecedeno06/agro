@@ -97,6 +97,9 @@
                 <button type="button" class="dropdown-item remove-avatar-item" *ngIf="user().avatar" (click)="confirmarQuitarAvatar()">
                   🗑️ Quitar foto de perfil
                 </button>
+                <button type="button" class="dropdown-item" (click)="irASeguridad()">
+                  🔒 Seguridad (2FA)
+                </button>
 
                 <div class="dropdown-divider"></div>
                 <button type="button" class="dropdown-item logout-item" (click)="logout()">
