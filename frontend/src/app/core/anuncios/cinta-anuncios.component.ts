@@ -1,16 +1,19 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { avisar, confirmar } from '../avisos/avisos';
 import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.service';
 
 /**
  * Cinta de anuncios bajo la barra superior: los anuncios activos del capítulo
  * van uno tras otro, cada uno con su remitente, desplazándose sin fin. Se
- * detiene al pasar el mouse; tocar un anuncio lo abre completo. Con "reducir
+ * detiene al pasar el mouse. Con "reducir
  * movimiento" no se desplaza sola: se recorre deslizando.
+ * Solo el creador y la administración pueden abrir un anuncio (para desactivarlo).
  */
 @Component({
   selector: 'app-cinta-anuncios',
   standalone: true,
+  imports: [NgTemplateOutlet],
   template: `
     @if (lista().length) {
       <div class="ca" [class.ca-pausa]="pausa()" role="region" aria-label="Anuncios del capítulo"
@@ -21,12 +24,22 @@ import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.s
             @for (vuelta of [0, 1]; track vuelta) {
               <div class="ca-grupo" [attr.aria-hidden]="vuelta === 1">
                 @for (a of lista(); track a.id) {
-                  <button type="button" class="ca-item" [class]="'ca-item ' + a.tipo" (click)="abrir(a)" [attr.tabindex]="vuelta === 1 ? -1 : 0">
+                  <!-- Solo el creador / la administración pueden abrirlo (para desactivarlo); los demás solo lo leen -->
+                  <ng-template #contenido>
                     <span class="ca-icono">{{ icono(a.tipo) }}</span>
                     <span class="ca-remitente">{{ a.remitente || 'Usuario' }}{{ a.rol_remitente ? ' · ' + a.rol_remitente : '' }} · {{ hace(a.inicio) }}</span>
                     <span class="ca-sep">—</span>
                     <span class="ca-mensaje">{{ a.mensaje }}</span>
-                  </button>
+                  </ng-template>
+                  @if (a.puede_desactivar) {
+                    <button type="button" [class]="'ca-item ca-accion ' + a.tipo" (click)="abrir(a)" [attr.tabindex]="vuelta === 1 ? -1 : 0"
+                            title="Su anuncio: toque para desactivarlo"><ng-container [ngTemplateOutlet]="contenido"></ng-container></button>
+                  } @else {
+                    <span [class]="'ca-item ' + a.tipo"><ng-container [ngTemplateOutlet]="contenido"></ng-container></span>
+                  }
+                  @if (a.enlace) {
+                    <a class="ca-link" [href]="a.enlace" target="_blank" rel="noopener noreferrer" [attr.tabindex]="vuelta === 1 ? -1 : 0" title="Abrir enlace">↗</a>
+                  }
                   <span class="ca-punto" aria-hidden="true">•</span>
                 }
               </div>
@@ -76,9 +89,10 @@ import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.s
     @keyframes ca-correr { from { transform: translateX(0); } to { transform: translateX(-50%); } }
     .ca-item {
       display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: none; border-radius: 6px; background: none;
-      color: var(--text-main); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer;
-      &:hover, &:focus-visible { background: rgba(148, 163, 184, 0.12); }
+      color: var(--text-main); font: inherit; font-size: 13px; white-space: nowrap; cursor: default;
+      &.ca-accion { cursor: pointer; &:hover, &:focus-visible { background: rgba(148, 163, 184, 0.12); } }
     }
+    .ca-link { color: var(--brand-600); font-weight: 800; text-decoration: none; padding: 2px 4px; }
     .ca-remitente { font-weight: 700; color: var(--text-muted); font-size: 12px; }
     .ca-sep { color: var(--text-muted); }
     /* Urgente: el texto brilla (resplandor rojo que late; fijo con "reducir movimiento") */
