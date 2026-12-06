@@ -247,6 +247,33 @@
               >
                 Regresar
               </button>
+              <button type="button" class="link-recuperar" (click)="abrirRecuperar2fa()" [disabled]="loading()">
+                No tengo acceso a mi autenticador
+              </button>
+            </div>
+          </form>
+        }
+
+        <!-- Sin acceso al autenticador: la frase de recuperación desactiva el 2FA -->
+        @case ('recuperar-2fa') {
+          <form (submit)="$event.preventDefault(); recuperar2faConFrase()" class="form-flow">
+            <p class="section-desc">
+              Escriba la <strong>frase de recuperación</strong> que registró al activar la verificación en dos pasos.
+              Si es correcta, la verificación se desactiva y vuelve a ingresar solo con su contraseña.
+            </p>
+            <label class="form-field">
+              <span>Frase de recuperación</span>
+              <input autofocus type="text" name="frase2fa" maxlength="100" autocomplete="off" placeholder="Su frase (no distingue mayúsculas)"
+                     [ngModel]="frase2fa()" (ngModelChange)="frase2fa.set($event)" [disabled]="loading()" />
+            </label>
+            <p class="nota-recuperar">¿No registró una frase o no la recuerda? Comuníquese con el administrador de su capítulo para que reinicie su verificación.</p>
+            <div class="actions vertical">
+              <button type="submit" class="accent-btn full-width" [disabled]="frase2fa().trim().length < 4 || loading()">
+                {{ loading() ? 'Verificando...' : 'Desactivar verificación' }}
+              </button>
+              <button type="button" class="secondary-btn full-width" (click)="volverAOtp()" [disabled]="loading()">
+                Volver al código
+              </button>
             </div>
           </form>
         }

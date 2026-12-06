@@ -136,7 +136,7 @@
           @if (estado2fa().cargado && !estado2fa().tieneFrase && !mostrarFrase()) {
             <div class="sg-estado peligro">
               <strong>Falta su frase de recuperación.</strong>
-              <span>Si pierde el teléfono, la frase le permite recuperar el acceso por correo. Mientras no la tenga, solo un administrador puede reiniciar su verificación.</span>
+              <span>Si pierde el teléfono, con la frase desactiva la verificación al ingresar (enlace «No tengo acceso a mi autenticador»). Mientras no la tenga, solo un administrador puede reiniciar su verificación.</span>
             </div>
           }
           @if (mostrarFrase()) {
@@ -202,7 +202,7 @@
           <div class="sg-paso"><b>3</b> Escriba una frase de recuperación (distinta de su contraseña)</div>
           <input class="sg-frase" type="text" maxlength="100" autocomplete="off" placeholder="Ej.: el potrero del mango grande"
                  [ngModel]="frase()" (ngModelChange)="frase.set($event)" (keyup.enter)="canSubmitConfirm2fa() && activar2FA()" />
-          <small class="sg-ayuda">Si pierde el teléfono, con esta frase recupera el acceso por correo. No distingue mayúsculas; anótela en un lugar seguro.</small>
+          <small class="sg-ayuda">Si pierde el teléfono, con esta frase desactiva la verificación al ingresar. No distingue mayúsculas; anótela en un lugar seguro.</small>
           <div class="sg-acciones">
             <button type="button" class="sg-btn" (click)="cancelarFlujo2fa()" [disabled]="loading2fa()">Cancelar</button>
             <button class="primary-btn" type="button" (click)="activar2FA()" [disabled]="!canSubmitConfirm2fa() || loading2fa()">

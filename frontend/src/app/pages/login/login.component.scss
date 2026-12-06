@@ -749,3 +749,11 @@
 .auth-topbar-brand { min-width: 0; }
 
 .auth-footer-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Sin acceso al autenticador */
+.link-recuperar {
+  border: none; background: none; padding: 6px 0 0; color: var(--brand-600, #0f766e); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  &:hover:not(:disabled) { text-decoration: underline; }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+.nota-recuperar { margin: 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; }

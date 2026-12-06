@@ -116,6 +116,17 @@ export const limiteRecuperacion = limitarIntentos({
   clave: (req) => `recup:${req.ip}`,
   mensaje: 'Demasiadas solicitudes de recuperación.'
 });
+/** Recuperación del 2FA con la frase: la frase es el único resguardo, así que muy pocos intentos. */
+export const limiteFrase2FA = limitarIntentos({
+  ventanaMs: UNA_HORA, max: 3,
+  clave: (req) => `frase2fa:${req.body?.idUsuario ?? req.ip}`,
+  mensaje: 'Demasiados intentos con la frase. Espere una hora o pida ayuda a la administración.'
+});
+export const limiteFrase2FAIp = limitarIntentos({
+  ventanaMs: UNA_HORA, max: 10,
+  clave: (req) => `frase2fa-ip:${req.ip}`,
+  mensaje: 'Demasiados intentos desde esta conexión.'
+});
 export const limitePista = limitarIntentos({
   ventanaMs: QUINCE_MIN, max: 10,
   clave: (req) => `pista:${req.ip}`,

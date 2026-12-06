@@ -94,7 +94,7 @@ export const GUIA: SeccionGuia[] = [
           'Contraseña: escriba la actual, la nueva (la lista le indica los requisitos) y repítala. Pulse «Guardar contraseña».',
           'Verificación en dos pasos: instale en su celular Google Authenticator o Microsoft Authenticator.',
           'Pulse «Activar verificación», escanee el código QR con la aplicación, escriba el código de 6 dígitos y una frase de recuperación (distinta de su contraseña). Pulse «Confirmar y activar».',
-          'Guarde la frase en un lugar seguro: si pierde el teléfono, con ella recupera el acceso por correo.',
+          'Guarde la frase en un lugar seguro: si pierde el teléfono, en el inicio de sesión toque «No tengo acceso a mi autenticador» y escríbala: la verificación se desactiva y entra con su contraseña.',
           'Desde entonces, al ingresar se le pedirá el código de la aplicación además de la contraseña.',
         ],
         consejos: ['Es muy recomendable: aunque alguien conozca su contraseña, no podrá entrar sin su celular.'],

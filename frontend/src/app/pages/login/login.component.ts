@@ -35,7 +35,7 @@ export class LoginComponent implements OnInit {
   }
   
   // Flujo de estados del inicio de sesión con OTP/2FA
-  readonly currentStep = signal<'login' | 'otp-2fa' | 'prompt-enable' | 'setup-2fa' | 'prompt-disable' | 'confirm-disable' | 'select-rol' | 'forgot-password' | 'change-password-obligatorio'>('login');
+  readonly currentStep = signal<'login' | 'otp-2fa' | 'recuperar-2fa' | 'prompt-enable' | 'setup-2fa' | 'prompt-disable' | 'confirm-disable' | 'select-rol' | 'forgot-password' | 'change-password-obligatorio'>('login');
   
   // Señales auxiliares para recuperación de contraseña y cambio obligatorio
   readonly recoveryEmail = signal('');
@@ -294,6 +294,46 @@ export class LoginComponent implements OnInit {
       }
     } catch (error: any) {
       this.errorMsg.set(error.message || 'Código de seguridad incorrecto');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  // --- Sin acceso al autenticador: frase de recuperación ---
+  readonly frase2fa = signal('');
+
+  abrirRecuperar2fa(): void {
+    this.errorMsg.set('');
+    this.successMsg.set('');
+    this.frase2fa.set('');
+    this.currentStep.set('recuperar-2fa');
+  }
+
+  volverAOtp(): void {
+    this.errorMsg.set('');
+    this.frase2fa.set('');
+    this.currentStep.set('otp-2fa');
+  }
+
+  async recuperar2faConFrase(): Promise<void> {
+    if (this.frase2fa().trim().length < 4 || this.loading()) return;
+    this.loading.set(true);
+    this.errorMsg.set('');
+    try {
+      const response = await fetch(`${this.apiBaseUrl}/auth/2fa/recuperar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idUsuario: this.idUsuario(), ticket: this.ticketLogin(), frase: this.frase2fa() })
+      });
+      const data = await this.handleJsonResponse(response);
+      // 2FA desactivado: vuelve al inicio con el correo puesto para ingresar solo con la contraseña
+      this.regresar();
+      this.password.set('');
+      this.ticketLogin.set('');
+      this.frase2fa.set('');
+      this.successMsg.set(data.message || 'La verificación en dos pasos quedó desactivada. Ingrese de nuevo.');
+    } catch (error: any) {
+      this.errorMsg.set(error.message || 'No se pudo verificar la frase.');
     } finally {
       this.loading.set(false);
     }
