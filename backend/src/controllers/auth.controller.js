@@ -634,7 +634,14 @@ export const getSessionConfig = async (req, res, next) => {
       inactivityLimitMs: inactivityLimitMin * 60 * 1000,
       warningBeforeMs: warningBeforeMin * 60 * 1000,
       refreshIntervalMs: refreshIntervalMin * 60 * 1000,
-      hintMaxSimilarity
+      hintMaxSimilarity,
+      // Política de contraseñas (la misma que exige /usuarios/cambiar-password)
+      passwordPolicy: {
+        minLength: Math.max(8, parseInt(process.env.PASSWORD_LENGTH || '12', 10)),
+        upper: process.env.PASSWORD_REQUIRE_UPPERCASE === 'true',
+        numbers: process.env.PASSWORD_REQUIRE_NUMBERS === 'true',
+        special: process.env.PASSWORD_REQUIRE_SPECIAL === 'true'
+      }
     });
   } catch (error) {
     next(error);

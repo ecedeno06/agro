@@ -1,14 +1,13 @@
 import { Component, signal, computed, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { SessionService } from '../../core/services/session.service';
 import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-seguridad',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule],
   templateUrl: './seguridad.component.html',
   styleUrls: ['./seguridad.component.scss']
 })
@@ -28,10 +27,66 @@ export class SeguridadComponent implements OnInit {
         if (config.hintMaxSimilarity) {
           this.maxSimilitud.set(Number(config.hintMaxSimilarity));
         }
+        if (config.passwordPolicy) this.politica.set(config.passwordPolicy);
       }
     } catch (e) {
       console.error('Error al cargar configuracion de similitud:', e);
     }
+  }
+
+  // --- Política de contraseñas (checklist en vivo, como ISE) ---
+  readonly politica = signal<{ minLength: number; upper: boolean; numbers: boolean; special: boolean }>({ minLength: 12, upper: false, numbers: false, special: false });
+
+  /** Requisitos de la nueva contraseña, marcados en vivo. */
+  readonly requisitos = computed(() => {
+    const p = this.politica();
+    const pwd = this.nuevoPassword();
+    const lista = [
+      { texto: `Al menos ${p.minLength} caracteres`, ok: pwd.length >= p.minLength },
+      { texto: 'Una letra minúscula', ok: /[a-z]/.test(pwd) }
+    ];
+    if (p.upper) lista.push({ texto: 'Una letra mayúscula', ok: /[A-Z]/.test(pwd) });
+    if (p.numbers) lista.push({ texto: 'Un número', ok: /[0-9]/.test(pwd) });
+    if (p.special) lista.push({ texto: 'Un carácter especial (!@#$…)', ok: /[^A-Za-z0-9]/.test(pwd) });
+    lista.push({ texto: 'Distinta de la contraseña actual', ok: !!pwd && pwd !== this.passwordActual() });
+    return lista;
+  });
+  readonly cumplePolitica = computed(() => this.requisitos().every(r => r.ok));
+  /** Fortaleza visual 0–4 según requisitos cumplidos y largo extra. */
+  readonly fortaleza = computed(() => {
+    const pwd = this.nuevoPassword();
+    if (!pwd) return 0;
+    const ok = this.requisitos().filter(r => r.ok).length / this.requisitos().length;
+    const extra = pwd.length >= this.politica().minLength + 4 ? 1 : 0;
+    return Math.min(4, Math.round(ok * 3) + extra);
+  });
+  readonly textoFortaleza = computed(() => ['', 'Débil', 'Regular', 'Buena', 'Fuerte'][this.fortaleza()]);
+  readonly coinciden = computed(() => !!this.confirmarPassword() && this.confirmarPassword() === this.nuevoPassword());
+
+  /** Genera una contraseña aleatoria que cumple la política y la muestra. */
+  generar(): void {
+    const p = this.politica();
+    const min = 'abcdefghijkmnopqrstuvwxyz', may = 'ABCDEFGHJKLMNPQRSTUVWXYZ', num = '23456789', esp = '!@#$%&*?-_+=';
+    const azar = (c: string) => c[crypto.getRandomValues(new Uint32Array(1))[0] % c.length];
+    let base = min + may + num;
+    const partes = [azar(min), azar(may), azar(num)];
+    if (p.special) { base += esp; partes.push(azar(esp)); }
+    while (partes.length < Math.max(p.minLength, 14)) partes.push(azar(base));
+    for (let i = partes.length - 1; i > 0; i--) {
+      const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+      [partes[i], partes[j]] = [partes[j], partes[i]];
+    }
+    const pwd = partes.join('');
+    this.nuevoPassword.set(pwd);
+    this.confirmarPassword.set(pwd);
+    this.showNuevoPassword.set(true);
+    this.validarSimilitud();
+    navigator.clipboard?.writeText(pwd).catch(() => {});
+  }
+
+  limpiarPassword(): void {
+    this.passwordActual.set(''); this.nuevoPassword.set(''); this.confirmarPassword.set(''); this.pista.set('');
+    this.similitudPorcentaje.set(0); this.pwdErrorMsg.set(''); this.pwdSuccessMsg.set('');
   }
 
   // --- Formulario de cambio de contraseña ---
@@ -62,7 +117,7 @@ export class SeguridadComponent implements OnInit {
     if (pst.length > 0 && this.similitudPorcentaje() > this.maxSimilitud()) {
       return false;
     }
-    return act.length > 0 && newP.length > 0 && newP === conf;
+    return act.length > 0 && newP.length > 0 && newP === conf && this.cumplePolitica();
   });
 
   validarSimilitud(): void {

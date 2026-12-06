@@ -257,6 +257,13 @@ export const cambiarPassword = async (req, res, next) => {
       return res.status(400).json({ message: 'La contraseña actual ingresada es incorrecta.' });
     }
 
+    // Política de contraseñas (antes solo se usaba para generar; ahora también se exige)
+    const errorPolitica = validarPoliticaPassword(nuevoPassword);
+    if (errorPolitica) return res.status(400).json({ message: errorPolitica });
+    if (await bcrypt.compare(nuevoPassword, usuario.password)) {
+      return res.status(400).json({ message: 'La nueva contraseña debe ser distinta de la actual.' });
+    }
+
     // Validar similitud si se proporciona una pista
     const pst = (pista || '').trim();
     if (pst) {
@@ -282,12 +289,47 @@ export const cambiarPassword = async (req, res, next) => {
       [hashedPassword, pst || null, req.userId]
     );
 
-    return res.status(200).json({ message: 'Contraseña actualizada exitosamente.' });
+    // Se cierran las sesiones abiertas en otros equipos; la actual sigue activa
+    const tokenActual = String(req.headers.authorization || '').split(' ')[1] || '';
+    const otras = await query(
+      `UPDATE public.sesiones SET activo = false, razon_salida = 'cambio_password',
+              duracion_segundos = EXTRACT(EPOCH FROM (NOW() - creado_en))::integer
+       WHERE id_usuario = $1 AND activo = true AND token <> $2`,
+      [req.userId, tokenActual]
+    );
+
+    return res.status(200).json({
+      message: otras.rowCount
+        ? `Contraseña actualizada. Se cerraron ${otras.rowCount} sesión(es) abiertas en otros equipos.`
+        : 'Contraseña actualizada exitosamente.'
+    });
 
   } catch (error) {
     next(error);
   }
 };
+
+/** Política de contraseñas (de .env), la misma que se publica en /auth/session-config. */
+export function politicaPassword() {
+  return {
+    minLength: Math.max(8, parseInt(process.env.PASSWORD_LENGTH || '12', 10)),
+    upper: process.env.PASSWORD_REQUIRE_UPPERCASE === 'true',
+    numbers: process.env.PASSWORD_REQUIRE_NUMBERS === 'true',
+    special: process.env.PASSWORD_REQUIRE_SPECIAL === 'true'
+  };
+}
+
+/** Devuelve el error de política o null si la contraseña la cumple. */
+function validarPoliticaPassword(pwd) {
+  const p = politicaPassword();
+  const s = String(pwd || '');
+  if (s.length < p.minLength) return `La contraseña debe tener al menos ${p.minLength} caracteres.`;
+  if (!/[a-z]/.test(s)) return 'La contraseña debe tener al menos una letra minúscula.';
+  if (p.upper && !/[A-Z]/.test(s)) return 'La contraseña debe tener al menos una letra mayúscula.';
+  if (p.numbers && !/[0-9]/.test(s)) return 'La contraseña debe tener al menos un número.';
+  if (p.special && !/[^A-Za-z0-9]/.test(s)) return 'La contraseña debe tener al menos un carácter especial.';
+  return null;
+}
 
 /** Genera una contraseña aleatoria según las políticas de .env (largo, mayúsculas, números, especiales). */
 function generarPasswordSegura() {
