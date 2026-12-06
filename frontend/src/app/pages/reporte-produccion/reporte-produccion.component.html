@@ -11,6 +11,7 @@
     </div>
     <div class="rp-acciones">
       <button type="button" class="rp-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
+      <button type="button" class="rp-btn rp-pdf" (click)="imprimirPdf()" [disabled]="generandoPdf() || cargando() || !datos().length" title="Informe ejecutivo en PDF con los datos y gráficos de esta pantalla">🖨 {{ generandoPdf() ? 'Generando…' : 'Imprimir informe PDF' }}</button>
       <button type="button" class="rp-btn" (click)="exportar()" [disabled]="!tablaVisible().length">⬇ Exportar CSV</button>
       <button type="button" class="rp-btn rp-demo" (click)="generarDemo()" [disabled]="generandoDemo()" title="Crea producción de prueba en tus fincas para ver la proyección">🧪 Generar datos de prueba</button>
       @if (registrosDemo()) {

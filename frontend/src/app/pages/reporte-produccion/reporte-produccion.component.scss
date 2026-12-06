@@ -121,3 +121,4 @@
 .rp-demo { border-style: dashed; }
 .rp-peligro { color: #dc3c3d; border-color: rgba(220, 60, 61, 0.4); &:hover:not(:disabled) { border-color: #dc3c3d; } }
 .rp-aviso-demo { padding: 10px 14px; border-radius: 10px; font-size: 13px; color: var(--text-main); background: rgba(251, 179, 21, 0.1); border: 1px dashed rgba(251, 179, 21, 0.6); }
+.rp-pdf { background: var(--brand-600); color: #fff; border-color: var(--brand-600); &:hover:not(:disabled) { filter: brightness(1.08); } }

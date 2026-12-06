@@ -356,6 +356,69 @@ export class ReporteProduccionComponent implements OnInit {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // ---------- Informe ejecutivo en PDF ----------
+  generandoPdf = signal(false);
+
+  async imprimirPdf(): Promise<void> {
+    this.generandoPdf.set(true);
+    try {
+      const k = this.kpis();
+      const h = this.horizonte();
+      const alcance = this.modo() === 'global'
+        ? (this.fCapitulo() ? (this.capitulos().find(c => String(c.id_capitulo) === this.fCapitulo())?.nombre_capitulo || 'Capítulo') : 'Todos los capítulos')
+        : this.modo() === 'propio' ? 'Mis fincas' : 'Fincas del capítulo';
+      const fecha = (iso: string) => iso ? iso.split('-').reverse().join('/') : '';
+      const filtros = [
+        { etiqueta: 'Período', valor: `${fecha(this.desde())} al ${fecha(this.hasta())}` },
+        { etiqueta: 'Alcance', valor: alcance },
+        { etiqueta: 'Tipo', valor: this.fTipo() || 'Todos' },
+        { etiqueta: 'Producto', valor: this.fProducto() || 'Todos (valor estimado)' },
+        { etiqueta: 'Provincia', valor: this.fProvincia() || 'Todas' },
+        { etiqueta: 'Distrito', valor: this.fDistrito() || 'Todos' },
+        { etiqueta: 'Corregimiento', valor: this.fCorregimiento() || 'Todos' },
+        { etiqueta: 'Sector por', valor: this.nombresNivel[this.nivel()] },
+        { etiqueta: 'Proyección', valor: `${h} meses` }
+      ];
+      const tendTxt = k.tendencia > 0.5 ? 'al alza' : k.tendencia < -0.5 ? 'a la baja' : 'estable';
+      const tipo = this.porTipo()[0], prod = this.porProducto()[0], sector = this.porSector()[0];
+      const resumen = [
+        `Producción del período: ${this.textoMedida(k.total)}${this.porCantidad() ? '' : ' (valor estimado al precio actual)'}, en ${k.fincas} finca(s) de ${k.productores} productor(es) y ${k.registros} registros.`,
+        `Promedio mensual de ${this.textoMedida(k.promedio)}, con tendencia ${tendTxt} de ${k.tendencia >= 0 ? '+' : ''}${this.num(k.tendencia)} % por mes.`,
+        `Proyección para los próximos ${h} meses: ${this.textoMedida(k.proyeccion)}.`,
+        ...(tipo ? [`Tipo de producto principal: ${tipo.etiqueta} (${tipo.texto}).`] : []),
+        ...(prod && !this.fProducto() ? [`Producto principal: ${prod.etiqueta} (${prod.texto}).`] : []),
+        ...(sector ? [`Sector con mayor producción (${this.nombresNivel[this.nivel()].toLowerCase()}): ${sector.etiqueta} (${sector.texto}).`] : [])
+      ];
+      const { verInformeProduccion } = await import('../../core/pdf/reporte-produccion-pdf');
+      await verInformeProduccion({
+        alcance, filtros, resumen,
+        kpis: [
+          { etiqueta: 'Producción del período', valor: this.textoMedida(k.total), sub: this.porCantidad() ? this.fProducto() : 'valor estimado', color: '#0F766E' },
+          { etiqueta: 'Promedio mensual', valor: this.textoMedida(k.promedio), sub: 'meses completos' },
+          { etiqueta: 'Tendencia', valor: `${k.tendencia >= 0 ? '+' : ''}${this.num(k.tendencia)} %`, sub: `por mes · ${tendTxt}`, color: k.tendencia > 0.5 ? '#008a17' : k.tendencia < -0.5 ? '#c00000' : undefined },
+          { etiqueta: `Proyección ${h} meses`, valor: this.textoMedida(k.proyeccion), sub: 'tendencia lineal', color: '#257de0' },
+          { etiqueta: 'Fincas / productores', valor: `${k.fincas} / ${k.productores}`, sub: `${k.registros} registros` }
+        ],
+        medida: this.porCantidad() ? `${this.fProducto()} · ${this.unidad()}` : 'valor estimado B/.',
+        serie: this.serieCompleta().map(s => ({ etiqueta: s.etiqueta, valor: s.valor, proyectado: s.proyectado, enCurso: s.enCurso })),
+        ticks: this.grafico().ticks.map(t => ({ valor: t.valor, texto: this.corto(t.valor) })),
+        horizonte: h,
+        graficos: [
+          { titulo: 'Por tipo de producto', sub: this.porCantidad() ? 'cantidad' : 'valor estimado', barras: this.porTipo() },
+          { titulo: 'Por producto', sub: this.porCantidad() ? 'cantidad' : 'valor estimado', barras: this.porProducto() },
+          { titulo: `Por sector · ${this.nombresNivel[this.nivel()]}`, sub: 'ubicación de la finca', barras: this.porSector() }
+        ],
+        columnas: this.columnas.map(c => ({ texto: c.texto, num: c.num })),
+        filas: this.tablaVisible().map(r => this.columnas.map(c => this.textoCelda(r, c.clave))),
+        demo: this.registrosDemo()
+      });
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo generar el PDF.', 'error');
+    } finally {
+      this.generandoPdf.set(false);
+    }
+  }
+
   // ---------- Datos de prueba ----------
   generandoDemo = signal(false);
   /** Registros de prueba dentro de lo que se está viendo. */
