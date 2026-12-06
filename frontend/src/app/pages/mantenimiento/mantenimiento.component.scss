@@ -451,3 +451,52 @@
   }
 }
 
+
+/* ---------- Formularios de los paneles laterales (campos limpios, como ISE) ---------- */
+.df { margin-top: 1.25rem; display: flex; flex-direction: column; gap: 1.25rem; }
+.df-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 1rem; }
+.df-ancho { grid-column: 1 / -1; }
+.df-campo {
+  display: flex; flex-direction: column; gap: 0.35rem; min-width: 0;
+  input:not([type=checkbox]), select {
+    width: 100%; min-width: 0; height: 42px; padding: 0 0.8rem; border-radius: 10px; border: 1px solid var(--glass-border);
+    background: var(--input-bg); color: var(--text-main); font: inherit; font-size: 0.92rem; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+    &:focus { border-color: var(--primary-color); box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.15); }
+  }
+  small { color: var(--text-muted); font-size: 0.76rem; line-height: 1.35; }
+}
+.df-label { font-size: 0.8rem; font-weight: 600; color: var(--text-main); b { color: #ef4444; font-weight: 700; } }
+.df-icono {
+  display: flex; gap: 0.5rem; align-items: center;
+  input { flex: 1; }
+}
+.df-icono-vista {
+  flex: none; width: 42px; height: 42px; border-radius: 10px; border: 1px dashed var(--glass-border); background: var(--input-bg);
+  display: grid; place-items: center; cursor: pointer; padding: 0; font-size: 1.25rem; color: var(--text-main);
+  img { width: 24px; height: 24px; object-fit: contain; }
+  &:hover { border-color: var(--primary-color); }
+}
+.df-btn {
+  flex: none; height: 42px; padding: 0 0.85rem; border-radius: 10px; border: 1px solid var(--glass-border); background: var(--input-bg);
+  color: var(--text-main); font: inherit; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: pointer;
+  &:hover { border-color: var(--primary-color); color: var(--primary-color); }
+}
+.df-interruptor {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.9rem; border-radius: 10px; border: 1px solid var(--glass-border); cursor: pointer;
+  input { position: absolute; opacity: 0; pointer-events: none; }
+  .df-pista { flex: none; position: relative; width: 40px; height: 22px; border-radius: 11px; background: rgba(148, 163, 184, 0.4); transition: background 0.2s;
+    &::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s; } }
+  input:checked + .df-pista { background: var(--primary-color); &::after { transform: translateX(18px); } }
+  input:focus-visible + .df-pista { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  strong { display: block; font-size: 0.9rem; } small { color: var(--text-muted); font-size: 0.76rem; }
+}
+.df-acciones { display: flex; justify-content: flex-end; gap: 0.75rem; padding-top: 1rem; border-top: 1px solid var(--border-color); }
+@media (max-width: 640px) { .df-grid { grid-template-columns: 1fr; } .df-icono { flex-wrap: wrap; } }
+
+/* Rol y Permiso en panel lateral: una columna, casilla en fila y botones abajo a la derecha */
+.drawer-panel .horizontal-form-grid {
+  grid-template-columns: 1fr; align-items: stretch; gap: 1.1rem;
+  .checkbox-field { justify-self: stretch !important; align-self: stretch !important; padding: 0.75rem 0.9rem; border: 1px solid var(--glass-border); border-radius: 10px; }
+  .form-actions-row { justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--border-color); }
+  input[type=text] { height: 42px; border-radius: 10px !important; }
+}

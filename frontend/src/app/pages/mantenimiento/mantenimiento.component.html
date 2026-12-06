@@ -161,141 +161,64 @@
 
       <div class="alert danger" *ngIf="errorMsg()">{{ errorMsg() }}</div>
 
-      <form (ngSubmit)="guardarMenuForm()" style="margin-top: 1.25rem;">
-        <div class="horizontal-form-grid" style="grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)) auto;">
-
-
-          <label class="form-field">
-            <span class="field-label">Nombre / Título</span>
-            <input 
-              type="text" 
-              [ngModel]="formMenuNombre()" 
-              (ngModelChange)="formMenuNombre.set($event)"
-              name="menuNombre"
-              placeholder="Ej. Reportes"
-              required
-              style="padding: 0.6rem; border-radius: 6px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text-main);"
-            />
+      <form class="df" (ngSubmit)="guardarMenuForm()">
+        <div class="df-grid">
+          <label class="df-campo">
+            <span class="df-label">Nombre <b>*</b></span>
+            <input type="text" [ngModel]="formMenuNombre()" (ngModelChange)="formMenuNombre.set($event)" name="menuNombre" placeholder="Ej. Reportes" required />
+            <small>Texto que se ve en el menú lateral.</small>
           </label>
 
-          <label class="form-field">
-            <span class="field-label">Ruta / Link</span>
-            <input 
-              type="text" 
-              [ngModel]="formMenuRuta()" 
-              (ngModelChange)="formMenuRuta.set($event)"
-              name="menuRuta"
-              placeholder="Ej. /reportes"
-              required
-              style="padding: 0.6rem; border-radius: 6px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text-main);"
-            />
+          <label class="df-campo">
+            <span class="df-label">Ruta <b>*</b></span>
+            <input type="text" [ngModel]="formMenuRuta()" (ngModelChange)="formMenuRuta.set($event)" name="menuRuta" placeholder="Ej. /reportes" required />
+            <small>Empieza con «/». Un menú padre puede usar una ruta propia, p. ej. /configuracion.</small>
           </label>
 
-          <label class="form-field">
-            <span class="field-label">Ícono</span>
-            <div style="display: flex; gap: 0.5rem; align-items: center; width: 100%;">
-              <div
-                (click)="fileInput.click()"
-                style="width: 38px; height: 38px; border-radius: 6px; border: 1px solid var(--glass-border); background: var(--input-bg); display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; cursor: pointer;"
-                [title]="'Click para subir un ícono desde tu equipo — ' + formMenuIcono()"
-              >
-                <img *ngIf="isUrlIcon(formMenuIcono())" [src]="getIconUrl(formMenuIcono())" style="width: 22px; height: 22px; object-fit: contain;" />
-                <span *ngIf="!isUrlIcon(formMenuIcono())" style="font-size: 1.1rem;">{{ formMenuIcono() || '📁' }}</span>
-              </div>
-              <input
-                type="text"
-                [ngModel]="formMenuIcono()"
-                (ngModelChange)="formMenuIcono.set($event)"
-                name="menuIcono"
-                placeholder="Ej. 📊, o sube una imagen"
-                required
-                style="flex: 1; min-width: 0; padding: 0.6rem; border-radius: 6px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text-main);"
-              />
-              <input
-                #fileInput
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-                style="display: none;"
-                (change)="onIconFileSelected($event)"
-              />
-              <button
-                type="button"
-                class="secondary-btn"
-                (click)="fileInput.click()"
-                title="Subir un ícono nuevo desde tu equipo"
-                style="padding: 0.6rem 0.85rem; border-radius: 6px; font-size: 0.85rem; display: flex; align-items: center; gap: 0.35rem; white-space: nowrap; flex-shrink: 0; height: auto;"
-              >
-                ⬆️ Subir
+          <div class="df-campo df-ancho">
+            <span class="df-label">Ícono <b>*</b></span>
+            <div class="df-icono">
+              <button type="button" class="df-icono-vista" (click)="fileInput.click()" [title]="'Subir un ícono desde su equipo'">
+                @if (isUrlIcon(formMenuIcono())) { <img [src]="getIconUrl(formMenuIcono())" alt="" /> }
+                @else { <span>{{ formMenuIcono() || '📁' }}</span> }
               </button>
-              <button
-                type="button"
-                class="secondary-btn"
-                (click)="abrirModalIconos()"
-                title="Explorar galería de íconos ya existentes en el proyecto"
-                style="padding: 0.6rem 0.85rem; border-radius: 6px; font-size: 0.85rem; display: flex; align-items: center; gap: 0.35rem; white-space: nowrap; flex-shrink: 0; height: auto;"
-              >
-                📁 Galería
-              </button>
+              <input type="text" [ngModel]="formMenuIcono()" (ngModelChange)="formMenuIcono.set($event)" name="menuIcono" placeholder="Un emoji (📊) o suba una imagen" required aria-label="Ícono" />
+              <input #fileInput type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden (change)="onIconFileSelected($event)" />
+              <button type="button" class="df-btn" (click)="fileInput.click()" title="Subir un ícono nuevo desde su equipo">⬆️ Subir</button>
+              <button type="button" class="df-btn" (click)="abrirModalIconos()" title="Elegir un ícono ya usado en el sistema">🖼️ Galería</button>
             </div>
-          </label>
-
-          <label class="form-field">
-            <span class="field-label">Submenú de (Menú Padre)</span>
-            <select 
-              [ngModel]="formMenuPadreId()" 
-              (ngModelChange)="onPadreIdChange($event)"
-              name="menuPadre"
-              style="padding: 0.6rem; border-radius: 6px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text-main);"
-            >
-              <option [value]="null">-- Ninguno (Menú Principal) --</option>
-              <option *ngFor="let pm of parentMenusList()" [value]="pm.id">
-                {{ pm.icono }} {{ pm.nombre }}
-              </option>
-            </select>
-          </label>
-
-          <label class="form-field">
-            <span class="field-label">Orden de Visualización</span>
-            <input 
-              type="number" 
-              [ngModel]="formMenuOrden()" 
-              (ngModelChange)="formMenuOrden.set($event)"
-              name="menuOrden"
-              required
-              style="padding: 0.6rem; border-radius: 6px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text-main);"
-            />
-          </label>
-
-          <label class="form-field checkbox-field" *ngIf="editingMenuId() !== null" style="align-self: center;">
-            <span class="field-label">Estado</span>
-            <div style="display:flex; align-items:center; gap: 0.5rem; margin-top: 0.25rem;">
-              <input 
-                type="checkbox" 
-                [ngModel]="formMenuEstado()" 
-                (ngModelChange)="formMenuEstado.set($event)"
-                name="menuEstado"
-                id="menuEstadoCheck"
-              />
-              <label for="menuEstadoCheck" style="font-size: 0.85rem; cursor: pointer;">Activo</label>
-            </div>
-          </label>
-
-          <div class="form-actions-row" style="align-self: flex-end;">
-            <button 
-              type="button" 
-              class="secondary-btn" 
-              (click)="cerrarMenuForm()"
-            >
-              Cancelar
-            </button>
-            <button 
-              type="submit" 
-              class="primary-btn" 
-              [disabled]="loading() || !formMenuNombre() || !formMenuRuta() || !formMenuIcono()"
-            >
-              {{ editingMenuId() === null ? 'Crear Opción' : 'Guardar Cambios' }}
-            </button>
+            <small>Pegue un emoji, súbalo como imagen (PNG, JPG, WEBP, SVG) o elíjalo de la galería.</small>
           </div>
+
+          <label class="df-campo">
+            <span class="df-label">Menú padre</span>
+            <select [ngModel]="formMenuPadreId()" (ngModelChange)="onPadreIdChange($event)" name="menuPadre">
+              <option [value]="null">— Ninguno (menú principal) —</option>
+              @for (pm of parentMenusList(); track pm.id) { <option [value]="pm.id">{{ pm.icono }} {{ pm.nombre }}</option> }
+            </select>
+            <small>Elíjalo para que aparezca como submenú.</small>
+          </label>
+
+          <label class="df-campo">
+            <span class="df-label">Orden <b>*</b></span>
+            <input type="number" min="0" [ngModel]="formMenuOrden()" (ngModelChange)="formMenuOrden.set($event)" name="menuOrden" required />
+            <small>Menor número, más arriba.</small>
+          </label>
+
+          @if (editingMenuId() !== null) {
+            <label class="df-interruptor df-ancho">
+              <input type="checkbox" [ngModel]="formMenuEstado()" (ngModelChange)="formMenuEstado.set($event)" name="menuEstado" />
+              <span class="df-pista" aria-hidden="true"></span>
+              <span><strong>{{ formMenuEstado() ? 'Activo' : 'Inactivo' }}</strong><small>Si está inactivo no aparece en el menú de nadie.</small></span>
+            </label>
+          }
+        </div>
+
+        <div class="df-acciones">
+          <button type="button" class="secondary-btn" (click)="cerrarMenuForm()">Cancelar</button>
+          <button type="submit" class="primary-btn" [disabled]="loading() || !formMenuNombre() || !formMenuRuta() || !formMenuIcono()">
+            {{ editingMenuId() === null ? 'Crear opción' : 'Guardar cambios' }}
+          </button>
         </div>
       </form>
     </section>
