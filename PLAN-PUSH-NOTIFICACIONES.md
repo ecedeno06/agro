@@ -1,6 +1,6 @@
 # Plan: notificaciones push en AgroAzuero (adaptado de ISE)
 
-Estado: **plan presentado, pendiente de aprobación** (2026-12-06).
+Estado: **aprobado (2026-12-06), se avanza paso a paso.** Fase 1 en curso: el administrador crea el proyecto de Firebase.
 
 **Objetivo:** cada aviso importante llega al celular en 1 o 2 segundos, con sonido, aunque la app esté cerrada. También queda en una **campana real** en la web y en la app. Al tocarlo se abre la pantalla correspondiente.
 
