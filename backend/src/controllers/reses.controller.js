@@ -87,14 +87,9 @@ export async function tienePermiso(req, codigoPermiso) {
 function condicionAlcance(req, params) {
   const { esGlobal, idCapitulo } = resolverScope(req);
   if (esGlobal) return 'TRUE';
-  if (esAsociado(req)) {
-    params.push(req.userId);
-    return `(f.id_propietario = $${params.length} OR f.id_propietario_legal = $${params.length})`;
-  }
-  if (idCapitulo == null) return null;
-  params.push(idCapitulo);
-  const n = params.length;
-  return `(f.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}) OR f.id_propietario_legal IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}))`;
+  // "Mis …" = solo datos propios: ningún rol (asociado, adm, tesorero…) ve datos ajenos.
+  params.push(req.userId);
+  return `(f.id_propietario = $${params.length} OR f.id_propietario_legal = $${params.length})`;
 }
 
 /**
@@ -105,17 +100,12 @@ function condicionAlcance(req, params) {
 export function condicionRes(req, params, modo = 'ver') {
   const { esGlobal, idCapitulo } = resolverScope(req);
   if (esGlobal) return 'TRUE';
-  if (esAsociado(req)) {
-    params.push(req.userId);
-    const n = params.length;
-    return modo === 'editar'
-      ? `r.id_propietario = $${n}`
-      : `(r.id_propietario = $${n} OR f.id_propietario = $${n} OR f.id_propietario_legal = $${n})`;
-  }
-  if (idCapitulo == null) return null;
-  params.push(idCapitulo);
+  // "Mis …" = solo datos propios: ningún rol (asociado, adm, tesorero…) ve datos ajenos.
+  params.push(req.userId);
   const n = params.length;
-  return `(r.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}) OR f.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}) OR f.id_propietario_legal IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}))`;
+  return modo === 'editar'
+    ? `r.id_propietario = $${n}`
+    : `(r.id_propietario = $${n} OR f.id_propietario = $${n} OR f.id_propietario_legal = $${n})`;
 }
 
 /** ¿La sesión puede operar sobre esta finca? Devuelve la finca o null. */

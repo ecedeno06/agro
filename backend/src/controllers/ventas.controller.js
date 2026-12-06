@@ -261,13 +261,9 @@ export const crearVenta = async (req, res, next) => {
 function condicionVentas(req, params) {
   const { esGlobal, idCapitulo } = resolverScope(req);
   if (esGlobal) return 'TRUE';
-  if (esAsociado(req)) {
-    params.push(req.userId);
-    return `(v.id_vendedor = $${params.length} OR v.id_comprador = $${params.length} OR v.creado_por = $${params.length})`;
-  }
-  if (idCapitulo == null) return null;
-  params.push(idCapitulo);
-  return `v.id_vendedor IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${params.length})`;
+  // "Mis …" = solo datos propios: ningún rol (asociado, adm, tesorero…) ve datos ajenos.
+  params.push(req.userId);
+  return `(v.id_vendedor = $${params.length} OR v.id_comprador = $${params.length} OR v.creado_por = $${params.length})`;
 }
 
 const SELECT_VENTA = `

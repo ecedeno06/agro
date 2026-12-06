@@ -672,15 +672,10 @@ export const getMovimientos = async (req, res, next) => {
     let cond = 'TRUE';
     if (!esGlobal) {
       const partes = [];
-      if (esAsociado(req)) {
-        params.push(req.userId);
-        const n = params.length;
-        partes.push(`m.creado_por = $${n} OR fo.id_propietario = $${n} OR fd.id_propietario = $${n}`);
-      } else if (idCapitulo != null) {
-        params.push(idCapitulo);
-        const n = params.length;
-        partes.push(`fo.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n}) OR fd.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$${n})`);
-      }
+      // "Mis …" = solo datos propios: ningún rol (asociado, adm, tesorero…) ve datos ajenos.
+      params.push(req.userId);
+      const n = params.length;
+      partes.push(`m.creado_por = $${n} OR fo.id_propietario = $${n} OR fd.id_propietario = $${n}`);
       if (!partes.length) return res.status(200).json([]);
       cond = `(${partes.join(' OR ')})`;
     }

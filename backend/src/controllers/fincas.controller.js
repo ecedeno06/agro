@@ -176,7 +176,8 @@ export const getFincas = async (req, res, next) => {
     // 1) SUPERADMIN ('superadmin'): esGlobal = true -> Ve todo el ecosistema (sin filtro de capítulo/propietario).
     // 2) ASOCIADO ('aso' / 'asociado'): esAsociadoUser = true -> Ve únicamente sus propias fincas (propietario o propietario legal).
     // 3) ADMINISTRADOR DE CAPÍTULO ('adm') Y TESORERO ('tes'): esGlobal = false -> Ven las fincas del capítulo activo en su sesión.
-    if (esAsociadoUser) {
+    if (esAsociadoUser || (!esGlobal && !esParaMapa)) {
+      // "Mis Fincas" = solo las propias para cualquier rol; el Mapa conserva el alcance del capítulo.
       queryParams.push(userId);
       conditions.push(`(f.id_propietario = $${queryParams.length} OR f.id_propietario_legal = $${queryParams.length})`);
     } else if (!esGlobal) {
