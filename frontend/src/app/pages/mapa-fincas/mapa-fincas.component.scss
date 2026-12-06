@@ -71,6 +71,8 @@
   }
   td { padding: 8px 10px; border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08)); color: var(--text-main); vertical-align: top; }
   .num { text-align: right; }
+  /* Encabezados centrados en su columna (también los numéricos) */
+  thead th, thead th.num { text-align: center; }
 }
 .tabla-resumen { max-height: 420px; overflow: auto; }
 .fila-clic { cursor: pointer; &:hover td { background: rgba(148, 163, 184, 0.08); } }
