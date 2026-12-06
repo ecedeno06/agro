@@ -1,11 +1,13 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, signal } from '@angular/core';
+import * as L from 'leaflet';
+import { GRADIENTE_CALOR, agruparPorZoom, crearMapaCalor, dibujarFoco } from '../../core/geo/mapa-calor.util';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 
 interface Fila {
-  mes: string; id_finca: number; nombre_finca: string; id_propietario: number;
+  mes: string; id_finca: number; nombre_finca: string; id_propietario: number; lat: number | null; lng: number | null;
   tipo: string; producto: string; unidad: string;
   provincia: string; distrito: string; corregimiento: string;
   cantidad: number; valor: number; registros: number; demo: number;
@@ -16,6 +18,7 @@ interface ResReporte {
   id_finca: number; id_propietario: number; raza: string; peso: number | null;
   alta: string; baja: string | null; provincia: string; distrito: string; corregimiento: string;
   kg_venta: number | null; monto_venta: number | null; demo?: boolean;
+  nombre_finca: string; lat: number | null; lng: number | null;
 }
 interface FilaGan {
   sector: string; categoria: string; cabezas: number; hembras: number; machos: number; pesoProm: number;
@@ -28,6 +31,11 @@ interface FilaTabla {
 }
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+interface PuntoMapa {
+  id_finca: number; finca: string; sector: string; lat: number; lng: number; valor: number;
+  lineas: string[]; detalle: string;
+}
 
 /**
  * Reporte de producción: por tipo de producto, producto y sector (provincia /
@@ -42,7 +50,7 @@ const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'O
   templateUrl: './reporte-produccion.component.html',
   styleUrls: ['./reporte-produccion.component.scss']
 })
-export class ReporteProduccionComponent implements OnInit {
+export class ReporteProduccionComponent implements OnInit, OnDestroy {
   private readonly api = environment.apiUrl;
   readonly hoy = new Date().toISOString().slice(0, 10);
 
@@ -493,6 +501,172 @@ export class ReporteProduccionComponent implements OnInit {
 
   // ---------- Carga ----------
   ngOnInit(): void { this.aplicarPeriodo('12'); }
+
+  // =================== MAPA DE CALOR (según los filtros) ===================
+  readonly gradiente = GRADIENTE_CALOR;
+  fincaElegida = signal<number | null>(null);
+  maximizado = signal(false);
+  private mapa: L.Map | null = null;
+  private capa: L.LayerGroup | null = null;
+  private cajaMapa?: ElementRef<HTMLDivElement>;
+  private ultimaHuella = '';
+
+  @ViewChild('mapaCalor') set contenedorMapa(el: ElementRef<HTMLDivElement> | undefined) {
+    if (el && !this.mapa) {
+      const r = crearMapaCalor(el.nativeElement);
+      this.mapa = r.mapa;
+      this.capa = r.capa;
+      this.mapa.on('zoomend', () => this.dibujarFocos());
+      setTimeout(() => { this.encuadrar(); this.dibujarFocos(); }, 250);
+    } else if (!el && this.mapa) {
+      this.mapa.remove();
+      this.mapa = null;
+      this.capa = null;
+    }
+  }
+  @ViewChild('cajaMapa') set refCaja(el: ElementRef<HTMLDivElement> | undefined) { this.cajaMapa = el; }
+
+  constructor() {
+    // Redibuja al cambiar filtros o rubro; reencuadra si cambió el conjunto de fincas
+    effect(() => {
+      const pts = this.puntosMapa();
+      this.fincaElegida();
+      const huella = pts.map(p => p.id_finca).sort((a, b) => a - b).join(',');
+      setTimeout(() => {
+        if (huella !== this.ultimaHuella) { this.ultimaHuella = huella; this.encuadrar(); }
+        this.dibujarFocos();
+      });
+    });
+  }
+  ngOnDestroy(): void {
+    document.body.classList.remove('pa-mapa-abierto');
+    this.mapa?.remove();
+  }
+
+  /** Un punto por finca con la medida del rubro que se está viendo. */
+  puntosMapa = computed<PuntoMapa[]>(() => {
+    const m = new Map<number, { base: { nombre: string; sector: string; lat: number; lng: number }; valor: number; items: Map<string, { cant: number; unidad: string; valor: number }>; H: number; M: number }>();
+    const agregar = (id: number, base: { nombre: string; sector: string; lat: number; lng: number }) => {
+      let x = m.get(id);
+      if (!x) { x = { base, valor: 0, items: new Map(), H: 0, M: 0 }; m.set(id, x); }
+      return x;
+    };
+    if (this.rubro() === 'ganaderia') {
+      for (const r of this.activasAlFinal(this.resesFiltradas())) {
+        if (r.lat == null || r.lng == null) continue;
+        const x = agregar(r.id_finca, { nombre: r.nombre_finca, sector: this.sectorDe(r), lat: r.lat, lng: r.lng });
+        x.valor += 1; x[r.sexo] += 1;
+        const c = this.categoria(r);
+        const it = x.items.get(c) || { cant: 0, unidad: 'cab.', valor: 0 };
+        it.cant += 1; it.valor += 1;
+        x.items.set(c, it);
+      }
+    } else {
+      for (const f of this.datos()) {
+        if (f.lat == null || f.lng == null) continue;
+        const x = agregar(f.id_finca, { nombre: f.nombre_finca, sector: this.sectorDe(f), lat: f.lat, lng: f.lng });
+        x.valor += this.medida(f);
+        const it = x.items.get(f.producto) || { cant: 0, unidad: f.unidad, valor: 0 };
+        it.cant += f.cantidad; it.valor += f.valor;
+        x.items.set(f.producto, it);
+      }
+    }
+    return [...m.entries()].map(([id, x]) => {
+      const items = [...x.items.entries()].sort((a, b) => b[1].valor - a[1].valor);
+      const lineas = items.map(([k, it]) => `${k}: ${this.num(it.cant)} ${it.unidad}`.trim());
+      const extra = this.rubro() === 'ganaderia' ? `<br>Hembras: ${x.H} · Machos: ${x.M}` : '';
+      return {
+        id_finca: id, finca: x.base.nombre, sector: x.base.sector, lat: x.base.lat, lng: x.base.lng, valor: x.valor, lineas,
+        detalle: `<b>${this.esc(x.base.nombre)}</b><br>${this.esc(x.base.sector)}<br>${this.esc(this.textoMedida(x.valor))}${extra}<br>${lineas.slice(0, 6).map(l => this.esc(l)).join('<br>')}`
+      };
+    });
+  });
+  rankingFincas = computed(() => [...this.puntosMapa()].sort((a, b) => b.valor - a.valor));
+  /** Fincas con datos pero sin ubicación (no salen en el mapa). */
+  sinUbicacion = computed(() => {
+    const ids = this.rubro() === 'ganaderia'
+      ? this.activasAlFinal(this.resesFiltradas()).filter(r => r.lat == null || r.lng == null).map(r => r.id_finca)
+      : this.datos().filter(f => f.lat == null || f.lng == null).map(f => f.id_finca);
+    return new Set(ids).size;
+  });
+  maxRanking = computed(() => Math.max(1, ...this.puntosMapa().map(p => p.valor)));
+
+  private encuadrar(): void {
+    const pts = this.puntosMapa();
+    if (!this.mapa || !pts.length) return;
+    this.mapa.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng] as L.LatLngTuple)), { padding: [50, 50], maxZoom: 12 });
+  }
+
+  private dibujarFocos(): void {
+    if (!this.mapa || !this.capa) return;
+    this.capa.clearLayers();
+    const focos = agruparPorZoom(this.mapa, this.puntosMapa());
+    const max = Math.max(0, ...focos.map(f => f.valor));
+    const elegida = this.fincaElegida();
+    for (const f of focos) {
+      const unica = f.miembros.length === 1 ? f.miembros[0] : null;
+      const titulo = unica ? this.esc(unica.finca) : `${f.miembros.length} fincas`;
+      const lineas = unica ? unica.lineas : this.lineasGrupo(f.miembros);
+      const etiqueta = `<strong class="tc-titulo">${titulo}</strong>` +
+        lineas.slice(0, 3).map(l => `<span class="tc-prod">${this.esc(l)}</span>`).join('') +
+        (lineas.length > 3 ? `<span class="tc-prod">+${lineas.length - 3} más</span>` : '') +
+        `<span class="tc-valor">${this.esc(this.corto(f.valor))}${this.rubro() === 'ganaderia' ? ' cab.' : ''}</span>`;
+      const detalle = unica ? unica.detalle
+        : `<b>${f.miembros.length} fincas</b><br>${this.esc(this.textoMedida(f.valor))}<br><i>Acerque el mapa para separarlas.</i>`;
+      dibujarFoco(this.capa, [f.lat, f.lng], max ? f.valor / max : 0, etiqueta, detalle,
+        !!unica && unica.id_finca === elegida,
+        () => {
+          if (unica) this.fincaElegida.set(unica.id_finca);
+          else this.mapa?.setView([f.lat, f.lng], Math.min((this.mapa?.getZoom() || 7) + 2, 16));
+        });
+    }
+  }
+  private lineasGrupo(miembros: PuntoMapa[]): string[] {
+    // Suma por nombre de producto/categoría a partir de las líneas "Nombre: cantidad unidad"
+    const suma = new Map<string, { cant: number; unidad: string }>();
+    for (const p of miembros) for (const l of p.lineas) {
+      const i = l.lastIndexOf(': ');
+      const nombre = l.slice(0, i), resto = l.slice(i + 2);
+      const [cantTxt, ...u] = resto.split(' ');
+      const cant = Number(cantTxt.replace(/[^\d.-]/g, '')) || 0;
+      const x = suma.get(nombre) || { cant: 0, unidad: u.join(' ') };
+      x.cant += cant;
+      suma.set(nombre, x);
+    }
+    return [...suma.entries()].sort((a, b) => b[1].cant - a[1].cant).map(([n, x]) => `${n}: ${this.num(x.cant)} ${x.unidad}`.trim());
+  }
+
+  irAFinca(p: PuntoMapa): void {
+    this.fincaElegida.set(p.id_finca);
+    this.mapa?.setView([p.lat, p.lng], 13);
+  }
+  verTodoMapa(): void {
+    this.fincaElegida.set(null);
+    this.encuadrar();
+  }
+  async alternarMaximizado(): Promise<void> {
+    const caja = this.cajaMapa?.nativeElement;
+    if (document.fullscreenElement) { await document.exitFullscreen().catch(() => {}); return; }
+    if (!this.maximizado() && caja?.requestFullscreen) {
+      try { await caja.requestFullscreen(); return; } catch { /* respaldo CSS */ }
+    }
+    this.fijarMaximizado(!this.maximizado());
+  }
+  private fijarMaximizado(v: boolean): void {
+    this.maximizado.set(v);
+    document.body.classList.toggle('pa-mapa-abierto', v && !document.fullscreenElement);
+    setTimeout(() => { this.mapa?.invalidateSize(); this.dibujarFocos(); }, 120);
+  }
+  @HostListener('document:fullscreenchange')
+  alCambiarPantallaCompleta(): void {
+    this.maximizado.set(!!document.fullscreenElement);
+    setTimeout(() => { this.mapa?.invalidateSize(); this.dibujarFocos(); }, 120);
+  }
+  @HostListener('document:keydown.escape')
+  alEscape(): void { if (this.maximizado() && !document.fullscreenElement) this.fijarMaximizado(false); }
+  private esc(t: string): string {
+    return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  }
 
   private desdeEfectivo(): string { return this.desde(); }
   private hastaEfectivo(): string { return this.hasta(); }

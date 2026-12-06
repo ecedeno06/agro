@@ -395,4 +395,42 @@
     </div>
   </section>
   }
+
+  <!-- Mapa de calor según los filtros -->
+  <div class="rp-mapa-grid">
+    <section class="glass-card rp-panel">
+      <div class="rp-titulo">
+        <h2>🗺️ Mapa de calor · {{ rubro() === 'ganaderia' ? 'ganado (cabezas al cierre)' : (porCantidad() ? fProducto() + ' (' + unidad() + ')' : 'producción (valor estimado)') }}</h2>
+        <span class="rp-sub">según los filtros de arriba</span>
+      </div>
+      <div class="rp-mapa-caja" #cajaMapa [class.rp-max]="maximizado()">
+        <div #mapaCalor class="rp-mapa"></div>
+        <div class="rp-mapa-botones">
+          <button type="button" (click)="alternarMaximizado()" [title]="maximizado() ? 'Minimizar (Esc)' : 'Maximizar mapa'">{{ maximizado() ? '🗗' : '⛶' }}</button>
+          <button type="button" (click)="verTodoMapa()" title="Ver todas las fincas">⊡</button>
+        </div>
+      </div>
+      <div class="rp-leyenda-calor">
+        <span class="rp-sub">Menos</span><span class="rp-barra-calor" [style.background]="gradiente"></span><span class="rp-sub">Más</span>
+        <span class="rp-sub">· por finca</span>
+      </div>
+      @if (sinUbicacion()) {
+        <p class="rp-nota">{{ sinUbicacion() }} finca(s) con datos no tienen ubicación en el mapa (punto en Mis Fincas): no aparecen.</p>
+      }
+      <p class="rp-nota">Las fincas cercanas se juntan en un foco; acerque el mapa para separarlas. Toque un foco para ver su detalle.</p>
+    </section>
+
+    <section class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Por finca</h2><span class="rp-sub">toque para ubicar</span></div>
+      <div class="rp-fincas">
+        @for (p of rankingFincas(); track p.id_finca) {
+          <button type="button" class="rp-finca" [class.activa]="fincaElegida() === p.id_finca" (click)="irAFinca(p)" [title]="p.lineas.join(' · ')">
+            <span><strong>{{ p.finca }}</strong><small>{{ p.sector }}</small></span>
+            <span class="rp-finca-valor"><i [style.width.%]="(p.valor / maxRanking()) * 100"></i>{{ textoMedida(p.valor) }}</span>
+          </button>
+        }
+        @if (!rankingFincas().length) { <p class="rp-sub">{{ cargando() ? 'Cargando…' : 'Sin fincas ubicadas con estos filtros.' }}</p> }
+      </div>
+    </section>
+  </div>
 </div>

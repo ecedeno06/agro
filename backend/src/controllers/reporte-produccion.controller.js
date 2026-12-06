@@ -55,7 +55,8 @@ export const getReporteGanaderia = async (req, res, next) => {
                 CASE WHEN r.estado <> 'activa' THEN COALESCE(r.fecha_baja, r.actualizado_en::date) END AS baja,
                 COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS provincia,
                 COALESCE(NULLIF(TRIM(f.id_distrito::text), ''), 'Sin distrito') AS distrito,
-                COALESCE(NULLIF(TRIM(f.id_corregimiento::text), ''), 'Sin corregimiento') AS corregimiento
+                COALESCE(NULLIF(TRIM(f.id_corregimiento::text), ''), 'Sin corregimiento') AS corregimiento,
+                f.nombre_finca, f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng
          FROM public.reses r
          JOIN public.fincas f ON f.id_finca = r.id_finca
          LEFT JOIN public.cat_raza cr ON cr.id = r.id_raza
@@ -63,7 +64,7 @@ export const getReporteGanaderia = async (req, res, next) => {
        )
        SELECT b.id_res, b.sexo, b.categoria, b.proposito, b.origen, b.estado, b.id_finca, b.id_propietario, b.raza, b.peso, b.demo,
               to_char(b.alta, 'YYYY-MM-DD') AS alta, to_char(b.baja, 'YYYY-MM-DD') AS baja,
-              b.provincia, b.distrito, b.corregimiento,
+              b.provincia, b.distrito, b.corregimiento, b.nombre_finca, b.lat, b.lng,
               v.kg_venta, v.monto_venta
        FROM base b
        LEFT JOIN LATERAL (
@@ -335,7 +336,7 @@ export const getReporteProduccion = async (req, res, next) => {
 
     const filas = await query(
       `SELECT to_char(date_trunc('month', pr.fecha), 'YYYY-MM') AS mes,
-              f.id_finca, f.nombre_finca, f.id_propietario,
+              f.id_finca, f.nombre_finca, f.id_propietario, f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng,
               COALESCE(c.nombre, 'Sin tipo') AS tipo,
               COALESCE(cp.nombre, c.nombre, 'Producto') AS producto,
               COALESCE(u.abrev, u.nombre, '') AS unidad,
@@ -353,7 +354,7 @@ export const getReporteProduccion = async (req, res, next) => {
        LEFT JOIN public.catalogo_productos cp ON cp.id = COALESCE(fp.subproducto_id, fp.producto_id)
        LEFT JOIN public.unidades_medida u ON u.id = cp.unidad_medida_id
        WHERE pr.fecha BETWEEN $1 AND $2 AND ${alcance}
-       GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+       GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
        ORDER BY 1`,
       params
     );
