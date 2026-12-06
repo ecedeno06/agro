@@ -827,3 +827,30 @@ export const ensureMenuVentas = async () => {
     console.error('[DB Init] ❌ Error al asegurar el menú de ventas:', error.message);
   }
 };
+
+/**
+ * Sección "Reportes" (raíz) con "Producción" como primer reporte.
+ * El acceso se gobierna desde Roles y Permisos (matriz rol_menu_permiso).
+ * Al crearse se otorga 'ver' a administrador, tesorero y superadmin.
+ * Si luego se asigna a un asociado, el reporte le muestra solo sus datos.
+ */
+export const ensureMenuReportes = async () => {
+  try {
+    const padre = await asegurarMenu({ nombre: 'Reportes', ruta: '/reportes', icono: '📈', padreId: null });
+    const produccion = await asegurarMenu({ nombre: 'Producción', ruta: '/reporte-produccion', icono: '🌾', padreId: padre.id });
+    if (padre.nuevo || produccion.nuevo) {
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT cr.idrol, m.id, p.id
+         FROM public.catalogo_rol cr
+         CROSS JOIN (VALUES ($1::bigint), ($2::bigint)) AS m(id)
+         JOIN public.permisos p ON LOWER(p.codigo) = 'ver'
+         WHERE LOWER(cr.codigo) IN ('adm', 'admin', 'tes', 'superadmin')
+           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = m.id AND x.permiso_id = p.id)`,
+        [padre.id, produccion.id]
+      );
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el menú de reportes:', error.message);
+  }
+};
