@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import authMiddleware from '../middlewares/auth.middleware.js';
-import { listar, contarNoLeidas, marcarLeida, marcarTodas, registrarDispositivo, quitarDispositivo } from './notificaciones.service.js';
+import { listar, contarNoLeidas, marcarLeida, marcarTodas, registrarDispositivo, quitarDispositivo, crearNotificaciones } from './notificaciones.service.js';
+import { limitarIntentos } from '../middlewares/seguridad.middleware.js';
+import { query } from '../db.js';
 import { pushActivo } from './push.helper.js';
 
 const idValido = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
@@ -25,6 +27,32 @@ notificacionesRouter.get('/no-leidas', async (req, res, next) => {
 
 notificacionesRouter.put('/leidas', async (req, res, next) => {
   try { res.json({ marcadas: await marcarTodas(req.userId) }); } catch (e) { next(e); }
+});
+
+/**
+ * POST /api/notificaciones/prueba — aviso de prueba a los teléfonos del propio usuario.
+ * Llega a los 15 s (para probar con la app abierta, en segundo plano o cerrada). Máximo 5 por hora.
+ */
+const ESPERA_PRUEBA_S = 15;
+const limitePrueba = limitarIntentos({
+  ventanaMs: 60 * 60 * 1000, max: 5, clave: (req) => `prueba-push:${req.userId}`,
+  mensaje: 'Ya envió 5 avisos de prueba en la última hora.'
+});
+notificacionesRouter.post('/prueba', limitePrueba, async (req, res, next) => {
+  try {
+    if (!pushActivo()) return res.status(503).json({ message: 'El envío de notificaciones push no está activo en el servidor.' });
+    const d = await query('SELECT COUNT(*)::int AS n FROM public.dispositivos_push WHERE id_usuario = $1', [req.userId]);
+    const n = d.rows[0].n;
+    if (!n) return res.status(409).json({ message: 'No tiene teléfonos registrados. Instale la app 1.3, entre con su cuenta y acepte las notificaciones.' });
+    const idUsuario = req.userId;
+    setTimeout(() => {
+      crearNotificaciones([{
+        idUsuario, tipo: 'sistema', titulo: '🔔 Aviso de prueba',
+        mensaje: 'Si ve este aviso en su teléfono, las notificaciones de AgroAzuero funcionan.', enlace: '/dashboard',
+      }]);
+    }, ESPERA_PRUEBA_S * 1000).unref();
+    res.json({ dispositivos: n, segundos: ESPERA_PRUEBA_S });
+  } catch (e) { next(e); }
 });
 
 notificacionesRouter.put('/:id/leida', async (req, res, next) => {
