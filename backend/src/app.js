@@ -35,6 +35,7 @@ import gastosCompartidosRoutes from './routes/gastos-compartidos.routes.js';
 import ventasRoutes from './routes/ventas.routes.js';
 import ventasProductosRoutes from './routes/ventas-productos.routes.js';
 import comprasRoutes from './routes/compras.routes.js';
+import compartirRoutes from './routes/compartir.routes.js';
 import { misCuotasRouter, tesoreriaRouter } from './routes/cuotas-v2.routes.js';
 import privacidadRoutes from './routes/privacidad.routes.js';
 import { encabezadosSeguridad, opcionesCors } from './middlewares/seguridad.middleware.js';
@@ -99,6 +100,7 @@ app.use('/api/gastos-compartidos', gastosCompartidosRoutes);
 app.use('/api/ventas-productos', ventasProductosRoutes);
 app.use('/api/ventas', ventasRoutes);
 app.use('/api/compras', comprasRoutes);
+app.use('/api', compartirRoutes);
 app.use('/api/mis-cuotas', misCuotasRouter);
 app.use('/api/tesoreria', tesoreriaRouter);
 

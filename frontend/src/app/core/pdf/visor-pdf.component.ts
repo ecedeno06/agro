@@ -2,6 +2,7 @@ import { Component, ElementRef, HostListener, ViewChild, computed, inject } from
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { cerrarVisorPdf, pdfAbierto } from './visor-pdf';
 import { avisar } from '../avisos/avisos';
+import { environment } from '../../../environments/environment';
 
 /**
  * Ventana para ver un PDF sin descargarlo. En celulares, donde el navegador no
@@ -17,7 +18,7 @@ import { avisar } from '../avisos/avisos';
           <div class="vp-cabecera">
             <strong>📄 {{ p.titulo }}</strong>
             <div class="vp-botones">
-              <button type="button" (click)="compartir()">📤 Compartir</button>
+              <button type="button" (click)="compartir()" title="Enviar por WhatsApp un enlace al PDF (válido 7 días), sin descargarlo">📤 Compartir</button>
               <button type="button" (click)="descargar()">⬇ Descargar</button>
               @if (!esMovil) { <button type="button" (click)="imprimir()">🖨 Imprimir</button> }
               @if (esMovil) { <button type="button" (click)="abrirPestana()">↗ Abrir</button> }
@@ -82,25 +83,66 @@ export class VisorPdfComponent {
     a.click();
   }
 
+  compartiendo = false;
+
   /**
-   * Comparte el PDF: en celular (y navegadores que lo permiten) con el menú de
-   * compartir del sistema, adjuntando el archivo; si no, descarga el PDF y abre
-   * WhatsApp Web para enviarlo. Todo en el mismo clic (si no, se bloquea la ventana).
+   * Comparte el PDF SIN descargarlo:
+   *  - Celular: menú de compartir del teléfono con el PDF adjunto.
+   *  - Computadora: sube el PDF y abre WhatsApp Web con un enlace privado que
+   *    vence a los 7 días. La ventana se abre en el mismo clic (si no, el
+   *    navegador la bloquea) y se completa cuando el enlace está listo.
    */
-  compartir(): void {
+  async compartir(): Promise<void> {
     const p = this.pdf();
-    if (!p) return;
+    if (!p || this.compartiendo) return;
     const archivo = new File([p.blob], p.nombreArchivo, { type: 'application/pdf' });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-    // Solo en el celular: en Windows el menú del sistema no lleva a WhatsApp
     if (this.esMovil && nav.share && nav.canShare?.({ files: [archivo] })) {
       nav.share({ files: [archivo], title: p.titulo }).catch(() => {});
       return;
     }
-    const ventana = window.open(`https://web.whatsapp.com/send?text=${encodeURIComponent(p.titulo + ' (adjunto el PDF)')}`, '_blank');
-    if (ventana) ventana.opener = null;
-    this.descargar();
-    avisar('Se descargó el PDF y se abrió WhatsApp: adjúntelo con el clip 📎 en el chat.', 'info', 7000);
+    const ventana = window.open('', '_blank');
+    if (ventana) {
+      ventana.opener = null;
+      ventana.document.title = 'Preparando enlace…';
+      ventana.document.body.innerHTML = '<p style="font-family:system-ui;padding:2rem">Preparando el enlace para WhatsApp…</p>';
+    }
+    this.compartiendo = true;
+    try {
+      const url = await this.crearEnlace(p.blob, p.nombreArchivo);
+      const texto = `${p.titulo}: ${url}\n(enlace válido por 7 días)`;
+      navigator.clipboard?.writeText(url).catch(() => {});
+      if (ventana) {
+        ventana.location.href = `https://web.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+        avisar('Se abrió WhatsApp con el enlace del PDF (válido 7 días). También quedó copiado.', 'exito', 6000);
+      } else {
+        avisar('El navegador bloqueó la ventana de WhatsApp. El enlace del PDF quedó copiado: péguelo en el chat.', 'info', 8000);
+      }
+    } catch (e: any) {
+      ventana?.close();
+      avisar(e?.message || 'No se pudo crear el enlace para compartir.', 'error');
+    } finally {
+      this.compartiendo = false;
+    }
+  }
+
+  /** Sube el PDF al servidor y devuelve el enlace privado (vence en 7 días). */
+  private async crearEnlace(blob: Blob, nombre: string): Promise<string> {
+    const dataUrl: string = await new Promise((ok, mal) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result).replace(/^data:[^;]*;/, 'data:application/pdf;'));
+      r.onerror = () => mal(r.error);
+      r.readAsDataURL(blob);
+    });
+    const token = localStorage.getItem('agro_session_token');
+    const res = await fetch(`${environment.apiUrl}/compartir-pdf`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ nombre, pdf: dataUrl })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.url) throw new Error(data?.message || 'No se pudo crear el enlace para compartir.');
+    return data.url;
   }
 
   imprimir(): void {
