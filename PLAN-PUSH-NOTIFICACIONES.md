@@ -1,6 +1,6 @@
 # Plan: notificaciones push en AgroAzuero (adaptado de ISE)
 
-Estado: **aprobado (2026-12-06), se avanza paso a paso.** Fase 1: proyecto `agronetpty` creado y google-services.json en agro-movil; falta el Secret File en Render.
+Estado: **aprobado (2026-12-06), se avanza paso a paso.** Fases 1 y 2 hechas (Firebase `agronetpty` listo en Render; backend con campana, dispositivos y avisos de anuncios y cuotas). Sigue la fase 3 (campana en la web).
 
 **Objetivo:** cada aviso importante llega al celular en 1 o 2 segundos, con sonido, aunque la app esté cerrada. También queda en una **campana real** en la web y en la app. Al tocarlo se abre la pantalla correspondiente.
 
@@ -75,8 +75,8 @@ Sin la cuenta de servicio, el push queda apagado sin errores y la campana funcio
 ## Fases (se consulta antes de cada una)
 | Fase | Qué | Criterio para seguir |
 |---|---|---|
-| 1 | Crear el proyecto de Firebase y el Secret File en Render | Archivos listos |
-| 2 | Backend: tablas, push, campana y rutas, con los eventos de cuotas y anuncios | Pruebas de la API |
+| 1 ✅ | Crear el proyecto de Firebase y el Secret File en Render | Archivos listos |
+| 2 ✅ | Backend: tablas, push, campana y rutas, con los eventos de cuotas y anuncios | Pruebas de la API |
 | 3 | Campana real en la web | Se ve y navega |
 | 4 | App 1.3: push y campana | APK compilado |
 | 5 | Pruebas en un teléfono: con la app abierta, en segundo plano y cerrada | Llegan los tres casos |
