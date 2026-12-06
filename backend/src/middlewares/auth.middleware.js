@@ -28,7 +28,40 @@ const INDICES = [
   'CREATE INDEX IF NOT EXISTS movimientos_hato_origen_idx ON public.movimientos_hato (id_finca_origen)',
   'CREATE INDEX IF NOT EXISTS movimientos_hato_destino_idx ON public.movimientos_hato (id_finca_destino)',
   'CREATE INDEX IF NOT EXISTS ventas_finca_idx ON public.ventas (id_finca)',
-  'CREATE INDEX IF NOT EXISTS venta_productos_fp_idx ON public.venta_productos (id_finca_producto)'
+  'CREATE INDEX IF NOT EXISTS venta_productos_fp_idx ON public.venta_productos (id_finca_producto)',
+  // --- Análisis de consultas (dic-2026) ---
+  // Permiso por menú en cada endpoint protegido (rol + menú + permiso)
+  'CREATE INDEX IF NOT EXISTS rol_menu_permiso_rol_menu_idx ON public.rol_menu_permiso (rol_id, menu_id, permiso_id)',
+  // Sesiones: por usuario (FK con cascada, auditoría) y listado por fecha / capítulo
+  'CREATE INDEX IF NOT EXISTS sesiones_usuario_idx ON public.sesiones (id_usuario)',
+  'CREATE INDEX IF NOT EXISTS sesiones_capitulo_creado_idx ON public.sesiones (id_capitulo, creado_en DESC)',
+  'CREATE INDEX IF NOT EXISTS sesiones_creado_idx ON public.sesiones (creado_en DESC)',
+  // Ventas: alcance por comprador / creador, orden por fecha y reportes por rango
+  'CREATE INDEX IF NOT EXISTS ventas_comprador_fecha_idx ON public.ventas (id_comprador, fecha DESC)',
+  'CREATE INDEX IF NOT EXISTS ventas_creado_por_idx ON public.ventas (creado_por)',
+  'CREATE INDEX IF NOT EXISTS ventas_fecha_idx ON public.ventas (fecha DESC, id_venta DESC)',
+  // Reportes de producción / potreros / monitoreo por rango de fechas
+  'CREATE INDEX IF NOT EXISTS produccion_registros_fecha_idx ON public.produccion_registros (fecha)',
+  // Reses activas por finca y por dueño; arete repetido; uso de razas; datos de prueba
+  "CREATE INDEX IF NOT EXISTS reses_finca_activas_idx ON public.reses (id_finca) WHERE estado = 'activa'",
+  'CREATE INDEX IF NOT EXISTS reses_propietario_estado_idx ON public.reses (id_propietario, estado)',
+  'CREATE INDEX IF NOT EXISTS reses_propietario_arete_idx ON public.reses (id_propietario, lower(arete))',
+  'CREATE INDEX IF NOT EXISTS reses_raza_idx ON public.reses (id_raza)',
+  'CREATE INDEX IF NOT EXISTS reses_demo_propietario_idx ON public.reses (id_propietario) WHERE demo = true',
+  // Alcance por capítulo (subconsulta usuario_rol en reportes y listas)
+  'CREATE INDEX IF NOT EXISTS usuario_rol_capitulo_usuario_idx ON public.usuario_rol (id_capitulo, id_usuario) WHERE activo = true',
+  // Movimientos de hato: por creador y por fecha
+  'CREATE INDEX IF NOT EXISTS movimientos_hato_creado_por_idx ON public.movimientos_hato (creado_por)',
+  'CREATE INDEX IF NOT EXISTS movimientos_hato_fecha_idx ON public.movimientos_hato (fecha DESC, id_movimiento DESC)',
+  // Claves foráneas sin índice (borrados y conteos por catálogo)
+  'CREATE INDEX IF NOT EXISTS gastos_compartidos_movimiento_idx ON public.gastos_compartidos (id_movimiento)',
+  'CREATE INDEX IF NOT EXISTS finca_pastos_pasto_idx ON public.finca_pastos (id_pasto)',
+  'CREATE INDEX IF NOT EXISTS potreros_pasto_idx ON public.potreros (id_pasto)',
+  // Fenómenos, cuotas anteriores y junta directiva
+  'CREATE INDEX IF NOT EXISTS finca_fenomenos_finca_idx ON public.finca_fenomenos (id_finca, id_fenomeno)',
+  'CREATE INDEX IF NOT EXISTS cuotas_asociados_usuario_periodo_idx ON public.cuotas_asociados (id_usuario, anio_periodo DESC, mes_periodo DESC)',
+  'CREATE INDEX IF NOT EXISTS cuotas_asociados_capitulo_idx ON public.cuotas_asociados (id_capitulo)',
+  'CREATE INDEX IF NOT EXISTS junta_directiva_juridico_idx ON public.junta_directiva_usuario (id_usuario_juridico, fecha_registro DESC) WHERE activo = true'
 ];
 export const ensureIndicesSesiones = async () => {
   for (const sql of INDICES) {

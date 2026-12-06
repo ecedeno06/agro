@@ -54,11 +54,11 @@ export const listarSesiones = async (req, res, next) => {
 
     if (desde) {
       valores.push(desde);
-      condiciones.push(`s.creado_en::date >= $${valores.length}`);
+      condiciones.push(`s.creado_en >= $${valores.length}::date`); // sin cast en la columna: usa el índice
     }
     if (hasta) {
       valores.push(hasta);
-      condiciones.push(`s.creado_en::date <= $${valores.length}`);
+      condiciones.push(`s.creado_en < ($${valores.length}::date + 1)`);
     }
     if (usuario) {
       // Texto libre: coincidencia parcial (LIKE), sin distinguir mayúsculas,
