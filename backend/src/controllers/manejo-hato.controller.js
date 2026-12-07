@@ -7,6 +7,7 @@ import { crearCompraTx } from './gastos-compartidos.controller.js';
 import { anilloDe, areaAnilloM2, areaInterseccionM2, m2AHa } from '../helpers/geo.helper.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarMovimiento } from '../notificaciones/eventos.js';
+import { recalcularDescansoFinca, sincronizarPotreros } from '../helpers/ocupacion-potreros.helper.js';
 
 /**
  * Manejo de hatos: pastos y fuentes hídricas por finca, recomendación de la
@@ -287,6 +288,16 @@ export const guardarManejoFinca = async (req, res, next) => {
     const fuentes = Array.isArray(body.fuentes) ? body.fuentes : [];
     if (!Array.isArray(body.potreros)) return res.status(400).json({ message: 'Falta la lista de potreros.' });
     const validacion = await validarPotreros(id, body.potreros);
+    // Sin potreros la finca es el potrero: un solo tipo de pasto para toda la finca
+    let pastoFinca = null;
+    if (!body.potreros.length && body.pasto_finca && body.pasto_finca.id_pasto) {
+      const idPasto = entero(body.pasto_finca.id_pasto);
+      const ha = Number(body.pasto_finca.hectareas);
+      const existe = idPasto ? await query('SELECT 1 FROM public.cat_pasto WHERE id = $1', [idPasto]) : { rowCount: 0 };
+      if (!existe.rowCount) return res.status(400).json({ message: 'Seleccione el tipo de pasto de la finca.' });
+      if (!Number.isFinite(ha) || ha <= 0 || ha > 100000) return res.status(400).json({ message: 'Indique las hectáreas de pasto de la finca (mayor que 0).' });
+      pastoFinca = { idPasto, ha: redondear(ha) };
+    }
     if (validacion.error) return res.status(400).json({ message: validacion.error });
     const potrerosOk = validacion.lista;
 
@@ -340,6 +351,9 @@ export const guardarManejoFinca = async (req, res, next) => {
          SELECT id_finca, id_pasto, SUM(hectareas) FROM public.potreros WHERE id_finca = $1 GROUP BY id_finca, id_pasto`,
         [id]
       );
+      if (pastoFinca) {
+        await tx('INSERT INTO public.finca_pastos (id_finca, id_pasto, hectareas) VALUES ($1, $2, $3)', [id, pastoFinca.idPasto, pastoFinca.ha]);
+      }
       await tx('DELETE FROM public.finca_fuentes_hidricas WHERE id_finca = $1', [id]);
       for (const [tipo, nombre, permanente, lat, lng] of fuentesOk) {
         await tx(
@@ -384,14 +398,74 @@ async function cargarHato(req, ids) {
 
   const ua = reses.reduce((s, r) => s + uaDeRes(r.peso_actual), 0);
   const lecheras = reses.filter(r => r.proposito === 'leche').length;
+  const potrerosOrigen = [...new Set(reses.map(r => Number(r.id_potrero) || null).filter(Boolean))];
+  const todasConPotrero = reses.every(r => r.id_potrero);
   return {
     reses,
+    ids: reses.map(r => Number(r.id_res)),
+    potrerosOrigen,
+    /** Potrero de origen si todas salen del mismo; null si vienen de varios o sin potrero. */
+    idPotreroOrigen: todasConPotrero && potrerosOrigen.length === 1 ? potrerosOrigen[0] : null,
     idOrigen: [...origenes][0],
     total: reses.length,
     ua: redondear(ua),
     proposito: lecheras > reses.length / 2 ? 'leche' : 'carne'
   };
 }
+
+/**
+ * Evalúa un potrero de la finca destino frente al hato: pasto, descanso y
+ * capacidad. `otras` = reses activas del potrero que no son del hato.
+ */
+function evaluarPotrero(p, hato, epoca, otras, hatoAqui) {
+  const requisitos = [];
+  if (hato.proposito === 'leche' && !p.apto_leche) {
+    requisitos.push({ clave: 'pasto', estado: 'fail', detalle: `Potrero ${p.nombre}: ${p.pasto} no es apto para lechería` });
+  } else {
+    requisitos.push({ clave: 'pasto', estado: 'ok', detalle: `Potrero ${p.nombre}: ${p.pasto} ${p.hectareas} ha` });
+  }
+  const diasRequeridos = Number(p.dias_descanso) || 30;
+  let diasDescanso = null;
+  if (otras.n > 0) {
+    requisitos.push({ clave: 'descanso', estado: 'fail', detalle: `Potrero ${p.nombre} ocupado con ${otras.n} res(es)` });
+  } else if (p.ocupado_desde && !hatoAqui) {
+    requisitos.push({ clave: 'descanso', estado: 'fail', detalle: `Potrero ${p.nombre} ocupado desde el ${p.ocupado_desde}` });
+  } else if (!p.descanso_desde) {
+    requisitos.push({ clave: 'descanso', estado: 'warn', detalle: `Potrero ${p.nombre} sin fecha de descanso (requiere ${diasRequeridos} días)` });
+  } else {
+    diasDescanso = Math.floor((Date.now() - Date.parse(p.descanso_desde + 'T00:00:00')) / 86400000);
+    requisitos.push(diasDescanso >= diasRequeridos
+      ? { clave: 'descanso', estado: 'ok', detalle: `Potrero ${p.nombre}: ${diasDescanso} días (requiere ${diasRequeridos})` }
+      : { clave: 'descanso', estado: 'fail', detalle: `Potrero ${p.nombre}: solo ${diasDescanso} de ${diasRequeridos} días de descanso` });
+  }
+  const factor = epoca === 'verano' ? PARAMETROS.FACTOR_VERANO : 1;
+  const capacidad = p.hectareas * p.carga_ua_ha * factor;
+  const disponible = capacidad - otras.ua;
+  requisitos.push(disponible >= hato.ua && capacidad > 0
+    ? { clave: 'capacidad', estado: 'ok', detalle: `Potrero ${p.nombre}: caben ${redondear(disponible, 1)} UA; el hato suma ${hato.ua} UA` }
+    : { clave: 'capacidad', estado: 'fail', detalle: `Potrero ${p.nombre}: disponible ${redondear(Math.max(0, disponible), 1)} UA; el hato necesita ${hato.ua} UA` });
+  return {
+    id_potrero: Number(p.id_potrero),
+    nombre: p.nombre,
+    pasto: p.pasto,
+    hectareas: p.hectareas,
+    color: p.color,
+    calidad: Number(p.calidad) || 0,
+    reses_actuales: otras.n,
+    cumple: requisitos.every(r => r.estado !== 'fail'),
+    avisos: requisitos.filter(r => r.estado === 'warn').length,
+    requisitos,
+    dias_descanso: diasDescanso,
+    dias_requeridos: diasRequeridos,
+    capacidad_ua: redondear(capacidad, 1),
+    ua_actuales: redondear(otras.ua),
+    disponible_ua: redondear(disponible, 1)
+  };
+}
+
+/** Mejor potrero: el que cumple, con menos avisos y más holgura. */
+const mejorPotrero = (lista) => [...lista].sort((a, b) =>
+  Number(b.cumple) - Number(a.cumple) || a.avisos - b.avisos || b.disponible_ua - a.disponible_ua)[0] || null;
 
 /** Evalúa una finca candidata frente al hato. */
 function evaluarFinca(f, origen, hato, medio, epoca) {
@@ -448,31 +522,56 @@ function evaluarFinca(f, origen, hato, medio, epoca) {
   let recorrido = null;
   let distanciaRecta = null;
   const coordsOk = [origen.lat, origen.lng, f.lat, f.lng].every(v => Number.isFinite(v));
-  if (coordsOk) {
+  if (f.misma) {
+    distanciaRecta = 0;
+    recorrido = calcularRecorrido(0, medio, hato.total);
+  } else if (coordsOk) {
     distanciaRecta = redondear(distanciaKm(origen.lat, origen.lng, f.lat, f.lng));
     recorrido = calcularRecorrido(distanciaRecta, medio, hato.total);
   } else {
     requisitos.push({ clave: 'ubicacion', estado: 'fail', detalle: 'Finca sin coordenadas en el mapa' });
   }
 
-  const cumple = requisitos.every(r => r.estado !== 'fail');
-  const calidad = haPasto > 0 ? f.pastos.reduce((s, p) => s + p.calidad * p.hectareas, 0) / haPasto : 0;
+  let calidad = haPasto > 0 ? f.pastos.reduce((s, p) => s + p.calidad * p.hectareas, 0) / haPasto : 0;
+  let capacidadUa = capacidad, uaActuales = f.ua_actuales, disponibleUa = disponible;
+
+  // Finca con potreros: el ganado entra a un potrero; pasto, descanso y capacidad son los de ese potrero.
+  const potreros = f.potreros_eval || [];
+  const elegido = potreros.length
+    ? (f.id_potrero_elegido ? potreros.find(p => p.id_potrero === f.id_potrero_elegido) : null) || mejorPotrero(potreros)
+    : null;
+  const requisitosFinca = requisitos.filter(r => !['pasto', 'descanso', 'capacidad'].includes(r.clave));
+  let lista = requisitos;
+  if (elegido) {
+    lista = [...elegido.requisitos, ...requisitosFinca];
+    capacidadUa = elegido.capacidad_ua;
+    uaActuales = elegido.ua_actuales;
+    disponibleUa = elegido.disponible_ua;
+    diasDescanso = elegido.dias_descanso;
+    calidad = elegido.calidad;
+  }
+  const cumple = lista.every(r => r.estado !== 'fail');
 
   return {
     id_finca: Number(f.id_finca),
     nombre_finca: f.nombre_finca,
     nombre_propietario: f.nombre_propietario,
     propia: f.propia,
+    misma: !!f.misma,
     lat: f.lat,
     lng: f.lng,
     cumple,
-    requisitos,
+    requisitos: lista,
+    /** Requisitos de la finca que no dependen del potrero (agua, ubicación). */
+    requisitos_finca: requisitosFinca,
+    potreros,
+    id_potrero: elegido ? elegido.id_potrero : null,
     hectareas_pasto: redondear(haPasto),
-    capacidad_ua: redondear(capacidad, 1),
-    ua_actuales: f.ua_actuales,
-    disponible_ua: redondear(disponible, 1),
+    capacidad_ua: redondear(capacidadUa, 1),
+    ua_actuales: uaActuales,
+    disponible_ua: redondear(disponibleUa, 1),
     dias_descanso: diasDescanso,
-    dias_requeridos: diasRequeridos,
+    dias_requeridos: elegido ? elegido.dias_requeridos : diasRequeridos,
     calidad: redondear(calidad, 2),
     distancia_recta_km: distanciaRecta,
     ...(recorrido || { distancia_km: null, horas: null, jornadas: null, viajes: null, paradas_agua: null }),
@@ -504,7 +603,7 @@ function puntuar(candidatas, hato) {
   );
 }
 
-async function evaluarDestinos(req, hato, medio, epoca, soloFinca = null) {
+async function evaluarDestinos(req, hato, medio, epoca, soloFinca = null, soloPotrero = null) {
   const params = [];
   const cond = condicionDestinos(req, params);
   if (!cond) return { origen: null, candidatas: [] };
@@ -526,11 +625,29 @@ async function evaluarDestinos(req, hato, medio, epoca, soloFinca = null) {
 
   const candidatas = [];
   for (const f of fincasRes.rows) {
-    if (Number(f.id_finca) === Number(hato.idOrigen)) continue;
+    const misma = Number(f.id_finca) === Number(hato.idOrigen);
     if (soloFinca != null && Number(f.id_finca) !== Number(soloFinca)) continue;
     const manejo = await leerManejoFinca(f.id_finca);
+    if (!manejo) continue;
+    // Reses de cada potrero que no son del hato
+    const ocup = manejo.potreros.length ? await query(
+      `SELECT id_potrero, COUNT(*)::int AS n,
+              COALESCE(SUM(COALESCE(NULLIF(peso_actual, 0), $3)), 0)::float / $4 AS ua
+       FROM public.reses WHERE id_finca = $1 AND estado = 'activa' AND id_potrero IS NOT NULL AND NOT (id_res = ANY($2::bigint[]))
+       GROUP BY id_potrero`,
+      [f.id_finca, hato.ids, PARAMETROS.PESO_DEFECTO_KG, PARAMETROS.KG_POR_UA]
+    ) : { rows: [] };
+    const porPotrero = new Map(ocup.rows.map(r => [Number(r.id_potrero), { n: r.n, ua: r.ua }]));
+    const potrerosEval = manejo.potreros
+      // No tiene sentido "mover" al potrero donde ya está todo el hato
+      .filter(p => !(hato.idPotreroOrigen && Number(p.id_potrero) === hato.idPotreroOrigen))
+      .map(p => evaluarPotrero(p, hato, epoca, porPotrero.get(Number(p.id_potrero)) || { n: 0, ua: 0 },
+        hato.potrerosOrigen.includes(Number(p.id_potrero))));
+    // La misma finca solo es destino si tiene otro potrero al que pasar
+    if (misma && !potrerosEval.length) continue;
     candidatas.push(evaluarFinca(
-      { ...f, ...manejo, propia: Number(f.id_propietario) === Number(req.userId) },
+      { ...f, ...manejo, misma, potreros_eval: potrerosEval, id_potrero_elegido: soloPotrero,
+        propia: Number(f.id_propietario) === Number(req.userId) },
       origen, hato, medio, epoca
     ));
   }
@@ -596,11 +713,24 @@ export const ejecutarMovimiento = async (req, res, next) => {
 
     const idDestino = entero(body.id_finca_destino);
     if (!idDestino) return res.status(400).json({ message: 'Seleccione la finca destino.' });
-    if (idDestino === Number(hato.idOrigen)) return res.status(400).json({ message: 'La finca destino es la misma de origen.' });
+    const idPotreroDestino = entero(body.id_potrero_destino);
+    const misma = idDestino === Number(hato.idOrigen);
+    if (misma && !idPotreroDestino) return res.status(400).json({ message: 'Para mover dentro de la misma finca elija el potrero destino.' });
 
-    const { candidatas } = await evaluarDestinos(req, hato, medio, epoca, idDestino);
+    const { candidatas } = await evaluarDestinos(req, hato, medio, epoca, idDestino, idPotreroDestino);
     const destino = candidatas[0];
-    if (!destino) return res.status(403).json({ message: 'La finca destino no existe o no está a su alcance.' });
+    if (!destino) {
+      return res.status(misma ? 400 : 403).json({ message: misma
+        ? 'Esta finca no tiene otro potrero al que mover las reses.'
+        : 'La finca destino no existe o no está a su alcance.' });
+    }
+    const potreroDestino = idPotreroDestino ? destino.potreros.find(p => p.id_potrero === idPotreroDestino) : null;
+    if (destino.potreros.length && !idPotreroDestino) {
+      return res.status(400).json({ message: `${destino.nombre_finca} tiene potreros: elija a cuál entran las reses.` });
+    }
+    if (idPotreroDestino && !potreroDestino) {
+      return res.status(400).json({ message: 'El potrero destino no es de esa finca o las reses ya están en él.' });
+    }
     if (destino.distancia_km == null) return res.status(400).json({ message: 'Origen o destino sin coordenadas: no se puede calcular el recorrido.' });
     if (!destino.cumple && body.forzar !== true) {
       return res.status(409).json({
@@ -624,20 +754,24 @@ export const ejecutarMovimiento = async (req, res, next) => {
       const mov = await tx(
         `INSERT INTO public.movimientos_hato
            (id_finca_origen, id_finca_destino, fecha, medio, epoca, total_reses, total_ua,
-            distancia_recta_km, distancia_km, horas, jornadas, viajes, puntaje, costo_transporte, notas, creado_por)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id_movimiento`,
+            distancia_recta_km, distancia_km, horas, jornadas, viajes, puntaje, costo_transporte, notas, creado_por,
+            id_potrero_origen, id_potrero_destino)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id_movimiento`,
         [hato.idOrigen, idDestino, fecha, medio, epoca, hato.total, hato.ua,
          destino.distancia_recta_km, destino.distancia_km, destino.horas, destino.jornadas, destino.viajes,
-         destino.cumple ? destino.puntaje : null, costo, notas, req.userId]
+         destino.cumple ? destino.puntaje : null, costo, notas, req.userId,
+         hato.idPotreroOrigen, idPotreroDestino]
       );
       const id = mov.rows[0].id_movimiento;
 
-      const ids = hato.reses.map(r => Number(r.id_res));
+      const ids = hato.ids;
       for (const r of hato.reses) {
-        await tx('INSERT INTO public.movimiento_reses (id_movimiento, id_res, peso) VALUES ($1, $2, $3)', [id, r.id_res, r.peso_actual]);
+        await tx('INSERT INTO public.movimiento_reses (id_movimiento, id_res, peso, id_potrero_origen) VALUES ($1, $2, $3, $4)',
+          [id, r.id_res, r.peso_actual, r.id_potrero || null]);
       }
-      // En la finca nueva la res aún no tiene potrero asignado
-      await tx('UPDATE public.reses SET id_finca = $1, id_potrero = NULL, actualizado_en = now() WHERE id_res = ANY($2::bigint[])', [idDestino, ids]);
+      // Finca sin potreros: la finca es el potrero (id_potrero queda vacío)
+      await tx('UPDATE public.reses SET id_finca = $1, id_potrero = $3, actualizado_en = now() WHERE id_res = ANY($2::bigint[])',
+        [idDestino, ids, idPotreroDestino]);
 
       // Descanso: el destino queda ocupado; el origen descansa si quedó sin reses activas.
       await tx('UPDATE public.fincas SET descanso_desde = NULL WHERE id_finca = $1', [idDestino]);
@@ -646,17 +780,24 @@ export const ejecutarMovimiento = async (req, res, next) => {
         await tx('UPDATE public.fincas SET descanso_desde = $2 WHERE id_finca = $1', [hato.idOrigen, fecha]);
       }
 
+      // Ocupación automática: el potrero destino queda ocupado y el de origen que se vacía, en descanso
+      await sincronizarPotreros(tx, [...hato.potrerosOrigen, idPotreroDestino], fecha, req.userId);
+
       if (costo && costo > 0) {
-        await repartirCostoTransporte(tx, { idMovimiento: id, ids, costo, fecha, destino: destino.nombre_finca, medio, idUsuario: req.userId });
+        const lugarGasto = potreroDestino ? `${destino.nombre_finca} · potrero ${potreroDestino.nombre}` : destino.nombre_finca;
+        await repartirCostoTransporte(tx, { idMovimiento: id, ids, costo, fecha, destino: lugarGasto, medio, idUsuario: req.userId });
       }
       return id;
     });
 
+    const lugar = potreroDestino
+      ? (misma ? `el potrero ${potreroDestino.nombre}` : `${destino.nombre_finca} (potrero ${potreroDestino.nombre})`)
+      : destino.nombre_finca;
     enSegundoPlano(() => avisarMovimiento(idMovimiento, req.userId));
     auditar(req, 'HATO_MOVIDO',
-      `Movimiento #${idMovimiento}: ${hato.total} res(es) de finca #${hato.idOrigen} a #${idDestino} (${medio}, ${destino.distancia_km} km)`);
+      `Movimiento #${idMovimiento}: ${hato.total} res(es) de finca #${hato.idOrigen} a #${idDestino}${idPotreroDestino ? ' potrero #' + idPotreroDestino : ''} (${medio}, ${destino.distancia_km} km)`);
     return res.status(201).json({
-      message: `Hato de ${hato.total} res(es) movido a ${destino.nombre_finca}.`,
+      message: `Hato de ${hato.total} res(es) movido a ${lugar}.`,
       id_movimiento: idMovimiento
     });
   } catch (error) {
@@ -689,6 +830,7 @@ export const getMovimientos = async (req, res, next) => {
               m.puntaje::float AS puntaje, m.costo_transporte::float AS costo_transporte, m.notas, m.creado_por,
               m.id_finca_origen, fo.nombre_finca AS finca_origen,
               m.id_finca_destino, fd.nombre_finca AS finca_destino,
+              po.nombre AS potrero_origen, pd.nombre AS potrero_destino,
               TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_usuario,
               (SELECT STRING_AGG(COALESCE(re.arete, re.nombre, '#' || re.id_res), ', ' ORDER BY re.id_res)
                  FROM public.movimiento_reses mr JOIN public.reses re ON re.id_res = mr.id_res
@@ -696,6 +838,8 @@ export const getMovimientos = async (req, res, next) => {
        FROM public.movimientos_hato m
        JOIN public.fincas fo ON fo.id_finca = m.id_finca_origen
        JOIN public.fincas fd ON fd.id_finca = m.id_finca_destino
+       LEFT JOIN public.potreros po ON po.id_potrero = m.id_potrero_origen
+       LEFT JOIN public.potreros pd ON pd.id_potrero = m.id_potrero_destino
        LEFT JOIN public.usuarios u ON u."idUsuario" = m.creado_por
        WHERE ${cond}
        ORDER BY m.fecha DESC, m.id_movimiento DESC
@@ -773,6 +917,7 @@ export const getMovimientosRes = async (req, res, next) => {
                 m.distancia_km::float AS distancia_km, m.horas::float AS horas, m.jornadas, m.viajes,
                 m.costo_transporte::float AS costo_transporte, m.notas, mr.peso::float AS peso,
                 fo.nombre_finca AS finca_origen, fd.nombre_finca AS finca_destino, m.fecha AS fecha_orden,
+                pro.nombre AS potrero_origen, prd.nombre AS potrero_destino,
                 COALESCE((
                   SELECT vr.id_propietario_anterior FROM public.venta_reses vr
                   JOIN public.ventas v ON v.id_venta = vr.id_venta
@@ -785,6 +930,8 @@ export const getMovimientosRes = async (req, res, next) => {
          JOIN public.reses r ON r.id_res = mr.id_res
          JOIN public.fincas fo ON fo.id_finca = m.id_finca_origen
          JOIN public.fincas fd ON fd.id_finca = m.id_finca_destino
+         LEFT JOIN public.potreros pro ON pro.id_potrero = mr.id_potrero_origen
+         LEFT JOIN public.potreros prd ON prd.id_potrero = m.id_potrero_destino
          WHERE mr.id_res = $1
        ) t
        ${soloPropios ? 'WHERE t.dueno_en_fecha = $2' : ''}
@@ -807,25 +954,6 @@ const hoyISO = () => {
   // Fecha local de Panamá (UTC-5), para no adelantar el día por la noche
   return new Date(d.getTime() - 5 * 3600000).toISOString().slice(0, 10);
 };
-
-/**
- * Si la finca tiene historial en sus potreros, su descanso se calcula solo:
- * con algún potrero ocupado no está en descanso; si no, descansa desde la
- * última salida. Sin historial se respeta la fecha manual.
- */
-async function recalcularDescansoFinca(tx, idFinca) {
-  const r = await tx(
-    `SELECT COUNT(*) FILTER (WHERE o.fecha_salida IS NULL)::int AS abiertas,
-            to_char(MAX(o.fecha_salida), 'YYYY-MM-DD') AS ultima_salida,
-            COUNT(o.id)::int AS registros
-     FROM public.potreros p JOIN public.potrero_ocupaciones o ON o.id_potrero = p.id_potrero
-     WHERE p.id_finca = $1`,
-    [idFinca]
-  );
-  const { abiertas, ultima_salida: ultima, registros } = r.rows[0] || {};
-  if (!registros) return;
-  await tx('UPDATE public.fincas SET descanso_desde = $2 WHERE id_finca = $1', [idFinca, abiertas > 0 ? null : ultima]);
-}
 
 /** Potrero accesible para editar (asociado propietario o superadmin). */
 async function potreroEditable(req, idPotrero) {
@@ -1004,7 +1132,7 @@ async function cargarEntrega(req, ids) {
   if (!unicos.length) return { error: 'Seleccione al menos una res.' };
   if (unicos.length > 2000) return { error: 'Demasiadas reses (máximo 2000).' };
   const r = await query(
-    `SELECT r.id_res, r.arete, r.nombre, r.estado, r.id_finca, r.id_propietario AS id_dueno, r.peso_actual,
+    `SELECT r.id_res, r.arete, r.nombre, r.estado, r.id_finca, r.id_potrero, r.id_propietario AS id_dueno, r.peso_actual,
             f.id_propietario AS dueno_finca, f.id_propietario_legal, f.nombre_finca,
             f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng,
             TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_dueno, u.email AS email_dueno
@@ -1107,12 +1235,14 @@ export const entregarAlDueno = async (req, res, next) => {
       );
       const id = mov.rows[0].id_movimiento;
       for (const r of carga.reses) {
-        await tx('INSERT INTO public.movimiento_reses (id_movimiento, id_res, peso) VALUES ($1, $2, $3)', [id, r.id_res, r.peso_actual]);
+        await tx('INSERT INTO public.movimiento_reses (id_movimiento, id_res, peso, id_potrero_origen) VALUES ($1, $2, $3, $4)',
+          [id, r.id_res, r.peso_actual, r.id_potrero || null]);
       }
       await tx('UPDATE public.reses SET id_finca = $1, id_potrero = NULL, actualizado_en = now() WHERE id_res = ANY($2::bigint[])', [idDestino, ids]);
       await tx('UPDATE public.fincas SET descanso_desde = NULL WHERE id_finca = $1', [idDestino]);
       const quedan = await tx(`SELECT COUNT(*)::int AS n FROM public.reses WHERE id_finca = $1 AND estado = 'activa'`, [carga.origen.id_finca]);
       if (quedan.rows[0].n === 0) await tx('UPDATE public.fincas SET descanso_desde = $2 WHERE id_finca = $1', [carga.origen.id_finca, fecha]);
+      await sincronizarPotreros(tx, carga.reses.map(r => r.id_potrero), fecha, req.userId);
       return id;
     });
     enSegundoPlano(() => avisarMovimiento(idMov, req.userId));

@@ -6,8 +6,8 @@
   <!-- Resumen -->
   <div class="pa-resumen">
     <div class="pa-kpi">
-      <span class="pa-label">Hectáreas en potreros</span>
-      <span class="pa-valor">{{ totalHectareas() | number:'1.0-2' }}<small *ngIf="hectareasFinca()"> / {{ hectareasFinca() }} ha</small></span>
+      <span class="pa-label">{{ potreros().length ? 'Hectáreas en potreros' : 'Hectáreas de pasto' }}</span>
+      <span class="pa-valor">{{ haPasto() | number:'1.0-2' }}<small *ngIf="hectareasFinca()"> / {{ hectareasFinca() }} ha</small></span>
     </div>
     <div class="pa-kpi">
       <span class="pa-label">Capacidad (UA)</span>
@@ -64,7 +64,23 @@
       Lo que dibuje fuera de la finca o encima de otro potrero se recorta solo.
     </p>
 
-    <p class="pa-muted" *ngIf="potreros().length === 0">Sin potreros registrados. Sin este dato la finca no puede recibir hatos.</p>
+    <div class="pa-fila pa-sin-potreros" *ngIf="potreros().length === 0">
+      <p class="pa-muted">Sin potreros: <strong>la finca completa es el potrero</strong>. Indique su tipo de pasto para que pueda recibir hatos
+        (o divídala en potreros con «+ Agregar potrero»).</p>
+      <div class="pa-linea">
+        <select class="pa-input pa-pasto" [ngModel]="pastoFinca()" (ngModelChange)="cambiarPastoFinca('pasto', $event)"
+                [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()" aria-label="Tipo de pasto de la finca">
+          <option [ngValue]="null">Tipo de pasto de la finca...</option>
+          <option *ngFor="let c of catalogo()" [ngValue]="c.id">{{ c.nombre }}</option>
+        </select>
+        <div class="pa-ha">
+          <input class="pa-input" type="number" min="0" step="0.1" [placeholder]="hectareasFinca() ?? 'ha'" [ngModel]="haPastoFinca()"
+                 (ngModelChange)="cambiarPastoFinca('ha', $event)" [ngModelOptions]="{ standalone: true }"
+                 [disabled]="bloqueado() || pastoFinca() == null" title="Vacío = el tamaño de la finca" aria-label="Hectáreas de pasto" />
+          <span>ha</span>
+        </div>
+      </div>
+    </div>
     <div class="pa-fila pa-potrero" *ngFor="let p of potreros(); trackBy: porClave"
          [class.pa-sel]="seleccionado() === p.clave" [style.border-left-color]="colorDe(p)">
       <div class="pa-linea">

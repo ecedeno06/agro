@@ -19,11 +19,33 @@ export interface ResHato {
 
 interface Requisito { clave: string; estado: 'ok' | 'warn' | 'fail'; detalle: string; }
 
+export interface PotreroCandidato {
+  id_potrero: number;
+  nombre: string;
+  pasto: string;
+  hectareas: number;
+  color: string | null;
+  reses_actuales: number;
+  cumple: boolean;
+  requisitos: Requisito[];
+  dias_descanso: number | null;
+  dias_requeridos: number;
+  capacidad_ua: number;
+  disponible_ua: number;
+}
+
 export interface Candidata {
   id_finca: number;
   nombre_finca: string;
   nombre_propietario?: string | null;
   propia: boolean;
+  /** La finca de origen: el movimiento es entre sus potreros. */
+  misma?: boolean;
+  /** Potreros a los que puede entrar el hato (vacío = la finca es el potrero). */
+  potreros: PotreroCandidato[];
+  requisitos_finca: Requisito[];
+  /** Potrero recomendado. */
+  id_potrero: number | null;
   lat: number | null;
   lng: number | null;
   cumple: boolean;
@@ -62,6 +84,8 @@ interface Movimiento {
   creado_por?: number | null;
   finca_origen: string;
   finca_destino: string;
+  potrero_origen?: string | null;
+  potrero_destino?: string | null;
   nombre_usuario: string;
   reses: string | null;
 }
@@ -101,6 +125,21 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
   parametros = signal<any>(null);
   candidatas = signal<Candidata[]>([]);
   seleccionada = signal<Candidata | null>(null);
+  /** Potrero destino elegido dentro de la finca seleccionada. */
+  idPotrero = signal<number | null>(null);
+  potreroElegido = computed(() => {
+    const c = this.seleccionada();
+    return c?.potreros?.find(p => p.id_potrero === this.idPotrero()) || null;
+  });
+  /** Requisitos con el potrero elegido: los del potrero + los de la finca (agua, ubicación). */
+  requisitosVista = computed(() => {
+    const c = this.seleccionada();
+    if (!c) return [];
+    const p = this.potreroElegido();
+    return p ? [...p.requisitos, ...(c.requisitos_finca || [])] : c.requisitos;
+  });
+  cumpleVista = computed(() => this.requisitosVista().every(r => r.estado !== 'fail'));
+  faltaPotrero = computed(() => !!this.seleccionada()?.potreros?.length && !this.potreroElegido());
 
   // Filtros por columna (tabla de candidatas)
   fNombre = signal('');
@@ -148,8 +187,8 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
     const r = this.normalizar(this.hReses());
     return this.movimientos().filter(x =>
       (!f || x.fecha.includes(f)) &&
-      (!o || this.normalizar(x.finca_origen).includes(o)) &&
-      (!d || this.normalizar(x.finca_destino).includes(d)) &&
+      (!o || this.normalizar(x.finca_origen + ' ' + (x.potrero_origen || '')).includes(o)) &&
+      (!d || this.normalizar(x.finca_destino + ' ' + (x.potrero_destino || '')).includes(d)) &&
       (!m || x.medio === m) &&
       (!r || this.normalizar(x.reses || '').includes(r))
     );
@@ -247,7 +286,10 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
       this.origen.set(data.origen ? { ...data.origen, id_finca: Number(data.origen.id_finca) } : null);
       this.parametros.set(data.parametros);
       this.candidatas.set(data.candidatas || []);
-      this.seleccionada.set(idSel != null ? this.candidatas().find(c => c.id_finca === idSel) || null : null);
+      const sel = idSel != null ? this.candidatas().find(c => c.id_finca === idSel) || null : null;
+      const idPot = this.idPotrero();
+      this.seleccionada.set(sel);
+      this.idPotrero.set(sel ? (sel.potreros.some(p => p.id_potrero === idPot) ? idPot : sel.id_potrero) : null);
       this.mapaPendiente = true;
     } catch (e: any) {
       this.error.set(e.message || 'Error de conexión.');
@@ -283,8 +325,19 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
   }
 
   elegir(c: Candidata): void {
-    this.seleccionada.set(this.seleccionada()?.id_finca === c.id_finca ? null : c);
+    const sel = this.seleccionada()?.id_finca === c.id_finca ? null : c;
+    this.seleccionada.set(sel);
+    this.idPotrero.set(sel?.id_potrero ?? null);
     this.mapaPendiente = true;
+  }
+
+  nombrePotrero(c: Candidata): string {
+    return c.potreros.find(p => p.id_potrero === c.id_potrero)?.nombre || '';
+  }
+
+  /** "Finca · potrero X" (o solo la finca si no tiene potreros). */
+  lugar(finca: string, potrero?: string | null): string {
+    return potrero ? `${finca} · potrero ${potrero}` : finca;
   }
 
   limpiarFiltros(): void {
@@ -366,13 +419,15 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
 
   async confirmarMovimiento(): Promise<void> {
     const c = this.seleccionada();
-    if (!c) return;
+    if (!c || this.faltaPotrero()) return;
+    const p = this.potreroElegido();
+    const destino = p ? (c.misma ? `el potrero ${p.nombre}` : `${c.nombre_finca}, potrero ${p.nombre}`) : c.nombre_finca;
     let forzar = false;
-    if (!c.cumple) {
-      const fallas = c.requisitos.filter(r => r.estado === 'fail').map(r => `• ${r.detalle}`).join('\n');
-      if (!await confirmar(`${c.nombre_finca} NO cumple todos los requisitos:\n\n${fallas}\n\n¿Mover el hato de todas formas?`)) return;
+    if (!this.cumpleVista()) {
+      const fallas = this.requisitosVista().filter(r => r.estado === 'fail').map(r => `• ${r.detalle}`).join('\n');
+      if (!await confirmar(`${destino} NO cumple todos los requisitos:\n\n${fallas}\n\n¿Mover el hato de todas formas?`)) return;
       forzar = true;
-    } else if (!await confirmar(`¿Mover ${this.reses.length} res(es) a ${c.nombre_finca}?\n${c.distancia_km} km · ${this.horasTexto(c.horas)}` +
+    } else if (!await confirmar(`¿Mover ${this.reses.length} res(es) a ${destino}?` + (c.misma ? '' : `\n${c.distancia_km} km · ${this.horasTexto(c.horas)}`) +
       (this.costo() ? `\nCosto de transporte: ${Number(this.costo()).toFixed(2)} (se registrará como gasto en cada res)` : '\nSin costo de transporte: no se registrará gasto (podrá agregarlo luego desde el historial).'))) {
       return;
     }
@@ -386,6 +441,7 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
         body: JSON.stringify({
           reses: this.reses.map(r => r.id_res),
           id_finca_destino: c.id_finca,
+          id_potrero_destino: p?.id_potrero ?? null,
           medio: this.medio(),
           epoca: this.epoca(),
           fecha: this.fecha(),
@@ -423,7 +479,7 @@ export class MoverHatoComponent implements OnInit, AfterViewChecked, OnDestroy {
   /** Registrar el costo de un traslado hecho sin costo: se reparte como gasto entre sus reses. */
   async agregarCosto(m: Movimiento): Promise<void> {
     const costo = await pedirMonto(
-      `Traslado ${m.finca_origen} → ${m.finca_destino} (${m.fecha}).\nSe repartirá como gasto entre sus ${m.total_reses} res(es).`,
+      `Traslado ${this.lugar(m.finca_origen, m.potrero_origen)} → ${this.lugar(m.finca_destino, m.potrero_destino)} (${m.fecha}).\nSe repartirá como gasto entre sus ${m.total_reses} res(es).`,
       { titulo: 'Costo de transporte', etiqueta: 'Costo total', aceptar: 'Registrar costo' }
     );
     if (costo == null) return;

@@ -69,17 +69,34 @@
           <div class="mh-detalle-head">
             <div>
               <h3>{{ c.nombre_finca }}</h3>
-              <p class="mh-muted">{{ c.propia ? 'Finca propia' : 'De ' + (c.nombre_propietario || 'otro asociado') + ' (alquiler de pasto)' }}</p>
+              <p class="mh-muted" *ngIf="c.misma">Misma finca: cambio de potrero</p>
+              <p class="mh-muted" *ngIf="!c.misma">{{ c.propia ? 'Finca propia' : 'De ' + (c.nombre_propietario || 'otro asociado') + ' (alquiler de pasto)' }}</p>
             </div>
-            <span class="mh-puntaje" *ngIf="c.cumple">{{ c.puntaje }}<small>/100</small></span>
-            <span class="ui-badge b-amber" *ngIf="!c.cumple">No cumple</span>
+            <span class="mh-puntaje" *ngIf="cumpleVista() && c.cumple">{{ c.puntaje }}<small>/100</small></span>
+            <span class="ui-badge b-amber" *ngIf="!cumpleVista()">No cumple</span>
           </div>
 
+          <!-- Potrero destino (fincas con potreros); sin potreros la finca es el potrero -->
+          <div class="mh-potreros" *ngIf="c.potreros.length">
+            <span class="mh-label">Potrero destino</span>
+            <div class="mh-potreros-lista">
+              <button type="button" *ngFor="let p of c.potreros" class="mh-potrero" [class.active]="idPotrero() === p.id_potrero"
+                      [class.mh-potrero-no]="!p.cumple" (click)="idPotrero.set(p.id_potrero)" [disabled]="ejecutando()">
+                <i [style.background]="p.color || '#16a34a'"></i>
+                <strong>{{ p.nombre }} <span>{{ p.cumple ? '✅' : '❌' }}</span></strong>
+                <small>{{ p.pasto }} · {{ p.hectareas }} ha</small>
+                <small>{{ p.reses_actuales ? p.reses_actuales + ' res(es) · ' : '' }}{{ p.disponible_ua | number:'1.0-1' }} UA libres
+                  <ng-container *ngIf="p.dias_descanso != null"> · {{ p.dias_descanso }}/{{ p.dias_requeridos }} d</ng-container></small>
+              </button>
+            </div>
+          </div>
+          <p class="mh-muted" *ngIf="!c.potreros.length">Esta finca no tiene potreros: el hato queda en la finca (la finca es el potrero).</p>
+
           <ul class="mh-requisitos">
-            <li *ngFor="let r of c.requisitos"><span>{{ icono(r.estado) }}</span><span><strong>{{ r.clave | titlecase }}:</strong> {{ r.detalle }}</span></li>
+            <li *ngFor="let r of requisitosVista()"><span>{{ icono(r.estado) }}</span><span><strong>{{ r.clave | titlecase }}:</strong> {{ r.detalle }}</span></li>
           </ul>
 
-          <div class="mh-recorrido">
+          <div class="mh-recorrido" *ngIf="!c.misma">
             <div><span class="mh-label">Línea recta</span><strong>{{ c.distancia_recta_km ?? '—' }} km</strong></div>
             <div><span class="mh-label">Por camino</span><strong>{{ c.distancia_km ?? '—' }} km</strong></div>
             <div><span class="mh-label">Tiempo</span><strong>{{ horasTexto(c.horas) }}</strong></div>
@@ -110,8 +127,9 @@
           </div>
 
           <div class="mh-acciones">
-            <button type="button" class="ui-btn-brand" (click)="confirmarMovimiento()" [disabled]="ejecutando()">
-              {{ ejecutando() ? 'Moviendo...' : (c.cumple ? 'Mover hato aquí' : 'Mover de todas formas') }}
+            <button type="button" class="ui-btn-brand" (click)="confirmarMovimiento()" [disabled]="ejecutando() || faltaPotrero()"
+                    [title]="faltaPotrero() ? 'Elija el potrero destino' : ''">
+              {{ ejecutando() ? 'Moviendo...' : faltaPotrero() ? 'Elija el potrero' : (cumpleVista() ? (potreroElegido() ? 'Mover al potrero ' + potreroElegido()!.nombre : 'Mover hato aquí') : 'Mover de todas formas') }}
             </button>
             <button type="button" class="mh-cancel" (click)="seleccionada.set(null)" [disabled]="ejecutando()">Elegir otra</button>
           </div>
@@ -119,7 +137,8 @@
         <ng-template #ayuda>
           <div class="mh-detalle mh-ayuda">
             <p><strong>{{ totalCumplen() }}</strong> de {{ candidatas().length }} finca(s) cumplen los requisitos de pasto, agua, descanso y capacidad.</p>
-            <p class="mh-muted">Elija una finca en la tabla o en el mapa para ver el detalle y mover el hato.</p>
+            <p class="mh-muted">Elija una finca en la tabla o en el mapa para ver el detalle y mover el hato.
+              Si la finca tiene potreros, elija a qué potrero entra; para cambiar de potrero dentro de la misma finca, elija la fila «Misma finca».</p>
           </div>
         </ng-template>
       </div>
@@ -172,7 +191,9 @@
               <td class="cell-num">{{ ranking(c) ?? '—' }}</td>
               <td>
                 <div class="cell-strong">{{ c.nombre_finca }}</div>
-                <div class="mh-muted">{{ c.propia ? 'Propia' : (c.nombre_propietario || 'Tercero') }}</div>
+                <div class="mh-muted" *ngIf="c.misma">🔁 Misma finca · entre potreros</div>
+                <div class="mh-muted" *ngIf="!c.misma">{{ c.propia ? 'Propia' : (c.nombre_propietario || 'Tercero') }}</div>
+                <div class="mh-muted" *ngIf="c.potreros.length">🌿 {{ c.potreros.length }} potrero(s){{ c.id_potrero ? ' · mejor: ' + nombrePotrero(c) : '' }}</div>
               </td>
               <td [title]="req(c, 'pasto')?.detalle || ''">{{ icono(req(c, 'pasto')?.estado || 'fail') }} {{ c.hectareas_pasto ? c.hectareas_pasto + ' ha' : '' }}</td>
               <td [title]="req(c, 'agua')?.detalle || ''">{{ icono(req(c, 'agua')?.estado || 'fail') }}</td>
@@ -226,8 +247,8 @@
             <tr *ngIf="!cargandoHistorial() && movimientosFiltrados().length === 0"><td colspan="8" class="empty">No hay movimientos registrados.</td></tr>
             <tr *ngFor="let m of movimientosFiltrados()">
               <td class="cell-num">{{ m.fecha }}<div class="mh-muted">{{ m.epoca }}</div></td>
-              <td>{{ m.finca_origen }}</td>
-              <td class="cell-strong">{{ m.finca_destino }}</td>
+              <td>{{ m.finca_origen }}<div class="mh-muted" *ngIf="m.potrero_origen">🌿 {{ m.potrero_origen }}</div></td>
+              <td class="cell-strong">{{ m.finca_destino }}<div class="mh-muted" *ngIf="m.potrero_destino">🌿 {{ m.potrero_destino }}</div></td>
               <td>
                 {{ m.total_reses }} ({{ m.total_ua }} UA)
                 <div class="mh-muted mh-reses-txt" [title]="m.reses || ''">{{ m.reses }}</div>

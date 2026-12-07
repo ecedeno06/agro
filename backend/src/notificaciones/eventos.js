@@ -76,11 +76,14 @@ export async function avisarVentaAnulada(idVenta, idActor) {
 /** Mover hato / Entregar al dueño: a los dueños de las reses y de las fincas de origen y destino. */
 export async function avisarMovimiento(idMovimiento, idActor) {
   const m = (await query(
-    `SELECT m.id_movimiento, m.total_reses, fo.nombre_finca AS origen, fd.nombre_finca AS destino,
+    `SELECT m.id_movimiento, m.total_reses,
+            CONCAT_WS(' · potrero ', fo.nombre_finca, po.nombre) AS origen, CONCAT_WS(' · potrero ', fd.nombre_finca, pd.nombre) AS destino,
             fo.id_propietario AS dueno_origen, fd.id_propietario AS dueno_destino
      FROM public.movimientos_hato m
      JOIN public.fincas fo ON fo.id_finca = m.id_finca_origen
      JOIN public.fincas fd ON fd.id_finca = m.id_finca_destino
+     LEFT JOIN public.potreros po ON po.id_potrero = m.id_potrero_origen
+     LEFT JOIN public.potreros pd ON pd.id_potrero = m.id_potrero_destino
      WHERE m.id_movimiento = $1`,
     [idMovimiento]
   )).rows[0];

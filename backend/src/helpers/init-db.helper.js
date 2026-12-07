@@ -609,6 +609,10 @@ export const ensureOcupacionesPotrero = async () => {
       )`);
     await query('CREATE INDEX IF NOT EXISTS potrero_ocupaciones_potrero_idx ON public.potrero_ocupaciones (id_potrero, fecha_entrada DESC)');
     await query('CREATE UNIQUE INDEX IF NOT EXISTS potrero_ocupaciones_abierta_uq ON public.potrero_ocupaciones (id_potrero) WHERE fecha_salida IS NULL');
+    // Movimientos entre potreros: potrero de origen (si todas salieron del mismo) y de destino
+    await query('ALTER TABLE public.movimientos_hato ADD COLUMN IF NOT EXISTS id_potrero_origen bigint REFERENCES public.potreros(id_potrero) ON DELETE SET NULL');
+    await query('ALTER TABLE public.movimientos_hato ADD COLUMN IF NOT EXISTS id_potrero_destino bigint REFERENCES public.potreros(id_potrero) ON DELETE SET NULL');
+    await query('ALTER TABLE public.movimiento_reses ADD COLUMN IF NOT EXISTS id_potrero_origen bigint REFERENCES public.potreros(id_potrero) ON DELETE SET NULL');
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar el historial de potreros:', error.message);
   }

@@ -1,4 +1,5 @@
-import { query } from '../db.js';
+import { query, withTransaction } from '../db.js';
+import { sincronizarPotreros } from '../helpers/ocupacion-potreros.helper.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 
@@ -555,14 +556,21 @@ export const asignarPotrero = async (req, res, next) => {
       potrero = p.rows[0];
       if (!potrero) return res.status(404).json({ message: 'Potrero no encontrado.' });
     }
+    const anteriores = [];
     for (const id of ids) {
       const r = await resAccesible(req, id, 'editar');
       if (!r) return res.status(403).json({ message: `La res #${id} no existe o usted no es su dueño.` });
+      if (r.id_potrero) anteriores.push(Number(r.id_potrero));
       if (potrero && Number(r.id_finca) !== Number(potrero.id_finca)) {
         return res.status(400).json({ message: `La res ${r.arete || '#' + id} está en ${r.nombre_finca}; el potrero "${potrero.nombre}" es de otra finca.` });
       }
     }
-    await query('UPDATE public.reses SET id_potrero = $1, actualizado_en = now() WHERE id_res = ANY($2::bigint[])', [idPotrero, ids]);
+    // La ocupación de los potreros (entrada / descanso) se actualiza sola con la fecha de hoy
+    const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+    await withTransaction(async (tx) => {
+      await tx('UPDATE public.reses SET id_potrero = $1, actualizado_en = now() WHERE id_res = ANY($2::bigint[])', [idPotrero, ids]);
+      await sincronizarPotreros(tx, [...anteriores, idPotrero], hoy, req.userId);
+    });
     auditar(req, 'RES_POTRERO', `${ids.length} res(es) ${potrero ? 'al potrero #' + potrero.id_potrero + ' (' + potrero.nombre + ')' : 'sin potrero'}`);
     return res.status(200).json({ message: potrero ? `${ids.length} res(es) asignadas al potrero "${potrero.nombre}".` : `Se quitó el potrero a ${ids.length} res(es).` });
   } catch (error) {

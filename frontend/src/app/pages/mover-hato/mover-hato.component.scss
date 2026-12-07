@@ -103,3 +103,16 @@
   background: transparent; color: var(--brand-700); font-size: 0.72rem; font-weight: 700; cursor: pointer; white-space: nowrap;
   &:hover { background: var(--brand-50); }
 }
+
+.mh-potreros { margin: 0.5rem 0 0.75rem; }
+.mh-potreros-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.45rem; margin-top: 0.35rem; }
+.mh-potrero {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 0.45rem; row-gap: 0.1rem; align-items: center; text-align: left;
+  padding: 0.5rem 0.6rem; border-radius: 0.6rem; cursor: pointer;
+  border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main);
+  i { grid-row: span 3; width: 0.85rem; height: 0.85rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.3); }
+  strong { font-size: 0.82rem; display: flex; justify-content: space-between; gap: 0.3rem; }
+  small { font-size: 0.7rem; color: var(--text-muted); }
+  &.active { border: 2px solid var(--brand-600); background: var(--brand-50); }
+  &.mh-potrero-no:not(.active) { opacity: 0.75; }
+}

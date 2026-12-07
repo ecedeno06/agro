@@ -61,6 +61,9 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   resesActuales = signal(0);
   uaActuales = signal(0);
   tamano = signal<number | null>(null);
+  /** Finca sin potreros: la finca es el potrero, con un solo tipo de pasto. */
+  pastoFinca = signal<number | null>(null);
+  haPastoFinca = signal<number | null>(null);
   puedeEditar = signal(false);
   poligonoFinca = signal<LatLng[]>([]);
   private centroFinca: LatLng | null = null;
@@ -109,19 +112,31 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     const poli = this.poligonoFinca();
     return Math.max(this.tamano() || 0, poli.length >= 3 ? m2AHa(areaM2(poli)) : 0) || null;
   });
+  /** Áreas de pasto: los potreros o, sin potreros, la finca completa. */
+  areasPasto = computed<{ id_pasto: number | null; hectareas: number }[]>(() => {
+    if (this.potreros().length) return this.potreros().map(p => ({ id_pasto: p.id_pasto, hectareas: Number(p.hectareas) || 0 }));
+    return this.pastoFinca() ? [{ id_pasto: this.pastoFinca(), hectareas: Number(this.haPastoFinca()) || this.hectareasFinca() || 0 }] : [];
+  });
+  haPasto = computed(() => this.areasPasto().reduce((s, a) => s + a.hectareas, 0));
   /** Capacidad en UA (invierno) y verano (×0.7). */
-  capacidad = computed(() => this.potreros().reduce((s, p) => {
+  capacidad = computed(() => this.areasPasto().reduce((s, p) => {
     const c = this.catalogo().find(x => x.id === p.id_pasto);
-    return s + (c ? c.carga_ua_ha * (Number(p.hectareas) || 0) : 0);
+    return s + (c ? c.carga_ua_ha * p.hectareas : 0);
   }, 0));
   diasRequeridos = computed(() => {
-    const ha = this.totalHectareas();
+    const ha = this.haPasto();
     if (!ha) return 0;
-    return Math.round(this.potreros().reduce((s, p) => {
+    return Math.round(this.areasPasto().reduce((s, p) => {
       const c = this.catalogo().find(x => x.id === p.id_pasto);
-      return s + (c ? c.dias_descanso * (Number(p.hectareas) || 0) : 0);
+      return s + (c ? c.dias_descanso * p.hectareas : 0);
     }, 0) / ha);
   });
+
+  cambiarPastoFinca(campo: 'pasto' | 'ha', valor: any): void {
+    if (campo === 'pasto') this.pastoFinca.set(valor == null ? null : Number(valor));
+    else this.haPastoFinca.set(valor === '' || valor == null ? null : Number(valor));
+    this.cambios.set(true);
+  }
   diasDescanso = computed(() => {
     const d = this.descansoDesde();
     if (!d || this.resesActuales() > 0) return null;
@@ -228,6 +243,9 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
       reses_ocupacion: p.reses_ocupacion != null ? Number(p.reses_ocupacion) : null,
       clave: this.siguienteClave++
     })));
+    const pastos = data.potreros?.length ? [] : (data.pastos || []);
+    this.pastoFinca.set(pastos.length ? Number(pastos[0].id_pasto) : null);
+    this.haPastoFinca.set(pastos.length ? pastos.reduce((s: number, p: any) => s + Number(p.hectareas || 0), 0) : null);
     this.formOcupacion.set(null);
     this.historial.set(null);
     this.fuentes.set((data.fuentes || []).map((f: any) => ({
@@ -596,6 +614,12 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
       this.error.set('Cada potrero necesita nombre, tipo de pasto y hectáreas (> 0).');
       return;
     }
+    const sinPotreros = !this.potreros().length && this.pastoFinca() != null;
+    const haFinca = Number(this.haPastoFinca()) || this.hectareasFinca() || 0;
+    if (sinPotreros && !(haFinca > 0)) {
+      this.error.set('Indique las hectáreas de pasto de la finca.');
+      return;
+    }
     const limite = this.hectareasFinca();
     if (limite && this.totalHectareas() > limite * 1.02) {
       this.error.set(`Los potreros suman ${this.totalHectareas().toFixed(2)} ha y la finca mide ${limite} ha.`);
@@ -612,7 +636,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
       const res = await fetch(`${environment.apiUrl}/manejo-hato/fincas/${this.idFinca}`, {
         method: 'PUT',
         headers: this.headers(),
-        body: JSON.stringify({ potreros, fuentes: this.fuentes(), descanso_desde: this.descansoAutomatico().activo ? null : this.descansoDesde() || null })
+        body: JSON.stringify({ potreros, pasto_finca: sinPotreros ? { id_pasto: this.pastoFinca(), hectareas: haFinca } : null, fuentes: this.fuentes(), descanso_desde: this.descansoAutomatico().activo ? null : this.descansoDesde() || null })
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo guardar.');
