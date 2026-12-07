@@ -10,9 +10,13 @@
     <label class="pa-estado-campo"><span class="pa-label">Estado de la finca</span>
       <select class="pa-input" [ngModel]="estadoFinca()" (ngModelChange)="cambiarEstadoFinca($event)" [ngModelOptions]="{ standalone: true }"
               [disabled]="bloqueado() || guardandoEstado()">
-        <option *ngFor="let e of estados()" [value]="e">{{ e }}</option>
+        <!-- Con reses dentro la finca no puede quedar En descanso (el servidor tambien lo valida) -->
+        <option *ngFor="let e of estados()" [value]="e" [disabled]="e === 'En descanso' && resesActuales() > 0 && estadoFinca() !== e">
+          {{ e }}{{ e === 'En descanso' && resesActuales() > 0 ? ' (tiene reses)' : '' }}
+        </option>
       </select>
       <span class="pa-muted">En venta e Inutilizada no aparecen como destino en Mover hato. En alquiler activa el cobro de su tarifa.</span>
+      <span class="pa-muted" *ngIf="resesActuales() > 0">Con {{ resesActuales() }} reses dentro no se puede poner En descanso: muévalas primero.</span>
     </label>
   </div>
 

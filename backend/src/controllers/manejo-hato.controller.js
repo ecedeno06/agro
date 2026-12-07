@@ -52,6 +52,18 @@ const entero = (v) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
+/**
+ * Reses activas dentro de una finca o de un potrero. Una finca o un potrero con
+ * reses no puede quedar en descanso (estado, salida de ganado o fecha manual).
+ */
+async function resesActivasEn({ idFinca = null, idPotrero = null }) {
+  const r = idPotrero
+    ? await query(`SELECT COUNT(*)::int AS n FROM public.reses WHERE id_potrero = $1 AND estado = 'activa'`, [idPotrero])
+    : await query(`SELECT COUNT(*)::int AS n FROM public.reses WHERE id_finca = $1 AND estado = 'activa'`, [idFinca]);
+  return r.rows[0]?.n || 0;
+}
+const resesTexto = (n) => `${n} res${n === 1 ? '' : 'es'}`;
+
 const redondear = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
 /** Distancia en km entre dos coordenadas (fórmula de haversine). */
@@ -326,6 +338,8 @@ export const guardarManejoFinca = async (req, res, next) => {
       if (descanso > new Date().toISOString().slice(0, 10)) {
         return res.status(400).json({ message: 'La fecha de inicio de descanso no puede ser futura.' });
       }
+      // Con reses dentro la finca no esta en descanso: la fecha manual no se guarda
+      if (await resesActivasEn({ idFinca: id })) descanso = null;
     }
 
     await withTransaction(async (tx) => {
@@ -1039,6 +1053,9 @@ export const registrarSalidaPotrero = async (req, res, next) => {
     const oc = abierta.rows[0];
     if (!oc) return res.status(409).json({ message: `El potrero "${pot.nombre}" no tiene ganado registrado.` });
     if (f.fecha < oc.entrada) return res.status(400).json({ message: `La salida no puede ser anterior a la entrada (${oc.entrada}).` });
+    // No se registra la salida (descanso) mientras queden reses asignadas al potrero
+    const quedan = await resesActivasEn({ idPotrero: id });
+    if (quedan) return res.status(409).json({ message: `El potrero "${pot.nombre}" aún tiene ${resesTexto(quedan)} asignadas: muévalas con Mover hato antes de registrar la salida.` });
     await withTransaction(async (tx) => {
       await tx('UPDATE public.potrero_ocupaciones SET fecha_salida = $2 WHERE id = $1', [oc.id, f.fecha]);
       await recalcularDescansoFinca(tx, pot.id_finca);
@@ -1276,6 +1293,10 @@ export const cambiarEstadoFinca = async (req, res, next) => {
     if (!id || !(await puedeEditarFinca(req, id))) return res.status(403).json({ message: 'Solo el dueño puede cambiar el estado de la finca.' });
     const estado = normalizarEstado(req.body?.estado);
     if (!estado) return res.status(400).json({ message: `Estado inválido. Use: ${ESTADOS_TERRENO.join(', ')}.` });
+    if (estado === 'En descanso') {
+      const n = await resesActivasEn({ idFinca: id });
+      if (n) return res.status(409).json({ message: `La finca aún tiene ${resesTexto(n)} dentro: muévalas a otra finca antes de ponerla en descanso.` });
+    }
     const r = await query('UPDATE public.fincas SET estado = $2 WHERE id_finca = $1 RETURNING nombre_finca', [id, estado]);
     if (!r.rowCount) return res.status(404).json({ message: 'Finca no encontrada.' });
     // En alquiler: si ya tiene tarifa, el cobro queda activo
@@ -1296,6 +1317,10 @@ export const cambiarEstadoPotrero = async (req, res, next) => {
     if (!(await puedeEditarFinca(req, p.id_finca))) return res.status(403).json({ message: 'Solo el dueño puede cambiar el estado del potrero.' });
     const estado = normalizarEstado(req.body?.estado);
     if (!estado) return res.status(400).json({ message: `Estado inválido. Use: ${ESTADOS_TERRENO.join(', ')}.` });
+    if (estado === 'En descanso') {
+      const n = await resesActivasEn({ idPotrero: id });
+      if (n) return res.status(409).json({ message: `El potrero "${p.nombre}" aún tiene ${resesTexto(n)} dentro: muévalas a otro potrero antes de ponerlo en descanso.` });
+    }
     await query('UPDATE public.potreros SET estado = $2, actualizado_en = now() WHERE id_potrero = $1', [id, estado]);
     auditar(req, 'POTRERO_ESTADO', `Potrero #${id} (${p.nombre}): ${estado}`);
     return res.status(200).json({ message: `Potrero ${p.nombre}: ${estado}.`, estado });
