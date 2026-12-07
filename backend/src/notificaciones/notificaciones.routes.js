@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import authMiddleware from '../middlewares/auth.middleware.js';
-import { listar, contarNoLeidas, marcarLeida, marcarTodas, registrarDispositivo, quitarDispositivo } from './notificaciones.service.js';
+import { listar, contarNoLeidas, marcarLeida, marcarTodas, registrarDispositivo, quitarDispositivo, borrarLeidas, borrarUna } from './notificaciones.service.js';
 import { pushActivo } from './push.helper.js';
 import { suscribir, avisarCambio } from './tiempo-real.js';
 
@@ -32,6 +32,25 @@ notificacionesRouter.put('/leidas', async (req, res, next) => {
     const marcadas = await marcarTodas(req.userId);
     if (marcadas) avisarCambio(req.userId, { telefonos: true });
     res.json({ marcadas });
+  } catch (e) { next(e); }
+});
+
+/** DELETE /api/notificaciones/leidas — "Limpiar leídas". */
+notificacionesRouter.delete('/leidas', async (req, res, next) => {
+  try {
+    const borradas = await borrarLeidas(req.userId);
+    if (borradas) avisarCambio(req.userId, { telefonos: true });
+    res.json({ borradas });
+  } catch (e) { next(e); }
+});
+
+/** DELETE /api/notificaciones/:id — borra un aviso propio. */
+notificacionesRouter.delete('/:id', async (req, res, next) => {
+  try {
+    const id = idValido(req.params.id);
+    if (!id || !(await borrarUna(req.userId, id))) return res.status(404).json({ message: 'Aviso no encontrado.' });
+    avisarCambio(req.userId, { telefonos: true });
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 

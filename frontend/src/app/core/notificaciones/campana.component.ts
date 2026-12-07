@@ -21,7 +21,8 @@ const CADA_MS = 60_000;
  * Campana de avisos del usuario de la sesión (solo los suyos).
  * Badge de no leídas en tiempo real (flujo SSE /notificaciones/flujo; si se corta, se revisa cada 60 s),
  * lista desplegable,
- * "Marcar todas como leídas" y, al tocar un aviso, lo marca leído y abre su pantalla.
+ * "Marcar todas como leídas", "Limpiar leídas", ✓ para marcar uno sin abrirlo y, al tocar un aviso,
+ * lo marca leído y abre su pantalla.
  */
 @Component({
   selector: 'app-campana',
@@ -43,9 +44,14 @@ const CADA_MS = 60_000;
         <div class="campana-panel" role="dialog" aria-label="Avisos" (click)="$event.stopPropagation()">
           <header class="campana-cab">
             <strong>Avisos</strong>
-            @if (noLeidas() > 0) {
-              <button type="button" class="campana-link" (click)="marcarTodas()">Marcar todas como leídas</button>
-            }
+            <span class="campana-acciones">
+              @if (noLeidas() > 0) {
+                <button type="button" class="campana-link" (click)="marcarTodas()">Marcar todas como leídas</button>
+              }
+              @if (hayLeidas()) {
+                <button type="button" class="campana-link campana-limpiar" (click)="limpiarLeidas()" title="Borra los avisos ya leídos">🧹 Limpiar leídas</button>
+              }
+            </span>
           </header>
 
           <div class="campana-lista">
@@ -59,15 +65,19 @@ const CADA_MS = 60_000;
               </div>
             } @else {
               @for (a of vista(); track a.id) {
-                <button type="button" class="campana-item" [class.no-leida]="!a.leida_en" (click)="abrir(a)">
-                  <span class="campana-ico" aria-hidden="true">{{ a.icono }}</span>
-                  <span class="campana-txt">
-                    <span class="campana-titulo">{{ a.texto }}</span>
-                    @if (a.mensaje) { <span class="campana-msg">{{ a.mensaje }}</span> }
-                    <span class="campana-hace">{{ a.hace }}</span>
-                  </span>
-                  @if (!a.leida_en) { <span class="campana-punto" aria-label="Sin leer"></span> }
-                </button>
+                <div class="campana-fila" [class.no-leida]="!a.leida_en">
+                  <button type="button" class="campana-item" (click)="abrir(a)">
+                    <span class="campana-ico" aria-hidden="true">{{ a.icono }}</span>
+                    <span class="campana-txt">
+                      <span class="campana-titulo">{{ a.texto }}</span>
+                      @if (a.mensaje) { <span class="campana-msg">{{ a.mensaje }}</span> }
+                      <span class="campana-hace">{{ a.hace }}</span>
+                    </span>
+                  </button>
+                  @if (!a.leida_en) {
+                    <button type="button" class="campana-marcar" (click)="marcarUna(a)" title="Marcar como leída" aria-label="Marcar como leída">✓</button>
+                  }
+                </div>
               }
             }
           </div>
@@ -105,6 +115,18 @@ const CADA_MS = 60_000;
     .campana-link { border: none; background: none; color: var(--brand-600); font-size: .8rem; font-weight: 600; cursor: pointer; padding: 0; }
     .campana-link:hover { text-decoration: underline; }
     .campana-lista { max-height: min(70vh, 460px); overflow-y: auto; }
+    .campana-acciones { display: flex; gap: .9rem; flex-wrap: wrap; justify-content: flex-end; }
+    .campana-limpiar { color: var(--text-muted); }
+    .campana-fila { display: flex; align-items: stretch; border-bottom: 1px solid var(--border-color); }
+    .campana-fila:last-child { border-bottom: none; }
+    .campana-fila.no-leida { background: color-mix(in srgb, var(--brand-600) 7%, transparent); }
+    .campana-fila .campana-item { border-bottom: none; background: transparent; }
+    .campana-fila.no-leida .campana-item:hover { background: color-mix(in srgb, var(--brand-600) 6%, transparent); }
+    .campana-fila:not(.no-leida) .campana-titulo { font-weight: 500; }
+    .campana-marcar {
+      flex: 0 0 2.6rem; border: none; background: transparent; color: var(--brand-600); font-size: 1.05rem; font-weight: 800; cursor: pointer;
+    }
+    .campana-marcar:hover { background: color-mix(in srgb, var(--brand-600) 14%, transparent); }
     .campana-item {
       display: flex; align-items: flex-start; gap: .7rem; width: 100%; padding: .75rem 1rem; text-align: left;
       border: none; border-bottom: 1px solid var(--border-color); background: transparent; color: inherit; cursor: pointer;
@@ -229,7 +251,8 @@ export class CampanaComponent implements OnInit, OnDestroy {
     const antes = this.noLeidas();
     this.noLeidas.set(d.noLeidas || 0);
     // Con la lista abierta (o si cambió el número) se recarga para reflejar leídos y nuevos.
-    if (this.abierta() || (this.avisos().length && antes !== d.noLeidas)) this.cargar();
+    // Con la lista abierta o ya cargada se recarga: refleja nuevos, leídos y borrados en otro dispositivo.
+    if (this.abierta() || this.avisos().length || antes !== d.noLeidas) this.cargar();
   }
 
   @HostListener('document:click')
@@ -253,6 +276,22 @@ export class CampanaComponent implements OnInit, OnDestroy {
       this.api(`/notificaciones/${a.id}/leida`, 'PUT');
     }
     if (a.enlace && a.enlace.startsWith('/')) this.router.navigateByUrl(a.enlace);
+  }
+
+  readonly hayLeidas = computed(() => this.avisos().some(a => !!a.leida_en));
+
+  /** ✓ de la lista: marca como leída sin abrir su pantalla. */
+  marcarUna(a: Aviso): void {
+    if (a.leida_en) return;
+    this.avisos.update(l => l.map(x => x.id === a.id ? { ...x, leida_en: new Date().toISOString() } : x));
+    this.noLeidas.update(n => Math.max(0, n - 1));
+    this.api(`/notificaciones/${a.id}/leida`, 'PUT');
+  }
+
+  /** Borra los avisos ya leídos (los no leídos se quedan). */
+  async limpiarLeidas(): Promise<void> {
+    this.avisos.update(l => l.filter(x => !x.leida_en));
+    await this.api('/notificaciones/leidas', 'DELETE');
   }
 
   async marcarTodas(): Promise<void> {

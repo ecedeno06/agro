@@ -15,7 +15,6 @@ import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios } from '../
 export const TIPOS_ANUNCIO = ['info', 'aviso', 'urgente', 'celebracion'];
 const MAX_ACTIVOS_POR_USUARIO = 2;
 const ROLES_MODERADORES = ['adm', 'admin', 'superadmin'];
-const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const auditar = (req, evento, descripcion) =>
   registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
@@ -99,7 +98,25 @@ function validarContenido(b) {
   return { mensaje, tipo, enlace };
 }
 
-/** POST /api/anuncios { mensaje, tipo, enlace?, dias, inicio? } */
+/** Unidades de duración: minutos, horas o días (total entre 5 minutos y 30 días). */
+const UNIDADES = { minutos: 1, horas: 60, dias: 1440 };
+const DURACION_MIN = 5;
+const DURACION_MAX = 30 * 1440;
+const INICIO_RE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}))?$/;
+
+/** Texto legible de una duración en minutos: "30 minutos", "2 horas", "7 días", "1 día y 6 horas". */
+function textoDuracion(min) {
+  const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+  const p = (n, uno, varios) => (n ? `${n} ${n === 1 ? uno : varios}` : '');
+  return [p(d, 'día', 'días'), p(h, 'hora', 'horas'), p(m, 'minuto', 'minutos')].filter(Boolean).join(' y ').replace(/ y (?=.* y )/, ', ');
+}
+
+/**
+ * POST /api/anuncios { mensaje, tipo, enlace?, duracion: { cantidad, unidad }, inicio? }
+ *  - duracion: cantidad entera + unidad (minutos | horas | dias); total de 5 minutos a 30 días.
+ *    Compatibilidad: apps anteriores envían { dias } (1-30).
+ *  - inicio: "YYYY-MM-DDTHH:MM" o "YYYY-MM-DD" (00:00) en hora de Panamá; si ya pasó, empieza ahora. Hasta 60 días adelante.
+ */
 export const crearAnuncio = async (req, res, next) => {
   try {
     if (!(await puede(req, 'crear'))) return res.status(403).json({ message: 'Su rol no tiene permiso para crear anuncios.' });
@@ -107,32 +124,51 @@ export const crearAnuncio = async (req, res, next) => {
     const v = validarContenido(b);
     if (v.error) return res.status(400).json({ message: v.error });
     const { mensaje, tipo, enlace } = v;
-    const dias = Number(b.dias);
-    if (!Number.isInteger(dias) || dias < 1 || dias > 30) return res.status(400).json({ message: 'La duración debe ser de 1 a 30 días.' });
-    const inicio = FECHA_RE.test(String(b.inicio || '')) ? String(b.inicio) : null;
-    if (inicio) {
-      const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10); // Panamá (UTC-5)
-      const max = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
-      if (inicio < hoy || inicio > max) return res.status(400).json({ message: 'La fecha de inicio debe ser hoy o dentro de los próximos 60 días.' });
+
+    let minutos;
+    if (b.duracion && typeof b.duracion === 'object') {
+      const cantidad = Number(b.duracion.cantidad);
+      const factor = UNIDADES[b.duracion.unidad];
+      if (!factor || !Number.isInteger(cantidad) || cantidad < 1) return res.status(400).json({ message: 'Indique la duración: un número entero de minutos, horas o días.' });
+      minutos = cantidad * factor;
+    } else {
+      const dias = Number(b.dias);
+      if (!Number.isInteger(dias) || dias < 1 || dias > 30) return res.status(400).json({ message: 'La duración debe ser de 1 a 30 días.' });
+      minutos = dias * 1440;
+    }
+    if (minutos < DURACION_MIN || minutos > DURACION_MAX) return res.status(400).json({ message: 'La duración debe ser de 5 minutos a 30 días.' });
+
+    let inicio = null; // 'YYYY-MM-DD HH:MM' en hora de Panamá
+    const mi = INICIO_RE.exec(String(b.inicio || ''));
+    if (mi) {
+      const hh = mi[2] ?? '00', mm = mi[3] ?? '00';
+      if (Number(hh) > 23 || Number(mm) > 59) return res.status(400).json({ message: 'La hora de inicio no es válida.' });
+      inicio = `${mi[1]} ${hh}:${mm}`;
+      const ahoraPa = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 16).replace('T', ' '); // Panamá (UTC-5)
+      const max = new Date(Date.now() - 5 * 3600000 + 60 * 86400000).toISOString().slice(0, 16).replace('T', ' ');
+      if (inicio.slice(0, 10) < ahoraPa.slice(0, 10) || inicio > max) return res.status(400).json({ message: 'El inicio debe ser hoy o dentro de los próximos 60 días.' });
+      if (inicio <= ahoraPa) inicio = null; // ya pasó: empieza ahora
     }
     const vigentes = await query(
       'SELECT COUNT(*)::int AS n FROM public.anuncios WHERE creado_por = $1 AND desactivado_en IS NULL AND fin > now()', [req.userId]);
     if (vigentes.rows[0].n >= MAX_ACTIVOS_POR_USUARIO) {
       return res.status(409).json({ message: `Ya tiene ${MAX_ACTIVOS_POR_USUARIO} anuncios vigentes o programados. Desactive uno para publicar otro.` });
     }
-    // Inicio: ahora, o el día elegido a las 00:00 de Panamá
     const r = await query(
       `INSERT INTO public.anuncios (id_capitulo, mensaje, tipo, enlace, inicio, fin, creado_por, rol_codigo)
-       SELECT $1, $2, $3, $4, i.inicio, i.inicio + make_interval(days => $5::int), $6, $7
-       FROM (SELECT CASE WHEN $8::date IS NULL OR $8::date <= (now() AT TIME ZONE 'America/Panama')::date THEN now()
-                         ELSE ($8::date)::timestamp AT TIME ZONE 'America/Panama' END AS inicio) i
-       RETURNING id`,
-      [req.userCapituloId ?? null, mensaje, tipo, enlace || null, dias, req.userId, rol(req) || null, inicio]
+       SELECT $1, $2, $3, $4, i.inicio, i.inicio + make_interval(mins => $5::int), $6, $7
+       FROM (SELECT CASE WHEN $8::timestamp IS NULL THEN now() ELSE $8::timestamp AT TIME ZONE 'America/Panama' END AS inicio) i
+       RETURNING id, to_char(inicio AT TIME ZONE 'America/Panama', 'DD/MM/YYYY HH24:MI') AS inicio_txt,
+                 to_char(fin AT TIME ZONE 'America/Panama', 'DD/MM/YYYY HH24:MI') AS fin_txt`,
+      [req.userCapituloId ?? null, mensaje, tipo, enlace || null, minutos, req.userId, rol(req) || null, inicio]
     );
+    const a = r.rows[0];
     enSegundoPlano(notificarAnunciosPendientes);
-    auditar(req, 'ANUNCIO_CREADO', `Anuncio #${r.rows[0].id} (${tipo}, ${dias} d): ${mensaje.slice(0, 80)}`);
-    const hoyPa = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
-    return res.status(201).json({ message: inicio && inicio > hoyPa ? `Anuncio programado para el ${inicio.split('-').reverse().join('/')}.` : 'Anuncio publicado.', id: r.rows[0].id });
+    auditar(req, 'ANUNCIO_CREADO', `Anuncio #${a.id} (${tipo}, ${textoDuracion(minutos)}${inicio ? ', desde ' + a.inicio_txt : ''}): ${mensaje.slice(0, 80)}`);
+    return res.status(201).json({
+      message: inicio ? `Anuncio programado para el ${a.inicio_txt} (hasta el ${a.fin_txt}).` : `Anuncio publicado por ${textoDuracion(minutos)} (hasta el ${a.fin_txt}).`,
+      id: a.id
+    });
   } catch (error) { next(error); }
 };
 

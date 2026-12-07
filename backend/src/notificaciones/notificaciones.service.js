@@ -183,6 +183,18 @@ export async function marcarTodas(idUsuario) {
   return r.rowCount;
 }
 
+/** Borra los avisos ya leídos del usuario (los no leídos se quedan). */
+export async function borrarLeidas(idUsuario) {
+  const r = await query('DELETE FROM public.notificaciones WHERE id_usuario = $1 AND leida_en IS NOT NULL', [idUsuario]);
+  return r.rowCount;
+}
+
+/** Borra un aviso del usuario. */
+export async function borrarUna(idUsuario, id) {
+  const r = await query('DELETE FROM public.notificaciones WHERE id = $1 AND id_usuario = $2', [id, idUsuario]);
+  return r.rowCount > 0;
+}
+
 /** Registra (o reasigna) el token de un teléfono. Máximo 10 por usuario: se borran los más viejos. */
 export async function registrarDispositivo(idUsuario, { token, plataforma, dispositivo, version = null }) {
   await query(

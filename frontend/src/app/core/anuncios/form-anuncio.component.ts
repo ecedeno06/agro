@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, OnInit, Output, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { avisar } from '../avisos/avisos';
-import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from './anuncios.service';
+import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnuncio } from './anuncios.service';
 
 /**
  * Formulario de anuncio con vista previa de la cinta. Se usa en la pantalla
@@ -24,12 +24,18 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from './anu
         }
       </div>
       <div class="fa-fila">
-        <label class="fa-campo"><span>Duración</span>
-          <select [ngModel]="dias()" (ngModelChange)="dias.set(+$event)" name="dias">
-            @for (d of opcionesDias; track d) { <option [value]="d">{{ d }} {{ d === 1 ? 'día' : 'días' }}</option> }
-          </select></label>
+        <div class="fa-campo"><span>Duración</span>
+          <div class="fa-duracion">
+            <input type="number" min="1" [max]="maximo()" step="1" inputmode="numeric" aria-label="Cantidad"
+                   [ngModel]="cantidad()" (ngModelChange)="cantidad.set(+$event || 0)" name="cantidad" />
+            <select [ngModel]="unidad()" (ngModelChange)="cambiarUnidad($event)" name="unidad" aria-label="Unidad">
+              <option value="minutos">minutos</option>
+              <option value="horas">horas</option>
+              <option value="dias">días</option>
+            </select>
+          </div></div>
         <label class="fa-campo"><span>Desde</span>
-          <input type="date" [min]="hoy" [max]="maxInicio" [ngModel]="inicio()" (ngModelChange)="inicio.set($event || hoy)" name="inicio" /></label>
+          <input type="datetime-local" [min]="minInicio()" [max]="maxInicio" [ngModel]="inicio()" (ngModelChange)="inicio.set($event || '')" name="inicio" /></label>
         <label class="fa-campo fa-ancho"><span>Enlace (opcional)</span>
           <input type="url" maxlength="300" placeholder="https://…" [ngModel]="enlace()" (ngModelChange)="enlace.set($event)" name="enlace" /></label>
       </div>
@@ -42,13 +48,17 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from './anu
             {{ icono(tipo()) }} <b>{{ remitente || 'Usted' }}</b> · ahora — {{ mensaje() || 'Su mensaje aquí' }}
           </span>
         </div>
-        <small>Lo verán los usuarios de su capítulo {{ inicio() === hoy ? 'desde ahora' : 'desde el ' + fechaTxt(inicio()) }} hasta el {{ fechaTxt(vence()) }}. Puede desactivarlo antes.</small>
+        @if (errorDuracion()) {
+          <small class="fa-error">{{ errorDuracion() }}</small>
+        } @else {
+          <small>Lo verán los usuarios de su capítulo {{ esAhora() ? 'desde ahora' : 'desde el ' + fechaHoraTxt(inicio()) }} durante {{ duracionTxt() }}, hasta el {{ fechaHoraTxt(vence()) }}. Puede desactivarlo antes.</small>
+        }
       </div>
 
       <div class="fa-acciones">
         @if (cancelable) { <button type="button" class="fa-btn" (click)="cerrar.emit(false)">Cancelar</button> }
-        <button type="submit" class="fa-btn fa-primario" [disabled]="guardando() || mensaje().trim().length < 5">
-          {{ guardando() ? 'Publicando…' : inicio() === hoy ? '📢 Publicar' : '🗓 Programar' }}
+        <button type="submit" class="fa-btn fa-primario" [disabled]="guardando() || mensaje().trim().length < 5 || !!errorDuracion()">
+          {{ guardando() ? 'Publicando…' : esAhora() ? '📢 Publicar' : '🗓 Programar' }}
         </button>
       </div>
     </form>
@@ -65,7 +75,9 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from './anu
       }
       textarea { resize: vertical; min-height: 70px; }
     }
-    .fa-fila { display: grid; grid-template-columns: 140px 160px 1fr; gap: 10px; }
+    .fa-fila { display: grid; grid-template-columns: 190px 200px 1fr; gap: 10px; }
+    .fa-duracion { display: grid; grid-template-columns: 70px 1fr; gap: 6px; }
+    .fa-error { color: #dc3c3d !important; font-weight: 600; }
     @media (max-width: 640px) { .fa-fila { grid-template-columns: 1fr 1fr; } .fa-ancho { grid-column: 1 / -1; } }
     .fa-tipos { display: flex; flex-wrap: wrap; gap: 6px; }
     .fa-tipo {
@@ -103,20 +115,46 @@ export class FormAnuncioComponent implements OnInit {
   @Output() cerrar = new EventEmitter<boolean>();
 
   readonly tipos = TIPOS_ANUNCIO;
-  readonly opcionesDias = [1, 2, 3, 5, 7, 10, 15, 20, 30];
-  readonly hoy = this.fechaLocal(0);
-  readonly maxInicio = this.fechaLocal(60);
+  /** Máximo por unidad (en total, hasta 30 días); mínimo 5 minutos. */
+  private static readonly MAX: Record<UnidadDuracion, number> = { minutos: 43200, horas: 720, dias: 30 };
+  private static readonly MIN_POR_UNIDAD: Record<UnidadDuracion, number> = { minutos: 1, horas: 60, dias: 1440 };
+  readonly maxInicio = this.fechaHoraLocal(60 * 1440);
   mensaje = signal('');
   tipo = signal<TipoAnuncio>('info');
-  dias = signal(7);
-  inicio = signal(this.hoy);
+  cantidad = signal(7);
+  unidad = signal<UnidadDuracion>('dias');
+  /** Vacío = ahora. Formato del input datetime-local (hora del equipo). */
+  inicio = signal('');
   enlace = signal('');
   guardando = signal(false);
-  vence = computed(() => {
-    const d = new Date(this.inicio() + 'T12:00:00');
-    d.setDate(d.getDate() + this.dias());
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  private readonly reloj = signal(Date.now());
+  readonly minInicio = computed(() => { this.reloj(); return this.fechaHoraLocal(0); });
+  readonly maximo = computed(() => FormAnuncioComponent.MAX[this.unidad()]);
+  readonly minutos = computed(() => this.cantidad() * FormAnuncioComponent.MIN_POR_UNIDAD[this.unidad()]);
+  readonly esAhora = computed(() => { this.reloj(); return !this.inicio() || this.inicio() <= this.fechaHoraLocal(0); });
+  readonly errorDuracion = computed(() => {
+    const c = this.cantidad();
+    if (!Number.isInteger(c) || c < 1) return 'Indique la duración: un número entero.';
+    if (this.minutos() < 5) return 'La duración mínima es de 5 minutos.';
+    if (this.minutos() > 43200) return 'La duración máxima es de 30 días.';
+    return '';
   });
+  readonly vence = computed(() => {
+    this.reloj();
+    const base = this.esAhora() ? new Date() : new Date(this.inicio());
+    return this.fechaHoraLocal(0, new Date(base.getTime() + this.minutos() * 60000));
+  });
+  readonly duracionTxt = computed(() => {
+    const c = this.cantidad(), u = this.unidad();
+    return `${c} ${u === 'dias' ? (c === 1 ? 'día' : 'días') : u === 'horas' ? (c === 1 ? 'hora' : 'horas') : (c === 1 ? 'minuto' : 'minutos')}`;
+  });
+
+  /** Al cambiar la unidad se propone un valor típico (30 min, 2 h, 7 días) si el actual queda fuera de rango. */
+  cambiarUnidad(u: UnidadDuracion): void {
+    this.unidad.set(u);
+    const tipico: Record<UnidadDuracion, number> = { minutos: 30, horas: 2, dias: 7 };
+    if (this.cantidad() > FormAnuncioComponent.MAX[u] || this.minutos() < 5) this.cantidad.set(tipico[u]);
+  }
   icono = iconoAnuncio;
 
   ngOnInit(): void {
@@ -128,9 +166,14 @@ export class FormAnuncioComponent implements OnInit {
     if (this.guardando() || this.mensaje().trim().length < 5) return;
     this.guardando.set(true);
     try {
-      const msg = await this.svc.crear({ mensaje: this.mensaje().trim(), tipo: this.tipo(), enlace: this.enlace().trim(), dias: this.dias(), inicio: this.inicio() });
+      this.reloj.set(Date.now());
+      const msg = await this.svc.crear({
+        mensaje: this.mensaje().trim(), tipo: this.tipo(), enlace: this.enlace().trim(),
+        duracion: { cantidad: this.cantidad(), unidad: this.unidad() },
+        inicio: this.esAhora() ? '' : this.inicio()
+      });
       avisar(msg, 'exito');
-      this.mensaje.set(''); this.enlace.set(''); this.tipo.set('info'); this.inicio.set(this.hoy);
+      this.mensaje.set(''); this.enlace.set(''); this.tipo.set('info'); this.inicio.set('');
       this.cerrar.emit(true);
     } catch (e: any) {
       avisar(e.message || 'No se pudo publicar.', 'error');
@@ -138,9 +181,16 @@ export class FormAnuncioComponent implements OnInit {
       this.guardando.set(false);
     }
   }
-  fechaTxt(iso: string): string { return iso ? iso.split('-').reverse().join('/') : ''; }
-  private fechaLocal(masDias: number): string {
-    const d = new Date(); d.setDate(d.getDate() + masDias);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /** "2026-12-06T21:30" → "06/12/2026 9:30 p. m." */
+  fechaHoraTxt(v: string): string {
+    if (!v) return '';
+    const d = new Date(v);
+    return d.toLocaleDateString('es-PA', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' + d.toLocaleTimeString('es-PA', { hour: 'numeric', minute: '2-digit' });
+  }
+  /** Fecha y hora local en formato datetime-local, desplazada en minutos. */
+  private fechaHoraLocal(masMinutos: number, desde = new Date()): string {
+    const d = new Date(desde.getTime() + masMinutos * 60000);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 }

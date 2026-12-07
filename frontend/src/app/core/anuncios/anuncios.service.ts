@@ -12,7 +12,8 @@ export interface Anuncio {
   /** Solo en la cinta: el usuario es el creador o la administración del capítulo. */
   puede_desactivar?: boolean;
 }
-export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; dias: number; inicio: string; }
+export type UnidadDuracion = 'minutos' | 'horas' | 'dias';
+export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; duracion: { cantidad: number; unidad: UnidadDuracion }; inicio: string; }
 
 export const TIPOS_ANUNCIO: { v: TipoAnuncio; t: string; icono: string }[] = [
   { v: 'info', t: 'Información', icono: '📢' },
@@ -48,6 +49,7 @@ export class AnunciosService {
   /** Sube cuando cambia algo (para que la pantalla Anuncios recargue su lista). */
   readonly version = signal(0);
   private temporizador?: ReturnType<typeof setInterval>;
+  private alVencer?: ReturnType<typeof setTimeout>;
 
   private headers(json = false): Record<string, string> {
     const token = localStorage.getItem('agro_session_token');
@@ -65,10 +67,22 @@ export class AnunciosService {
     clearInterval(this.temporizador);
     this.temporizador = setInterval(() => { if (!document.hidden) this.cargarActivos(); }, 5 * 60000);
   }
-  detener(): void { clearInterval(this.temporizador); this.activos.set([]); }
+  detener(): void { clearInterval(this.temporizador); clearTimeout(this.alVencer); this.activos.set([]); }
 
   async cargarActivos(): Promise<void> {
-    try { this.activos.set(await this.pedir<Anuncio[]>('/activos')); } catch { /* la cinta es opcional */ }
+    try {
+      const lista = await this.pedir<Anuncio[]>('/activos');
+      this.activos.set(lista);
+      this.programarVencimiento(lista);
+    } catch { /* la cinta es opcional */ }
+  }
+  /** Recarga la cinta justo cuando vence el anuncio más próximo (las fechas vienen en hora de Panamá). */
+  private programarVencimiento(lista: Anuncio[]): void {
+    clearTimeout(this.alVencer);
+    const fines = lista.map(a => Date.parse(a.fin + ':00-05:00')).filter(t => Number.isFinite(t) && t > Date.now());
+    if (!fines.length) return;
+    const espera = Math.min(...fines) - Date.now() + 2000;
+    if (espera < 5 * 60000) this.alVencer = setTimeout(() => this.cargarActivos(), espera);
   }
   lista(): Promise<{ anuncios: Anuncio[]; moderador: boolean; yo: number; puedeCrear: boolean; maxActivos: number }> { return this.pedir(''); }
 
