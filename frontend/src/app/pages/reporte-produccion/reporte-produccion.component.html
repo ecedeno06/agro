@@ -31,6 +31,9 @@
   @if (registrosDemo()) {
     <div class="rp-aviso-demo">🧪 Este reporte incluye {{ registrosDemo() }} {{ rubro() === 'ganaderia' ? 'reses' : 'registros' }} de <strong>prueba</strong> (generados al azar{{ rubro() === 'ganaderia' ? ', arete DEMO-…' : '' }}). Bórralos cuando termines de revisar.</div>
   }
+  @if (registrosDemoAjenos()) {
+    <div class="rp-aviso-demo">🧪 Incluye {{ registrosDemoAjenos() }} {{ rubro() === 'ganaderia' ? 'reses' : 'registros' }} de <strong>prueba</strong> de otros usuarios. Solo su dueño puede borrarlos.</div>
+  }
 
   <!-- Filtros -->
   <div class="glass-card rp-filtros">

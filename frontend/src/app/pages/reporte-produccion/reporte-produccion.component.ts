@@ -11,14 +11,14 @@ interface Fila {
   mes: string; id_finca: number; nombre_finca: string; id_propietario: number; lat: number | null; lng: number | null;
   tipo: string; producto: string; unidad: string;
   provincia: string; distrito: string; corregimiento: string;
-  cantidad: number; valor: number; registros: number; demo: number;
+  cantidad: number; valor: number; registros: number; demo: number; demo_mio?: number;
 }
 type Nivel = 'provincia' | 'distrito' | 'corregimiento';
 interface ResReporte {
   id_res: number; sexo: 'M' | 'H'; categoria: string | null; proposito: string | null; origen: string; estado: string;
   id_finca: number; id_propietario: number; raza: string; peso: number | null;
   alta: string; baja: string | null; provincia: string; distrito: string; corregimiento: string;
-  kg_venta: number | null; monto_venta: number | null; demo?: boolean;
+  kg_venta: number | null; monto_venta: number | null; demo?: boolean; demo_mio?: boolean;
   nombre_finca: string; lat: number | null; lng: number | null;
 }
 interface FilaGan {
@@ -928,10 +928,14 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
 
   // ---------- Datos de prueba ----------
   generandoDemo = signal(false);
-  /** Registros de prueba dentro de lo que se está viendo. */
+  /** Registros de prueba propios (los que «Borrar datos de prueba» puede quitar). */
   registrosDemo = computed(() => this.rubro() === 'ganaderia'
+    ? this.reses().filter(r => r.demo_mio).length
+    : this.filas().reduce((s, f) => s + (f.demo_mio || 0), 0));
+  /** Registros de prueba de otros usuarios que también entran en el reporte (vista de varios capítulos). */
+  registrosDemoAjenos = computed(() => (this.rubro() === 'ganaderia'
     ? this.reses().filter(r => r.demo).length
-    : this.filas().reduce((s, f) => s + (f.demo || 0), 0));
+    : this.filas().reduce((s, f) => s + (f.demo || 0), 0)) - this.registrosDemo());
 
   async generarDemo(): Promise<void> {
     const gan = this.rubro() === 'ganaderia';

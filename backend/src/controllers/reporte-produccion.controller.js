@@ -58,6 +58,7 @@ export const getReporteGanaderia = async (req, res, next) => {
     const r = await query(
       `WITH base AS (
          SELECT r.id_res, r.sexo, r.categoria, r.proposito, r.origen, r.estado, r.id_finca, r.id_propietario, r.demo,
+                (r.demo AND r.id_propietario = ${Number(req.userId) || 0}) AS demo_mio,
                 COALESCE(cr.nombre, 'Sin raza') AS raza, r.peso_actual::float AS peso,
                 COALESCE(CASE WHEN r.origen = 'nacida' THEN r.fecha_nacimiento END, r.fecha_ingreso, r.fecha_nacimiento, r.creado_en::date) AS alta,
                 CASE WHEN r.estado <> 'activa' THEN COALESCE(r.fecha_baja, r.actualizado_en::date) END AS baja,
@@ -70,7 +71,7 @@ export const getReporteGanaderia = async (req, res, next) => {
          LEFT JOIN public.cat_raza cr ON cr.id = r.id_raza
          WHERE ${alcance}
        )
-       SELECT b.id_res, b.sexo, b.categoria, b.proposito, b.origen, b.estado, b.id_finca, b.id_propietario, b.raza, b.peso, b.demo,
+       SELECT b.id_res, b.sexo, b.categoria, b.proposito, b.origen, b.estado, b.id_finca, b.id_propietario, b.raza, b.peso, b.demo, b.demo_mio,
               to_char(b.alta, 'YYYY-MM-DD') AS alta, to_char(b.baja, 'YYYY-MM-DD') AS baja,
               b.provincia, b.distrito, b.corregimiento, b.nombre_finca, b.lat, b.lng,
               v.kg_venta, v.monto_venta
@@ -354,7 +355,8 @@ export const getReporteProduccion = async (req, res, next) => {
               SUM(pr.cantidad)::float AS cantidad,
               SUM(pr.cantidad * COALESCE(fp.precio, 0))::float AS valor,
               COUNT(*)::int AS registros,
-              COUNT(*) FILTER (WHERE pr.demo)::int AS demo
+              COUNT(*) FILTER (WHERE pr.demo)::int AS demo,
+              COUNT(*) FILTER (WHERE pr.demo AND (f.id_propietario = ${Number(req.userId) || 0} OR f.id_propietario_legal = ${Number(req.userId) || 0}))::int AS demo_mio
        FROM public.produccion_registros pr
        JOIN public.finca_productos fp ON fp.id = pr.id_finca_producto
        JOIN public.fincas f ON f.id_finca = fp.finca_id
