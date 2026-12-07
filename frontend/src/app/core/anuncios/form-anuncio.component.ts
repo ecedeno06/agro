@@ -34,7 +34,7 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnunc
               <option value="dias">días</option>
             </select>
           </div></div>
-        <label class="fa-campo"><span>Desde</span>
+        <label class="fa-campo"><span>Desde <small>(vacío = ahora)</small></span>
           <input type="datetime-local" [min]="minInicio()" [max]="maxInicio" [ngModel]="inicio()" (ngModelChange)="inicio.set($event || '')" name="inicio" /></label>
         <label class="fa-campo fa-ancho"><span>Enlace (opcional)</span>
           <input type="url" maxlength="300" placeholder="https://…" [ngModel]="enlace()" (ngModelChange)="enlace.set($event)" name="enlace" /></label>
@@ -51,7 +51,7 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnunc
         @if (errorDuracion()) {
           <small class="fa-error">{{ errorDuracion() }}</small>
         } @else {
-          <small>Lo verán los usuarios de su capítulo {{ esAhora() ? 'desde ahora' : 'desde el ' + fechaHoraTxt(inicio()) }} durante {{ duracionTxt() }}, hasta el {{ fechaHoraTxt(vence()) }}. Puede desactivarlo antes.</small>
+          <small>Lo verán los usuarios de su capítulo {{ esAhora() ? 'desde ahora' : 'desde el ' + fechaHoraTxt(inicio()) }} durante {{ duracionTxt() }}, hasta el {{ fechaHoraTxt(vence()) }} (puede desactivarlo antes).</small>
         }
       </div>
 
