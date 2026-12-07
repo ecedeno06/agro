@@ -3,6 +3,19 @@
   <div *ngIf="exito()" class="alert success">{{ exito() }}</div>
   <p *ngIf="cargando()" class="pa-muted">Cargando...</p>
 
+  <!-- Estado y foto de la finca -->
+  <div class="pa-finca-estado">
+    <app-foto-campo [ruta]="'/manejo-hato/fincas/' + idFinca + '/foto'" [mini]="fotoFinca()" [puedeEditar]="!bloqueado()"
+                    titulo="Foto de la finca" (cambio)="fotoFinca.set($event)"></app-foto-campo>
+    <label class="pa-estado-campo"><span class="pa-label">Estado de la finca</span>
+      <select class="pa-input" [ngModel]="estadoFinca()" (ngModelChange)="cambiarEstadoFinca($event)" [ngModelOptions]="{ standalone: true }"
+              [disabled]="bloqueado() || guardandoEstado()">
+        <option *ngFor="let e of estados()" [value]="e">{{ e }}</option>
+      </select>
+      <span class="pa-muted">En venta e Inutilizada no aparecen como destino en Mover hato. En alquiler activa el cobro de su tarifa.</span>
+    </label>
+  </div>
+
   <!-- Resumen -->
   <div class="pa-resumen">
     <div class="pa-kpi">
@@ -98,6 +111,13 @@
                  [title]="p.puntos.length >= 3 ? 'Calculado del dibujo' : ''" />
           <span>ha</span>
         </div>
+        <select class="pa-input pa-estado" [ngModel]="p.estado" (ngModelChange)="editarPotrero(p, 'estado', $event)"
+                [ngModelOptions]="{ standalone: true }" [disabled]="bloqueado()" aria-label="Estado del potrero">
+          <option *ngFor="let e of estados()" [value]="e">{{ e }}</option>
+        </select>
+        <app-foto-campo *ngIf="p.id_potrero" tamano="chico" [ruta]="'/manejo-hato/potreros/' + p.id_potrero + '/foto'"
+                        [mini]="p.foto_mini" [puedeEditar]="!bloqueado()" [titulo]="p.nombre"
+                        (cambio)="fotoPotreroCambiada(p, $event)"></app-foto-campo>
         <div class="pa-acciones-fila">
           <button type="button" class="pa-chip pa-chip-color" (click)="alternarPaleta(p)" [disabled]="bloqueado()"
                   [class.activo]="paletaAbierta() === p.clave" title="Color del potrero en el mapa">

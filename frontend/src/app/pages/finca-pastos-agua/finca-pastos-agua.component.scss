@@ -152,3 +152,7 @@
 }
 
 .pa-sin-potreros { border-left-color: var(--brand-600); p { margin: 0 0 0.5rem; } }
+
+.pa-finca-estado { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.pa-estado-campo { display: flex; flex-direction: column; gap: 0.25rem; max-width: 420px; select { max-width: 220px; } }
+.pa-estado { max-width: 150px; }

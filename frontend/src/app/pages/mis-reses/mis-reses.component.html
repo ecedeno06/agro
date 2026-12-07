@@ -198,8 +198,15 @@
                      [title]="r.estado !== 'activa' ? 'Solo se mueven reses activas' : 'Seleccionar para mover'" />
             </td>
             <td>
-              <div class="cell-strong">{{ r.arete || r.nombre || 'Sin arete' }}</div>
-              <div class="res-sub">{{ r.arete && r.nombre ? r.nombre + ' · ' : '' }}#{{ r.id_res }}</div>
+              <div class="res-con-foto">
+                <app-foto-campo tamano="chico" [ruta]="'/reses/' + r.id_res + '/foto'" [mini]="r.foto_mini || null"
+                                [puedeEditar]="!!$any(r).soy_dueno && r.estado === 'activa'" [titulo]="r.arete || r.nombre || ''"
+                                (cambio)="fotoCambiada(r, $event)"></app-foto-campo>
+                <div>
+                  <div class="cell-strong">{{ r.arete || r.nombre || 'Sin arete' }}</div>
+                  <div class="res-sub">{{ r.arete && r.nombre ? r.nombre + ' · ' : '' }}#{{ r.id_res }}</div>
+                </div>
+              </div>
             </td>
             <td>
               <div>{{ r.nombre_finca || '—' }}</div>

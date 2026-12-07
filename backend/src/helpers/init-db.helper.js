@@ -1135,3 +1135,30 @@ export const ensureAlquilerPasto = async () => {
     console.error('[DB Init] ❌ Error al asegurar el alquiler de pasto:', error.message);
   }
 };
+
+/**
+ * Estados de finca y potrero (lista fija: En producción, En alquiler, En
+ * descanso, En venta, Inutilizada) y foto de cada res en base64 (la foto
+ * reducida ~800 px y una miniatura para las listas).
+ */
+export const ensureEstadosYFotos = async () => {
+  try {
+    await query("ALTER TABLE public.potreros ADD COLUMN IF NOT EXISTS estado varchar(20) NOT NULL DEFAULT 'En producción'");
+    await query("UPDATE public.fincas SET estado = 'En producción' WHERE estado IS NULL OR TRIM(estado) = ''");
+    await query("UPDATE public.fincas SET estado = 'Inutilizada' WHERE LOWER(TRIM(estado)) IN ('inactiva', 'inactivo')");
+    await query('ALTER TABLE public.reses ADD COLUMN IF NOT EXISTS foto text');
+    await query('ALTER TABLE public.reses ADD COLUMN IF NOT EXISTS foto_mini text');
+    // Finca: la miniatura va en fincas (las listas usan f.*); la foto completa, aparte
+    await query('ALTER TABLE public.fincas ADD COLUMN IF NOT EXISTS foto_mini text');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.finca_fotos (
+        id_finca bigint PRIMARY KEY REFERENCES public.fincas(id_finca) ON DELETE CASCADE,
+        foto text NOT NULL,
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('ALTER TABLE public.potreros ADD COLUMN IF NOT EXISTS foto text');
+    await query('ALTER TABLE public.potreros ADD COLUMN IF NOT EXISTS foto_mini text');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar estados y fotos:', error.message);
+  }
+};

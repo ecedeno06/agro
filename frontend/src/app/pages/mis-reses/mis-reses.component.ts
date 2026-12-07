@@ -1,4 +1,5 @@
 import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
+import { FotoCampoComponent } from '../../core/fotos/foto-campo.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -48,6 +49,7 @@ export interface Res {
   /** Es de otro dueño y está en mi terreno (solo puedo entregarla). */
   ajena_en_mi_finca?: boolean;
   id_dueno?: number | null;
+  foto_mini?: string | null;
   nombre_dueno?: string | null;
   en_finca_ajena?: boolean;
   monto_gastos?: number;
@@ -132,7 +134,7 @@ interface TrasladoRes {
 @Component({
   selector: 'app-mis-reses',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective, GastoCompartidoComponent, AsignarPotreroComponent, VentaResesComponent, EntregarResesComponent],
+  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective, GastoCompartidoComponent, AsignarPotreroComponent, VentaResesComponent, EntregarResesComponent, FotoCampoComponent],
   templateUrl: './mis-reses.component.html',
   styleUrls: ['./mis-reses.component.scss']
 })
@@ -667,6 +669,11 @@ export class MisResesComponent implements OnInit {
     this.errorMsg.set('');
     this.successMsg.set('');
     this.panelAbierto.set(true);
+  }
+
+  /** La foto de una res cambió en la tabla: actualiza su miniatura. */
+  fotoCambiada(r: Res, mini: string | null): void {
+    this.reses.update(lista => lista.map(x => (x.id_res === r.id_res ? { ...x, foto_mini: mini } : x)));
   }
 
   abrirEditar(r: Res, pestana: Pestana = 'datos'): void {

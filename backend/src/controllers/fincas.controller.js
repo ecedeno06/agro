@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
+import { normalizarEstado } from '../helpers/estados-terreno.helper.js';
 
 /**
  * Subconsulta reutilizable: propietarios que pertenecen a un capítulo dado.
@@ -389,7 +390,7 @@ export const crearFinca = async (req, res, next) => {
         tipo_suelo ? Number(tipo_suelo) : null,
         fuente_hidro ? JSON.stringify(fuente_hidro) : null,
         poligonoCreacion,
-        estado || 'En producción',
+        normalizarEstado(estado) || 'En producción',
         tipo_geografia ? Number(tipo_geografia) : null,
         distribcion_geografia || null,
         area_terreno || null,

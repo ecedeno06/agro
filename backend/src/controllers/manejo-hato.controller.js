@@ -7,6 +7,8 @@ import { crearCompraTx } from './gastos-compartidos.controller.js';
 import { anilloDe, areaAnilloM2, areaInterseccionM2, m2AHa } from '../helpers/geo.helper.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarMovimiento } from '../notificaciones/eventos.js';
+import { ESTADOS_TERRENO, ESTADOS_NO_DESTINO, ESTADO_POR_DEFECTO, normalizarEstado } from '../helpers/estados-terreno.helper.js';
+import { leerFoto } from '../helpers/fotos.helper.js';
 import { recalcularDescansoFinca, sincronizarPotreros } from '../helpers/ocupacion-potreros.helper.js';
 
 /**
@@ -132,7 +134,7 @@ async function puedeVerFinca(req, idFinca) {
 
 /** Potrero con su pasto y su estado de ocupación (ocupación abierta o última salida). */
 const SELECT_POTRERO = `
-  SELECT p.id_potrero, p.id_finca, p.nombre, p.id_pasto, p.hectareas::float AS hectareas, p.poligono, p.color,
+  SELECT p.id_potrero, p.id_finca, p.nombre, p.id_pasto, p.hectareas::float AS hectareas, p.poligono, p.color, p.estado, p.foto_mini, (p.foto IS NOT NULL) AS tiene_foto,
          cp.nombre AS pasto, cp.carga_ua_ha::float AS carga_ua_ha, cp.dias_descanso, cp.calidad, cp.apto_leche,
          to_char(ab.fecha_entrada, 'YYYY-MM-DD') AS ocupado_desde, ab.reses AS reses_ocupacion,
          CASE WHEN ab.id IS NULL THEN to_char(ul.fecha_salida, 'YYYY-MM-DD') END AS descanso_desde
@@ -160,7 +162,7 @@ async function leerManejoFinca(idFinca) {
       [idFinca]
     ),
     query(
-      `SELECT id_finca, nombre_finca, tamano::float AS tamano, to_char(descanso_desde, 'YYYY-MM-DD') AS descanso_desde,
+      `SELECT id_finca, nombre_finca, estado, foto_mini, tamano::float AS tamano, to_char(descanso_desde, 'YYYY-MM-DD') AS descanso_desde,
               ubicacion_mapa AS poligono_finca, mapa_latitud::float AS mapa_latitud, mapa_logitud::float AS mapa_longitud
        FROM public.fincas WHERE id_finca = $1`,
       [idFinca]
@@ -194,7 +196,7 @@ export const getManejoFinca = async (req, res, next) => {
     if (!id || !(await puedeVerFinca(req, id))) return res.status(404).json({ message: 'Finca no encontrada.' });
     const datos = await leerManejoFinca(id);
     if (!datos) return res.status(404).json({ message: 'Finca no encontrada.' });
-    return res.status(200).json({ ...datos, puede_editar: await puedeEditarFinca(req, id), tipos_fuente: TIPOS_FUENTE });
+    return res.status(200).json({ ...datos, puede_editar: await puedeEditarFinca(req, id), tipos_fuente: TIPOS_FUENTE, estados: ESTADOS_TERRENO });
   } catch (error) {
     next(error);
   }
@@ -251,7 +253,9 @@ async function validarPotreros(idFinca, potreros) {
       if (ha <= 0) ha = 0.01;
     }
     if (!Number.isFinite(ha) || ha <= 0 || ha > 100000) return { error: `Las hectáreas del potrero "${nombre}" deben ser mayores que 0.` };
-    lista.push({ idPotrero, nombre, idPasto, ha: redondear(ha), poligono, anillo, color });
+    const estado = p.estado == null || p.estado === '' ? null : normalizarEstado(p.estado);
+    if (p.estado != null && p.estado !== '' && !estado) return { error: `El estado del potrero "${nombre}" no es válido.` };
+    lista.push({ idPotrero, nombre, idPasto, ha: redondear(ha), poligono, anillo, color, estado });
   }
 
   // Sin solapes entre potreros dibujados (tolerancia 1 % del menor)
@@ -333,14 +337,15 @@ export const guardarManejoFinca = async (req, res, next) => {
       for (const p of potrerosOk) {
         if (p.idPotrero) {
           await tx(
-            `UPDATE public.potreros SET nombre = $3, id_pasto = $4, hectareas = $5, poligono = $6::json, color = $7, actualizado_en = now()
+            `UPDATE public.potreros SET nombre = $3, id_pasto = $4, hectareas = $5, poligono = $6::json, color = $7,
+               estado = COALESCE($8, estado), actualizado_en = now()
              WHERE id_potrero = $1 AND id_finca = $2`,
-            [p.idPotrero, id, p.nombre, p.idPasto, p.ha, p.poligono, p.color]
+            [p.idPotrero, id, p.nombre, p.idPasto, p.ha, p.poligono, p.color, p.estado]
           );
         } else {
           await tx(
-            'INSERT INTO public.potreros (id_finca, nombre, id_pasto, hectareas, poligono, color) VALUES ($1, $2, $3, $4, $5::json, $6)',
-            [id, p.nombre, p.idPasto, p.ha, p.poligono, p.color]
+            'INSERT INTO public.potreros (id_finca, nombre, id_pasto, hectareas, poligono, color, estado) VALUES ($1, $2, $3, $4, $5::json, $6, $7)',
+            [id, p.nombre, p.idPasto, p.ha, p.poligono, p.color, p.estado || ESTADO_POR_DEFECTO]
           );
         }
       }
@@ -617,6 +622,7 @@ async function evaluarDestinos(req, hato, medio, epoca, soloFinca = null, soloPo
      WHERE ${cond}`,
     params
   );
+  const noDestino = (estado) => ESTADOS_NO_DESTINO.includes(normalizarEstado(estado));
   const origenRes = await query(
     `SELECT id_finca, nombre_finca, mapa_latitud::float AS lat, mapa_logitud::float AS lng FROM public.fincas WHERE id_finca = $1`,
     [hato.idOrigen]
@@ -629,6 +635,7 @@ async function evaluarDestinos(req, hato, medio, epoca, soloFinca = null, soloPo
     if (soloFinca != null && Number(f.id_finca) !== Number(soloFinca)) continue;
     const manejo = await leerManejoFinca(f.id_finca);
     if (!manejo) continue;
+    if (!misma && noDestino(manejo.estado)) continue;
     // Reses de cada potrero que no son del hato
     const ocup = manejo.potreros.length ? await query(
       `SELECT id_potrero, COUNT(*)::int AS n,
@@ -641,10 +648,12 @@ async function evaluarDestinos(req, hato, medio, epoca, soloFinca = null, soloPo
     const potrerosEval = manejo.potreros
       // No tiene sentido "mover" al potrero donde ya está todo el hato
       .filter(p => !(hato.idPotreroOrigen && Number(p.id_potrero) === hato.idPotreroOrigen))
+      .filter(p => !noDestino(p.estado))
       .map(p => evaluarPotrero(p, hato, epoca, porPotrero.get(Number(p.id_potrero)) || { n: 0, ua: 0 },
         hato.potrerosOrigen.includes(Number(p.id_potrero))));
-    // La misma finca solo es destino si tiene otro potrero al que pasar
-    if (misma && !potrerosEval.length) continue;
+    // La misma finca solo es destino si tiene otro potrero al que pasar; una finca
+    // con potreros, solo si alguno está disponible (no en venta ni inutilizado)
+    if ((misma || manejo.potreros.length) && !potrerosEval.length) continue;
     candidatas.push(evaluarFinca(
       { ...f, ...manejo, misma, potreros_eval: potrerosEval, id_potrero_elegido: soloPotrero,
         propia: Number(f.id_propietario) === Number(req.userId) },
@@ -1251,6 +1260,140 @@ export const entregarAlDueno = async (req, res, next) => {
     enSegundoPlano(() => avisarMovimiento(idMov, req.userId));
     auditar(req, 'HATO_ENTREGA', `Movimiento #${idMov}: ${ids.length} res(es) de ${carga.nombreDueno} entregadas de ${carga.origen.nombre_finca} a ${destino.nombre_finca}`);
     return res.status(200).json({ message: `${ids.length} res(es) entregadas a ${carga.nombreDueno} en ${destino.nombre_finca}.`, id_movimiento: idMov });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Estado de la finca y de cada potrero
+// ---------------------------------------------------------------------------
+
+/** PUT /api/manejo-hato/fincas/:id/estado { estado } — solo el dueño */
+export const cambiarEstadoFinca = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    if (!id || !(await puedeEditarFinca(req, id))) return res.status(403).json({ message: 'Solo el dueño puede cambiar el estado de la finca.' });
+    const estado = normalizarEstado(req.body?.estado);
+    if (!estado) return res.status(400).json({ message: `Estado inválido. Use: ${ESTADOS_TERRENO.join(', ')}.` });
+    const r = await query('UPDATE public.fincas SET estado = $2 WHERE id_finca = $1 RETURNING nombre_finca', [id, estado]);
+    if (!r.rowCount) return res.status(404).json({ message: 'Finca no encontrada.' });
+    // En alquiler: si ya tiene tarifa, el cobro queda activo
+    if (estado === 'En alquiler') await query('UPDATE public.alquiler_tarifas SET activo = true WHERE id_finca = $1', [id]);
+    auditar(req, 'FINCA_ESTADO', `Finca #${id}: ${estado}`);
+    return res.status(200).json({ message: `${r.rows[0].nombre_finca}: ${estado}.`, estado });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/manejo-hato/potreros/:id/estado { estado } — solo el dueño de la finca */
+export const cambiarEstadoPotrero = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    const p = id ? (await query('SELECT id_finca, nombre FROM public.potreros WHERE id_potrero = $1', [id])).rows[0] : null;
+    if (!p) return res.status(404).json({ message: 'Potrero no encontrado.' });
+    if (!(await puedeEditarFinca(req, p.id_finca))) return res.status(403).json({ message: 'Solo el dueño puede cambiar el estado del potrero.' });
+    const estado = normalizarEstado(req.body?.estado);
+    if (!estado) return res.status(400).json({ message: `Estado inválido. Use: ${ESTADOS_TERRENO.join(', ')}.` });
+    await query('UPDATE public.potreros SET estado = $2, actualizado_en = now() WHERE id_potrero = $1', [id, estado]);
+    auditar(req, 'POTRERO_ESTADO', `Potrero #${id} (${p.nombre}): ${estado}`);
+    return res.status(200).json({ message: `Potrero ${p.nombre}: ${estado}.`, estado });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Foto de la finca y de cada potrero (base64; ver fotos.helper.js)
+// ---------------------------------------------------------------------------
+
+/** GET /api/manejo-hato/fincas/:id/foto */
+export const getFotoFinca = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    if (!id || !(await puedeVerFinca(req, id))) return res.status(404).json({ message: 'Finca no encontrada.' });
+    const r = await query('SELECT foto FROM public.finca_fotos WHERE id_finca = $1', [id]);
+    return res.status(200).json({ foto: r.rows[0]?.foto || null });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/manejo-hato/fincas/:id/foto { foto, foto_mini } — solo el dueño */
+export const guardarFotoFinca = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    if (!id || !(await puedeEditarFinca(req, id))) return res.status(403).json({ message: 'Solo el dueño puede cambiar la foto de la finca.' });
+    const { foto, mini, error, status } = leerFoto(req.body);
+    if (error) return res.status(status).json({ message: error });
+    await withTransaction(async (tx) => {
+      await tx(`INSERT INTO public.finca_fotos (id_finca, foto) VALUES ($1, $2)
+                ON CONFLICT (id_finca) DO UPDATE SET foto = EXCLUDED.foto, actualizado_en = now()`, [id, foto]);
+      await tx('UPDATE public.fincas SET foto_mini = $2 WHERE id_finca = $1', [id, mini]);
+    });
+    return res.status(200).json({ message: 'Foto de la finca guardada.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** DELETE /api/manejo-hato/fincas/:id/foto */
+export const borrarFotoFinca = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    if (!id || !(await puedeEditarFinca(req, id))) return res.status(403).json({ message: 'Solo el dueño puede cambiar la foto de la finca.' });
+    await withTransaction(async (tx) => {
+      await tx('DELETE FROM public.finca_fotos WHERE id_finca = $1', [id]);
+      await tx('UPDATE public.fincas SET foto_mini = NULL WHERE id_finca = $1', [id]);
+    });
+    return res.status(200).json({ message: 'Foto eliminada.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+async function potreroDe(req, modo) {
+  const id = entero(req.params.id);
+  const p = id ? (await query('SELECT id_potrero, id_finca FROM public.potreros WHERE id_potrero = $1', [id])).rows[0] : null;
+  if (!p) return null;
+  const ok = modo === 'editar' ? await puedeEditarFinca(req, p.id_finca) : await puedeVerFinca(req, p.id_finca);
+  return ok ? p : null;
+}
+
+/** GET /api/manejo-hato/potreros/:id/foto */
+export const getFotoPotrero = async (req, res, next) => {
+  try {
+    const p = await potreroDe(req, 'ver');
+    if (!p) return res.status(404).json({ message: 'Potrero no encontrado.' });
+    const r = await query('SELECT foto FROM public.potreros WHERE id_potrero = $1', [p.id_potrero]);
+    return res.status(200).json({ foto: r.rows[0]?.foto || null });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/manejo-hato/potreros/:id/foto { foto, foto_mini } — solo el dueño */
+export const guardarFotoPotrero = async (req, res, next) => {
+  try {
+    const p = await potreroDe(req, 'editar');
+    if (!p) return res.status(403).json({ message: 'Solo el dueño de la finca puede cambiar la foto del potrero.' });
+    const { foto, mini, error, status } = leerFoto(req.body);
+    if (error) return res.status(status).json({ message: error });
+    await query('UPDATE public.potreros SET foto = $2, foto_mini = $3 WHERE id_potrero = $1', [p.id_potrero, foto, mini]);
+    return res.status(200).json({ message: 'Foto del potrero guardada.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** DELETE /api/manejo-hato/potreros/:id/foto */
+export const borrarFotoPotrero = async (req, res, next) => {
+  try {
+    const p = await potreroDe(req, 'editar');
+    if (!p) return res.status(403).json({ message: 'Solo el dueño de la finca puede cambiar la foto del potrero.' });
+    await query('UPDATE public.potreros SET foto = NULL, foto_mini = NULL WHERE id_potrero = $1', [p.id_potrero]);
+    return res.status(200).json({ message: 'Foto eliminada.' });
   } catch (error) {
     next(error);
   }

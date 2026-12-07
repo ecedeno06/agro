@@ -1,4 +1,5 @@
 import { query, withTransaction } from '../db.js';
+import { leerFoto } from '../helpers/fotos.helper.js';
 import { sincronizarPotreros } from '../helpers/ocupacion-potreros.helper.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
@@ -32,7 +33,7 @@ export const SELECT_RESES = `
          to_char(r.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso,
          r.estado,
          to_char(r.fecha_baja, 'YYYY-MM-DD') AS fecha_baja,
-         r.motivo_baja, r.foto_url, r.notas, r.creado_por, r.creado_en, r.actualizado_en,
+         r.motivo_baja, r.foto_url, r.foto_mini, (r.foto IS NOT NULL) AS tiene_foto, r.notas, r.creado_por, r.creado_en, r.actualizado_en,
          f.nombre_finca,
          r.id_potrero, po.nombre AS nombre_potrero,
          f.id_propietario,
@@ -573,6 +574,55 @@ export const asignarPotrero = async (req, res, next) => {
     });
     auditar(req, 'RES_POTRERO', `${ids.length} res(es) ${potrero ? 'al potrero #' + potrero.id_potrero + ' (' + potrero.nombre + ')' : 'sin potrero'}`);
     return res.status(200).json({ message: potrero ? `${ids.length} res(es) asignadas al potrero "${potrero.nombre}".` : `Se quitó el potrero a ${ids.length} res(es).` });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Foto de la res (base64): la foto reducida (~800 px) y una miniatura para listas
+// ---------------------------------------------------------------------------
+
+/** GET /api/reses/:id/foto */
+export const getFotoRes = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0 || !(await tienePermiso(req, 'ver'))) return res.status(404).json({ message: 'Res no encontrada.' });
+    if (!(await resAccesible(req, id, 'ver'))) return res.status(404).json({ message: 'Res no encontrada.' });
+    const r = await query('SELECT foto FROM public.reses WHERE id_res = $1', [id]);
+    return res.status(200).json({ foto: r.rows[0]?.foto || null });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/reses/:id/foto { foto, foto_mini } — solo el dueño */
+export const guardarFotoRes = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: 'Su rol no tiene permiso para editar reses.' });
+    if (!Number.isInteger(id) || id <= 0 || !(await resAccesible(req, id, 'editar'))) {
+      return res.status(404).json({ message: 'La res no existe o usted no es su dueño.' });
+    }
+    const { foto, mini, error, status } = leerFoto(req.body);
+    if (error) return res.status(status).json({ message: error });
+    await query('UPDATE public.reses SET foto = $2, foto_mini = $3, actualizado_en = now() WHERE id_res = $1', [id, foto, mini]);
+    return res.status(200).json({ message: 'Foto guardada.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** DELETE /api/reses/:id/foto — solo el dueño */
+export const borrarFotoRes = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: 'Su rol no tiene permiso para editar reses.' });
+    if (!Number.isInteger(id) || id <= 0 || !(await resAccesible(req, id, 'editar'))) {
+      return res.status(404).json({ message: 'La res no existe o usted no es su dueño.' });
+    }
+    await query('UPDATE public.reses SET foto = NULL, foto_mini = NULL, actualizado_en = now() WHERE id_res = $1', [id]);
+    return res.status(200).json({ message: 'Foto eliminada.' });
   } catch (error) {
     next(error);
   }

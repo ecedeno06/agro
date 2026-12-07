@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, HostListener, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild, computed, signal } from '@angular/core';
+import { FotoCampoComponent } from '../../core/fotos/foto-campo.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
@@ -21,6 +22,9 @@ interface FilaPotrero {
   ocupado_desde: string | null;
   descanso_desde: string | null;
   reses_ocupacion: number | null;
+  /** Estado (En producción, En alquiler, En descanso, En venta, Inutilizada) y miniatura de la foto. */
+  estado: string;
+  foto_mini: string | null;
   /** Identificador estable en pantalla (para trackBy). */
   clave: number;
 }
@@ -38,7 +42,7 @@ interface FilaFuente { tipo: string; nombre: string; permanente: boolean; latitu
 @Component({
   selector: 'app-finca-pastos-agua',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, FotoCampoComponent],
   templateUrl: './finca-pastos-agua.component.html',
   styleUrls: ['./finca-pastos-agua.component.scss']
 })
@@ -235,14 +239,47 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     }
   }
 
+  // Estado y foto de la finca (se guardan al momento, sin el botón Guardar)
+  estados = signal<string[]>(['En producción', 'En alquiler', 'En descanso', 'En venta', 'Inutilizada']);
+  estadoFinca = signal('En producción');
+  fotoFinca = signal<string | null>(null);
+  guardandoEstado = signal(false);
+
+  async cambiarEstadoFinca(estado: string): Promise<void> {
+    const anterior = this.estadoFinca();
+    this.estadoFinca.set(estado);
+    this.guardandoEstado.set(true);
+    try {
+      const res = await fetch(`${environment.apiUrl}/manejo-hato/fincas/${this.idFinca}/estado`, {
+        method: 'PUT', headers: this.headers(), body: JSON.stringify({ estado })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo cambiar el estado.');
+      avisar(data.message, 'exito');
+    } catch (e: any) {
+      this.estadoFinca.set(anterior);
+      avisar(e.message, 'error');
+    } finally {
+      this.guardandoEstado.set(false);
+    }
+  }
+
+  fotoPotreroCambiada(p: FilaPotrero, mini: string | null): void {
+    this.potreros.set(this.potreros().map(x => (x.clave === p.clave ? { ...x, foto_mini: mini } : x)));
+  }
+
   private aplicar(data: any): void {
     this.potreros.set((data.potreros || []).map((p: any, i: number) => ({
       id_potrero: Number(p.id_potrero), nombre: p.nombre || '', id_pasto: Number(p.id_pasto),
       hectareas: Number(p.hectareas), puntos: leerPoligono(p.poligono), color: colorPotrero(p.color, i),
       ocupado_desde: p.ocupado_desde || null, descanso_desde: p.descanso_desde || null,
       reses_ocupacion: p.reses_ocupacion != null ? Number(p.reses_ocupacion) : null,
+      estado: p.estado || 'En producción', foto_mini: p.foto_mini || null,
       clave: this.siguienteClave++
     })));
+    this.estadoFinca.set(data.estado || 'En producción');
+    this.fotoFinca.set(data.foto_mini || null);
+    if (Array.isArray(data.estados)) this.estados.set(data.estados);
     const pastos = data.potreros?.length ? [] : (data.pastos || []);
     this.pastoFinca.set(pastos.length ? Number(pastos[0].id_pasto) : null);
     this.haPastoFinca.set(pastos.length ? pastos.reduce((s: number, p: any) => s + Number(p.hectareas || 0), 0) : null);
@@ -437,7 +474,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     const usadosColor = new Set(this.potreros().map(p => p.color));
     const color = COLORES_POTRERO.find(c => !usadosColor.has(c)) || COLORES_POTRERO[this.potreros().length % COLORES_POTRERO.length];
     this.potreros.set([...this.potreros(), { id_potrero: null, nombre, id_pasto: null, hectareas: null, puntos: [], color,
-      ocupado_desde: null, descanso_desde: null, reses_ocupacion: null, clave: this.siguienteClave++ }]);
+      ocupado_desde: null, descanso_desde: null, reses_ocupacion: null, estado: 'En producción', foto_mini: null, clave: this.siguienteClave++ }]);
     this.cambios.set(true);
   }
 
@@ -551,7 +588,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     this.dibujar();
   }
 
-  editarPotrero(p: FilaPotrero, campo: 'nombre' | 'id_pasto' | 'hectareas', valor: any): void {
+  editarPotrero(p: FilaPotrero, campo: 'nombre' | 'id_pasto' | 'hectareas' | 'estado', valor: any): void {
     this.potreros.set(this.potreros().map(x => (x.clave === p.clave ? { ...x, [campo]: valor } : x)));
     this.cambios.set(true);
     if (campo === 'nombre') this.dibujar();
@@ -631,7 +668,8 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     try {
       const potreros = this.potreros().map(p => ({
         id_potrero: p.id_potrero, nombre: p.nombre.trim(), id_pasto: p.id_pasto,
-        hectareas: Number(p.hectareas), poligono: p.puntos.length >= 3 ? aGeoJSON(p.puntos) : null, color: p.color
+        hectareas: Number(p.hectareas), poligono: p.puntos.length >= 3 ? aGeoJSON(p.puntos) : null, color: p.color,
+        estado: p.estado
       }));
       const res = await fetch(`${environment.apiUrl}/manejo-hato/fincas/${this.idFinca}`, {
         method: 'PUT',

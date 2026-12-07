@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import {
   getReses, getResById, crearRes, actualizarRes, eliminarRes,
-  getGastos, crearGasto, actualizarGasto, eliminarGasto, asignarPotrero
+  getGastos, crearGasto, actualizarGasto, eliminarGasto, asignarPotrero,
+  getFotoRes, guardarFotoRes, borrarFotoRes
 } from '../controllers/reses.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
@@ -19,6 +20,9 @@ router.put('/:id', actualizarRes);
 router.delete('/:id', eliminarRes);
 
 // Gastos de una res (vacunas, vitaminas, veterinario, medicamentos...)
+router.get('/:id/foto', getFotoRes);
+router.put('/:id/foto', guardarFotoRes);
+router.delete('/:id/foto', borrarFotoRes);
 router.get('/:id/gastos', getGastos);
 router.post('/:id/gastos', crearGasto);
 router.put('/:id/gastos/:idGasto', actualizarGasto);
