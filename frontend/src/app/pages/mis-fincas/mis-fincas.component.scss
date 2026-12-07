@@ -1066,3 +1066,5 @@
   box-shadow: none; padding: 0.1rem 0.4rem;
   &::before { display: none; }
 }
+
+.mf-con-foto { display: inline-flex; align-items: center; gap: 0.6rem; }

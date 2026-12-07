@@ -256,6 +256,11 @@
           <p class="drawer-sub" *ngIf="resEditando() as r">
             {{ r.nombre_finca }} · {{ r.sexo === 'H' ? 'Hembra' : 'Macho' }} · {{ edad(r.fecha_nacimiento) }}
           </p>
+          <div class="res-foto-ficha" *ngIf="resEditando() as r">
+            <app-foto-campo [ruta]="'/reses/' + r.id_res + '/foto'" [mini]="r.foto_mini || null"
+                            [puedeEditar]="!!$any(r).soy_dueno && r.estado === 'activa'" [titulo]="identificador(r)"
+                            (cambio)="fotoCambiada(r, $event)"></app-foto-campo>
+          </div>
         </div>
         <button type="button" class="drawer-close" (click)="cerrarPanel()" title="Cerrar (Esc)">&times;</button>
       </div>

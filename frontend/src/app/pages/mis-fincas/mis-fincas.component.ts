@@ -1,4 +1,5 @@
 import { Component, signal, OnInit, computed, ViewChild, ElementRef, inject, HostListener } from '@angular/core';
+import { FotoCampoComponent } from '../../core/fotos/foto-campo.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -56,7 +57,7 @@ import { estadoPotrero } from '../../core/geo/potrero-estado';
 @Component({
   selector: 'app-mis-fincas',
   standalone: true,
-  imports: [CommonModule, FormsModule, FincaFenomenosComponent, FincaProduccionComponent, FincaPastosAguaComponent],
+  imports: [CommonModule, FormsModule, FincaFenomenosComponent, FincaProduccionComponent, FincaPastosAguaComponent, FotoCampoComponent],
   templateUrl: './mis-fincas.component.html',
   styleUrls: ['./mis-fincas.component.scss']
 })
@@ -763,6 +764,16 @@ export class MisFincasComponent implements OnInit {
            this.navService.hasPermission('mis-fincas', 'crear') ||
            this.navService.hasPermission('/fincas', 'crear');
   });
+
+  /** ¿La sesión es dueña de la finca? (para cambiar su foto desde la tabla) */
+  esMiFinca(f: any): boolean {
+    const u = this.currentUser();
+    return !!u && (this.esAdminOSuper() || Number(f.id_propietario) === Number(u.idUsuario));
+  }
+
+  fotoFincaCambiada(f: any, mini: string | null): void {
+    this.fincas.update(lista => lista.map(x => (x.id_finca === f.id_finca ? { ...x, foto_mini: mini } : x)));
+  }
 
   // Determinar si puede editar la finca seleccionada
   puedeEditarSeleccionada = computed(() => {

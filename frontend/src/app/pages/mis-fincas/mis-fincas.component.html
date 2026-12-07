@@ -121,7 +121,13 @@
             [class.selected]="modoFormulario() === 'editar' && selectedFinca()?.id_finca === finca.id_finca"
             (click)="seleccionarFinca(finca)"
           >
-            <td class="cell-strong">{{ finca.nombre_finca }}</td>
+            <td class="cell-strong">
+              <div class="mf-con-foto" (click)="$event.stopPropagation()">
+                <app-foto-campo tamano="chico" [ruta]="'/manejo-hato/fincas/' + finca.id_finca + '/foto'" [mini]="$any(finca).foto_mini || null"
+                                [puedeEditar]="esMiFinca(finca)" [titulo]="finca.nombre_finca" (cambio)="fotoFincaCambiada(finca, $event)"></app-foto-campo>
+                <span>{{ finca.nombre_finca }}</span>
+              </div>
+            </td>
             <td class="cell-brand">{{ finca.nombre_propietario || 'Sin Propietario' }}</td>
             <td class="cell-num">{{ finca.tamano }} ha</td>
             <td>
