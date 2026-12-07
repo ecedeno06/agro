@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { avisar } from '../../core/avisos/avisos';
 import { GUIA, ImagenGuia, PasoGuia } from '../../core/guia/guia-pasos';
@@ -87,8 +87,11 @@ import { GuiaService } from '../../core/guia/guia.service';
     @if (ampliada(); as im) {
       <div class="gu-fondo" (click)="ampliada.set(null)" role="dialog" aria-modal="true" [attr.aria-label]="im.pie">
         <figure (click)="$event.stopPropagation()">
-          <img [src]="im.src" [alt]="im.pie" />
-          <figcaption>{{ im.pie }} <button type="button" class="gu-btn" (click)="ampliada.set(null)">Cerrar</button></figcaption>
+          <div class="gu-marco">
+            <img [src]="im.src" [alt]="im.pie" />
+            <button type="button" class="gu-cerrar" (click)="ampliada.set(null)" aria-label="Cerrar" title="Cerrar (Esc)">✕ Cerrar</button>
+          </div>
+          <figcaption>{{ im.pie }}</figcaption>
         </figure>
       </div>
     }
@@ -134,8 +137,14 @@ import { GuiaService } from '../../core/guia/guia.service';
       img { display: block; width: 100%; height: auto; } &:hover { border-color: var(--brand-600); } }
     .gu-fin { color: var(--text-muted); font-size: 0.85rem; text-align: center; margin: 20px 0; }
     .gu-fondo { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, 0.75);
-      figure { margin: 0; max-width: 1200px; width: 100%; } img { width: 100%; border-radius: 10px; }
-      figcaption { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #fff; margin-top: 8px; } }
+      figure { margin: 0; max-width: 1200px; display: flex; flex-direction: column; align-items: center; }
+      .gu-marco { position: relative; display: inline-block; max-width: 100%; }
+      img { display: block; max-width: 100%; max-height: calc(100vh - 90px); width: auto; height: auto; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+      .gu-cerrar { position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 0.45rem 0.9rem;
+        border: none; border-radius: 999px; background: rgba(15, 23, 42, 0.85); color: #fff; font: inherit; font-weight: 700; font-size: 0.9rem;
+        cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+      .gu-cerrar:hover { background: #dc2626; }
+      figcaption { color: #fff; margin-top: 8px; text-align: center; } }
     @media (max-width: 1000px) { .gu-cuerpo { grid-template-columns: 1fr; } .gu-indice { display: none; } .gu-paso-grid { grid-template-columns: 1fr; } .gu { padding: 14px; } }
     @media print { .gu-indice, .gu-cab button, .gu-btn { display: none !important; } .gu-cuerpo { grid-template-columns: 1fr; } .gu-paso { break-inside: avoid; } }
   `]
@@ -144,6 +153,7 @@ export class GuiaComponent implements OnInit {
   readonly svc = inject(GuiaService);
   readonly guia = GUIA;
   ampliada = signal<ImagenGuia | null>(null);
+  @HostListener("document:keydown.escape") cerrarConEsc(): void { this.ampliada.set(null); }
   generando = signal(false);
   private readonly numeros = new Map(GUIA.flatMap(s => s.pasos).map((p, i) => [p.id, i + 1]));
 
