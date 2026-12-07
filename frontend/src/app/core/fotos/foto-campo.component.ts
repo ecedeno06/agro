@@ -32,7 +32,13 @@ import { ZoomImagenComponent } from './zoom-imagen.component';
       <div class="fc-velo" (click)="grande.set(null)">
         <div class="fc-marco" (click)="$event.stopPropagation()">
           <app-zoom-imagen [src]="grande()!" [alt]="titulo || 'Foto'"></app-zoom-imagen>
-          <button type="button" class="fc-cerrar" (click)="grande.set(null)">✕ Cerrar</button>
+          <div class="fc-flotantes">
+            <button type="button" (click)="descargar()" title="Descargar la foto" aria-label="Descargar">⬇<span>Descargar</span></button>
+            @if (puedeCompartir) {
+              <button type="button" (click)="compartir()" title="Compartir la foto" aria-label="Compartir">↗<span>Compartir</span></button>
+            }
+            <button type="button" (click)="grande.set(null)" title="Cerrar (Esc)" aria-label="Cerrar">✕<span>Cerrar</span></button>
+          </div>
           @if (puedeEditar) {
             <div class="fc-pie">
               <button type="button" class="fc-btn" (click)="archivo.click()" [disabled]="ocupado()">Cambiar foto</button>
@@ -62,10 +68,14 @@ import { ZoomImagenComponent } from './zoom-imagen.component';
     .fc-velo { position: fixed; inset: 0; z-index: 3000; background: rgba(0, 0, 0, 0.75); display: grid; place-items: center; padding: 1rem; }
     .fc-marco { position: relative; max-width: 95vw; }
     .fc-marco img { display: block; max-width: 95vw; max-height: calc(100vh - 90px); border-radius: 0.6rem; }
-    .fc-cerrar {
-      position: absolute; top: 0.5rem; right: 0.5rem; border: none; border-radius: 999px; padding: 0.4rem 0.8rem;
-      background: rgba(0, 0, 0, 0.6); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+    .fc-flotantes { position: absolute; top: 0.6rem; right: 0.6rem; z-index: 3; display: flex; gap: 0.4rem; }
+    .fc-flotantes button {
+      display: inline-flex; align-items: center; gap: 0.35rem; border: none; border-radius: 999px; padding: 0.45rem 0.8rem;
+      background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
+    .fc-flotantes button:hover { background: rgba(0, 0, 0, 0.8); }
+    @media (max-width: 600px) { .fc-flotantes button span { display: none; } .fc-flotantes button { width: 2.6rem; height: 2.6rem; justify-content: center; padding: 0; font-size: 1.1rem; } }
     .fc-pie { display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.6rem; }
     .fc-pie .fc-btn { background: #fff; color: #111; }
   `]
@@ -81,6 +91,8 @@ export class FotoCampoComponent {
   @Output() cambio = new EventEmitter<string | null>();
 
   @ViewChild('archivo') inputArchivo?: ElementRef<HTMLInputElement>;
+  /** El navegador puede compartir archivos (celulares y Chrome/Edge en Windows). */
+  readonly puedeCompartir = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   ocupado = signal(false);
   grande = signal<string | null>(null);
 
@@ -102,6 +114,41 @@ export class FotoCampoComponent {
       const data = await res.json().catch(() => null);
       if (res.ok && data?.foto) this.grande.set(data.foto);
     } catch { /* se queda la miniatura */ }
+  }
+
+  private nombreArchivo(): string {
+    const base = (this.titulo || 'foto').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-|-$/g, '');
+    return `AgroAzuero-${base || 'foto'}.jpg`;
+  }
+
+  private async archivoFoto(): Promise<File> {
+    const blob = await (await fetch(this.grande()!)).blob();
+    return new File([blob], this.nombreArchivo(), { type: blob.type || 'image/jpeg' });
+  }
+
+  async descargar(): Promise<void> {
+    const url = URL.createObjectURL(await this.archivoFoto());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = this.nombreArchivo();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  async compartir(): Promise<void> {
+    try {
+      const archivo = await this.archivoFoto();
+      const datos: ShareData = { files: [archivo], title: this.titulo || 'Foto', text: this.titulo ? `${this.titulo} · AgroAzuero` : 'AgroAzuero' };
+      if (navigator.canShare && !navigator.canShare(datos)) {
+        avisar('Este navegador no permite compartir fotos: use Descargar y adjúntela.', 'info');
+        return;
+      }
+      await navigator.share(datos);
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') avisar('No se pudo compartir la foto.', 'error');
+    }
   }
 
   async elegido(ev: Event): Promise<void> {

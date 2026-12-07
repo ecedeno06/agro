@@ -23,19 +23,20 @@ import { Component, ElementRef, Input, OnChanges, ViewChild, signal } from '@ang
     </div>
   `,
   styles: [`
-    :host { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+    :host { position: relative; display: block; }
     .zi {
       overflow: hidden; touch-action: none; cursor: zoom-in; border-radius: 0.6rem; user-select: none;
-      max-width: 95vw; max-height: calc(100vh - 140px); display: grid; place-items: center;
+      max-width: 95vw; max-height: calc(100vh - 40px); display: grid; place-items: center;
     }
     .zi.zi-ampliada { cursor: grab; }
     .zi.zi-ampliada:active { cursor: grabbing; }
     .zi img {
-      display: block; max-width: 95vw; max-height: calc(100vh - 140px); transform-origin: center center;
+      display: block; max-width: 95vw; max-height: calc(100vh - 40px); transform-origin: center center;
       transition: transform 0.08s ease-out; will-change: transform; pointer-events: none;
     }
     .zi-botones {
-      display: flex; align-items: center; gap: 0.4rem; background: rgba(0, 0, 0, 0.55); color: #fff;
+      position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 2;
+      display: flex; align-items: center; gap: 0.4rem; background: rgba(0, 0, 0, 0.6); color: #fff; backdrop-filter: blur(4px);
       border-radius: 999px; padding: 0.25rem 0.5rem; font-size: 0.85rem;
     }
     .zi-botones button {
