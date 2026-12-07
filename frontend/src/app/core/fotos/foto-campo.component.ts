@@ -2,6 +2,7 @@ import { Component, ElementRef, EventEmitter, HostListener, Input, Output, ViewC
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../avisos/avisos';
 import { reducirFoto } from './reducir-foto';
+import { ZoomImagenComponent } from './zoom-imagen.component';
 
 /**
  * Foto de una res, finca o potrero: miniatura (toque = ampliar) y, si se
@@ -11,6 +12,7 @@ import { reducirFoto } from './reducir-foto';
 @Component({
   selector: 'app-foto-campo',
   standalone: true,
+  imports: [ZoomImagenComponent],
   template: `
     <div class="fc" [class.fc-chico]="tamano === 'chico'">
       <button type="button" class="fc-mini" (click)="ampliar()" [disabled]="!mini && !puedeEditar"
@@ -29,7 +31,7 @@ import { reducirFoto } from './reducir-foto';
     @if (grande()) {
       <div class="fc-velo" (click)="grande.set(null)">
         <div class="fc-marco" (click)="$event.stopPropagation()">
-          <img [src]="grande()" [alt]="titulo || 'Foto'" />
+          <app-zoom-imagen [src]="grande()!" [alt]="titulo || 'Foto'"></app-zoom-imagen>
           <button type="button" class="fc-cerrar" (click)="grande.set(null)">✕ Cerrar</button>
           @if (puedeEditar) {
             <div class="fc-pie">
