@@ -1,0 +1,17 @@
+// Informe de lechería (usa los estilos comunes de reporte-produccion.component.scss)
+.rl-kpi {
+  text-align: left; cursor: pointer; font: inherit; color: inherit;
+  border-left: 4px solid var(--c);
+  &.activo { box-shadow: 0 0 0 2px var(--c); }
+}
+.rl-estado {
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap;
+  &::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+}
+.rl-detalle { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+.rl-chip {
+  display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  background: rgba(244, 114, 48, 0.14); color: #c2410c;
+}
+.rl-mapa { margin-left: 4px; text-decoration: none; }
+.rl-check { display: flex; align-items: center; gap: 6px; font-size: 13px; height: 36px; }

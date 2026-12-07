@@ -891,6 +891,32 @@ export const ensureMenuReportePotreros = async () => {
 };
 
 /**
+ * Menú Reportes > Lechería (/reporte-lecheria): fincas y potreros con pasto apto
+ * para lechería y su estado. Lo ven todos los usuarios del capítulo: al crearlo
+ * se da 'ver' (y 'ver' del menú padre Reportes) a todos los roles activos.
+ */
+export const ensureMenuReporteLecheria = async () => {
+  try {
+    const padre = await asegurarMenu({ nombre: 'Reportes', ruta: '/reportes', icono: '📈', padreId: null });
+    const lecheria = await asegurarMenu({ nombre: 'Lechería', ruta: '/reporte-lecheria', icono: '🥛', padreId: padre.id });
+    if (lecheria.nuevo) {
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT cr.idrol, m.id, p.id
+         FROM public.catalogo_rol cr
+         CROSS JOIN (VALUES ($1::bigint), ($2::bigint)) AS m(id)
+         JOIN public.permisos p ON LOWER(p.codigo) = 'ver'
+         WHERE cr.activo = true
+           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = m.id AND x.permiso_id = p.id)`,
+        [padre.id, lecheria.id]
+      );
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el menú de Lechería:', error.message);
+  }
+};
+
+/**
  * Anuncios (cinta del dashboard): tabla de anuncios por capítulo, anuncios
  * ocultados por cada usuario y menú "Anuncios" (/anuncios). Al crear el menú
  * se da 'ver' y 'crear' a asociado, administrador, tesorero y superadmin.

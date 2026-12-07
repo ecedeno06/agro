@@ -1,0 +1,115 @@
+<div class="rp animate-in">
+  <div class="page-header">
+    <div>
+      <h1>🥛 Lechería</h1>
+      <div class="desc">
+        Fincas y potreros con pasto apto para lechería y su estado: disponibles, en descanso u ocupados.
+        <span class="rp-alcance">{{ modo() === 'global' ? 'Todos los capítulos' : 'Fincas de tu capítulo' }}</span>
+      </div>
+    </div>
+    <div class="rp-acciones">
+      <button type="button" class="rp-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
+      <button type="button" class="rp-btn" (click)="exportar()" [disabled]="!lista().length">⬇ Exportar CSV</button>
+    </div>
+  </div>
+
+  @if (error()) { <div class="alert danger">{{ error() }}</div> }
+
+  <!-- Indicadores: tocar un estado filtra la tabla -->
+  <div class="rp-kpis">
+    <div class="rp-kpi principal">
+      <small>Potreros aptos</small>
+      <strong>{{ cargando() ? '—' : kpis().total }}</strong>
+      <span>{{ kpis().fincas }} finca(s) · {{ num(kpis().ha) }} ha</span>
+    </div>
+    @for (e of kpis().porEstado; track e.clave) {
+      <button type="button" class="rp-kpi rl-kpi" [class.activo]="fEstado() === e.clave" [style.--c]="e.color" (click)="elegirEstado(e.clave)"
+              [attr.aria-pressed]="fEstado() === e.clave" [title]="'Ver solo: ' + e.texto">
+        <small>{{ e.icono }} {{ e.texto }}</small>
+        <strong>{{ cargando() ? '—' : e.n }}</strong>
+        <span>
+          {{ num(e.ha) }} ha
+          @if (e.clave === 'disponible' && kpis().capacidadLibre) { · {{ num(kpis().capacidadLibre) }} UA libres }
+          @if (e.clave === 'ocupado' && kpis().reses) { · {{ kpis().reses }} reses }
+          @if (e.clave === 'descanso' && kpis().proximo; as p) { · próximo: {{ p.potrero }} }
+        </span>
+      </button>
+    }
+  </div>
+
+  <!-- Filtros -->
+  <div class="glass-card rp-filtros">
+    @if (modo() === 'global') {
+      <label class="rp-campo"><span>Capítulo</span>
+        <select [ngModel]="fCapitulo()" (ngModelChange)="cambiarCapitulo($event)">
+          <option value="">Todos</option>
+          @for (c of capitulos(); track c.id_capitulo) { <option [value]="c.id_capitulo">{{ c.nombre_capitulo }}</option> }
+        </select></label>
+    }
+    <label class="rp-campo"><span>Estado</span>
+      <select [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)">
+        <option value="">Todos</option>
+        @for (e of estados; track e.clave) { <option [value]="e.clave">{{ e.texto }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Provincia</span>
+      <select [ngModel]="fProvincia()" (ngModelChange)="fProvincia.set($event)">
+        <option value="">Todas</option>
+        @for (p of provincias(); track p) { <option [value]="p">{{ p }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Pasto</span>
+      <select [ngModel]="fPasto()" (ngModelChange)="fPasto.set($event)">
+        <option value="">Todos</option>
+        @for (p of pastos(); track p) { <option [value]="p">{{ p }}</option> }
+      </select></label>
+    <label class="rp-campo"><span>Buscar</span>
+      <input type="search" [ngModel]="buscar()" (ngModelChange)="buscar.set($event)" placeholder="Finca, propietario, potrero o lugar" /></label>
+    <label class="rl-check"><input type="checkbox" [ngModel]="fAlquiler()" (ngModelChange)="fAlquiler.set($event)" /> Solo fincas en alquiler
+      @if (kpis().alquiler) { ({{ kpis().alquiler }}) }</label>
+    <button type="button" class="rp-btn rp-limpiar" (click)="limpiar()">Limpiar</button>
+  </div>
+
+  <!-- Tabla -->
+  <div class="glass-card rp-panel">
+    <div class="rp-titulo"><h2>Potreros aptos para lechería</h2><span class="rp-sub">{{ lista().length }} de {{ kpis().total }} · disponibles primero</span></div>
+    <div class="rp-tabla-caja">
+      <table class="rp-tabla">
+        <thead>
+          <tr>
+            <th>Estado</th><th>Finca</th><th>Propietario</th><th>Ubicación</th><th>Potrero</th><th>Pasto</th>
+            <th class="num">Ha</th><th class="num">Capacidad</th><th class="num">Reses</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of lista(); track f.id_finca + '-' + (f.id_potrero ?? 0)) {
+            <tr>
+              <td>
+                <span class="rl-estado" [style.--c]="infoEstado(f.estado).color">{{ infoEstado(f.estado).texto }}</span>
+                <div class="rl-detalle">{{ detalle(f) }}</div>
+              </td>
+              <td>
+                {{ f.nombre_finca }}
+                @if (f.en_alquiler) { <span class="rl-chip" title="La finca ofrece pastaje (alquiler)">En alquiler</span> }
+              </td>
+              <td>{{ f.propietario }}</td>
+              <td>
+                {{ f.distrito }}, {{ f.provincia }}
+                @if (mapa(f); as url) { <a class="rl-mapa" [href]="url" target="_blank" rel="noopener" title="Ver en el mapa">📍</a> }
+              </td>
+              <td>{{ f.potrero }}</td>
+              <td>{{ f.pasto }}</td>
+              <td class="num">{{ num(f.hectareas, 2) }}</td>
+              <td class="num">{{ num(f.capacidad_ua) }} UA</td>
+              <td class="num">{{ f.cabezas || '—' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="9" class="rp-vacio">{{ cargando() ? 'Cargando…' : 'No hay potreros aptos para lechería con estos filtros. El pasto apto se marca en Configuración › Pastos.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="rp-nota">
+      <b>Disponible</b>: sin ganado y con el descanso del pasto cumplido (o sin registro). <b>En descanso</b>: sin ganado, aún no cumple los días que pide el pasto.
+      <b>Ocupado</b>: tiene reses o una entrada de ganado abierta. <b>No disponible</b>: la finca o el potrero está En venta o Inutilizada.
+    </p>
+  </div>
+</div>
