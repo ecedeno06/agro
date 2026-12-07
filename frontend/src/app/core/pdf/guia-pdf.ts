@@ -138,7 +138,7 @@ function menuDe(ruta: string): string {
     '/dashboard/monitoreo': 'menú Monitoreo', '/dashboard/perfil': 'menú Mi Perfil', '/dashboard/seguridad': 'Seguridad y cuenta (desde la guía)',
     '/dashboard/mis-fincas': 'menú Mis Fincas', '/dashboard/mis-reses': 'menú Mis Reses', '/dashboard/mis-ventas': 'menú Mis Ventas',
     '/dashboard/mis-compras': 'menú Mis Compras', '/dashboard/mis-cuotas': 'menú Mis Cuotas', '/dashboard/anuncios': 'menú Anuncios',
-    '/dashboard/mapafincas': 'menú Mapa', '/dashboard/reporte-potreros': 'menú Reportes › Mis Potreros', '/dashboard/alquiler-pasto': 'menú Alquiler de pasto',
+    '/dashboard/mapafincas': 'menú Mapa', '/dashboard/reporte-potreros': 'menú Reportes › Mis Potreros', '/dashboard/alquiler-pasto': 'menú Alquiler de pasto', '/dashboard/reporte-lecheria': 'menú Reportes › Lechería',
   };
   return m[ruta] || ruta;
 }
