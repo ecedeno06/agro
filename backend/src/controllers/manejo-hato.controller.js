@@ -769,6 +769,8 @@ export const ejecutarMovimiento = async (req, res, next) => {
         await tx('INSERT INTO public.movimiento_reses (id_movimiento, id_res, peso, id_potrero_origen) VALUES ($1, $2, $3, $4)',
           [id, r.id_res, r.peso_actual, r.id_potrero || null]);
       }
+      // Fecha del traslado para el historial de estadías (alquiler de pasto)
+      await tx("SELECT set_config('agro.fecha_mov', $1, true)", [fecha]);
       // Finca sin potreros: la finca es el potrero (id_potrero queda vacío)
       await tx('UPDATE public.reses SET id_finca = $1, id_potrero = $3, actualizado_en = now() WHERE id_res = ANY($2::bigint[])',
         [idDestino, ids, idPotreroDestino]);
@@ -1238,6 +1240,7 @@ export const entregarAlDueno = async (req, res, next) => {
         await tx('INSERT INTO public.movimiento_reses (id_movimiento, id_res, peso, id_potrero_origen) VALUES ($1, $2, $3, $4)',
           [id, r.id_res, r.peso_actual, r.id_potrero || null]);
       }
+      await tx("SELECT set_config('agro.fecha_mov', $1, true)", [fecha]);
       await tx('UPDATE public.reses SET id_finca = $1, id_potrero = NULL, actualizado_en = now() WHERE id_res = ANY($2::bigint[])', [idDestino, ids]);
       await tx('UPDATE public.fincas SET descanso_desde = NULL WHERE id_finca = $1', [idDestino]);
       const quedan = await tx(`SELECT COUNT(*)::int AS n FROM public.reses WHERE id_finca = $1 AND estado = 'activa'`, [carga.origen.id_finca]);

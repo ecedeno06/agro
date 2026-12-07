@@ -1001,3 +1001,137 @@ export const ensureMenuGuia = async () => {
     console.error('[DB Init] ❌ Error al asegurar el menú de la guía:', error.message);
   }
 };
+
+/**
+ * Alquiler de pasto: el dueño de una finca cobra a los asociados cuyas reses
+ * pastan en ella.
+ *  - res_estadias: dónde estuvo cada res y desde/hasta cuándo (finca, potrero y
+ *    dueño). La llena sola un trigger al crear, mover, vender o dar de baja reses;
+ *    el día "hasta" no cuenta (la res pasa ese día en su nuevo lugar).
+ *  - alquiler_tarifas: forma de cobro y precio de cada finca; potreros.precio_alquiler
+ *    permite un precio distinto por potrero (según su pasto o agua).
+ *  - alquiler_cobros: cada cobro por período; su parte por res queda en
+ *    res_gastos (tipo 'alquiler') enlazada por id_cobro_alquiler.
+ *  - Menú "Alquiler de pasto" (/alquiler-pasto) con 'ver' para asociado,
+ *    administrador, tesorero y superadmin.
+ */
+export const ensureAlquilerPasto = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.res_estadias (
+        id bigserial PRIMARY KEY,
+        id_res bigint NOT NULL REFERENCES public.reses(id_res) ON DELETE CASCADE,
+        id_finca bigint NOT NULL REFERENCES public.fincas(id_finca) ON DELETE CASCADE,
+        id_potrero bigint REFERENCES public.potreros(id_potrero) ON DELETE SET NULL,
+        id_propietario bigint,
+        desde date NOT NULL,
+        hasta date,
+        CHECK (hasta IS NULL OR hasta >= desde)
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS res_estadias_finca_idx ON public.res_estadias (id_finca, desde)');
+    await query('CREATE UNIQUE INDEX IF NOT EXISTS res_estadias_abierta_uq ON public.res_estadias (id_res) WHERE hasta IS NULL');
+
+    await query(`
+      CREATE OR REPLACE FUNCTION public.res_estadia_trg() RETURNS trigger AS $$
+      DECLARE
+        hoy date := (now() AT TIME ZONE 'America/Panama')::date;
+        f date;
+        h date;
+      BEGIN
+        IF TG_OP = 'UPDATE'
+           AND NEW.id_finca IS NOT DISTINCT FROM OLD.id_finca
+           AND NEW.id_potrero IS NOT DISTINCT FROM OLD.id_potrero
+           AND NEW.id_propietario IS NOT DISTINCT FROM OLD.id_propietario
+           AND NEW.estado IS NOT DISTINCT FROM OLD.estado THEN
+          RETURN NEW;
+        END IF;
+        f := COALESCE(NULLIF(current_setting('agro.fecha_mov', true), '')::date,
+                      CASE WHEN NEW.estado <> 'activa' THEN NEW.fecha_baja END,
+                      CASE WHEN TG_OP = 'INSERT' THEN NEW.fecha_ingreso END,
+                      hoy);
+        IF f > hoy THEN f := hoy; END IF;
+        UPDATE public.res_estadias SET hasta = GREATEST(desde, f)
+          WHERE id_res = NEW.id_res AND hasta IS NULL
+          RETURNING hasta INTO h;
+        IF NEW.estado = 'activa' AND NEW.id_finca IS NOT NULL THEN
+          INSERT INTO public.res_estadias (id_res, id_finca, id_potrero, id_propietario, desde)
+          VALUES (NEW.id_res, NEW.id_finca, NEW.id_potrero, NEW.id_propietario, GREATEST(f, COALESCE(h, f)));
+        END IF;
+        RETURN NEW;
+      END $$ LANGUAGE plpgsql`);
+    await query('DROP TRIGGER IF EXISTS res_estadia_ins_trg ON public.reses');
+    await query('CREATE TRIGGER res_estadia_ins_trg AFTER INSERT ON public.reses FOR EACH ROW EXECUTE FUNCTION public.res_estadia_trg()');
+    await query('DROP TRIGGER IF EXISTS res_estadia_upd_trg ON public.reses');
+    await query(`CREATE TRIGGER res_estadia_upd_trg AFTER UPDATE OF id_finca, id_potrero, id_propietario, estado ON public.reses
+                 FOR EACH ROW EXECUTE FUNCTION public.res_estadia_trg()`);
+
+    // Reses activas sin estadía abierta (las que ya existían): desde su último
+    // traslado a la finca actual, su fecha de ingreso o su registro.
+    await query(`
+      INSERT INTO public.res_estadias (id_res, id_finca, id_potrero, id_propietario, desde)
+      SELECT r.id_res, r.id_finca, r.id_potrero, r.id_propietario,
+             LEAST(COALESCE(
+               (SELECT MAX(m.fecha) FROM public.movimiento_reses mr
+                JOIN public.movimientos_hato m ON m.id_movimiento = mr.id_movimiento
+                WHERE mr.id_res = r.id_res AND m.id_finca_destino = r.id_finca),
+               r.fecha_ingreso, r.creado_en::date), CURRENT_DATE)
+      FROM public.reses r
+      WHERE r.estado = 'activa'
+        AND NOT EXISTS (SELECT 1 FROM public.res_estadias e WHERE e.id_res = r.id_res AND e.hasta IS NULL)`);
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.alquiler_tarifas (
+        id_finca bigint PRIMARY KEY REFERENCES public.fincas(id_finca) ON DELETE CASCADE,
+        activo boolean NOT NULL DEFAULT true,
+        modalidad varchar(15) NOT NULL CHECK (modalidad IN ('cabeza_mes', 'cabeza_dia', 'hectarea_mes', 'fijo_mes')),
+        precio numeric(12,2) NOT NULL CHECK (precio >= 0),
+        notas varchar(500),
+        actualizado_por bigint,
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('ALTER TABLE public.potreros ADD COLUMN IF NOT EXISTS precio_alquiler numeric(12,2) CHECK (precio_alquiler IS NULL OR precio_alquiler >= 0)');
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.alquiler_cobros (
+        id_cobro bigserial PRIMARY KEY,
+        id_finca bigint NOT NULL REFERENCES public.fincas(id_finca) ON DELETE RESTRICT,
+        id_arrendador bigint NOT NULL,
+        id_arrendatario bigint NOT NULL,
+        desde date NOT NULL,
+        hasta date NOT NULL,
+        modalidad varchar(15) NOT NULL,
+        precio numeric(12,2) NOT NULL,
+        total_reses integer NOT NULL,
+        dias_res integer NOT NULL,
+        total numeric(12,2) NOT NULL CHECK (total >= 0),
+        detalle jsonb NOT NULL DEFAULT '[]',
+        estado varchar(10) NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'pagado', 'anulado')),
+        notas varchar(500),
+        pagado_en timestamptz,
+        motivo_anulacion varchar(300),
+        anulado_en timestamptz,
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        CHECK (hasta >= desde)
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS alquiler_cobros_arrendador_idx ON public.alquiler_cobros (id_arrendador, creado_en DESC)');
+    await query('CREATE INDEX IF NOT EXISTS alquiler_cobros_arrendatario_idx ON public.alquiler_cobros (id_arrendatario, creado_en DESC)');
+    await query('ALTER TABLE public.res_gastos ADD COLUMN IF NOT EXISTS id_cobro_alquiler bigint REFERENCES public.alquiler_cobros(id_cobro) ON DELETE SET NULL');
+    await query('CREATE INDEX IF NOT EXISTS res_gastos_id_cobro_alquiler_idx ON public.res_gastos (id_cobro_alquiler)');
+
+    const menu = await asegurarMenu({ nombre: 'Alquiler de pasto', ruta: '/alquiler-pasto', icono: '🏷️', padreId: null });
+    if (menu.nuevo) {
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT cr.idrol, $1::bigint, p.id
+         FROM public.catalogo_rol cr
+         JOIN public.permisos p ON LOWER(p.codigo) = 'ver'
+         WHERE LOWER(cr.codigo) IN ('aso', 'asociado', 'adm', 'admin', 'tes', 'superadmin')
+           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = $1 AND x.permiso_id = p.id)`,
+        [menu.id]
+      );
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el alquiler de pasto:', error.message);
+  }
+};

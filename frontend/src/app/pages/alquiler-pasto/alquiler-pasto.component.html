@@ -1,0 +1,183 @@
+<div class="ap animate-in">
+  <div class="page-header">
+    <div>
+      <h1>🏷️ Alquiler de pasto</h1>
+      <div class="desc">Cobro por las reses de otros asociados que pastan en sus fincas, y lo que usted paga por pastar en fincas ajenas.</div>
+    </div>
+    <button type="button" class="ap-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
+  </div>
+
+  <div class="alert danger" *ngIf="error()">{{ error() }}</div>
+
+  <div class="ap-kpis">
+    <div class="ap-kpi" *ngIf="tengoFincas()">
+      <span>Sin cobrar todavía</span><strong>B/. {{ dinero(kpis().pendienteGenerar) }}</strong><small>hasta el {{ fecha(hasta()) }}</small>
+    </div>
+    <div class="ap-kpi" *ngIf="tengoFincas()" [class.ap-kpi-alerta]="kpis().porCobrar > 0">
+      <span>Cobrado, sin pagar</span><strong>B/. {{ dinero(kpis().porCobrar) }}</strong><small>le deben</small>
+    </div>
+    <div class="ap-kpi" *ngIf="tengoFincas()">
+      <span>Recibido</span><strong>B/. {{ dinero(kpis().cobrado) }}</strong><small>cobros pagados</small>
+    </div>
+    <div class="ap-kpi" [class.ap-kpi-alerta]="kpis().porPagar > 0">
+      <span>Usted debe</span><strong>B/. {{ dinero(kpis().porPagar) }}</strong><small>por pastar en fincas ajenas</small>
+    </div>
+  </div>
+
+  <div class="ap-tabs">
+    <button type="button" *ngIf="tengoFincas()" [class.active]="pestana() === 'cobrar'" (click)="pestana.set('cobrar')">
+      💵 Por cobrar{{ pendientes().length ? ' (' + pendientes().length + ')' : '' }}
+    </button>
+    <button type="button" [class.active]="pestana() === 'cobros'" (click)="pestana.set('cobros')">🧾 Cobros y pagos</button>
+    <button type="button" *ngIf="tengoFincas()" [class.active]="pestana() === 'tarifas'" (click)="pestana.set('tarifas')">⚙️ Tarifas de mis fincas</button>
+  </div>
+
+  <!-- ===================== POR COBRAR ===================== -->
+  <div class="glass-card ap-panel" *ngIf="pestana() === 'cobrar'">
+    <div class="ap-fila-titulo">
+      <h2>Días sin cobrar</h2>
+      <label class="ap-campo"><span>Cobrar hasta</span>
+        <input type="date" [max]="hoy" [ngModel]="hasta()" (ngModelChange)="cambiarHasta($event)" /></label>
+    </div>
+    <p class="ap-sub">Cada cobro va desde el día siguiente al último cobro (o desde que entraron las reses) hasta la fecha elegida: ningún día se cobra dos veces.</p>
+
+    <div class="ap-aviso" *ngFor="let s of sinTarifa()">
+      ⚠️ <strong>{{ s.nombre_finca }}</strong> tiene {{ s.reses }} res(es) de otros asociados pero no tiene tarifa activa.
+      <button type="button" class="ap-link" (click)="pestana.set('tarifas')">Definir tarifa</button>
+    </div>
+
+    <p class="ap-vacio" *ngIf="!pendientes().length && !cargando()">No hay días pendientes de cobrar hasta el {{ fecha(hasta()) }}.</p>
+
+    <div class="ap-pendiente" *ngFor="let p of pendientes()">
+      <div class="ap-pendiente-cab">
+        <div>
+          <strong>{{ p.nombre_arrendatario }}</strong>
+          <div class="ap-sub">{{ p.nombre_finca }} · {{ fecha(p.desde) }} al {{ fecha(p.hasta) }} · {{ modalidad(p.modalidad).t }}</div>
+          <div class="ap-sub">{{ p.total_reses }} res(es) · {{ p.dias_res }} días-res</div>
+        </div>
+        <div class="ap-pendiente-total">
+          <strong>B/. {{ dinero(p.total) }}</strong>
+          <div class="ap-botones">
+            <button type="button" class="ap-link" (click)="alternar('p' + p.id_finca + '-' + p.id_arrendatario)">
+              {{ abierto() === 'p' + p.id_finca + '-' + p.id_arrendatario ? 'Ocultar' : 'Ver reses' }}</button>
+            <button type="button" class="ap-btn ap-btn-primario" (click)="generar(p)" [disabled]="ocupado()">Generar cobro</button>
+          </div>
+        </div>
+      </div>
+      <ng-container *ngTemplateOutlet="detalle; context: { $implicit: p.reses, ver: abierto() === 'p' + p.id_finca + '-' + p.id_arrendatario }"></ng-container>
+    </div>
+  </div>
+
+  <!-- ===================== COBROS Y PAGOS ===================== -->
+  <div class="glass-card ap-panel" *ngIf="pestana() === 'cobros'">
+    <div class="ap-fila-titulo">
+      <h2>Cobros y pagos</h2>
+      <button type="button" class="ap-link" *ngIf="hayFiltros()" (click)="limpiarFiltros()">Limpiar filtros</button>
+    </div>
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr>
+            <th>#</th><th>Tipo</th><th>Finca</th><th>Asociado</th><th>Período</th><th>Reses</th><th class="ap-num">Total</th><th>Estado</th><th class="col-actions">Acciones</th>
+          </tr>
+          <tr class="ui-filter-row">
+            <th></th>
+            <th><select [ngModel]="fRol()" (ngModelChange)="fRol.set($event)" aria-label="Filtrar por tipo">
+              <option value="">Todos</option><option value="cobro">Cobro</option><option value="pago">Pago</option></select></th>
+            <th><select [ngModel]="fFinca()" (ngModelChange)="fFinca.set($event)" aria-label="Filtrar por finca">
+              <option value="">Todas</option><option *ngFor="let f of fincasCobros()" [value]="f">{{ f }}</option></select></th>
+            <th><input type="text" placeholder="Nombre" [ngModel]="fPersona()" (ngModelChange)="fPersona.set($event)" aria-label="Filtrar por asociado" /></th>
+            <th></th><th></th><th></th>
+            <th><select [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)" aria-label="Filtrar por estado">
+              <option value="">Todos</option><option value="pendiente">Pendiente</option><option value="pagado">Pagado</option><option value="anulado">Anulado</option></select></th>
+            <th class="col-actions"><button type="button" class="ap-x" *ngIf="hayFiltros()" (click)="limpiarFiltros()" title="Limpiar filtros">✕</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let c of cobrosFiltrados()">
+            <tr [class.ap-anulado]="c.estado === 'anulado'">
+              <td>{{ c.id_cobro }}</td>
+              <td><span class="ui-badge" [class.b-emerald]="c.rol === 'cobro'" [class.b-amber]="c.rol === 'pago'">{{ c.rol === 'cobro' ? 'Cobro' : 'Pago' }}</span></td>
+              <td>{{ c.nombre_finca }}<div class="ap-sub">{{ modalidad(c.modalidad).t }} · B/. {{ dinero(c.precio) }}</div></td>
+              <td>{{ contraparte(c) }}<div class="ap-sub">{{ c.rol === 'cobro' ? 'dueño de las reses' : 'dueño de la finca' }}</div></td>
+              <td>{{ fecha(c.desde) }} al {{ fecha(c.hasta) }}</td>
+              <td>{{ c.total_reses }}<div class="ap-sub">{{ c.dias_res }} días-res</div></td>
+              <td class="ap-num"><strong>B/. {{ dinero(c.total) }}</strong></td>
+              <td>
+                <span class="ui-badge" [class.b-amber]="c.estado === 'pendiente'" [class.b-emerald]="c.estado === 'pagado'" [class.b-slate]="c.estado === 'anulado'">
+                  {{ c.estado === 'pendiente' ? 'Pendiente' : c.estado === 'pagado' ? 'Pagado' : 'Anulado' }}</span>
+                <div class="ap-sub" *ngIf="c.motivo_anulacion">{{ c.motivo_anulacion }}</div>
+              </td>
+              <td class="col-actions ap-acciones">
+                <button type="button" class="ap-link" (click)="alternar('c' + c.id_cobro)">{{ abierto() === 'c' + c.id_cobro ? 'Ocultar' : 'Reses' }}</button>
+                <ng-container *ngIf="c.rol === 'cobro' && c.estado !== 'anulado'">
+                  <button type="button" class="ap-link" *ngIf="c.estado === 'pendiente'" (click)="marcarPagado(c, true)" [disabled]="ocupado()">✅ Pagado</button>
+                  <button type="button" class="ap-link" *ngIf="c.estado === 'pagado'" (click)="marcarPagado(c, false)" [disabled]="ocupado()">↩ Pendiente</button>
+                  <button type="button" class="ap-link ap-peligro" (click)="anular(c)" [disabled]="ocupado()">Anular</button>
+                </ng-container>
+              </td>
+            </tr>
+            <tr *ngIf="abierto() === 'c' + c.id_cobro" class="ap-detalle-fila">
+              <td colspan="9"><ng-container *ngTemplateOutlet="detalle; context: { $implicit: c.detalle, ver: true }"></ng-container></td>
+            </tr>
+          </ng-container>
+          <tr *ngIf="!cobrosFiltrados().length">
+            <td colspan="9" class="ap-vacio">{{ cobros().length ? 'Ningún cobro coincide con los filtros.' : 'Todavía no hay cobros de alquiler.' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===================== TARIFAS ===================== -->
+  <ng-container *ngIf="pestana() === 'tarifas'">
+    <p class="ap-sub ap-intro">Defina cómo cobra en cada finca. Puede poner un precio distinto en un potrero (mejor pasto, con agua…); vacío usa el precio de la finca.</p>
+    <div class="glass-card ap-panel ap-tarifa" *ngFor="let f of fincas()">
+      <div class="ap-fila-titulo">
+        <h2>{{ f.nombre_finca }}</h2>
+        <label class="ap-check"><input type="checkbox" [ngModel]="f.activo !== false" (ngModelChange)="cambiarFinca(f, 'activo', $event)" /> Cobrar alquiler en esta finca</label>
+      </div>
+      <div class="ap-modalidades">
+        <button type="button" *ngFor="let m of modalidades" class="ap-modalidad" [class.active]="f.modalidad === m.v" (click)="cambiarFinca(f, 'modalidad', m.v)">
+          <strong>{{ m.t }}</strong><span>{{ m.d }}</span>
+        </button>
+      </div>
+      <div class="ap-form">
+        <label class="ap-campo"><span>Precio (B/. {{ modalidad(f.modalidad).u || '' }})</span>
+          <input type="text" appMonto [ngModel]="f.precio" (ngModelChange)="cambiarFinca(f, 'precio', $event)" placeholder="0.00" /></label>
+        <label class="ap-campo ap-ancho"><span>Notas del acuerdo (opcional)</span>
+          <input type="text" maxlength="500" [ngModel]="f.notas" (ngModelChange)="cambiarFinca(f, 'notas', $event)" placeholder="Ej. incluye sal y agua; pago a fin de mes" /></label>
+      </div>
+      <p class="ap-sub" *ngIf="f.modalidad === 'hectarea_mes' && !f.potreros.length">
+        Sin potreros se cobran las {{ f.ha_pasto }} ha de pasto de la finca (Pastos y Agua).</p>
+
+      <div class="ap-potreros" *ngIf="f.potreros.length && f.modalidad !== 'fijo_mes'">
+        <div class="ap-potrero" *ngFor="let p of f.potreros">
+          <div><strong>{{ p.nombre }}</strong><div class="ap-sub">{{ p.pasto || 'Sin pasto' }} · {{ p.hectareas }} ha</div></div>
+          <input type="text" appMonto [ngModel]="p.precio_alquiler" (ngModelChange)="cambiarPotrero(f, p, $event)"
+                 [placeholder]="f.precio != null ? dinero(f.precio) : 'precio finca'" [attr.aria-label]="'Precio del potrero ' + p.nombre" />
+        </div>
+      </div>
+
+      <div class="ap-pie">
+        <button type="button" class="ap-btn ap-btn-primario" (click)="guardarTarifa(f)" [disabled]="ocupado()">Guardar tarifa</button>
+      </div>
+    </div>
+  </ng-container>
+</div>
+
+<ng-template #detalle let-reses let-ver="ver">
+  <div class="ap-detalle" *ngIf="ver">
+    <table class="ui-table">
+      <thead><tr><th>Res</th><th>Potrero</th><th class="ap-num">Días</th><th class="ap-num">Monto</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let r of reses">
+          <td>{{ res(r) }}<span class="ap-sub" *ngIf="r.nombre && r.arete"> · {{ r.nombre }}</span></td>
+          <td>{{ r.potreros || '—' }}</td>
+          <td class="ap-num">{{ r.dias }}</td>
+          <td class="ap-num">B/. {{ dinero(r.monto) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</ng-template>

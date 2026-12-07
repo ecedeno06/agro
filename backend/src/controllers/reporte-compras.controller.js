@@ -14,7 +14,7 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CATEGORIAS = { ternero: 'Ternero', ternera: 'Ternera', novillo: 'Novillo', novilla: 'Novilla', vaca: 'Vaca', toro: 'Toro', buey: 'Buey' };
 const TIPOS_GASTO = {
   vacuna: 'Vacunas', vitamina: 'Vitaminas', desparasitante: 'Desparasitantes', medicamento: 'Medicamentos', veterinario: 'Veterinario',
-  alimento: 'Alimento', suplemento: 'Suplementos', inseminacion: 'Inseminación', transporte: 'Transporte', otro: 'Otros gastos'
+  alimento: 'Alimento', suplemento: 'Suplementos', inseminacion: 'Inseminación', transporte: 'Transporte', alquiler: 'Alquiler de pasto', otro: 'Otros gastos'
 };
 const categoriaRes = (r) => `Ganado · ${CATEGORIAS[r.categoria] || (r.sexo === 'H' ? 'Hembra' : 'Macho')}`;
 

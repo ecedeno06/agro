@@ -45,6 +45,7 @@ import politicaPasswordRoutes from './routes/politica-password.routes.js';
 import { notificacionesRouter, dispositivosRouter } from './notificaciones/notificaciones.routes.js';
 import { misCuotasRouter, tesoreriaRouter } from './routes/cuotas-v2.routes.js';
 import privacidadRoutes from './routes/privacidad.routes.js';
+import alquilerRoutes from './routes/alquiler.routes.js';
 import { encabezadosSeguridad, opcionesCors } from './middlewares/seguridad.middleware.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 
@@ -106,6 +107,7 @@ app.use('/api/razas', razasRoutes);
 app.use('/api/pastos', pastosRoutes);
 app.use('/api/manejo-hato', manejoHatoRoutes);
 app.use('/api/gastos-compartidos', gastosCompartidosRoutes);
+app.use('/api/alquiler', alquilerRoutes);
 app.use('/api/ventas-productos', ventasProductosRoutes);
 app.use('/api/ventas', ventasRoutes);
 app.use('/api/compras', comprasRoutes);

@@ -23,6 +23,7 @@ export const routes: Routes = [
       { path: 'guia', loadComponent: () => import('./pages/guia/guia.component').then(m => m.GuiaComponent) },
       { path: 'anuncios', loadComponent: () => import('./pages/anuncios/anuncios.component').then(m => m.AnunciosComponent) },
       { path: 'reporte-potreros', loadComponent: () => import('./pages/reporte-potreros/reporte-potreros.component').then(m => m.ReportePotrerosComponent) },
+      { path: 'alquiler-pasto', loadComponent: () => import('./pages/alquiler-pasto/alquiler-pasto.component').then(m => m.AlquilerPastoComponent) },
       { path: 'mis-compras', loadComponent: () => import('./pages/mis-compras/mis-compras.component').then(m => m.MisComprasComponent) },
       { path: 'mis-ventas', loadComponent: () => import('./pages/mis-ventas/mis-ventas.component').then(m => m.MisVentasComponent) },
       { path: 'mis-cuotas', loadComponent: () => import('./pages/mis-cuotas/mis-cuotas.component').then(m => m.MisCuotasComponent) },

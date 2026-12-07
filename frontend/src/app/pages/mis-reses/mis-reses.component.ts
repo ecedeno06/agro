@@ -163,6 +163,7 @@ export class MisResesComponent implements OnInit {
     { v: 'suplemento', t: 'Suplemento / Sal', i: '🧂' },
     { v: 'inseminacion', t: 'Inseminación', i: '🧬' },
     { v: 'transporte', t: 'Transporte', i: '🚚' },
+    { v: 'alquiler', t: 'Alquiler de pasto', i: '🏷️' },
     { v: 'otro', t: 'Otro', i: '📦' }
   ];
 

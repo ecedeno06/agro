@@ -393,7 +393,7 @@ export const eliminarRes = async (req, res, next) => {
 
 export const TIPOS_GASTO = [
   'vacuna', 'vitamina', 'desparasitante', 'medicamento', 'veterinario',
-  'alimento', 'suplemento', 'inseminacion', 'transporte', 'otro'
+  'alimento', 'suplemento', 'inseminacion', 'transporte', 'alquiler', 'otro'
 ];
 
 const SELECT_GASTOS = `

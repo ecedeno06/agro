@@ -9,7 +9,7 @@ import { crearNotificaciones } from './notificaciones.service.js';
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const ETIQUETA_GASTO = {
   vacuna: 'Vacunas', vitamina: 'Vitaminas', desparasitante: 'Desparasitante', medicamento: 'Medicamentos', veterinario: 'Veterinario',
-  alimento: 'Alimento', suplemento: 'Suplementos', inseminacion: 'Inseminación', transporte: 'Transporte', otro: 'Gasto',
+  alimento: 'Alimento', suplemento: 'Suplementos', inseminacion: 'Inseminación', transporte: 'Transporte', alquiler: 'Alquiler de pasto', otro: 'Gasto',
 };
 
 async function datosVenta(idVenta) {
@@ -130,4 +130,22 @@ export async function avisarGastoCompartido(idCompra, idActor) {
       mensaje: `${etiqueta}${detalle}: se repartió entre ${plural(d.n, 'res suya', 'reses suyas')}. Vea el detalle en Mis Reses.`,
       enlace: '/dashboard/mis-reses',
     })));
+}
+
+/** Alquiler de pasto: avisa al dueño de las reses de un cobro nuevo, pagado o anulado (sin montos). */
+export async function avisarCobroAlquiler(idCobro, evento) {
+  const c = (await query(
+    `SELECT c.id_arrendatario, c.total_reses, to_char(c.desde, 'DD/MM/YYYY') AS desde, to_char(c.hasta, 'DD/MM/YYYY') AS hasta, f.nombre_finca
+     FROM public.alquiler_cobros c JOIN public.fincas f ON f.id_finca = c.id_finca WHERE c.id_cobro = $1`,
+    [idCobro]
+  )).rows[0];
+  if (!c) return;
+  const periodo = `del ${c.desde} al ${c.hasta}`;
+  const textos = {
+    nuevo: ['🏷️ Cobro de alquiler de pasto', `${c.nombre_finca}: ${plural(Number(c.total_reses) || 0, 'res suya', 'reses suyas')} ${periodo}. Vea el detalle en Alquiler de pasto.`],
+    pagado: ['✅ Alquiler de pasto pagado', `${c.nombre_finca} registró el pago del alquiler ${periodo}.`],
+    anulado: ['🏷️ Cobro de alquiler anulado', `${c.nombre_finca} anuló el cobro de alquiler ${periodo}; se quitó de sus reses.`],
+  };
+  const [titulo, mensaje] = textos[evento] || textos.nuevo;
+  await crearNotificaciones([{ idUsuario: c.id_arrendatario, tipo: 'ganado', titulo, mensaje, enlace: '/dashboard/alquiler-pasto' }]);
 }
