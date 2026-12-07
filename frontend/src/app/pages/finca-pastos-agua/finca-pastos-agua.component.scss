@@ -156,3 +156,7 @@
 .pa-finca-estado { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
 .pa-estado-campo { display: flex; flex-direction: column; gap: 0.25rem; max-width: 420px; select { max-width: 220px; } }
 .pa-estado { max-width: 150px; }
+
+:host ::ng-deep .pa-vertice {
+  background: #fff; border: 3px solid #1d4ed8; border-radius: 50%; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); cursor: move;
+}

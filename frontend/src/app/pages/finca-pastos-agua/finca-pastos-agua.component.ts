@@ -318,6 +318,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
       L.control.layers({ '🛰️ Satélite': satelite, '🗺️ Calles': calles }).addTo(this.mapa);
       this.capas = L.layerGroup().addTo(this.mapa);
       this.mapa.on('click', (e: L.LeafletMouseEvent) => this.clicMapa(e));
+      this.mapa.doubleClickZoom.disable();
       setTimeout(() => this.mapa?.invalidateSize(), 150);
     }
     this.dibujar();
@@ -377,9 +378,34 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     const t = this.trazo();
     if (editando != null && t.length) {
       const ct = this.potreros().find(p => p.clave === editando)?.color || '#facc15';
-      if (t.length >= 3) L.polygon(t, { color: ct, weight: 3, dashArray: '5 5', fillColor: ct, fillOpacity: 0.2, interactive: false }).addTo(this.capas);
-      else L.polyline(t, { color: ct, weight: 3, dashArray: '5 5', interactive: false }).addTo(this.capas);
-      t.forEach(pt => L.circleMarker(pt, { radius: 5, color: ct, fillColor: '#fff', fillOpacity: 1, weight: 2, interactive: false }).addTo(this.capas!));
+      const forma = t.length >= 3
+        ? L.polygon(t, { color: ct, weight: 3, dashArray: '5 5', fillColor: ct, fillOpacity: 0.2, interactive: false })
+        : L.polyline(t, { color: ct, weight: 3, dashArray: '5 5', interactive: false });
+      forma.addTo(this.capas);
+      // Cada punto se arrastra para moverlo; doble clic lo quita
+      t.forEach((pt, i) => {
+        const v = L.marker(pt, {
+          draggable: true, keyboard: false, title: 'Arrastre para mover · doble clic para quitar',
+          icon: L.divIcon({ className: 'pa-vertice', html: '', iconSize: [14, 14], iconAnchor: [7, 7] })
+        }).addTo(this.capas!);
+        v.on('drag', (e: any) => {
+          const ll = e.target.getLatLng();
+          const copia = [...this.trazo()];
+          copia[i] = [ll.lat, ll.lng];
+          (forma as L.Polyline).setLatLngs(copia);
+        });
+        v.on('dragend', (e: any) => {
+          const ll = e.target.getLatLng();
+          this.trazo.set(this.trazo().map((q, j) => (j === i ? [ll.lat, ll.lng] as LatLng : q)));
+          this.dibujar();
+        });
+        v.on('dblclick', (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stop(e);
+          this.trazo.set(this.trazo().filter((_, j) => j !== i));
+          this.dibujar();
+        });
+        v.on('click', (e: L.LeafletMouseEvent) => L.DomEvent.stopPropagation(e));
+      });
     }
   }
 
@@ -395,7 +421,14 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
       return;
     }
     if (this.dibujando() == null) return;
-    this.trazo.set([...this.trazo(), [e.latlng.lat, e.latlng.lng]]);
+    const t = this.trazo();
+    const p: LatLng = [e.latlng.lat, e.latlng.lng];
+    if (t.length >= 3 && this.editandoPuntos()) {
+      const i = this.ladoMasCercano(t, p);
+      this.trazo.set([...t.slice(0, i), p, ...t.slice(i)]);
+    } else {
+      this.trazo.set([...t, p]);
+    }
     this.dibujar();
   }
 
@@ -407,8 +440,35 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     this.dibujar();
   }
 
+  /** true: se editan los puntos del dibujo existente (no se empieza de cero). */
+  editandoPuntos = signal(false);
+
+  /** Índice donde insertar p: después del vértice del lado (i, i+1) más cercano. */
+  private ladoMasCercano(t: LatLng[], p: LatLng): number {
+    let mejor = t.length, dMin = Infinity;
+    for (let i = 0; i < t.length; i++) {
+      const a = t[i], b = t[(i + 1) % t.length];
+      const dx = b[1] - a[1], dy = b[0] - a[0];
+      const largo = dx * dx + dy * dy;
+      const u = largo ? Math.max(0, Math.min(1, ((p[1] - a[1]) * dx + (p[0] - a[0]) * dy) / largo)) : 0;
+      const d = (a[1] + u * dx - p[1]) ** 2 + (a[0] + u * dy - p[0]) ** 2;
+      if (d < dMin) { dMin = d; mejor = i + 1; }
+    }
+    return mejor;
+  }
+
+  /** Editar los puntos del potrero ya dibujado: arrastrar, agregar (clic) o quitar (doble clic). */
+  editarPuntos(p: FilaPotrero): void {
+    this.empezarDibujo(p);
+    this.editandoPuntos.set(true);
+    this.trazo.set([...p.puntos]);
+    if (this.mapa && p.puntos.length >= 3) this.mapa.fitBounds(L.latLngBounds(p.puntos), { padding: [40, 40], maxZoom: 18 });
+    this.dibujar();
+  }
+
   empezarDibujo(p: FilaPotrero): void {
     if (this.bloqueado()) return;
+    this.editandoPuntos.set(false);
     this.dibujando.set(p.clave);
     this.seleccionado.set(p.clave);
     this.trazo.set([]);
@@ -422,6 +482,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
   }
 
   cancelarDibujo(): void {
+    this.editandoPuntos.set(false);
     this.dibujando.set(null);
     this.trazo.set([]);
     this.dibujar();
@@ -443,6 +504,7 @@ export class FincaPastosAguaComponent implements OnChanges, AfterViewInit, OnDes
     }
     const ha = m2AHa(areaM2(r.puntos)) || 0.01;
     this.potreros.set(this.potreros().map(p => (p.clave === clave ? { ...p, puntos: r.puntos, hectareas: ha } : p)));
+    this.editandoPuntos.set(false);
     this.dibujando.set(null);
     this.trazo.set([]);
     this.cambios.set(true);
