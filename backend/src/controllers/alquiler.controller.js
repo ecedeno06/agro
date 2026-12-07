@@ -370,8 +370,8 @@ export const marcarPagado = async (req, res, next) => {
     if (c.estado === 'anulado') return res.status(409).json({ message: 'El cobro está anulado.' });
     const pagado = req.body?.pagado !== false;
     await query(
-      `UPDATE public.alquiler_cobros SET estado = $2, pagado_en = CASE WHEN $2 = 'pagado' THEN now() END WHERE id_cobro = $1`,
-      [c.id_cobro, pagado ? 'pagado' : 'pendiente']
+      `UPDATE public.alquiler_cobros SET estado = $2, pagado_en = CASE WHEN $3 THEN now() END WHERE id_cobro = $1`,
+      [c.id_cobro, pagado ? 'pagado' : 'pendiente', pagado]
     );
     if (pagado) enSegundoPlano(() => avisarCobroAlquiler(c.id_cobro, 'pagado'));
     auditar(req, 'ALQUILER_PAGADO', `Cobro #${c.id_cobro} ${pagado ? 'pagado' : 'pendiente de nuevo'}`);
