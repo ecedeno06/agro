@@ -169,7 +169,10 @@ export const GUIA: SeccionGuia[] = [
           'Al mover reses con «🚚 Mover hato» la entrada y el descanso de cada potrero se registran solos; «🐄 Entró ganado» y «🚪 Salió ganado» quedan para registrar a mano.',
         ],
         consejos: ['La suma de los potreros no puede pasar del tamaño de la finca. Si la finca no se divide en potreros, la finca completa es el potrero: indique su tipo de pasto.'],
-        imagenes: [img('05-pastos-agua', 'Pastos y Agua: capacidad, ocupación y potreros dibujados.')],
+        imagenes: [
+          img('05-pastos-agua', 'Pastos y Agua: estado y foto de la finca, capacidad, ocupación y potreros dibujados.'),
+          img('05c-editar-puntos', '«✋ Editar puntos»: arrastre los puntos azules y pulse «Terminar».'),
+        ],
         ruta: '/dashboard/mis-fincas', hecho: 'potrero',
       },
       {
@@ -181,7 +184,7 @@ export const GUIA: SeccionGuia[] = [
           '«En venta» e «Inutilizada» sacan la finca o el potrero de las recomendaciones de «Mover hato».',
           '«En descanso» solo se puede marcar si no tiene reses dentro.',
         ],
-        imagenes: [],
+        imagenes: [img('05d-potreros-estado', 'Cada potrero con su pasto, sus hectáreas, su estado y su foto.')],
         ruta: '/dashboard/mis-fincas', opcional: true,
       },
       {
@@ -193,7 +196,7 @@ export const GUIA: SeccionGuia[] = [
           'Al abrirla puede hacer zoom (rueda del ratón, pellizco o botones + y −) y moverla arrastrando.',
           'Los botones flotantes ⬇ Descargar y ↗ Compartir la guardan o la envían por WhatsApp, correo, etc.',
         ],
-        imagenes: [],
+        imagenes: [img('05e-foto', 'Foto ampliada: zoom abajo y Descargar, Compartir y Cerrar arriba.')],
         opcional: true,
       },
       {
@@ -244,7 +247,7 @@ export const GUIA: SeccionGuia[] = [
           'Una res en naranja «Pastando en finca de …» está en terreno ajeno: es de un asociado y pasta en la finca de otro (alquiler de pasto).',
         ],
         imagenes: [
-          img('07-mis-reses', 'Mis Reses: inventario, totales y acciones.'),
+          img('07-mis-reses', 'Mis Reses: foto, finca y potrero de cada res; en naranja las que pastan en finca ajena.'),
           img('07b-nueva-res', 'Formulario Nueva Res.'),
         ],
         ruta: '/dashboard/mis-reses', hecho: 'res',
@@ -304,7 +307,7 @@ export const GUIA: SeccionGuia[] = [
           'Si sus reses pastan en finca ajena, en «🧾 Cobros y pagos» ve lo que debe.',
         ],
         consejos: ['Un mes se cuenta como 30 días. Cada cobro empieza el día siguiente al último, así ningún día se cobra dos veces: puede cobrar cada fin de mes.'],
-        imagenes: [],
+        imagenes: [img('18-alquiler-pasto', 'Tarifas de mis fincas: forma de cobro, precio de la finca y precio por potrero.')],
         ruta: '/dashboard/alquiler-pasto', opcional: true,
       },
     ],
@@ -417,7 +420,7 @@ export const GUIA: SeccionGuia[] = [
           'Filtre por provincia, pasto o búsqueda, o marque «Solo en alquiler». Con 📍 abre la ubicación en el mapa.',
           'Pulse «Exportar CSV» para llevar la lista a Excel.',
         ],
-        imagenes: [],
+        imagenes: [img('19-reporte-lecheria', 'Lechería: potreros disponibles, en descanso, ocupados y no disponibles.')],
         ruta: '/dashboard/reporte-lecheria',
       },
     ],
