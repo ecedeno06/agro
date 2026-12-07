@@ -80,7 +80,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (f of lista(); track f.id_finca + '-' + (f.id_potrero ?? 0)) {
+          @for (f of lista(); track f.id_finca + '-' + f.id_potrero) {
             <tr>
               <td>
                 <span class="rl-estado" [style.--c]="infoEstado(f.estado).color">{{ infoEstado(f.estado).texto }}</span>

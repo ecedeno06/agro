@@ -57,14 +57,15 @@ export class ReporteLecheriaComponent implements OnInit {
   buscar = signal('');
 
   provincias = computed(() => [...new Set(this.filas().map(f => f.provincia))].sort());
-  pastos = computed(() => [...new Set(this.filas().flatMap(f => f.pasto.split(', ')))].sort());
+  // pasto puede venir vacío (finca sin pasto registrado): no debe romper la pantalla
+  pastos = computed(() => [...new Set(this.filas().flatMap(f => (f.pasto || '').split(', ').filter(Boolean)))].sort());
 
   /** Filas con todos los filtros salvo el estado (para los indicadores). */
   private base = computed(() => {
     const q = this.buscar().trim().toLowerCase();
     return this.filas().filter(f =>
       (!this.fProvincia() || f.provincia === this.fProvincia()) &&
-      (!this.fPasto() || f.pasto.split(', ').includes(this.fPasto())) &&
+      (!this.fPasto() || (f.pasto || '').split(', ').includes(this.fPasto())) &&
       (!this.fAlquiler() || f.en_alquiler) &&
       (!q || `${f.nombre_finca} ${f.propietario} ${f.potrero} ${f.distrito} ${f.corregimiento}`.toLowerCase().includes(q))
     );
