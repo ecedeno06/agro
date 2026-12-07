@@ -355,7 +355,7 @@ export const getCobros = async (req, res, next) => {
 
 async function cobroDelArrendador(req) {
   const id = entero(req.params.id);
-  const r = id ? await query('SELECT id_cobro, id_arrendador, id_arrendatario, estado, total_reses FROM public.alquiler_cobros WHERE id_cobro = $1', [id]) : { rows: [] };
+  const r = id ? await query('SELECT id_cobro, id_finca, id_arrendador, id_arrendatario, estado, total_reses, hasta FROM public.alquiler_cobros WHERE id_cobro = $1', [id]) : { rows: [] };
   const c = r.rows[0];
   if (!c) return { error: 'Cobro no encontrado.', status: 404 };
   if (Number(c.id_arrendador) !== Number(req.userId)) return { error: 'Solo el dueño de la finca puede cambiar este cobro.', status: 403 };
@@ -387,6 +387,15 @@ export const anularCobro = async (req, res, next) => {
     const { c, error, status } = await cobroDelArrendador(req);
     if (error) return res.status(status).json({ message: error });
     if (c.estado === 'anulado') return res.status(409).json({ message: 'El cobro ya está anulado.' });
+    // Solo el último cobro: anular uno anterior dejaría sus días sin poder volver a cobrarse
+    const posterior = await query(
+      `SELECT id_cobro FROM public.alquiler_cobros
+       WHERE id_finca = $1 AND id_arrendatario = $2 AND estado <> 'anulado' AND hasta > $3 ORDER BY hasta LIMIT 1`,
+      [c.id_finca, c.id_arrendatario, c.hasta]
+    );
+    if (posterior.rows[0]) {
+      return res.status(409).json({ message: `Primero anule el cobro #${posterior.rows[0].id_cobro}, que es posterior: solo se puede anular el último cobro.` });
+    }
     const motivo = req.body?.motivo ? String(req.body.motivo).trim().slice(0, 300) || null : null;
     await withTransaction(async (tx) => {
       await tx('DELETE FROM public.res_gastos WHERE id_cobro_alquiler = $1', [c.id_cobro]);
