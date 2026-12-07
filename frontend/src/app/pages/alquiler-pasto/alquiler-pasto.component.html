@@ -48,7 +48,7 @@
 
     <p class="ap-vacio" *ngIf="!pendientes().length && !cargando()">No hay días pendientes de cobrar hasta el {{ fecha(hasta()) }}.</p>
 
-    <div class="ap-pendiente" *ngFor="let p of pendientes()">
+    <div class="ap-pendiente" *ngFor="let p of pendientes(); trackBy: porPendiente">
       <div class="ap-pendiente-cab">
         <div>
           <strong>{{ p.nombre_arrendatario }}</strong>
@@ -94,7 +94,7 @@
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngFor="let c of cobrosFiltrados()">
+          <ng-container *ngFor="let c of cobrosFiltrados(); trackBy: porCobro">
             <tr [class.ap-anulado]="c.estado === 'anulado'">
               <td>{{ c.id_cobro }}</td>
               <td><span class="ui-badge" [class.b-emerald]="c.rol === 'cobro'" [class.b-amber]="c.rol === 'pago'">{{ c.rol === 'cobro' ? 'Cobro' : 'Pago' }}</span></td>
@@ -132,7 +132,7 @@
   <!-- ===================== TARIFAS ===================== -->
   <ng-container *ngIf="pestana() === 'tarifas'">
     <p class="ap-sub ap-intro">Defina cómo cobra en cada finca. Puede poner un precio distinto en un potrero (mejor pasto, con agua…); vacío usa el precio de la finca.</p>
-    <div class="glass-card ap-panel ap-tarifa" *ngFor="let f of fincas()">
+    <div class="glass-card ap-panel ap-tarifa" *ngFor="let f of fincas(); trackBy: porFinca">
       <div class="ap-fila-titulo">
         <h2>{{ f.nombre_finca }}</h2>
         <label class="ap-check"><input type="checkbox" [ngModel]="f.activo !== false" (ngModelChange)="cambiarFinca(f, 'activo', $event)" /> Cobrar alquiler en esta finca</label>
@@ -152,7 +152,7 @@
         Sin potreros se cobran las {{ f.ha_pasto }} ha de pasto de la finca (Pastos y Agua).</p>
 
       <div class="ap-potreros" *ngIf="f.potreros.length && f.modalidad !== 'fijo_mes'">
-        <div class="ap-potrero" *ngFor="let p of f.potreros">
+        <div class="ap-potrero" *ngFor="let p of f.potreros; trackBy: porPotrero">
           <div><strong>{{ p.nombre }}</strong><div class="ap-sub">{{ p.pasto || 'Sin pasto' }} · {{ p.hectareas }} ha</div></div>
           <input type="text" appMonto [ngModel]="p.precio_alquiler" (ngModelChange)="cambiarPotrero(f, p, $event)"
                  [placeholder]="f.precio != null ? dinero(f.precio) : 'precio finca'" [attr.aria-label]="'Precio del potrero ' + p.nombre" />

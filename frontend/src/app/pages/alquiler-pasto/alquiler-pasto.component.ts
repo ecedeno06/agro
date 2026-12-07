@@ -239,4 +239,9 @@ export class AlquilerPastoComponent implements OnInit {
     return `${d}/${m}/${a}`;
   }
   res(r: ResCobro): string { return r.arete || r.nombre || `#${r.id_res}`; }
+  // trackBy: los campos no se vuelven a crear (ni pierden el foco) al escribir
+  porFinca = (_: number, f: FincaTarifa) => f.id_finca;
+  porPotrero = (_: number, p: PotreroTarifa) => p.id_potrero;
+  porPendiente = (_: number, p: Pendiente) => p.id_finca + '-' + p.id_arrendatario;
+  porCobro = (_: number, c: Cobro) => c.id_cobro;
 }
