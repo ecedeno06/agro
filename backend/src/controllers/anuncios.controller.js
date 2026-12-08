@@ -157,7 +157,7 @@ export const getActivos = async (req, res, next) => {
     );
     const moderador = esModerador(req);
     const votos = await votosDe(r.rows, req.userId);
-    const asociado = votos.size ? await esAsociadoDe(req.userId, req.userCapituloId) : false;
+    const asociado = votos.size ? await esMiembroDe(req.userId, req.userCapituloId) : false;
     return res.status(200).json(r.rows.map(a => {
       const mio = Number(a.creado_por) === Number(req.userId);
       const v = votos.get(Number(a.id));
@@ -169,12 +169,14 @@ export const getActivos = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-/** Asociado (rol 'aso') activo en el capítulo: solo ellos votan. */
-async function esAsociadoDe(idUsuario, idCapitulo) {
+/**
+ * Votan todos los del capítulo: cualquier rol activo en él (asociados, tesorería,
+ * administración). Un solo voto por persona aunque tenga varios roles.
+ */
+async function esMiembroDe(idUsuario, idCapitulo) {
   if (idCapitulo == null) return false;
   const r = await query(
-    `SELECT 1 FROM public.usuario_rol ur JOIN public.catalogo_rol cr ON cr.idrol = ur.id_rol
-     WHERE ur.id_usuario = $1 AND ur.id_capitulo = $2 AND ur.activo = true AND LOWER(cr.codigo) IN ('aso', 'asociado') LIMIT 1`,
+    'SELECT 1 FROM public.usuario_rol WHERE id_usuario = $1 AND id_capitulo = $2 AND activo = true LIMIT 1',
     [idUsuario, idCapitulo]);
   return r.rowCount > 0;
 }
@@ -201,7 +203,7 @@ async function votosDe(anuncios, idUsuario) {
 }
 
 /**
- * POST /api/anuncios/:id/votar { opcion } — solo asociados del capítulo de la votación,
+ * POST /api/anuncios/:id/votar { opcion } — los usuarios del capítulo de la votación,
  * mientras esté vigente. Un voto por persona; puede cambiarlo mientras siga abierta.
  */
 export const votarAnuncio = async (req, res, next) => {
@@ -214,7 +216,7 @@ export const votarAnuncio = async (req, res, next) => {
     if (!a || a.tipo !== 'votacion') return res.status(404).json({ message: 'La votación no existe.' });
     if (!a.abierta) return res.status(409).json({ message: 'La votación ya cerró.' });
     if (a.id_capitulo == null || String(a.id_capitulo) !== String(req.userCapituloId ?? '')) return res.status(403).json({ message: 'Esta votación es de otro capítulo.' });
-    if (!(await esAsociadoDe(req.userId, a.id_capitulo))) return res.status(403).json({ message: 'Solo los asociados del capítulo pueden votar.' });
+    if (!(await esMiembroDe(req.userId, a.id_capitulo))) return res.status(403).json({ message: 'Solo los usuarios del capítulo pueden votar.' });
     const opciones = Array.isArray(a.opciones) && a.opciones.length ? a.opciones : OPCIONES_VOTACION;
     const opcion = Number(req.body?.opcion);
     if (!Number.isInteger(opcion) || opcion < 0 || opcion >= opciones.length) return res.status(400).json({ message: 'Elija una de las opciones.' });

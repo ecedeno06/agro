@@ -20,7 +20,7 @@ router.post('/bloqueos/:id/levantar', levantarBloqueoAnuncios);
 router.post('/', crearAnuncio);
 router.put('/:id', editarAnuncio);
 router.post('/:id/desactivar', desactivarAnuncio);
-// Votaciones: solo asociados del capítulo, mientras esté abierta
+// Votaciones: los usuarios del capítulo, mientras esté abierta
 router.post('/:id/votar', votarAnuncio);
 
 export default router;

@@ -67,7 +67,7 @@ import { enlaceWhatsapp } from './whatsapp';
               @if (a.puede_votar) {
                 <p class="ca-vot-ayuda">{{ a.mi_voto == null ? 'Toque su opción para votar:' : 'Ya votó. Puede cambiar su voto mientras la votación esté abierta:' }}</p>
               } @else {
-                <p class="ca-vot-ayuda">Solo votan los asociados del capítulo. Resultados hasta ahora:</p>
+                <p class="ca-vot-ayuda">Solo votan los usuarios de este capítulo. Resultados hasta ahora:</p>
               }
               @for (o of (a.opciones || []); track $index; let i = $index) {
                 <button type="button" class="ca-opcion" [class.elegida]="a.mi_voto === i" [disabled]="!a.puede_votar || votando()" (click)="votar(a, i)">

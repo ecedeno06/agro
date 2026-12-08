@@ -39,7 +39,7 @@ import { AnunciosService, OPCIONES_VOTACION, TIPOS_ANUNCIO, TipoAnuncio, UnidadD
             }
             @if (opciones().length < 5) { <button type="button" class="fa-btn fa-mas" (click)="agregarOpcion()">＋ Agregar opción</button> }
           }
-          <small class="fa-ayuda">Votan los asociados del capítulo tocando el anuncio en la cinta. El voto es secreto: solo se ve el conteo. Cada asociado puede cambiar su voto mientras la votación esté abierta; cierra cuando vence el anuncio.</small>
+          <small class="fa-ayuda">Votan todos los usuarios del capítulo (asociados, tesorería y administración) tocando el anuncio en la cinta. El voto es secreto: solo se ve el conteo. Cada uno puede cambiar su voto mientras la votación esté abierta; cierra cuando vence el anuncio.</small>
         </div>
       }
       <div class="fa-fila">
