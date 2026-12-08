@@ -82,6 +82,11 @@ export function calcularEstadoCuenta(args) {
     horizonte = Math.min(HORIZONTE_MAX_MESES, horizonte + Math.ceil(r.resumen.saldo_favor / cuota) + 1);
     r = calcularConHorizonte(args, horizonte);
   }
+  // Todo el horizonte quedó pagado: se muestra un mes más para que siempre haya «próximo vencimiento».
+  if (!r.sin_cuota && !r.resumen.proximo && horizonte < HORIZONTE_MAX_MESES) {
+    const siguiente = calcularConHorizonte(args, horizonte + 1);
+    if (siguiente.resumen.proximo) r = siguiente;
+  }
   return r;
 }
 
