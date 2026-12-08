@@ -10,26 +10,27 @@
  * IMPORTANTE: borrador técnico; el texto debe ser validado por asesoría legal.
  */
 
-import { TERMINOS_VERSION, terminosActivos, terminosUso } from './terminos.js';
+import { TERMINOS_VERSION, terminosUso } from './terminos.js';
 
 export const AVISO_VERSION = '2026-12-v2';
 export const AVISO_FECHA = '2026-12-08';
 
 /**
- * Versión que el usuario debe tener aceptada. Con los términos de uso encendidos
- * (TERMINOS_ACTIVOS=true) es la combinación de ambos: «2026-12-v2+t1». Así las
- * apps instaladas siguen funcionando: muestran y aceptan un solo documento.
+ * Versión con los términos de uso incluidos: «2026-12-v2+t1». Se acepta como un
+ * solo documento (las apps instaladas siguen funcionando) y vale también donde
+ * el capítulo solo exige el aviso de privacidad.
  */
-export const versionVigente = () => (terminosActivos() ? `${AVISO_VERSION}+${TERMINOS_VERSION}` : AVISO_VERSION);
+export const VERSION_CON_TERMINOS = `${AVISO_VERSION}+${TERMINOS_VERSION}`;
+export const versionPara = (conTerminos) => (conTerminos ? VERSION_CON_TERMINOS : AVISO_VERSION);
 
-/** Aviso de privacidad y, si están encendidos, los términos de uso a continuación (secciones marcadas con termino: true). */
-export function avisoPrivacidad() {
+/** Aviso de privacidad y, si se piden, los términos de uso a continuación (secciones marcadas con termino: true). */
+export function avisoPrivacidad(conTerminos = false) {
   const aviso = avisoSolo();
-  if (!terminosActivos()) return aviso;
+  if (!conTerminos) return aviso;
   const t = terminosUso();
   return {
     ...aviso,
-    version: versionVigente(),
+    version: VERSION_CON_TERMINOS,
     titulo: 'Aviso de privacidad y Términos y condiciones de uso',
     incluye_terminos: true,
     terminos: { version: t.version, fecha: t.fecha, titulo: t.titulo, introduccion: t.introduccion },

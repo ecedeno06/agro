@@ -222,4 +222,45 @@ export class CapitulosComponent implements OnInit {
       this.errorMsg.set(e.message || 'Error de conexión.');
     }
   }
+
+  // ---------- Parámetros del capítulo ----------
+  paramCap = signal<Capitulo | null>(null);
+  parametros = signal<{ clave: string; titulo: string; descripcion: string; tipo: string; defecto: any; valor: any; guardado: boolean; actualizado_por: string | null; actualizado_en: string | null }[] | null>(null);
+  guardandoParam = signal(false);
+
+  async abrirParametros(c: Capitulo): Promise<void> {
+    this.paramCap.set(c);
+    this.parametros.set(null);
+    try {
+      const res = await fetch(`${this.apiUrl}/${c.id_capitulo}/parametros`, { headers: this.headers(), cache: 'no-store' });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(d?.message || 'No se pudieron cargar los parámetros.');
+      this.parametros.set(d);
+    } catch (e: any) {
+      this.paramCap.set(null);
+      this.errorMsg.set(e.message);
+    }
+  }
+
+  async cambiarParametro(c: Capitulo, x: { clave: string; titulo: string; valor: any }, valor: boolean): Promise<void> {
+    const ok = await confirmar(
+      x.clave === 'terminos_activos'
+        ? (valor ? 'Al entrar, los usuarios de ' + c.nombre_capitulo + ' deberán aceptar el aviso de privacidad y los términos de uso, y firmar con su nombre.'
+                 : 'Los usuarios de ' + c.nombre_capitulo + ' ya no tendrán que aceptar los términos de uso (solo el aviso de privacidad).')
+        : '¿Cambiar «' + x.titulo + '»?',
+      { titulo: x.titulo, aceptar: valor ? 'Encender' : 'Apagar' });
+    if (!ok) { this.parametros.set([...(this.parametros() || [])]); return; }
+    this.guardandoParam.set(true);
+    try {
+      const res = await fetch(`${this.apiUrl}/${c.id_capitulo}/parametros/${x.clave}`, { method: 'PUT', headers: this.headers(), body: JSON.stringify({ valor }) });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(d?.message || 'No se pudo guardar.');
+      this.parametros.set(d.parametros);
+    } catch (e: any) {
+      this.errorMsg.set(e.message);
+      this.parametros.set([...(this.parametros() || [])]);
+    } finally {
+      this.guardandoParam.set(false);
+    }
+  }
 }

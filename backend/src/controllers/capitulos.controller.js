@@ -1,5 +1,6 @@
 import { query, withTransaction } from '../db.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
+import { PARAMETROS_CAPITULO, parametrosDeCapitulo, guardarParametroCapitulo } from '../helpers/parametros.helper.js';
 
 /**
  * CRUD de capítulos (public.capitulo). Exclusivo de SUPERADMIN: las rutas
@@ -192,6 +193,42 @@ export const eliminarCapitulo = async (req, res, next) => {
     auditar(req, 'CAPITULO_ELIMINADO', `Capítulo #${id} "${del.rows[0].nombre_capitulo}" eliminado`);
     return res.status(200).json({ message: 'Capítulo eliminado.' });
   } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Parámetros del capítulo (superadmin): ver helpers/parametros.helper.js
+// ---------------------------------------------------------------------------
+
+/** GET /api/capitulos/:id/parametros */
+export const getParametros = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Capítulo no válido.' });
+    return res.status(200).json(await parametrosDeCapitulo(id));
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/capitulos/:id/parametros/:clave { valor } */
+export const guardarParametro = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Capítulo no válido.' });
+    const existe = await query('SELECT nombre_capitulo FROM public.capitulo WHERE id_capitulo = $1', [id]);
+    if (!existe.rowCount) return res.status(404).json({ message: 'El capítulo no existe.' });
+    const valor = await guardarParametroCapitulo(id, req.params.clave, req.body?.valor, req.userId);
+    const def = PARAMETROS_CAPITULO[req.params.clave];
+    registrarAuditoria({
+      idUsuario: req.userId, evento: 'CAPITULO_PARAMETRO',
+      descripcion: `${existe.rows[0].nombre_capitulo}: «${def.titulo}» = ${def.tipo === 'boolean' ? (valor ? 'sí' : 'no') : valor}`,
+      ip: req.ip, userAgent: req.headers['user-agent']
+    }).catch(() => {});
+    return res.status(200).json({ message: 'Parámetro guardado.', parametros: await parametrosDeCapitulo(id) });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
     next(error);
   }
 };

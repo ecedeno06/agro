@@ -2,18 +2,34 @@
  * Términos y condiciones de uso de la plataforma: responsabilidad del usuario
  * sobre su cuenta, lo que registra y lo que publica.
  *
- * Se muestran y aceptan junto con el aviso de privacidad (misma ventana).
- * Encendidos por defecto; TERMINOS_ACTIVOS=false en el servidor los apaga. Cada cambio sustancial del texto
+ * Se muestran y aceptan junto con el aviso de privacidad (misma ventana) en los
+ * capítulos que tienen encendido el parámetro «terminos_activos» (encendido por
+ * defecto; lo cambia el superadmin en Capítulos › Parámetros). Cada cambio sustancial del texto
  * debe subir TERMINOS_VERSION: todos deberán aceptarlo de nuevo.
  *
  * IMPORTANTE: borrador; el texto debe ser validado por asesoría legal.
  */
 
+import { query } from '../db.js';
+import { parametroCapitulo, sqlTerminosRequeridos } from '../helpers/parametros.helper.js';
+
 export const TERMINOS_VERSION = 't1';
 export const TERMINOS_FECHA = '2026-12-08';
 
-/** ¿Hay que mostrar y exigir los términos? Encendidos desde el 2026-12-08; se apagan con TERMINOS_ACTIVOS=false. */
-export const terminosActivos = () => String(process.env.TERMINOS_ACTIVOS ?? 'true').trim().toLowerCase() !== 'false';
+/** ¿El capítulo exige los términos? (sin capítulo, p. ej. superadmin global: no) */
+export async function terminosRequeridos(idCapitulo) {
+  if (idCapitulo == null) return false;
+  return !!(await parametroCapitulo(idCapitulo, 'terminos_activos'));
+}
+
+let algunoCache = { valor: true, hasta: 0 };
+/** ¿Algún capítulo activo los exige? Para quien pide el aviso sin sesión (apps anteriores): se le muestra el documento completo. */
+export async function terminosEnAlgunCapitulo() {
+  if (algunoCache.hasta > Date.now()) return algunoCache.valor;
+  const r = await query(`SELECT EXISTS (SELECT 1 FROM public.capitulo c WHERE c.activo = true AND ${sqlTerminosRequeridos('c.id_capitulo')}) AS si`);
+  algunoCache = { valor: !!r.rows[0]?.si, hasta: Date.now() + 60 * 1000 };
+  return algunoCache.valor;
+}
 
 export function terminosUso() {
   const responsable = process.env.PRIVACIDAD_RESPONSABLE || 'AgroAzuero (la asociación)';

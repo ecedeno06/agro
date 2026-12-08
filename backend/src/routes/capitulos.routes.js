@@ -3,7 +3,9 @@ import {
   getCapitulos,
   crearCapitulo,
   actualizarCapitulo,
-  eliminarCapitulo
+  eliminarCapitulo,
+  getParametros,
+  guardarParametro
 } from '../controllers/capitulos.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 import requireSuperadmin from '../middlewares/require-superadmin.middleware.js';
@@ -26,5 +28,8 @@ router.get('/', getCapitulos);
 router.post('/', crearCapitulo);
 router.put('/:id', actualizarCapitulo);
 router.delete('/:id', eliminarCapitulo);
+// Parámetros del capítulo (p. ej. exigir los términos de uso)
+router.get('/:id/parametros', getParametros);
+router.put('/:id/parametros/:clave', guardarParametro);
 
 export default router;

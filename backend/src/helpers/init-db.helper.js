@@ -525,6 +525,16 @@ export const ensureTablaConsentimientos = async () => {
     // Aviso + términos de uso: versión combinada («2026-12-v2+t1») y firma (nombre completo escrito por el usuario)
     await query('ALTER TABLE public.consentimientos ALTER COLUMN version TYPE varchar(40)');
     await query('ALTER TABLE public.consentimientos ADD COLUMN IF NOT EXISTS firma varchar(150)');
+    // Parámetros por capítulo (clave → valor); se declaran en helpers/parametros.helper.js
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.capitulo_parametros (
+        id_capitulo bigint NOT NULL,
+        clave varchar(60) NOT NULL,
+        valor text NOT NULL,
+        actualizado_por bigint,
+        actualizado_en timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (id_capitulo, clave)
+      )`);
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar la tabla de consentimientos:', error.message);
   }

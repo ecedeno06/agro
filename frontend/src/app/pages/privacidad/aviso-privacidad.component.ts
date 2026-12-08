@@ -51,7 +51,9 @@ export class AvisoPrivacidadComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const res = await fetch(`${environment.apiUrl}/privacidad/aviso`, { cache: 'no-store' });
+      // Con sesión, el servidor arma el documento según el capítulo (con o sin términos de uso)
+      const token = localStorage.getItem('agro_session_token');
+      const res = await fetch(`${environment.apiUrl}/privacidad/aviso`, { cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!res.ok) throw new Error('No se pudo cargar el aviso de privacidad.');
       const data = await res.json();
       this.aviso.set(data);

@@ -113,6 +113,7 @@
                 <button type="button" class="ui-icon-btn h-brand" title="Editar" (click)="abrirEditar(c)">
                   <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
                 </button>
+                <button type="button" class="ui-icon-btn h-brand" title="Parámetros del capítulo" (click)="$event.stopPropagation(); abrirParametros(c)">⚙️</button>
                 <button type="button" class="ui-icon-btn h-sky" [title]="c.activo ? 'Desactivar' : 'Activar'" (click)="alternarEstado(c)">
                   <svg *ngIf="c.activo" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15.75 5.25v13.5m-7.5-13.5v13.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
                   <svg *ngIf="!c.activo" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
@@ -204,6 +205,28 @@
           <button type="button" class="cap-cancel" (click)="cerrarPanel()" [disabled]="guardando()">Cancelar</button>
         </div>
       </form>
+    </section>
+  </div>
+
+  <!-- Parámetros del capítulo (superadmin) -->
+  <div class="cp-fondo" *ngIf="paramCap() as pc" (click)="paramCap.set(null)">
+    <section class="cp-modal" role="dialog" aria-modal="true" aria-label="Parámetros del capítulo" (click)="$event.stopPropagation()">
+      <header class="cp-cab">
+        <h2>⚙️ Parámetros · {{ pc.nombre_capitulo }}</h2>
+        <button type="button" class="drawer-close" (click)="paramCap.set(null)" title="Cerrar">&times;</button>
+      </header>
+      <p class="cp-cargando" *ngIf="!parametros()">Cargando…</p>
+      <div class="cp-param" *ngFor="let x of parametros() || []">
+        <div>
+          <strong>{{ x.titulo }}</strong>
+          <p>{{ x.descripcion }}</p>
+          <small>{{ x.guardado ? 'Cambiado por ' + (x.actualizado_por || '—') + ' el ' + x.actualizado_en : 'Valor por defecto (' + (x.defecto ? 'sí' : 'no') + ')' }}</small>
+        </div>
+        <label class="cp-switch" *ngIf="x.tipo === 'boolean'">
+          <input type="checkbox" [checked]="x.valor" [disabled]="guardandoParam()" (change)="cambiarParametro(pc, x, $any($event.target).checked)" />
+          <span>{{ x.valor ? 'Sí' : 'No' }}</span>
+        </label>
+      </div>
     </section>
   </div>
 </div>

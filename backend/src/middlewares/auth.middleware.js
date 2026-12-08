@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { esRolGlobal } from '../security/scope.helper.js';
-import { versionVigente } from '../security/privacidad.js';
+import { AVISO_VERSION, VERSION_CON_TERMINOS } from '../security/privacidad.js';
+import { sqlTerminosRequeridos } from '../helpers/parametros.helper.js';
 import { CACHE_SESION_MS, cacheSesiones } from '../security/cache-sesiones.js';
 
 /** Última limpieza de sesiones vencidas (se hace como máximo una vez por minuto). */
@@ -112,16 +113,17 @@ export default async function authMiddleware(req, res, next) {
       if (enCache) cacheSesiones.delete(token);
       const result = await query(
         `SELECT s.id_usuario, s.rol_codigo, s.id_capitulo, r.idrol AS rol_id, u.debe_cambiar_password, s.expira_en,
+                -- Aviso + términos aceptados; o solo el aviso si el capítulo de la sesión no exige los términos
                 EXISTS (
                   SELECT 1 FROM public.consentimientos c
-                  WHERE c.id_usuario = s.id_usuario AND c.tipo = 'privacidad'
-                    AND c.version = $2 AND c.revocado_en IS NULL
+                  WHERE c.id_usuario = s.id_usuario AND c.tipo = 'privacidad' AND c.revocado_en IS NULL
+                    AND (c.version = $2 OR (c.version = $3 AND NOT ${sqlTerminosRequeridos('s.id_capitulo')}))
                 ) AS tiene_consentimiento
          FROM public.sesiones s
          JOIN public.usuarios u ON u."idUsuario" = s.id_usuario
          LEFT JOIN public.catalogo_rol r ON r.codigo = s.rol_codigo
          WHERE s.token = $1 AND s.activo = true AND s.expira_en > NOW()`,
-        [token, versionVigente()]
+        [token, VERSION_CON_TERMINOS, AVISO_VERSION]
       );
       if (result.rowCount === 0) {
         return res.status(401).json({ message: 'Sesión expirada o inválida. Inicie sesión nuevamente.' });
@@ -151,7 +153,7 @@ export default async function authMiddleware(req, res, next) {
       return res.status(403).json({
         message: 'Debe aceptar el aviso de privacidad y los términos vigentes para continuar.',
         requiresPrivacyConsent: true,
-        version: versionVigente()
+        version: VERSION_CON_TERMINOS
       });
     }
 

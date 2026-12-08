@@ -43,7 +43,7 @@ export const GUIA: SeccionGuia[] = [
           'Abra la página de AgroAzuero y escriba su correo y la contraseña que le llegó.',
           'Si tiene más de un perfil, elija «Asociado» y pulse «Ingresar con este perfil».',
           'La primera vez el sistema le pide cambiar la contraseña temporal por una suya.',
-          'Lea el aviso de privacidad y los términos y condiciones de uso, marque la casilla de aceptación, escriba su nombre completo como firma y pulse «Aceptar y continuar».',
+          'Lea el aviso de privacidad y los términos y condiciones de uso, marque la casilla de aceptación, escriba su nombre completo como firma y pulse «Aceptar y continuar». (Si su capítulo no pide los términos, solo verá el aviso de privacidad.)',
         ],
         consejos: ['¿Olvidó la contraseña? Use «Olvidé mi contraseña» en la misma pantalla: le llega una temporal al correo.', 'Al aceptar los términos de uso, usted se hace responsable de su cuenta y de lo que registra y publica (por ejemplo, números de finca, tomos o folios). No preste su contraseña. Si los términos cambian, el sistema le pedirá aceptarlos de nuevo.'],
         imagenes: [img('00-login', 'Pantalla de ingreso: correo y contraseña.')],

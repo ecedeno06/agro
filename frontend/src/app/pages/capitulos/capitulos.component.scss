@@ -65,3 +65,14 @@
   cursor: pointer;
   &:hover:not(:disabled) { background: var(--surface-raised); }
 }
+
+/* Parámetros del capítulo */
+.cp-fondo { position: fixed; inset: 0; z-index: 1500; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.6); }
+.cp-modal { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 18px 20px; border-radius: 16px;
+  background: var(--surface-color); color: var(--text-main); border: 1px solid var(--border-color); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
+.cp-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; h2 { margin: 0; font-size: 1.05rem; } }
+.cp-cargando { color: var(--text-muted); }
+.cp-param { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border-color);
+  strong { display: block; } p { margin: 4px 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.4; } small { font-size: 0.75rem; color: var(--text-muted); } }
+.cp-switch { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 700; cursor: pointer;
+  input { width: 1.2rem; height: 1.2rem; accent-color: #0d9488; } }
