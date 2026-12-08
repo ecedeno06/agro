@@ -98,8 +98,8 @@ const CADA_MS = 60_000;
     .campana-btn:focus { outline: none; }
     .campana-btn:focus-visible { outline: 2px solid var(--brand-600); outline-offset: 2px; }
     .campana-badge {
-      position: absolute; top: .15rem; right: .1rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .3rem;
-      border-radius: 999px; background: #dc2626; color: #fff; font-size: .68rem; font-weight: 700; line-height: 1.1rem;
+      position: absolute; top: -.05rem; right: -.2rem; min-width: 1.05rem; height: 1.05rem; padding: 0 .28rem; pointer-events: none;
+      border-radius: 999px; background: #dc2626; color: #fff; font-size: .66rem; font-weight: 700; line-height: 1.05rem;
       text-align: center; box-shadow: 0 0 0 2px var(--surface-color);
     }
     .campana-panel {
