@@ -12,6 +12,11 @@
     </button>
   </section>
 
+  <!-- IA: explica lo que se ve en pantalla -->
+  <div class="ia-fila">
+    <app-ia-boton etiqueta="Recomendaciones para mis potreros" titulo="Recomendaciones para sus potreros" ayuda="La IA revisa sus potreros (descanso, ocupación y capacidad) y sugiere qué rotar" [ejecutar]="recomendarPotreros"></app-ia-boton>
+  </div>
+
   <!-- Alertas de estado (con el panel abierto se muestran dentro del panel) -->
   <ng-container *ngIf="!modoFormulario()">
     <div *ngIf="mensajeError()" class="alert danger">{{ mensajeError() }}</div>

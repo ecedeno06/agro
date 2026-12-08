@@ -21,6 +21,10 @@
     </div>
   </div>
 
+<!-- IA: explica lo que se ve en pantalla -->
+  <div class="ia-fila">
+    <app-ia-boton etiqueta="Explicar con IA" titulo="Qué dice este reporte" ayuda="La IA resume en palabras lo que muestran las cifras y gráficos de esta pantalla" [ejecutar]="explicarIA"></app-ia-boton>
+  </div>
   @if (error()) { <div class="alert danger">{{ error() }}</div> }
   <!-- Rubro -->
   <div class="rp-tabs" role="tablist">

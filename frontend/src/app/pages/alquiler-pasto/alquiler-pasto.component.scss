@@ -106,3 +106,6 @@
 .ap-pastilla-nombre { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ap-punto { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--text-muted); opacity: 0.6;
   &.on { background: #10b981; opacity: 1; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25); } }
+
+/* Fila del botón de IA bajo el encabezado */
+.ia-fila { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; margin: 0 0 0.9rem; }

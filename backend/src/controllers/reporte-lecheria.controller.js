@@ -21,7 +21,7 @@ const NO_DISPONIBLE = ['En venta', 'Inutilizada'];
  *    (o marcado En descanso sin fecha de salida);
  *  - disponible: descanso cumplido o sin registro de ganado.
  */
-function estadoDe(x) {
+export function estadoDe(x) {
   if (x.cabezas > 0 || x.ocupado_desde) {
     return { estado: 'ocupado', dias: x.dias_ocupado ?? null, faltan: null, listo_el: null };
   }

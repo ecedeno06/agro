@@ -1068,3 +1068,6 @@
 }
 
 .mf-con-foto { display: inline-flex; align-items: center; gap: 0.6rem; }
+
+/* Fila del botón de IA bajo el encabezado */
+.ia-fila { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; margin: 0 0 0.9rem; }

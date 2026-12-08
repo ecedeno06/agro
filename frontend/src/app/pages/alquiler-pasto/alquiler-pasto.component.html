@@ -7,6 +7,10 @@
     <button type="button" class="ap-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
   </div>
 
+<!-- IA: explica lo que se ve en pantalla -->
+  <div class="ia-fila">
+    <app-ia-boton etiqueta="Explicar con IA" titulo="Cómo va su alquiler de pasto" ayuda="La IA resume lo que le deben, lo que debe y qué falta cobrar" [ejecutar]="explicarIA"></app-ia-boton>
+  </div>
   <div class="alert danger" *ngIf="error()">{{ error() }}</div>
 
   <div class="ap-kpis">

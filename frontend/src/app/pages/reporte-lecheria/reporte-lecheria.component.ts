@@ -1,4 +1,6 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { IaBotonComponent } from '../../core/ia/ia-boton.component';
+import { IaService } from '../../core/ia/ia.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -33,7 +35,7 @@ const ORDEN: Record<EstadoLeche, number> = { disponible: 0, descanso: 1, ocupado
 @Component({
   selector: 'app-reporte-lecheria',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, IaBotonComponent],
   templateUrl: './reporte-lecheria.component.html',
   styleUrls: ['../reporte-produccion/reporte-produccion.component.scss', './reporte-lecheria.component.scss']
 })
@@ -91,6 +93,20 @@ export class ReporteLecheriaComponent implements OnInit {
       alquiler: new Set(b.filter(f => f.en_alquiler).map(f => f.id_finca)).size
     };
   });
+
+  private readonly ia = inject(IaService);
+  /** Indicadores y potreros que se ven (sin nombres de propietarios) para que la IA los explique. */
+  explicarIA = () => {
+    const k = this.kpis();
+    const r = (n: number) => Math.round((Number(n) || 0) * 10) / 10;
+    return this.ia.resumen('lecheria', {
+      indicadores: { terrenos: k.total, fincas: k.fincas, hectareas: r(k.ha), reses_en_ocupados: k.reses, capacidad_libre_ua: r(k.capacidadLibre), fincas_en_alquiler: k.alquiler,
+        por_estado: k.porEstado.map(e => ({ estado: e.clave, terrenos: e.n, hectareas: r(e.ha) })),
+        proximo_en_salir_de_descanso: k.proximo ? { finca: k.proximo.nombre_finca, potrero: k.proximo.potrero, listo_el: k.proximo.listo_el } : null },
+      potreros: this.lista().slice(0, 60).map(f => ({ finca: f.nombre_finca, potrero: f.potrero, estado: f.estado, pasto: f.pasto, hectareas: f.hectareas,
+        capacidad_ua: f.capacidad_ua, reses: f.cabezas, faltan_dias_descanso: f.faltan, listo_el: f.listo_el, en_alquiler: f.en_alquiler || undefined }))
+    });
+  };
 
   ngOnInit(): void {
     this.cargar();

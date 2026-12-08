@@ -13,6 +13,10 @@
     </div>
   </div>
 
+<!-- IA: explica lo que se ve en pantalla -->
+  <div class="ia-fila">
+    <app-ia-boton etiqueta="Explicar con IA" titulo="Qué dice este informe" ayuda="La IA resume qué potreros están listos, cuáles descansan y qué conviene hacer" [ejecutar]="explicarIA"></app-ia-boton>
+  </div>
   @if (error()) { <div class="alert danger">{{ error() }}</div> }
 
   <!-- Indicadores: tocar un estado filtra la tabla -->

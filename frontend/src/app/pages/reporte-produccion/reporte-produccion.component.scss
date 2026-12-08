@@ -173,3 +173,6 @@
   .tc-prod { color: #334155; }
   .tc-valor { font-weight: 800; color: #b91c1c; }
 }
+
+/* Fila del botón de IA bajo el encabezado */
+.ia-fila { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; margin: 0 0 0.9rem; }

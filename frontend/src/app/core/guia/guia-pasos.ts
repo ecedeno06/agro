@@ -425,6 +425,19 @@ export const GUIA: SeccionGuia[] = [
         imagenes: [img('19-reporte-lecheria', 'Lechería: potreros disponibles, en descanso, ocupados y no disponibles.')],
         ruta: '/dashboard/reporte-lecheria',
       },
+      {
+        id: 'ia', icono: '✨', titulo: 'Use la IA para entender sus datos',
+        resumen: 'Una inteligencia artificial le responde dudas sobre el sistema, le explica sus reportes en palabras y le recomienda qué hacer con sus potreros.',
+        pasos: [
+          'En «Guía del asociado», arriba, use «✨ Pregúntele a la guía»: escriba su duda (por ejemplo, «¿cómo alquilo un potrero?») y pulse «Preguntar». También puede tocar una de las preguntas de ejemplo.',
+          'En «Reporte de producción», «Lechería» y «Alquiler de pasto», pulse «✨ Explicar con IA»: le resume lo que muestran las cifras de la pantalla, con lo importante y una sugerencia. Use primero los filtros si quiere que explique solo una parte.',
+          'En «Mis Fincas», pulse «✨ Recomendaciones para mis potreros»: revisa sus potreros (ocupación, descanso y capacidad) y le dice cuáles están listos para recibir ganado, cuáles deben seguir descansando y cuáles conviene rotar.',
+          'Debajo de cada respuesta puede «📋 Copiar» el texto o pulsar «↻ Volver a generar».',
+        ],
+        consejos: ['Cada usuario tiene un número de consultas por día; debajo de la respuesta ve cuántas le quedan.', 'La IA trabaja con sus datos del sistema: si un dato está incompleto, la respuesta también. Revísela antes de decidir.'],
+        imagenes: [],
+        opcional: true,
+      },
     ],
   },
 ];

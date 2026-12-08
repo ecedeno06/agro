@@ -1,4 +1,6 @@
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, effect, inject, signal } from '@angular/core';
+import { IaBotonComponent } from '../../core/ia/ia-boton.component';
+import { IaService } from '../../core/ia/ia.service';
 import * as L from 'leaflet';
 import { GRADIENTE_CALOR, agruparPorZoom, crearMapaCalor, dibujarFoco } from '../../core/geo/mapa-calor.util';
 import { CommonModule } from '@angular/common';
@@ -47,7 +49,7 @@ interface PuntoMapa {
 @Component({
   selector: 'app-reporte-produccion',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, IaBotonComponent],
   templateUrl: './reporte-produccion.component.html',
   styleUrls: ['./reporte-produccion.component.scss']
 })
@@ -925,6 +927,28 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
       this.generandoPdf.set(false);
     }
   }
+
+  // ---------- IA: explicar el reporte ----------
+  private readonly ia = inject(IaService);
+  /** Lo que ve en pantalla, resumido y sin nombres de personas, para que la IA lo explique. */
+  private datosIA(): unknown {
+    const r = (n: number, d = 1) => Math.round((Number(n) || 0) * 10 ** d) / 10 ** d;
+    const barras = (l: { etiqueta: string; texto: string; sub?: string }[], n = 10) => l.slice(0, n).map(x => ({ nombre: x.etiqueta, valor: x.texto, detalle: x.sub }));
+    const meses = this.serieCompleta().map(p => ({ mes: p.etiqueta, valor: r(p.valor), proyectado: p.proyectado || undefined, en_curso: p.enCurso || undefined }));
+    const base = { periodo: { desde: this.desde(), hasta: this.hasta() }, alcance: this.modo() === 'propio' ? 'mis fincas' : this.modo() === 'global' ? 'todos los capítulos' : 'fincas del capítulo' };
+    const redondear = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([a, v]) => [a, typeof v === 'number' ? r(v) : v]));
+    if (this.rubro() === 'ganaderia') {
+      return { ...base, tipo: 'ganadería (cabezas de ganado)', indicadores: redondear(this.kpisGan() as unknown as Record<string, unknown>),
+        inventario_por_mes: meses, por_categoria: barras(this.ganPorCategoria()), por_raza: barras(this.ganPorRaza(), 8),
+        por_proposito: barras(this.ganPorProposito()), por_sector: barras(this.ganPorSector(), 8) };
+    }
+    return { ...base, tipo: 'producción agrícola', filtros: { tipo: this.fTipo() || 'todos', producto: this.fProducto() || 'todos' },
+      medida: this.porCantidad() ? 'cantidad en ' + (this.unidad() || 'unidades') : 'valor en balboas',
+      indicadores: redondear(this.kpis() as unknown as Record<string, unknown>),
+      por_mes: meses, por_tipo: barras(this.porTipo()), por_producto: barras(this.porProducto(), 12), por_sector: barras(this.porSector(), 8),
+      productos: this.tabla().slice(0, 15).map(t => ({ producto: t.producto, unidad: t.unidad, cantidad: r(t.cantidad), valor: r(t.valor, 2), tendencia_pct_mes: r(t.tendencia), proyeccion_valor: r(t.proyValor, 2) })) };
+  }
+  explicarIA = () => this.ia.resumen(this.rubro() === 'ganaderia' ? 'ganaderia' : 'produccion', this.datosIA());
 
   // ---------- Datos de prueba ----------
   generandoDemo = signal(false);

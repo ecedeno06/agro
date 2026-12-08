@@ -1217,3 +1217,26 @@ export const ensureModeracion = async () => {
     console.error('[DB Init] ❌ Error al asegurar el registro de moderación:', error.message);
   }
 };
+
+/**
+ * Uso de la IA generativa (asistente de la guía, resúmenes, recomendaciones):
+ * una fila por consulta, para el límite diario por usuario y el control de costo.
+ */
+export const ensureIA = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.ia_uso (
+        id bigserial PRIMARY KEY,
+        id_usuario bigint NOT NULL,
+        funcion varchar(30) NOT NULL,
+        modelo varchar(80),
+        tokens_entrada integer NOT NULL DEFAULT 0,
+        tokens_salida integer NOT NULL DEFAULT 0,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS ia_uso_usuario_idx ON public.ia_uso (id_usuario, creado_en DESC)');
+    await query("DELETE FROM public.ia_uso WHERE creado_en < now() - interval '365 days'");
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar la tabla de uso de IA:', error.message);
+  }
+};

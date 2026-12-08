@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { avisar } from '../../core/avisos/avisos';
 import { GUIA, ImagenGuia, PasoGuia } from '../../core/guia/guia-pasos';
 import { GuiaService } from '../../core/guia/guia.service';
+import { AsistenteGuiaComponent } from '../../core/ia/asistente-guia.component';
 
 /**
  * Guía del asociado: qué hacer al entrar por primera vez, en orden lógico, con
@@ -12,7 +13,7 @@ import { GuiaService } from '../../core/guia/guia.service';
 @Component({
   selector: 'app-guia',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, AsistenteGuiaComponent],
   template: `
     <div class="gu">
       <header class="gu-cab">
@@ -24,6 +25,8 @@ import { GuiaService } from '../../core/guia/guia.service';
           {{ generando() ? 'Generando PDF…' : '⬇ Descargar PDF' }}
         </button>
       </header>
+
+      <app-asistente-guia></app-asistente-guia>
 
       <section class="gu-avance" aria-label="Su avance">
         <div class="gu-avance-txt">

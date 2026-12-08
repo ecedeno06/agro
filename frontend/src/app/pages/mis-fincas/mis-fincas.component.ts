@@ -1,4 +1,6 @@
 import { Component, signal, OnInit, computed, ViewChild, ElementRef, inject, HostListener } from '@angular/core';
+import { IaBotonComponent } from '../../core/ia/ia-boton.component';
+import { IaService } from '../../core/ia/ia.service';
 import { FotoCampoComponent } from '../../core/fotos/foto-campo.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -57,7 +59,7 @@ import { estadoPotrero } from '../../core/geo/potrero-estado';
 @Component({
   selector: 'app-mis-fincas',
   standalone: true,
-  imports: [CommonModule, FormsModule, FincaFenomenosComponent, FincaProduccionComponent, FincaPastosAguaComponent, FotoCampoComponent],
+  imports: [CommonModule, FormsModule, FincaFenomenosComponent, FincaProduccionComponent, FincaPastosAguaComponent, FotoCampoComponent, IaBotonComponent],
   templateUrl: './mis-fincas.component.html',
   styleUrls: ['./mis-fincas.component.scss']
 })
@@ -65,6 +67,9 @@ export class MisFincasComponent implements OnInit {
   @ViewChild('nombreInput') nombreInput?: ElementRef<HTMLInputElement>;
 
   readonly navService = inject(NavigationService);
+  private readonly ia = inject(IaService);
+  /** Recomendaciones de rotación y descanso con los potreros propios (los arma el servidor). */
+  recomendarPotreros = () => this.ia.potreros();
   private readonly sanitizer = inject(DomSanitizer);
   private readonly apiBaseUrl = environment.apiUrl;
 

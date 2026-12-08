@@ -1,4 +1,6 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { IaBotonComponent } from '../../core/ia/ia-boton.component';
+import { IaService } from '../../core/ia/ia.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -35,7 +37,7 @@ interface Cobro {
 @Component({
   selector: 'app-alquiler-pasto',
   standalone: true,
-  imports: [CommonModule, FormsModule, MontoDirective],
+  imports: [CommonModule, FormsModule, MontoDirective, IaBotonComponent],
   templateUrl: './alquiler-pasto.component.html',
   styleUrls: ['./alquiler-pasto.component.scss']
 })
@@ -98,6 +100,20 @@ export class AlquilerPastoComponent implements OnInit {
     k.pendienteGenerar = this.pendientes().reduce((s, p) => s + p.total, 0);
     return k;
   });
+
+  private readonly ia = inject(IaService);
+  /** Cobros, pagos y días sin cobrar, sin nombres de personas, para que la IA los explique. */
+  explicarIA = () => {
+    const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+    const k = this.kpis();
+    return this.ia.resumen('alquiler', {
+      hasta: this.hasta(),
+      totales_balboas: { sin_cobrar_todavia: r2(k.pendienteGenerar), cobrado_sin_pagar_le_deben: r2(k.porCobrar), recibido: r2(k.cobrado), usted_debe: r2(k.porPagar), usted_pago: r2(k.pagado) },
+      por_cobrar: this.pendientes().map(p => ({ finca: p.nombre_finca, forma: this.modalidad(p.modalidad).t, desde: p.desde, hasta: p.hasta, reses: p.total_reses, dias_res: p.dias_res, total: r2(p.total) })),
+      cobros: this.cobros().slice(0, 40).map(c => ({ tipo: c.rol === 'cobro' ? 'yo cobro' : 'yo pago', finca: c.nombre_finca, desde: c.desde, hasta: c.hasta, reses: c.total_reses, total: r2(c.total), estado: c.estado })),
+      tarifas: this.fincas().map(f => ({ finca: f.nombre_finca, cobra: f.activo !== false && !!f.precio, forma: f.modalidad ? this.modalidad(f.modalidad).t : null, precio: f.precio }))
+    });
+  };
 
   async ngOnInit(): Promise<void> {
     await this.cargar();
