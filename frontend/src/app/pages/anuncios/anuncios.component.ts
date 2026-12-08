@@ -135,9 +135,6 @@ type Columna = { clave: string; texto: string };
                     @if (a.creado_por === miId() && puedeCrear()) {
                       <button type="button" class="an-btn" (click)="duplicar(a)" title="Copiar el mensaje en un anuncio nuevo">Duplicar</button>
                     }
-                    @if (moderador() && a.creado_por !== miId()) {
-                      <button type="button" class="an-btn an-peligro" (click)="abrirBloqueo(a.creado_por, a.remitente || 'este usuario', null)" title="Quitarle el permiso de publicar anuncios">🚫 Bloquear</button>
-                    }
                   </td>
                 </tr>
               } @empty {
@@ -175,7 +172,6 @@ type Columna = { clave: string; texto: string };
                     <th><span class="an-th">{{ c.texto }}</span>
                       <input type="search" placeholder="Filtrar" [attr.aria-label]="'Filtrar ' + c.texto" [ngModel]="filtrosMod()[c.clave] || ''" (ngModelChange)="filtrarMod(c.clave, $event)" /></th>
                   }
-                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -185,17 +181,21 @@ type Columna = { clave: string; texto: string };
                     <td><span class="an-estado" [class]="'an-estado ' + (m.resultado === 'rechazado' ? 'desactivado' : 'programado')">{{ textoMod(m, 'resultado') }}</span></td>
                     <td>{{ textoMod(m, 'motivo') }}</td>
                     <td class="an-mensaje">{{ m.texto }}</td>
-                    <td>{{ m.usuario }}</td>
-                    @if (modGlobal()) { <td>{{ m.capitulo || '—' }}</td> }
-                    <td>{{ textoMod(m, 'accion') }}</td>
-                    <td class="an-acciones">
-                      @if (m.resultado === 'rechazado' && m.id_usuario && m.id_usuario !== miId()) {
-                        <button type="button" class="an-btn an-peligro" (click)="abrirBloqueo(m.id_usuario, m.usuario || 'este usuario', m.id_capitulo)" title="Quitarle el permiso de publicar anuncios">🚫 Bloquear</button>
+                    <td class="an-usuario">{{ m.usuario }}
+                      @if (m.id_usuario && m.id_usuario !== miId()) {
+                        @if (bloqueoDe(m.id_usuario); as bv) {
+                          <span class="an-bloq-tag" [title]="bv.motivo">🚫 Bloqueado {{ bv.hasta ? 'hasta ' + fecha(bv.hasta) : '(indefinido)' }}</span>
+                        } @else {
+                          <button type="button" class="an-btn an-peligro an-bloq-btn" (click)="abrirBloqueo(m.id_usuario, m.usuario || 'este usuario', m.id_capitulo)"
+                                  title="Quitarle a este usuario el permiso de publicar anuncios por un tiempo">🚫 Bloquear usuario</button>
+                        }
                       }
                     </td>
+                    @if (modGlobal()) { <td>{{ m.capitulo || '—' }}</td> }
+                    <td>{{ textoMod(m, 'accion') }}</td>
                   </tr>
                 } @empty {
-                  <tr><td [attr.colspan]="columnasMod().length + 1" class="an-vacio">{{ modCargando() ? 'Cargando…' : 'Sin registros: no se ha rechazado ningún anuncio.' }}</td></tr>
+                  <tr><td [attr.colspan]="columnasMod().length" class="an-vacio">{{ modCargando() ? 'Cargando…' : 'Sin registros: no se ha rechazado ningún anuncio.' }}</td></tr>
                 }
               </tbody>
             </table>
@@ -339,6 +339,9 @@ type Columna = { clave: string; texto: string };
     .an-met-n { font-size: 22px; font-weight: 800; line-height: 1.1; }
     .an-chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--brand-600); background: rgba(13, 148, 136, 0.12); color: var(--text-main); font: inherit; font-size: 12px; cursor: pointer; }
     .an-bloqueado { border: 1px solid rgba(220, 60, 61, 0.5); p { margin: 0 0 6px; } }
+    .an-usuario { min-width: 170px; }
+    .an-bloq-btn { display: block; margin-top: 6px; white-space: nowrap; }
+    .an-bloq-tag { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(220, 60, 61, 0.12); color: #dc3c3d; }
     .an-peligro-lleno { background: #dc3c3d !important; border-color: #dc3c3d !important; color: #fff !important; }
     .an-modal-fondo { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; padding: 16px; }
     .an-modal { width: min(460px, 100%); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; h2 { font-size: 16px; margin: 0; } }
@@ -427,6 +430,8 @@ export class AnunciosComponent implements OnInit {
   bqMotivo = signal('');
   bqTodos = signal(false);
   bloqueandoEnvio = signal(false);
+  /** Bloqueo vigente del usuario (para mostrar «Bloqueado hasta…» en vez del botón). */
+  bloqueoDe(id: number): BloqueoAnuncios | null { return this.bloqueos().find(b => b.estado === 'vigente' && b.id_usuario === Number(id)) || null; }
   rechazosDe(id: number): number { return this.registrosMod().filter(m => m.resultado === 'rechazado' && m.id_usuario === id).length; }
   abrirBloqueo(id_usuario: number, nombre: string, id_capitulo: number | null): void {
     this.bqDuracion.set('7');
