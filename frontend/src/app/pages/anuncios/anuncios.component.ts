@@ -235,7 +235,10 @@ type Columna = { clave: string; texto: string };
         <div class="glass-card an-panel" id="an-bloqueos">
           <div class="an-titulo">
             <h2>🚫 Usuarios bloqueados <small class="an-sub">vigentes y últimos 90 días</small></h2>
-            <label class="an-filtros"><input type="checkbox" [ngModel]="soloVigentes()" (ngModelChange)="soloVigentes.set($event)" /> Solo vigentes</label>
+            <div class="an-ed-fila">
+              <label class="an-filtros"><input type="checkbox" [ngModel]="soloVigentes()" (ngModelChange)="soloVigentes.set($event)" /> Solo vigentes</label>
+              <button type="button" class="an-btn an-peligro-lleno" (click)="abrirBloqueo(0, '', null)">🚫 Bloquear un usuario</button>
+            </div>
           </div>
           <div class="an-tabla-caja">
             <table class="an-tabla">
@@ -268,7 +271,21 @@ type Columna = { clave: string; texto: string };
       @if (bloqueando(); as bq) {
         <div class="an-modal-fondo" (click)="bloqueando.set(null)">
           <div class="an-modal glass-card" role="dialog" aria-modal="true" aria-label="Bloquear usuario" (click)="$event.stopPropagation()">
-            <h2>🚫 Bloquear a {{ bq.nombre }}</h2>
+            <h2>🚫 {{ bq.id_usuario ? 'Bloquear a ' + bq.nombre : 'Bloquear un usuario' }}</h2>
+            @if (!bq.id_usuario) {
+              <label class="an-campo"><span>Busque al usuario por su nombre</span>
+                <input type="search" placeholder="Escriba al menos 2 letras" [ngModel]="bqBuscar()" (ngModelChange)="buscarUsuario($event)" autofocus />
+              </label>
+              <div class="an-resultados">
+                @for (u of bqResultados(); track u.id_usuario) {
+                  <button type="button" (click)="bloqueando.set({ id_usuario: u.id_usuario, nombre: u.nombre, id_capitulo: u.id_capitulo })">
+                    <strong>{{ u.nombre }}</strong>@if (u.capitulos) { <small>{{ u.capitulos }}</small> }
+                  </button>
+                } @empty {
+                  @if (bqBuscar().trim().length >= 2) { <p class="an-nota">No se encontró ningún usuario con ese nombre.</p> }
+                }
+              </div>
+            } @else {
             <p class="an-nota">No podrá crear ni editar anuncios, y sus anuncios vigentes saldrán de la cinta.
               @if (rechazosDe(bq.id_usuario); as n) { Tiene {{ n }} anuncio(s) rechazado(s) en los últimos 90 días. }</p>
             <label class="an-campo"><span>Duración</span>
@@ -282,9 +299,10 @@ type Columna = { clave: string; texto: string };
             @if (modGlobal()) {
               <label class="an-filtros"><input type="checkbox" [ngModel]="bqTodos()" (ngModelChange)="bqTodos.set($event)" /> En todos los capítulos</label>
             }
+            }
             <div class="an-ed-fila an-ed-botones">
               <button type="button" class="an-btn" (click)="bloqueando.set(null)">Cancelar</button>
-              <button type="button" class="an-btn an-peligro-lleno" (click)="bloquear()" [disabled]="bloqueandoEnvio() || bqMotivo().trim().length < 5">{{ bloqueandoEnvio() ? 'Bloqueando…' : 'Bloquear' }}</button>
+              <button type="button" class="an-btn an-peligro-lleno" (click)="bloquear()" [disabled]="!bq.id_usuario || bloqueandoEnvio() || bqMotivo().trim().length < 5">{{ bloqueandoEnvio() ? 'Bloqueando…' : 'Bloquear' }}</button>
             </div>
           </div>
         </div>
@@ -342,6 +360,11 @@ type Columna = { clave: string; texto: string };
     .an-chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--brand-600); background: rgba(13, 148, 136, 0.12); color: var(--text-main); font: inherit; font-size: 12px; cursor: pointer; }
     .an-bloqueado { border: 1px solid rgba(220, 60, 61, 0.5); p { margin: 0 0 6px; } }
     .an-usuario { min-width: 170px; }
+    .an-campo input { padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main); font: inherit; font-size: 13px; }
+    .an-resultados { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto;
+      button { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color);
+        background: var(--surface-color); color: var(--text-main); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+        &:hover { border-color: #dc3c3d; } small { color: var(--text-muted); } } }
     .an-bloq-btn { display: block; margin-top: 6px; white-space: nowrap; }
     .an-bloq-tag { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(220, 60, 61, 0.12); color: #dc3c3d; }
     .an-peligro-lleno { background: #dc3c3d !important; border-color: #dc3c3d !important; color: #fff !important; }
@@ -435,7 +458,21 @@ export class AnunciosComponent implements OnInit {
   /** Bloqueo vigente del usuario (para mostrar «Bloqueado hasta…» en vez del botón). */
   bloqueoDe(id: number): BloqueoAnuncios | null { return this.bloqueos().find(b => b.estado === 'vigente' && b.id_usuario === Number(id)) || null; }
   rechazosDe(id: number): number { return this.registrosMod().filter(m => m.resultado === 'rechazado' && m.id_usuario === id).length; }
+  bqBuscar = signal('');
+  bqResultados = signal<{ id_usuario: number; nombre: string; id_capitulo: number | null; capitulos: string | null }[]>([]);
+  private bqTemporizador: ReturnType<typeof setTimeout> | null = null;
+  /** Búsqueda de usuarios para «Bloquear un usuario» (espera a que deje de escribir). */
+  buscarUsuario(q: string): void {
+    this.bqBuscar.set(q);
+    if (this.bqTemporizador) clearTimeout(this.bqTemporizador);
+    if (q.trim().length < 2) { this.bqResultados.set([]); return; }
+    this.bqTemporizador = setTimeout(async () => {
+      try { this.bqResultados.set(await this.svc.buscarUsuarios(q.trim())); } catch (e: any) { avisar(e.message || 'No se pudo buscar.', 'error'); }
+    }, 300);
+  }
   abrirBloqueo(id_usuario: number, nombre: string, id_capitulo: number | null): void {
+    this.bqBuscar.set('');
+    this.bqResultados.set([]);
     this.bqDuracion.set('7');
     this.bqMotivo.set('Lenguaje ofensivo en los anuncios.');
     this.bqTodos.set(false);

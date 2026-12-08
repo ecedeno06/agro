@@ -437,6 +437,31 @@ export const getBloqueos = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
+/** GET /api/anuncios/bloqueos/usuarios?q= — usuarios que se pueden buscar para bloquear (su capítulo; superadmin, todos). */
+export const buscarUsuariosBloqueo = async (req, res, next) => {
+  try {
+    if (!esModerador(req)) return res.status(403).json({ message: 'Solo la administración, la tesorería del capítulo y el superadmin pueden bloquear.' });
+    const q = String(req.query.q || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (q.length < 2) return res.status(200).json([]);
+    const global = resolverScope(req).esGlobal;
+    const r = await query(
+      `SELECT u."idUsuario"::int AS id_usuario, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre,
+              MIN(ur.id_capitulo)::int AS id_capitulo, STRING_AGG(DISTINCT c.nombre_capitulo, ', ') AS capitulos
+       FROM public.usuarios u
+       JOIN public.usuario_rol ur ON ur.id_usuario = u."idUsuario" AND ur.activo = true
+       LEFT JOIN public.capitulo c ON c.id_capitulo = ur.id_capitulo
+       WHERE u.activo = true AND u."idUsuario" <> $1
+         AND TRANSLATE(LOWER(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))), 'áéíóúü', 'aeiouu') LIKE '%' || TRANSLATE(LOWER($2), 'áéíóúü', 'aeiouu') || '%'
+         ${global ? '' : 'AND ur.id_capitulo = $3::bigint'}
+       GROUP BY u."idUsuario", u.nombre, u.apellidos
+       ORDER BY nombre
+       LIMIT 15`,
+      global ? [req.userId, q] : [req.userId, q, req.userCapituloId ?? null]
+    );
+    return res.status(200).json(r.rows);
+  } catch (error) { next(error); }
+};
+
 /**
  * POST /api/anuncios/bloqueos { id_usuario, duracion: '7' | '30' | 'indefinido', motivo, id_capitulo?, todos? }
  * Administración y tesorería: en su capítulo. Superadmin: en un capítulo o en todos (todos: true).

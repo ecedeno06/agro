@@ -109,6 +109,10 @@ export class AnunciosService {
   moderacion(): Promise<{ registros: RegistroModeracion[]; global: boolean; iaConfigurada: boolean }> { return this.pedir('/moderacion'); }
 
   bloqueos(): Promise<BloqueoAnuncios[]> { return this.pedir('/bloqueos'); }
+  /** Usuarios para bloquear (su capítulo; superadmin, todos). */
+  buscarUsuarios(q: string): Promise<{ id_usuario: number; nombre: string; id_capitulo: number | null; capitulos: string | null }[]> {
+    return this.pedir(`/bloqueos/usuarios?q=${encodeURIComponent(q)}`);
+  }
   async bloquear(d: { id_usuario: number; duracion: '7' | '30' | 'indefinido'; motivo: string; id_capitulo?: number | null; todos?: boolean }): Promise<string> {
     const r = await this.pedir<{ message: string }>('/bloqueos', { method: 'POST', body: JSON.stringify(d) });
     this.cambio();
