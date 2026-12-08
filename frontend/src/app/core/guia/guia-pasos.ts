@@ -391,7 +391,7 @@ export const GUIA: SeccionGuia[] = [
           'Elija cuánto dura (cantidad en minutos, horas o días: de 5 minutos a 30 días), desde cuándo (ya viene con la fecha y hora actual; cámbiela para programarlo) y, si quiere, un enlace para dar más información (ubicación en Google Maps, fotos, un formulario o una página; en la cinta sale un «↗» para abrirlo). Revise la vista previa y pulse «Publicar».',
           'En «Mis anuncios» puede editar el texto, duplicarlo o desactivarlo antes de que venza.',
         ],
-        consejos: ['Puede tener hasta 2 anuncios vigentes a la vez. Al tocar su anuncio en la cinta, los demás ven su teléfono y lo pueden llamar o escribirle por WhatsApp: mantenga su teléfono al día en «Mi perfil».', 'Los anuncios con groserías, insultos o lenguaje ofensivo no se publican: el sistema le avisa para que corrija el texto.'],
+        consejos: ['Puede tener hasta 2 anuncios vigentes a la vez. Al tocar su anuncio en la cinta, los demás ven su teléfono y lo pueden llamar o escribirle por WhatsApp: mantenga su teléfono al día en «Mi perfil».', 'Los anuncios con groserías, insultos o lenguaje ofensivo no se publican: el sistema le avisa para que corrija el texto.', 'Si le rechazan 3 anuncios en 7 días, no podrá publicar durante 7 días. La administración o la tesorería de su capítulo también pueden suspenderle los anuncios por lenguaje ofensivo; le llega un aviso con el motivo y hasta cuándo dura, y sus anuncios salen de la cinta.'],
         imagenes: [img('15-anuncios', 'Anuncios: formulario, vista previa y la lista de sus anuncios.')],
         ruta: '/dashboard/anuncios', hecho: 'anuncio', opcional: true,
       },

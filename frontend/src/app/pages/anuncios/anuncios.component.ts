@@ -2,7 +2,7 @@ import { Component, OnInit, computed, effect, inject, signal, untracked } from '
 import { FormsModule } from '@angular/forms';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { SessionService } from '../../core/services/session.service';
-import { Anuncio, AnunciosService, RegistroModeracion, PruebaModeracion, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from '../../core/anuncios/anuncios.service';
+import { Anuncio, AnunciosService, BloqueoAnuncios, RegistroModeracion, PruebaModeracion, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from '../../core/anuncios/anuncios.service';
 import { FormAnuncioComponent } from '../../core/anuncios/form-anuncio.component';
 import { enlaceWhatsapp } from '../../core/anuncios/whatsapp';
 
@@ -27,6 +27,35 @@ type Columna = { clave: string; texto: string };
       </div>
       @if (error()) { <div class="alert danger">{{ error() }}</div> }
 
+      <!-- Métricas: al tocarlas filtran la tabla correspondiente -->
+      <div class="an-metricas" role="group" aria-label="Métricas de anuncios">
+        <button type="button" class="an-met" [class.activa]="metrica() === 'publicados'" (click)="verMetrica('publicados')">
+          <span class="an-met-n">{{ anuncios().length }}</span><span>📢 {{ moderador() ? 'Publicados' : 'Mis publicados' }}</span>
+        </button>
+        <button type="button" class="an-met" [class.activa]="metrica() === 'activos'" (click)="verMetrica('activos')">
+          <span class="an-met-n">{{ activos() }}</span><span>🟢 En la cinta</span>
+        </button>
+        @if (moderador()) {
+          <button type="button" class="an-met roja" [class.activa]="metrica() === 'ia'" (click)="verMetrica('ia')" title="Rechazados por la IA (OpenAI)">
+            <span class="an-met-n">{{ rechazadosIA() }}</span><span>🤖 Rechazados por la IA</span>
+          </button>
+          <button type="button" class="an-met roja" [class.activa]="metrica() === 'lista'" (click)="verMetrica('lista')" title="Rechazados por la lista de palabras ofensivas">
+            <span class="an-met-n">{{ rechazadosLista() }}</span><span>🤬 Ofensivos (palabras)</span>
+          </button>
+          <button type="button" class="an-met" [class.activa]="metrica() === 'bloqueados'" (click)="verMetrica('bloqueados')">
+            <span class="an-met-n">{{ bloqueadosVigentes() }}</span><span>🚫 Usuarios bloqueados</span>
+          </button>
+        }
+      </div>
+
+      @if (bloqueo(); as b) {
+        <div class="glass-card an-panel an-bloqueado">
+          <h2>🚫 No puede publicar anuncios</h2>
+          <p>{{ b.mensaje }}</p>
+          <p class="an-nota">Si cree que es un error, hable con la administración o la tesorería de su capítulo.</p>
+        </div>
+      }
+
       @if (puedeCrear()) {
         <div class="glass-card an-panel">
           <h2>Nuevo anuncio</h2>
@@ -38,7 +67,7 @@ type Columna = { clave: string; texto: string };
         </div>
       }
 
-      <div class="glass-card an-panel">
+      <div class="glass-card an-panel" id="an-tabla-anuncios">
         <div class="an-titulo">
           <h2>{{ moderador() ? 'Anuncios del capítulo' : 'Mis anuncios' }}</h2>
           <div class="an-filtros">
@@ -106,6 +135,9 @@ type Columna = { clave: string; texto: string };
                     @if (a.creado_por === miId() && puedeCrear()) {
                       <button type="button" class="an-btn" (click)="duplicar(a)" title="Copiar el mensaje en un anuncio nuevo">Duplicar</button>
                     }
+                    @if (moderador() && a.creado_por !== miId()) {
+                      <button type="button" class="an-btn an-peligro" (click)="abrirBloqueo(a.creado_por, a.remitente || 'este usuario', null)" title="Quitarle el permiso de publicar anuncios">🚫 Bloquear</button>
+                    }
                   </td>
                 </tr>
               } @empty {
@@ -114,14 +146,17 @@ type Columna = { clave: string; texto: string };
             </tbody>
           </table>
         </div>
-        <p class="an-nota">Vencen solos al cumplirse los días. Solo quien lo creó, el administrador del capítulo o el superadmin pueden desactivarlo antes.</p>
+        <p class="an-nota">Vencen solos al cumplirse los días. Solo quien lo creó, la administración o la tesorería del capítulo y el superadmin pueden desactivarlo antes.</p>
       </div>
 
       @if (moderador()) {
         <!-- Registro de moderación: solo administración del capítulo y superadmin -->
-        <div class="glass-card an-panel">
+        <div class="glass-card an-panel" id="an-moderacion">
           <div class="an-titulo">
             <h2>🛡️ Moderación <small class="an-sub">últimos 90 días{{ modGlobal() ? ' · todos los capítulos' : '' }}</small></h2>
+            @if (fFuente()) {
+              <button type="button" class="an-chip" (click)="fFuente.set(''); metrica.set('')">{{ fFuente() === 'ia' ? 'Solo rechazados por la IA' : 'Solo ofensivos (palabras)' }} ✕</button>
+            }
             <div class="an-ed-fila">
               @if (modGlobal()) {
                 <button type="button" class="an-btn" (click)="probarIA()" [disabled]="probando()" title="Corre frases de prueba (normales del campo y ofensivas) por la lista y por la IA del servidor">{{ probando() ? 'Probando…' : '🧪 Probar la IA' }}</button>
@@ -140,6 +175,7 @@ type Columna = { clave: string; texto: string };
                     <th><span class="an-th">{{ c.texto }}</span>
                       <input type="search" placeholder="Filtrar" [attr.aria-label]="'Filtrar ' + c.texto" [ngModel]="filtrosMod()[c.clave] || ''" (ngModelChange)="filtrarMod(c.clave, $event)" /></th>
                   }
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -152,9 +188,14 @@ type Columna = { clave: string; texto: string };
                     <td>{{ m.usuario }}</td>
                     @if (modGlobal()) { <td>{{ m.capitulo || '—' }}</td> }
                     <td>{{ textoMod(m, 'accion') }}</td>
+                    <td class="an-acciones">
+                      @if (m.resultado === 'rechazado' && m.id_usuario && m.id_usuario !== miId()) {
+                        <button type="button" class="an-btn an-peligro" (click)="abrirBloqueo(m.id_usuario, m.usuario || 'este usuario', m.id_capitulo)" title="Quitarle el permiso de publicar anuncios">🚫 Bloquear</button>
+                      }
+                    </td>
                   </tr>
                 } @empty {
-                  <tr><td [attr.colspan]="columnasMod().length" class="an-vacio">{{ modCargando() ? 'Cargando…' : 'Sin registros: no se ha rechazado ningún anuncio.' }}</td></tr>
+                  <tr><td [attr.colspan]="columnasMod().length + 1" class="an-vacio">{{ modCargando() ? 'Cargando…' : 'Sin registros: no se ha rechazado ningún anuncio.' }}</td></tr>
                 }
               </tbody>
             </table>
@@ -186,6 +227,64 @@ type Columna = { clave: string; texto: string };
             </div>
           }
           <p class="an-nota">«Rechazado»: no se publicó por lenguaje ofensivo. «Publicado sin IA»: la IA no respondió y se publicó solo con la lista de palabras; revíselo y desactívelo si hace falta. Se borra solo a los 90 días.</p>
+        </div>
+
+        <!-- Usuarios bloqueados para publicar -->
+        <div class="glass-card an-panel" id="an-bloqueos">
+          <div class="an-titulo">
+            <h2>🚫 Usuarios bloqueados <small class="an-sub">vigentes y últimos 90 días</small></h2>
+            <label class="an-filtros"><input type="checkbox" [ngModel]="soloVigentes()" (ngModelChange)="soloVigentes.set($event)" /> Solo vigentes</label>
+          </div>
+          <div class="an-tabla-caja">
+            <table class="an-tabla">
+              <thead><tr><th>Usuario</th>@if (modGlobal()) { <th>Capítulo</th> }<th>Motivo</th><th>Desde</th><th>Hasta</th><th>Estado</th><th>Bloqueó</th><th></th></tr></thead>
+              <tbody>
+                @for (b of tablaBloqueos(); track b.id) {
+                  <tr [class.apagado]="b.estado !== 'vigente'">
+                    <td>{{ b.usuario }}</td>
+                    @if (modGlobal()) { <td>{{ b.capitulo || 'Todos' }}</td> }
+                    <td class="an-mensaje">{{ b.motivo }}</td>
+                    <td>{{ fecha(b.desde) }}</td>
+                    <td>{{ b.hasta ? fecha(b.hasta) : 'Indefinido' }}</td>
+                    <td><span class="an-estado" [class]="'an-estado ' + (b.estado === 'vigente' ? 'desactivado' : 'vencido')">{{ b.estado === 'vigente' ? 'Vigente' : b.estado === 'vencido' ? 'Venció' : 'Levantado' }}</span>
+                      @if (b.levantado_por) { <small>Levantó: {{ b.levantado_por }}</small> }</td>
+                    <td>{{ b.automatico ? '🤖 Automático' : b.bloqueado_por }}</td>
+                    <td class="an-acciones">
+                      @if (b.puede_levantar) { <button type="button" class="an-btn" (click)="levantar(b)">Levantar bloqueo</button> }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr><td [attr.colspan]="modGlobal() ? 8 : 7" class="an-vacio">No hay usuarios bloqueados.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="an-nota">El bloqueado no puede crear ni editar anuncios, y sus anuncios vigentes salen de la cinta. Le llega un aviso al bloquearlo y al levantarlo. Además, quien junte 3 anuncios rechazados en 7 días queda bloqueado 7 días automáticamente.</p>
+        </div>
+      }
+
+      @if (bloqueando(); as bq) {
+        <div class="an-modal-fondo" (click)="bloqueando.set(null)">
+          <div class="an-modal glass-card" role="dialog" aria-modal="true" aria-label="Bloquear usuario" (click)="$event.stopPropagation()">
+            <h2>🚫 Bloquear a {{ bq.nombre }}</h2>
+            <p class="an-nota">No podrá crear ni editar anuncios, y sus anuncios vigentes saldrán de la cinta.
+              @if (rechazosDe(bq.id_usuario); as n) { Tiene {{ n }} anuncio(s) rechazado(s) en los últimos 90 días. }</p>
+            <label class="an-campo"><span>Duración</span>
+              <select [ngModel]="bqDuracion()" (ngModelChange)="bqDuracion.set($event)">
+                <option value="7">7 días</option><option value="30">30 días</option><option value="indefinido">Indefinido (hasta que se levante)</option>
+              </select>
+            </label>
+            <label class="an-campo"><span>Motivo (lo verá el usuario)</span>
+              <textarea rows="3" maxlength="300" [ngModel]="bqMotivo()" (ngModelChange)="bqMotivo.set($event)"></textarea>
+            </label>
+            @if (modGlobal()) {
+              <label class="an-filtros"><input type="checkbox" [ngModel]="bqTodos()" (ngModelChange)="bqTodos.set($event)" /> En todos los capítulos</label>
+            }
+            <div class="an-ed-fila an-ed-botones">
+              <button type="button" class="an-btn" (click)="bloqueando.set(null)">Cancelar</button>
+              <button type="button" class="an-btn an-peligro-lleno" (click)="bloquear()" [disabled]="bloqueandoEnvio() || bqMotivo().trim().length < 5">{{ bloqueandoEnvio() ? 'Bloqueando…' : 'Bloquear' }}</button>
+            </div>
+          </div>
         </div>
       }
     </div>
@@ -230,6 +329,21 @@ type Columna = { clave: string; texto: string };
       span { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: rgba(148, 163, 184, 0.14); }
       span.ideal { background: rgba(10, 172, 35, 0.14); color: #0aac23; } span.actual { font-weight: 800; outline: 1px solid var(--brand-600); } }
     .an-sub { font-size: 12px; font-weight: 500; color: var(--text-muted); margin-left: 6px; }
+    .an-metricas { display: flex; flex-wrap: wrap; gap: 10px; }
+    .an-met { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 150px; padding: 10px 16px; border-radius: 14px;
+      border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left;
+      transition: border-color .15s, background .15s;
+      &:hover { border-color: var(--brand-600); }
+      &.activa { border-color: var(--brand-600); background: rgba(13, 148, 136, 0.12); box-shadow: 0 0 0 1px var(--brand-600) inset; }
+      &.roja .an-met-n { color: #dc3c3d; } }
+    .an-met-n { font-size: 22px; font-weight: 800; line-height: 1.1; }
+    .an-chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--brand-600); background: rgba(13, 148, 136, 0.12); color: var(--text-main); font: inherit; font-size: 12px; cursor: pointer; }
+    .an-bloqueado { border: 1px solid rgba(220, 60, 61, 0.5); p { margin: 0 0 6px; } }
+    .an-peligro-lleno { background: #dc3c3d !important; border-color: #dc3c3d !important; color: #fff !important; }
+    .an-modal-fondo { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; padding: 16px; }
+    .an-modal { width: min(460px, 100%); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; h2 { font-size: 16px; margin: 0; } }
+    .an-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted);
+      select, textarea { padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main); font: inherit; font-size: 13px; } }
     .an-vacio { text-align: center; color: var(--text-muted) !important; padding: 1.5rem !important; }
     .an-nota { font-size: 12px; color: var(--text-muted); margin: 8px 0 0; }
     .an-aviso { padding: 10px 12px; border-radius: 10px; background: rgba(251, 179, 21, 0.1); border: 1px dashed rgba(251, 179, 21, 0.6); color: var(--text-main); }
@@ -277,6 +391,71 @@ export class AnunciosComponent implements OnInit {
     }
   }
 
+  // ---------- Métricas (pastillas) ----------
+  bloqueo = signal<{ mensaje: string; hasta: string | null; automatico: boolean } | null>(null);
+  metrica = signal<'' | 'publicados' | 'activos' | 'ia' | 'lista' | 'bloqueados'>('');
+  /** Filtro del registro de moderación por quién rechazó: '' todos, 'ia' o 'lista'. */
+  fFuente = signal<'' | 'ia' | 'lista'>('');
+  activos = computed(() => this.anuncios().filter(a => a.estado === 'activo').length);
+  rechazadosIA = computed(() => this.registrosMod().filter(m => m.resultado === 'rechazado' && m.fuente === 'ia').length);
+  rechazadosLista = computed(() => this.registrosMod().filter(m => m.resultado === 'rechazado' && m.fuente === 'lista').length);
+  bloqueadosVigentes = computed(() => this.bloqueos().filter(b => b.estado === 'vigente').length);
+  /** Al tocar una pastilla: aplica su filtro y lleva a la tabla. Tocarla otra vez quita el filtro. */
+  verMetrica(m: 'publicados' | 'activos' | 'ia' | 'lista' | 'bloqueados'): void {
+    const quitar = this.metrica() === m;
+    this.metrica.set(quitar ? '' : m);
+    let destino = 'an-tabla-anuncios';
+    if (m === 'publicados' || m === 'activos') {
+      this.fEstado.set(quitar || m === 'publicados' ? '' : 'activo');
+      this.soloMios.set(false);
+    } else if (m === 'ia' || m === 'lista') {
+      this.fFuente.set(quitar ? '' : m);
+      destino = 'an-moderacion';
+    } else {
+      this.soloVigentes.set(!quitar);
+      destino = 'an-bloqueos';
+    }
+    if (!quitar) setTimeout(() => document.getElementById(destino)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+  }
+
+  // ---------- Bloqueos ----------
+  bloqueos = signal<BloqueoAnuncios[]>([]);
+  soloVigentes = signal(false);
+  tablaBloqueos = computed(() => this.bloqueos().filter(b => !this.soloVigentes() || b.estado === 'vigente'));
+  bloqueando = signal<{ id_usuario: number; nombre: string; id_capitulo: number | null } | null>(null);
+  bqDuracion = signal<'7' | '30' | 'indefinido'>('7');
+  bqMotivo = signal('');
+  bqTodos = signal(false);
+  bloqueandoEnvio = signal(false);
+  rechazosDe(id: number): number { return this.registrosMod().filter(m => m.resultado === 'rechazado' && m.id_usuario === id).length; }
+  abrirBloqueo(id_usuario: number, nombre: string, id_capitulo: number | null): void {
+    this.bqDuracion.set('7');
+    this.bqMotivo.set('Lenguaje ofensivo en los anuncios.');
+    this.bqTodos.set(false);
+    this.bloqueando.set({ id_usuario: Number(id_usuario), nombre, id_capitulo });
+  }
+  async bloquear(): Promise<void> {
+    const bq = this.bloqueando();
+    if (!bq) return;
+    this.bloqueandoEnvio.set(true);
+    try {
+      avisar(await this.svc.bloquear({ id_usuario: bq.id_usuario, duracion: this.bqDuracion(), motivo: this.bqMotivo().trim(), id_capitulo: bq.id_capitulo, todos: this.bqTodos() }), 'exito');
+      this.bloqueando.set(null);
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo bloquear.', 'error');
+    } finally {
+      this.bloqueandoEnvio.set(false);
+    }
+  }
+  async levantar(b: BloqueoAnuncios): Promise<void> {
+    const ok = await confirmar(`${b.usuario} podrá volver a publicar anuncios.`, { titulo: 'Levantar bloqueo', aceptar: 'Levantar' });
+    if (!ok) return;
+    try { avisar(await this.svc.levantarBloqueo(b.id), 'exito'); } catch (e: any) { avisar(e.message, 'error'); }
+  }
+  async cargarBloqueos(): Promise<void> {
+    try { this.bloqueos.set(await this.svc.bloqueos()); } catch { /* sin acceso: la sección no muestra nada */ }
+  }
+
   tabla = computed(() => {
     const f = this.filtros();
     return this.anuncios().filter(a =>
@@ -300,7 +479,8 @@ export class AnunciosComponent implements OnInit {
       this.miId.set(Number(d.yo));
       this.puedeCrear.set(d.puedeCrear);
       this.maxActivos.set(d.maxActivos);
-      if (d.moderador) void this.cargarModeracion();
+      this.bloqueo.set(d.bloqueo || null);
+      if (d.moderador) { void this.cargarModeracion(); void this.cargarBloqueos(); }
     } catch (e: any) {
       this.error.set(e.message || 'Error de conexión');
     } finally {
@@ -320,7 +500,8 @@ export class AnunciosComponent implements OnInit {
   ]);
   tablaMod = computed(() => {
     const f = this.filtrosMod();
-    return this.registrosMod().filter(m => Object.entries(f).every(([k, v]) => !v || this.textoMod(m, k).toLowerCase().includes(v.toLowerCase())));
+    const fuente = this.fFuente();
+    return this.registrosMod().filter(m => (!fuente || (m.resultado === 'rechazado' && m.fuente === fuente)) && Object.entries(f).every(([k, v]) => !v || this.textoMod(m, k).toLowerCase().includes(v.toLowerCase())));
   });
   filtrarMod(k: string, v: string): void { this.filtrosMod.set({ ...this.filtrosMod(), [k]: v }); }
   textoMod(m: RegistroModeracion, k: string): string {

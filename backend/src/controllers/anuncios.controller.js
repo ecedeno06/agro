@@ -1,10 +1,10 @@
 import { query } from '../db.js';
-import { resolverScope } from '../security/scope.helper.js';
+import { resolverScope, esRolGlobal } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { moderarTexto, iaConfigurada, MENSAJE_RECHAZO, revisarLista, puntajesIA, UMBRAL_ACTUAL } from '../helpers/moderacion.helper.js';
 import { NORMALES, OFENSIVAS } from '../helpers/moderacion-pruebas.js';
-import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios } from '../notificaciones/notificaciones.service.js';
+import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios, crearNotificaciones, usuariosDelCapitulo } from '../notificaciones/notificaciones.service.js';
 
 /**
  * Anuncios: banner (cinta) del dashboard. Reglas acordadas:
@@ -16,12 +16,105 @@ import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios } from '../
  */
 export const TIPOS_ANUNCIO = ['info', 'aviso', 'urgente', 'celebracion'];
 const MAX_ACTIVOS_POR_USUARIO = 2;
-const ROLES_MODERADORES = ['adm', 'admin', 'superadmin'];
+/** Moderan anuncios (desactivar, registro de moderación y bloqueos): administración, tesorería y superadmin. */
+const ROLES_MODERADORES = ['adm', 'admin', 'tes', 'superadmin'];
+/** Jerarquía para bloquear: solo se bloquea a quien tiene un rango menor. Superadmin = 3. */
+const RANGO_ROL = { tes: 1, adm: 2, admin: 2 };
+/** Bloqueo automático: AUTO_RECHAZOS anuncios rechazados en AUTO_VENTANA_DIAS → AUTO_DIAS días sin publicar. */
+const AUTO_RECHAZOS = 3;
+const AUTO_VENTANA_DIAS = 7;
+const AUTO_DIAS = 7;
+const DURACIONES_BLOQUEO = { '7': 7, '30': 30, indefinido: null };
 
 const auditar = (req, evento, descripcion) =>
   registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
 const rol = (req) => String(req.userRol || '').trim().toLowerCase();
-const esModerador = (req) => ROLES_MODERADORES.includes(rol(req));
+const esModerador = (req) => resolverScope(req).esGlobal || ROLES_MODERADORES.includes(rol(req));
+const rangoSesion = (req) => (resolverScope(req).esGlobal ? 3 : RANGO_ROL[rol(req)] || 0);
+
+/** Rango más alto del usuario en el capítulo (o en cualquiera si idCapitulo es null). */
+async function rangoUsuario(idUsuario, idCapitulo) {
+  const r = await query(
+    `SELECT LOWER(cr.codigo) AS codigo, ur.id_capitulo
+     FROM public.usuario_rol ur JOIN public.catalogo_rol cr ON cr.idrol = ur.id_rol
+     WHERE ur.id_usuario = $1 AND ur.activo = true`, [idUsuario]);
+  let n = 0;
+  for (const x of r.rows) {
+    if (esRolGlobal(x.codigo)) return 3;
+    if (idCapitulo == null || Number(x.id_capitulo) === Number(idCapitulo)) n = Math.max(n, RANGO_ROL[x.codigo] || 0);
+  }
+  return n;
+}
+
+/** Bloqueo vigente del usuario para publicar en el capítulo (o null). */
+async function bloqueoActivo(idUsuario, idCapitulo) {
+  const r = await query(
+    `SELECT id, motivo, automatico, hasta, to_char(hasta AT TIME ZONE 'America/Panama', 'DD/MM/YYYY HH24:MI') AS hasta_txt
+     FROM public.anuncio_bloqueos
+     WHERE id_usuario = $1 AND levantado_en IS NULL AND (hasta IS NULL OR hasta > now())
+       AND (id_capitulo IS NULL OR id_capitulo IS NOT DISTINCT FROM $2::bigint)
+     ORDER BY hasta DESC NULLS FIRST LIMIT 1`, [idUsuario, idCapitulo ?? null]);
+  return r.rows[0] || null;
+}
+const textoBloqueo = (b) =>
+  `Su permiso para publicar anuncios está suspendido ${b.hasta ? 'hasta el ' + b.hasta_txt : 'por tiempo indefinido'}. Motivo: ${b.motivo}`;
+
+/**
+ * Crea el bloqueo, desactiva los anuncios vigentes del usuario en ese alcance y
+ * le avisa (campana + push). Devuelve la fila creada (con hasta_txt).
+ */
+async function crearBloqueo({ idUsuario, idCapitulo, motivo, dias, automatico = false, creadoPor = null }) {
+  const r = await query(
+    `INSERT INTO public.anuncio_bloqueos (id_usuario, id_capitulo, motivo, hasta, automatico, creado_por)
+     VALUES ($1, $2, $3, CASE WHEN $4::int IS NULL THEN NULL ELSE now() + make_interval(days => $4::int) END, $5, $6)
+     RETURNING id, hasta, to_char(hasta AT TIME ZONE 'America/Panama', 'DD/MM/YYYY HH24:MI') AS hasta_txt`,
+    [idUsuario, idCapitulo ?? null, motivo, dias ?? null, automatico, creadoPor]);
+  const b = { ...r.rows[0], motivo };
+  const des = await query(
+    `UPDATE public.anuncios SET desactivado_en = now(), desactivado_por = $3
+     WHERE creado_por = $1 AND desactivado_en IS NULL AND fin > now() AND ($2::bigint IS NULL OR id_capitulo = $2::bigint)
+     RETURNING id_capitulo`, [idUsuario, idCapitulo ?? null, creadoPor]);
+  const capitulos = [...new Set(des.rows.map(x => x.id_capitulo))];
+  enSegundoPlano(async () => {
+    for (const c of capitulos) await avisarAnuncios(c);
+    await crearNotificaciones([{
+      idUsuario, tipo: 'anuncio', titulo: '🚫 No puede publicar anuncios',
+      mensaje: `${b.hasta ? 'Hasta el ' + b.hasta_txt : 'Por tiempo indefinido'}. Motivo: ${motivo}`, enlace: '/dashboard/anuncios',
+    }]);
+  });
+  return { ...b, desactivados: des.rowCount };
+}
+
+/**
+ * Tras un rechazo: si el usuario ya acumula AUTO_RECHAZOS en AUTO_VENTANA_DIAS
+ * (contando desde su último bloqueo), se le bloquea AUTO_DIAS días y se avisa a
+ * la administración y tesorería del capítulo. Devuelve el texto para el usuario o null.
+ */
+async function bloqueoPorReincidencia(req) {
+  if (rangoSesion(req) >= 3) return null;
+  const idCapitulo = req.userCapituloId ?? null;
+  if (await bloqueoActivo(req.userId, idCapitulo)) return null;
+  const n = await query(
+    `SELECT COUNT(*)::int AS n FROM public.moderacion_registros m
+     WHERE m.id_usuario = $1 AND m.resultado = 'rechazado' AND m.id_capitulo IS NOT DISTINCT FROM $2::bigint
+       AND m.creado_en > GREATEST(now() - make_interval(days => $3::int),
+             COALESCE((SELECT MAX(b.creado_en) FROM public.anuncio_bloqueos b WHERE b.id_usuario = $1), '-infinity'::timestamptz))`,
+    [req.userId, idCapitulo, AUTO_VENTANA_DIAS]);
+  if (n.rows[0].n < AUTO_RECHAZOS) return null;
+  const motivo = `Bloqueo automático: ${AUTO_RECHAZOS} anuncios rechazados por lenguaje ofensivo en ${AUTO_VENTANA_DIAS} días.`;
+  await crearBloqueo({ idUsuario: req.userId, idCapitulo, motivo, dias: AUTO_DIAS, automatico: true });
+  auditar(req, 'ANUNCIO_BLOQUEO', `Bloqueo automático de ${AUTO_DIAS} días (capítulo #${idCapitulo ?? '—'})`);
+  enSegundoPlano(async () => {
+    const u = await query('SELECT TRIM(CONCAT(nombre, \' \', COALESCE(apellidos, \'\'))) AS nombre FROM public.usuarios WHERE "idUsuario" = $1', [req.userId]);
+    const mods = await usuariosDelCapitulo(idCapitulo, { roles: ['adm', 'admin', 'tes'], excluir: [req.userId] });
+    await crearNotificaciones(mods.map(id => ({
+      idUsuario: id, tipo: 'anuncio', titulo: '🛡️ Usuario bloqueado en anuncios',
+      mensaje: `${u.rows[0]?.nombre || 'Un usuario'} quedó sin poder anunciar ${AUTO_DIAS} días: ${AUTO_RECHAZOS} anuncios rechazados por lenguaje ofensivo.`,
+      enlace: '/dashboard/anuncios',
+    })));
+  });
+  return `Por reincidir, su permiso para publicar anuncios quedó suspendido ${AUTO_DIAS} días.`;
+}
 
 async function puede(req, permiso) {
   if (resolverScope(req).esGlobal) return true;
@@ -81,11 +174,14 @@ export const getAnuncios = async (req, res, next) => {
        LIMIT 300`,
       moderador ? [req.userId, req.userCapituloId ?? null] : [req.userId]
     );
+    const bloqueo = await bloqueoActivo(req.userId, req.userCapituloId);
     return res.status(200).json({
       anuncios: r.rows,
       moderador,
       yo: Number(req.userId),
-      puedeCrear: await puede(req, 'crear'),
+      // Bloqueado: no ve el formulario (la app tampoco muestra «Anunciar»)
+      puedeCrear: !bloqueo && await puede(req, 'crear'),
+      bloqueo: bloqueo ? { mensaje: textoBloqueo(bloqueo), hasta: bloqueo.hasta_txt || null, automatico: bloqueo.automatico } : null,
       maxActivos: MAX_ACTIVOS_POR_USUARIO
     });
   } catch (error) { next(error); }
@@ -103,7 +199,7 @@ function validarContenido(b) {
 
 /** Guarda una línea del registro de moderación (rechazado o publicado sin revisión de la IA). */
 function registrarModeracion(req, { accion, resultado, fuente = null, motivo = null, texto, idAnuncio = null }) {
-  query(
+  return query(
     `INSERT INTO public.moderacion_registros (accion, resultado, fuente, motivo, texto, id_usuario, id_capitulo, id_anuncio)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [accion, resultado, fuente, motivo, texto, req.userId, req.userCapituloId ?? null, idAnuncio]
@@ -119,8 +215,9 @@ async function revisarModeracion(req, mensaje, accion, idAnuncio = null) {
   const m = await moderarTexto(mensaje);
   if (!m.permitido) {
     auditar(req, 'ANUNCIO_RECHAZADO', `${accion === 'crear' ? 'Anuncio nuevo' : 'Edición del anuncio #' + idAnuncio} rechazado por ${m.fuente === 'lista' ? 'la lista de palabras' : 'la IA'} (${m.motivo}): ${mensaje.slice(0, 80)}`);
-    registrarModeracion(req, { accion, resultado: 'rechazado', fuente: m.fuente, motivo: m.motivo, texto: mensaje, idAnuncio });
-    return { rechazo: MENSAJE_RECHAZO, sinIA: false };
+    await registrarModeracion(req, { accion, resultado: 'rechazado', fuente: m.fuente, motivo: m.motivo, texto: mensaje, idAnuncio });
+    const auto = await bloqueoPorReincidencia(req).catch(e => { console.error('[moderacion] Bloqueo automático:', e.message); return null; });
+    return { rechazo: auto ? `${MENSAJE_RECHAZO} ${auto}` : MENSAJE_RECHAZO, sinIA: false };
   }
   return { rechazo: null, sinIA: iaConfigurada() && !m.iaRevisada };
 }
@@ -131,11 +228,11 @@ async function revisarModeracion(req, mensaje, accion, idAnuncio = null) {
  */
 export const getModeracion = async (req, res, next) => {
   try {
-    if (!esModerador(req)) return res.status(403).json({ message: 'Solo la administración del capítulo y el superadmin ven el registro de moderación.' });
+    if (!esModerador(req)) return res.status(403).json({ message: 'Solo la administración, la tesorería del capítulo y el superadmin ven el registro de moderación.' });
     await query("DELETE FROM public.moderacion_registros WHERE creado_en < now() - interval '90 days'");
     const global = resolverScope(req).esGlobal;
     const r = await query(
-      `SELECT m.id, m.accion, m.resultado, m.fuente, m.motivo, m.texto, m.id_anuncio,
+      `SELECT m.id, m.accion, m.resultado, m.fuente, m.motivo, m.texto, m.id_anuncio, m.id_usuario::int AS id_usuario, m.id_capitulo::int AS id_capitulo,
               to_char(m.creado_en AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS fecha,
               TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS usuario, c.nombre_capitulo AS capitulo
        FROM public.moderacion_registros m
@@ -201,6 +298,8 @@ function textoDuracion(min) {
 export const crearAnuncio = async (req, res, next) => {
   try {
     if (!(await puede(req, 'crear'))) return res.status(403).json({ message: 'Su rol no tiene permiso para crear anuncios.' });
+    const bloqueo = await bloqueoActivo(req.userId, req.userCapituloId);
+    if (bloqueo) return res.status(403).json({ message: textoBloqueo(bloqueo), codigo: 'bloqueado' });
     const b = req.body || {};
     const v = validarContenido(b);
     if (v.error) return res.status(400).json({ message: v.error });
@@ -265,6 +364,8 @@ export const editarAnuncio = async (req, res, next) => {
     if (!a) return res.status(404).json({ message: 'El anuncio no existe.' });
     if (Number(a.creado_por) !== Number(req.userId)) return res.status(403).json({ message: 'Solo quien creó el anuncio puede editarlo.' });
     if (a.desactivado_en || a.vencido) return res.status(409).json({ message: 'El anuncio ya no está vigente; no se puede editar.' });
+    const bloqueo = await bloqueoActivo(req.userId, a.id_capitulo);
+    if (bloqueo) return res.status(403).json({ message: textoBloqueo(bloqueo), codigo: 'bloqueado' });
     const v = validarContenido(req.body || {});
     if (v.error) return res.status(400).json({ message: v.error });
     const mod = await revisarModeracion(req, v.mensaje, 'editar', id);
@@ -287,11 +388,117 @@ export const desactivarAnuncio = async (req, res, next) => {
     const { esGlobal } = resolverScope(req);
     const esCreador = Number(a.creado_por) === Number(req.userId);
     const moderaCapitulo = esModerador(req) && (esGlobal || String(a.id_capitulo ?? '') === String(req.userCapituloId ?? ''));
-    if (!esCreador && !moderaCapitulo) return res.status(403).json({ message: 'Solo quien creó el anuncio o la administración del capítulo pueden desactivarlo.' });
+    if (!esCreador && !moderaCapitulo) return res.status(403).json({ message: 'Solo quien creó el anuncio, la administración o la tesorería del capítulo pueden desactivarlo.' });
     if (a.desactivado_en) return res.status(200).json({ message: 'El anuncio ya estaba desactivado.' });
     await query('UPDATE public.anuncios SET desactivado_en = now(), desactivado_por = $2 WHERE id = $1', [id, req.userId]);
     enSegundoPlano(() => avisarAnuncios(a.id_capitulo));
     auditar(req, 'ANUNCIO_DESACTIVADO', `Anuncio #${id}${esCreador ? '' : ' (moderación)'}`);
     return res.status(200).json({ message: 'Anuncio desactivado.' });
+  } catch (error) { next(error); }
+};
+
+// ---------------------------------------------------------------------------
+// Bloqueos para publicar anuncios (administración, tesorería y superadmin)
+// ---------------------------------------------------------------------------
+
+/** GET /api/anuncios/bloqueos — vigentes y de los últimos 90 días. Capítulo propio; superadmin, todos. */
+export const getBloqueos = async (req, res, next) => {
+  try {
+    if (!esModerador(req)) return res.status(403).json({ message: 'Solo la administración, la tesorería del capítulo y el superadmin ven los bloqueos.' });
+    const global = resolverScope(req).esGlobal;
+    const cap = req.userCapituloId ?? null;
+    const alcance = global ? 'TRUE' : `(b.id_capitulo IS NOT DISTINCT FROM $1::bigint OR (b.id_capitulo IS NULL AND EXISTS (
+        SELECT 1 FROM public.usuario_rol ur WHERE ur.id_usuario = b.id_usuario AND ur.id_capitulo = $1::bigint AND ur.activo = true)))`;
+    const r = await query(
+      `SELECT b.id, b.id_usuario::int AS id_usuario, b.id_capitulo::int AS id_capitulo, b.motivo, b.automatico,
+              to_char(b.creado_en AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS desde,
+              to_char(b.hasta AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS hasta,
+              to_char(b.levantado_en AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS levantado,
+              CASE WHEN b.levantado_en IS NOT NULL THEN 'levantado' WHEN b.hasta IS NOT NULL AND b.hasta <= now() THEN 'vencido' ELSE 'vigente' END AS estado,
+              TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS usuario,
+              TRIM(CONCAT(cb.nombre, ' ', COALESCE(cb.apellidos, ''))) AS bloqueado_por,
+              TRIM(CONCAT(lv.nombre, ' ', COALESCE(lv.apellidos, ''))) AS levantado_por,
+              c.nombre_capitulo AS capitulo
+       FROM public.anuncio_bloqueos b
+       LEFT JOIN public.usuarios u ON u."idUsuario" = b.id_usuario
+       LEFT JOIN public.usuarios cb ON cb."idUsuario" = b.creado_por
+       LEFT JOIN public.usuarios lv ON lv."idUsuario" = b.levantado_por
+       LEFT JOIN public.capitulo c ON c.id_capitulo = b.id_capitulo
+       WHERE ((b.levantado_en IS NULL AND (b.hasta IS NULL OR b.hasta > now())) OR b.creado_en > now() - interval '90 days')
+         AND ${alcance}
+       ORDER BY (b.levantado_en IS NULL AND (b.hasta IS NULL OR b.hasta > now())) DESC, b.creado_en DESC
+       LIMIT 300`,
+      global ? [] : [cap]
+    );
+    return res.status(200).json(r.rows.map(b => ({
+      ...b,
+      puede_levantar: b.estado === 'vigente' && (global || (b.id_capitulo != null && Number(b.id_capitulo) === Number(cap)))
+    })));
+  } catch (error) { next(error); }
+};
+
+/**
+ * POST /api/anuncios/bloqueos { id_usuario, duracion: '7' | '30' | 'indefinido', motivo, id_capitulo?, todos? }
+ * Administración y tesorería: en su capítulo. Superadmin: en un capítulo o en todos (todos: true).
+ * Solo se bloquea a quien tiene menor rango (superadmin > administración > tesorería > resto).
+ */
+export const crearBloqueoAnuncios = async (req, res, next) => {
+  try {
+    if (!esModerador(req)) return res.status(403).json({ message: 'Solo la administración, la tesorería del capítulo y el superadmin pueden bloquear.' });
+    const b = req.body || {};
+    const idUsuario = Number(b.id_usuario);
+    if (!Number.isInteger(idUsuario) || idUsuario <= 0) return res.status(400).json({ message: 'Usuario no válido.' });
+    if (idUsuario === Number(req.userId)) return res.status(400).json({ message: 'No puede bloquearse a sí mismo.' });
+    if (!Object.prototype.hasOwnProperty.call(DURACIONES_BLOQUEO, String(b.duracion))) return res.status(400).json({ message: 'Elija la duración: 7 días, 30 días o indefinido.' });
+    const motivo = String(b.motivo || '').replace(/\s+/g, ' ').trim();
+    if (motivo.length < 5 || motivo.length > 300) return res.status(400).json({ message: 'Escriba el motivo (de 5 a 300 caracteres).' });
+
+    const global = resolverScope(req).esGlobal;
+    const idCapitulo = global ? (b.todos ? null : (Number(b.id_capitulo) || req.userCapituloId || null)) : (req.userCapituloId ?? null);
+    if (!global && idCapitulo == null) return res.status(400).json({ message: 'Su sesión no tiene capítulo.' });
+    if (idCapitulo != null) {
+      const miembro = await query(
+        `SELECT 1 FROM public.usuario_rol WHERE id_usuario = $1 AND id_capitulo = $2 AND activo = true
+         UNION ALL SELECT 1 FROM public.anuncios WHERE creado_por = $1 AND id_capitulo = $2
+         UNION ALL SELECT 1 FROM public.moderacion_registros WHERE id_usuario = $1 AND id_capitulo = $2
+         LIMIT 1`, [idUsuario, idCapitulo]);
+      if (!miembro.rowCount) return res.status(404).json({ message: 'Ese usuario no pertenece al capítulo.' });
+    }
+    if (rangoSesion(req) <= await rangoUsuario(idUsuario, idCapitulo)) {
+      return res.status(403).json({ message: 'No puede bloquear a alguien con un rol igual o superior al suyo.' });
+    }
+    const previo = await bloqueoActivo(idUsuario, idCapitulo);
+    if (previo) return res.status(409).json({ message: `Ese usuario ya está bloqueado ${previo.hasta ? 'hasta el ' + previo.hasta_txt : 'por tiempo indefinido'}. Levante ese bloqueo para poner otro.` });
+
+    const dias = DURACIONES_BLOQUEO[String(b.duracion)];
+    const nuevo = await crearBloqueo({ idUsuario, idCapitulo, motivo, dias, creadoPor: req.userId });
+    auditar(req, 'ANUNCIO_BLOQUEO', `Usuario #${idUsuario} sin anunciar ${dias ? dias + ' días' : 'indefinidamente'} en ${idCapitulo == null ? 'todos los capítulos' : 'capítulo #' + idCapitulo}: ${motivo}`);
+    return res.status(201).json({
+      message: `Usuario bloqueado ${nuevo.hasta ? 'hasta el ' + nuevo.hasta_txt : 'por tiempo indefinido'}.${nuevo.desactivados ? ` Se desactivaron ${nuevo.desactivados} anuncio(s) suyos.` : ''}`,
+      id: nuevo.id
+    });
+  } catch (error) { next(error); }
+};
+
+/** POST /api/anuncios/bloqueos/:id/levantar — quien modera ese capítulo; los de todos los capítulos, solo el superadmin. */
+export const levantarBloqueoAnuncios = async (req, res, next) => {
+  try {
+    if (!esModerador(req)) return res.status(403).json({ message: 'Solo la administración, la tesorería del capítulo y el superadmin pueden levantar bloqueos.' });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Bloqueo no válido.' });
+    const b = (await query('SELECT id, id_usuario, id_capitulo, levantado_en FROM public.anuncio_bloqueos WHERE id = $1', [id])).rows[0];
+    if (!b) return res.status(404).json({ message: 'El bloqueo no existe.' });
+    const global = resolverScope(req).esGlobal;
+    if (!global && (b.id_capitulo == null || Number(b.id_capitulo) !== Number(req.userCapituloId))) {
+      return res.status(403).json({ message: b.id_capitulo == null ? 'Ese bloqueo es de todos los capítulos: solo el superadmin lo levanta.' : 'Ese bloqueo es de otro capítulo.' });
+    }
+    if (b.levantado_en) return res.status(200).json({ message: 'El bloqueo ya estaba levantado.' });
+    await query('UPDATE public.anuncio_bloqueos SET levantado_en = now(), levantado_por = $2 WHERE id = $1', [id, req.userId]);
+    enSegundoPlano(() => crearNotificaciones([{
+      idUsuario: Number(b.id_usuario), tipo: 'anuncio', titulo: '✅ Ya puede publicar anuncios',
+      mensaje: 'Se levantó el bloqueo: puede volver a publicar en la cinta. Recuerde usar un lenguaje respetuoso.', enlace: '/dashboard/anuncios',
+    }]));
+    auditar(req, 'ANUNCIO_BLOQUEO_LEVANTADO', `Bloqueo #${id} del usuario #${b.id_usuario}`);
+    return res.status(200).json({ message: 'Bloqueo levantado: el usuario ya puede publicar.' });
   } catch (error) { next(error); }
 };

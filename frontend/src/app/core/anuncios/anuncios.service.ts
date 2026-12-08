@@ -18,6 +18,13 @@ export interface Anuncio {
 export interface RegistroModeracion {
   id: number; accion: 'crear' | 'editar'; resultado: 'rechazado' | 'sin_ia'; fuente: 'lista' | 'ia' | null; motivo: string | null;
   texto: string; id_anuncio: number | null; fecha: string; usuario: string; capitulo: string | null;
+  id_usuario: number | null; id_capitulo: number | null;
+}
+/** Bloqueo de un usuario para publicar anuncios. */
+export interface BloqueoAnuncios {
+  id: number; id_usuario: number; id_capitulo: number | null; motivo: string; automatico: boolean;
+  desde: string; hasta: string | null; levantado: string | null; estado: 'vigente' | 'vencido' | 'levantado';
+  usuario: string; bloqueado_por: string; levantado_por: string; capitulo: string | null; puede_levantar: boolean;
 }
 /** Resultado del banco de pruebas de la IA (solo superadmin). */
 export interface PruebaModeracion {
@@ -97,9 +104,21 @@ export class AnunciosService {
     const espera = Math.min(...fines) - Date.now() + 2000;
     if (espera < 5 * 60000) this.alVencer = setTimeout(() => this.cargarActivos(), espera);
   }
-  lista(): Promise<{ anuncios: Anuncio[]; moderador: boolean; yo: number; puedeCrear: boolean; maxActivos: number }> { return this.pedir(''); }
+  lista(): Promise<{ anuncios: Anuncio[]; moderador: boolean; yo: number; puedeCrear: boolean; maxActivos: number; bloqueo: { mensaje: string; hasta: string | null; automatico: boolean } | null }> { return this.pedir(''); }
 
   moderacion(): Promise<{ registros: RegistroModeracion[]; global: boolean; iaConfigurada: boolean }> { return this.pedir('/moderacion'); }
+
+  bloqueos(): Promise<BloqueoAnuncios[]> { return this.pedir('/bloqueos'); }
+  async bloquear(d: { id_usuario: number; duracion: '7' | '30' | 'indefinido'; motivo: string; id_capitulo?: number | null; todos?: boolean }): Promise<string> {
+    const r = await this.pedir<{ message: string }>('/bloqueos', { method: 'POST', body: JSON.stringify(d) });
+    this.cambio();
+    return r.message;
+  }
+  async levantarBloqueo(id: number): Promise<string> {
+    const r = await this.pedir<{ message: string }>(`/bloqueos/${id}/levantar`, { method: 'POST', body: '{}' });
+    this.cambio();
+    return r.message;
+  }
 
   probarIA(): Promise<PruebaModeracion> { return this.pedir('/moderacion/prueba', { method: 'POST', body: '{}' }); }
 

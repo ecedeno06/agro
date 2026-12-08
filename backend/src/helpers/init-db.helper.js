@@ -1216,6 +1216,22 @@ export const ensureModeracion = async () => {
         creado_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS moderacion_registros_cap_idx ON public.moderacion_registros (id_capitulo, creado_en DESC)');
+    await query('CREATE INDEX IF NOT EXISTS moderacion_registros_usr_idx ON public.moderacion_registros (id_usuario, creado_en DESC)');
+    // Bloqueos para publicar anuncios (lenguaje ofensivo). id_capitulo NULL = todos los capítulos; hasta NULL = indefinido.
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.anuncio_bloqueos (
+        id bigserial PRIMARY KEY,
+        id_usuario bigint NOT NULL,
+        id_capitulo bigint,
+        motivo varchar(300) NOT NULL,
+        hasta timestamptz,
+        automatico boolean NOT NULL DEFAULT false,
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        levantado_por bigint,
+        levantado_en timestamptz
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS anuncio_bloqueos_usr_idx ON public.anuncio_bloqueos (id_usuario) WHERE levantado_en IS NULL');
     await query("DELETE FROM public.moderacion_registros WHERE creado_en < now() - interval '90 days'");
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar el registro de moderación:', error.message);

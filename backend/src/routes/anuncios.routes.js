@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getActivos, getAnuncios, getModeracion, probarModeracion, crearAnuncio, editarAnuncio, desactivarAnuncio } from '../controllers/anuncios.controller.js';
+import { getActivos, getAnuncios, getModeracion, probarModeracion, crearAnuncio, editarAnuncio, desactivarAnuncio, getBloqueos, crearBloqueoAnuncios, levantarBloqueoAnuncios } from '../controllers/anuncios.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -12,6 +12,10 @@ router.get('/', getAnuncios);
 // Registro de moderación: administración del capítulo y superadmin
 router.get('/moderacion', getModeracion);
 router.post('/moderacion/prueba', probarModeracion);
+// Bloqueos para publicar (administración, tesorería y superadmin)
+router.get('/bloqueos', getBloqueos);
+router.post('/bloqueos', crearBloqueoAnuncios);
+router.post('/bloqueos/:id/levantar', levantarBloqueoAnuncios);
 router.post('/', crearAnuncio);
 router.put('/:id', editarAnuncio);
 router.post('/:id/desactivar', desactivarAnuncio);
