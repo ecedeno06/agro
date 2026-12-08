@@ -430,6 +430,10 @@ export const ensureTablasCuotas = async () => {
       )`);
     await query('CREATE INDEX IF NOT EXISTS cuota_pagos_usuario_idx ON public.cuota_pagos (id_usuario, id_capitulo, estado)');
     await query('CREATE INDEX IF NOT EXISTS cuota_pagos_estado_idx ON public.cuota_pagos (id_capitulo, estado)');
+    // Monto que reportó el asociado cuando el tesorero lo corrige al aprobar (null = sin corrección)
+    await query('ALTER TABLE public.cuota_pagos ADD COLUMN IF NOT EXISTS monto_reportado numeric(12,2)');
+    // Años futuros que ve el asociado en sus cuotas (0 = solo el año en curso)
+    await query('ALTER TABLE public.cuota_config ADD COLUMN IF NOT EXISTS anios_visibles smallint NOT NULL DEFAULT 1');
 
     // Migración única de los pagos del esquema anterior (un registro por mes)
     const legacy = await query(`SELECT to_regclass('public.cuotas_asociados') AS t`);
@@ -548,8 +552,6 @@ export const ensureReciboPagos = async () => {
   try {
     await query('ALTER TABLE public.cuota_pagos ADD COLUMN IF NOT EXISTS recibo TEXT');
     await query('ALTER TABLE public.cuota_pagos ADD COLUMN IF NOT EXISTS recibo_generado_en TIMESTAMPTZ');
-    // Monto que reportó el asociado cuando el tesorero lo corrige al aprobar (null = sin corrección)
-    await query('ALTER TABLE public.cuota_pagos ADD COLUMN IF NOT EXISTS monto_reportado numeric(12,2)');
   } catch (error) {
     console.error('[DB Init] ❌ No se pudo agregar el recibo a cuota_pagos:', error.message);
   }

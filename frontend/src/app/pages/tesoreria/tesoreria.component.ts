@@ -35,6 +35,8 @@ interface ConfigCuota {
   mora_tipo: 'ninguno' | 'fijo' | 'porcentaje';
   mora_valor: number;
   dias_gracia: number;
+  /** Años futuros que ve el asociado (0 = solo el año en curso). */
+  anios_visibles?: number;
   creado_en: string;
 }
 type Pestana = 'verificar' | 'asociados' | 'config';
@@ -149,6 +151,7 @@ export class TesoreriaComponent implements OnInit {
   cfMoraTipo = signal<'ninguno' | 'fijo' | 'porcentaje'>('ninguno');
   cfMoraValor = signal<number | null>(null);
   cfGracia = signal(5);
+  cfAnios = signal(1);
   guardandoCfg = signal(false);
   configVigente = computed(() => {
     const mes = new Date().toISOString().slice(0, 7);
@@ -509,6 +512,7 @@ export class TesoreriaComponent implements OnInit {
         this.cfMoraTipo.set(v.mora_tipo);
         this.cfMoraValor.set(v.mora_valor || null);
         this.cfGracia.set(v.dias_gracia);
+        this.cfAnios.set(v.anios_visibles ?? 1);
       }
     } catch (e: any) {
       this.error.set(e.message);
@@ -542,7 +546,8 @@ export class TesoreriaComponent implements OnInit {
           dia_vencimiento: Number(this.cfDia()),
           mora_tipo: this.cfMoraTipo(),
           mora_valor: Number(this.cfMoraValor() || 0),
-          dias_gracia: Number(this.cfGracia() || 0)
+          dias_gracia: Number(this.cfGracia() || 0),
+          anios_visibles: Number(this.cfAnios())
         })
       });
       this.exito.set('Configuración de cuota guardada.');

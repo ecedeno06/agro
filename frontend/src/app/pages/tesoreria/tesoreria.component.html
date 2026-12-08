@@ -196,7 +196,18 @@
         <label class="mc-field" *ngIf="cfMoraTipo() !== 'ninguno'"><span>Días de gracia</span>
           <input type="number" min="0" max="90" step="1" [ngModel]="cfGracia()" (ngModelChange)="cfGracia.set($event)" [disabled]="guardandoCfg()" />
         </label>
+        <label class="mc-field"><span>Años futuros que ve el asociado</span>
+          <select [ngModel]="cfAnios()" (ngModelChange)="cfAnios.set(+$event)" [disabled]="guardandoCfg()">
+            <option [ngValue]="0">Solo el año en curso</option>
+            <option [ngValue]="1">1 año más</option>
+            <option [ngValue]="2">2 años más</option>
+            <option [ngValue]="3">3 años más</option>
+            <option [ngValue]="4">4 años más</option>
+            <option [ngValue]="5">5 años más</option>
+          </select>
+        </label>
       </div>
+      <p class="mc-muted">«Años futuros» define hasta qué diciembre ve el asociado sus meses en «Mis Cuotas». Si paga más, los meses extra aparecen igual.</p>
       <p class="mc-muted">La mora se cobra una vez por cada mes que, pasado el vencimiento y los días de gracia, no tenga la cuota completa pagada.</p>
       <div class="mc-acciones">
         <button type="button" class="ui-btn-brand" (click)="guardarConfig()" [disabled]="guardandoCfg() || !cfMonto()">{{ guardandoCfg() ? 'Guardando...' : 'Guardar configuración' }}</button>
@@ -208,15 +219,16 @@
       <div class="ui-table-wrap">
         <table class="ui-table">
           <thead>
-            <tr><th>Desde</th><th>Monto</th><th>Vence</th><th>Mora</th><th>Estado</th><th class="col-actions">Acciones</th></tr>
+            <tr><th>Desde</th><th>Monto</th><th>Vence</th><th>Mora</th><th>Años visibles</th><th>Estado</th><th class="col-actions">Acciones</th></tr>
           </thead>
           <tbody>
-            <tr *ngIf="configs().length === 0"><td colspan="6" class="empty">Sin configuración.</td></tr>
+            <tr *ngIf="configs().length === 0"><td colspan="7" class="empty">Sin configuración.</td></tr>
             <tr *ngFor="let c of configs().slice().reverse()">
               <td class="cell-num">{{ c.vigente_desde.slice(0, 7) }}</td>
               <td class="cell-num cell-strong">{{ c.monto_mensual | number:'1.2-2' }}</td>
               <td>Día {{ c.dia_vencimiento }}</td>
               <td>{{ textoMora(c) }}</td>
+              <td>{{ (c.anios_visibles ?? 1) === 0 ? 'Año en curso' : '+' + (c.anios_visibles ?? 1) + ' año(s)' }}</td>
               <td>
                 <span class="ui-badge b-emerald" *ngIf="configVigente()?.id === c.id"><span class="dot"></span>Vigente</span>
                 <span class="ui-badge b-sky" *ngIf="c.vigente_desde.slice(0, 7) > hoy.slice(0, 7)"><span class="dot"></span>Programada</span>

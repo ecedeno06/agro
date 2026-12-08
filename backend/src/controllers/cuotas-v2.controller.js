@@ -91,7 +91,7 @@ async function inicioAsociado(idUsuario, idCapitulo) {
 async function configsCapitulo(idCapitulo) {
   const r = await query(
     `SELECT id, to_char(vigente_desde, 'YYYY-MM-DD') AS vigente_desde, monto_mensual::float AS monto_mensual,
-            dia_vencimiento, mora_tipo, mora_valor::float AS mora_valor, dias_gracia,
+            dia_vencimiento, mora_tipo, mora_valor::float AS mora_valor, dias_gracia, anios_visibles,
             to_char(creado_en, 'YYYY-MM-DD') AS creado_en
      FROM public.cuota_config WHERE id_capitulo = $1 ORDER BY vigente_desde`,
     [idCapitulo]
@@ -697,17 +697,19 @@ export const guardarConfig = async (req, res, next) => {
     }
     const gracia = Number(b.dias_gracia ?? 0);
     if (!Number.isInteger(gracia) || gracia < 0 || gracia > 90) return res.status(400).json({ message: 'Los días de gracia deben estar entre 0 y 90.' });
+    const anios = Number(b.anios_visibles ?? 1);
+    if (!Number.isInteger(anios) || anios < 0 || anios > 5) return res.status(400).json({ message: 'Los años que ve el asociado deben estar entre 0 y 5.' });
 
     await query(
-      `INSERT INTO public.cuota_config (id_capitulo, vigente_desde, monto_mensual, dia_vencimiento, mora_tipo, mora_valor, dias_gracia, creado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO public.cuota_config (id_capitulo, vigente_desde, monto_mensual, dia_vencimiento, mora_tipo, mora_valor, dias_gracia, creado_por, anios_visibles)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (id_capitulo, vigente_desde) DO UPDATE SET
          monto_mensual = EXCLUDED.monto_mensual, dia_vencimiento = EXCLUDED.dia_vencimiento,
-         mora_tipo = EXCLUDED.mora_tipo, mora_valor = EXCLUDED.mora_valor, dias_gracia = EXCLUDED.dias_gracia,
+         mora_tipo = EXCLUDED.mora_tipo, mora_valor = EXCLUDED.mora_valor, dias_gracia = EXCLUDED.dias_gracia, anios_visibles = EXCLUDED.anios_visibles,
          creado_por = EXCLUDED.creado_por, creado_en = now()`,
-      [idCapitulo, `${mes}-01`, r2(monto), dia, moraTipo, r2(moraValor), gracia, req.userId]
+      [idCapitulo, `${mes}-01`, r2(monto), dia, moraTipo, r2(moraValor), gracia, req.userId, anios]
     );
-    auditar(req, 'CUOTA_CONFIG', `Capítulo #${idCapitulo}: cuota ${r2(monto)} desde ${mes}, vence día ${dia}, mora ${moraTipo} ${moraValor}, gracia ${gracia}`);
+    auditar(req, 'CUOTA_CONFIG', `Capítulo #${idCapitulo}: cuota ${r2(monto)} desde ${mes}, vence día ${dia}, mora ${moraTipo} ${moraValor}, gracia ${gracia}, ve ${anios} año(s) futuros`);
     return res.status(200).json({ message: 'Configuración de cuota guardada.', config: await configsCapitulo(idCapitulo) });
   } catch (error) {
     next(error);

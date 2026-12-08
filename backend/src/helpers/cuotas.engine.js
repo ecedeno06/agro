@@ -10,7 +10,7 @@
  *    cubrirse la cuota completa, se le suma un cargo por mora (fijo o %).
  *  - Los pagos APROBADOS se aplican en orden cronológico al mes más antiguo con
  *    saldo (primero su mora y cuota). Lo que sobra cubre meses futuros
- *    (adelanto). Se muestran al menos HORIZONTE_MESES; si un pago grande cubre
+ *    (adelanto). Se muestran los meses hasta diciembre del año en curso más los años futuros de la configuración (anios_visibles); si un pago grande cubre
  *    más, el horizonte se amplía hasta donde alcance (tope HORIZONTE_MAX_MESES)
  *    y solo lo que exceda ese tope queda como saldo a favor.
  *
@@ -18,7 +18,25 @@
  * guardadas que puedan desincronizarse.
  */
 
-export const HORIZONTE_MESES = 12;
+/** Años futuros que ve el asociado (cuota_config.anios_visibles): 0 = solo el año en curso. */
+export const ANIOS_VISIBLES_DEFECTO = 1;
+export const ANIOS_VISIBLES_MAX = 5;
+
+/**
+ * Meses a mostrar después del mes actual: hasta diciembre del año en curso más
+ * los años futuros que definió tesorería en la configuración vigente.
+ */
+function horizonteInicial({ configs, hoy = hoyIso() }) {
+  const [hy, hm] = String(hoy).split('-').map(Number);
+  const vigente = [...(configs || [])]
+    .map(c => ({ ...c, desde: isoFecha(c.vigente_desde) }))
+    .filter(c => c.desde <= hoy)
+    .sort((a, b) => a.desde.localeCompare(b.desde))
+    .pop() || (configs || [])[0];
+  const n = Number(vigente?.anios_visibles);
+  const anios = Number.isInteger(n) && n >= 0 ? Math.min(n, ANIOS_VISIBLES_MAX) : ANIOS_VISIBLES_DEFECTO;
+  return anios * 12 + (12 - hm);
+}
 /** Tope del adelanto visible: 50 años. */
 export const HORIZONTE_MAX_MESES = 600;
 
@@ -73,7 +91,7 @@ function calcularMora(config, cuota) {
  * @param {object} [p.simulado]    Pago hipotético {monto, fecha_pago} para la vista previa
  */
 export function calcularEstadoCuenta(args) {
-  let horizonte = HORIZONTE_MESES;
+  let horizonte = horizonteInicial(args);
   let r = calcularConHorizonte(args, horizonte);
   // Pago adelantado mayor que el horizonte: se amplía hasta cubrirlo.
   while (!r.sin_cuota && r.resumen.saldo_favor > 0 && horizonte < HORIZONTE_MAX_MESES) {
