@@ -459,14 +459,15 @@ async function cambiarEstadoPago(req, res, { desde, hacia, evento, exigirMotivo,
   }
 
   const u = await query(
-    `UPDATE public.cuota_pagos SET estado = $2, revisado_por = $3, revisado_en = now(),
-            motivo_rechazo = CASE WHEN $4 = '' THEN motivo_rechazo ELSE $4 END,
+    // Tipos explícitos en cada parámetro: PostgreSQL no admite deducir dos tipos distintos para el mismo $n.
+    `UPDATE public.cuota_pagos SET estado = $2::varchar, revisado_por = $3::bigint, revisado_en = now(),
+            motivo_rechazo = CASE WHEN $4::varchar = '' THEN motivo_rechazo ELSE $4::varchar END,
             monto_reportado = CASE WHEN $5::numeric IS NULL THEN monto_reportado ELSE COALESCE(monto_reportado, monto) END,
             monto = COALESCE($5::numeric, monto),
-            recibo = CASE WHEN $2 = 'aprobado' AND $5::numeric IS NULL THEN recibo ELSE NULL END,
-            recibo_generado_en = CASE WHEN $2 = 'aprobado' AND $5::numeric IS NULL THEN recibo_generado_en ELSE NULL END
-     WHERE id_pago = $1 AND estado = ANY($6::text[])`,
-    [id, hacia, req.userId, motivo, montoNuevo, desde]
+            recibo = CASE WHEN $7::boolean THEN recibo ELSE NULL END,
+            recibo_generado_en = CASE WHEN $7::boolean THEN recibo_generado_en ELSE NULL END
+     WHERE id_pago = $1::bigint AND estado::text = ANY($6::text[])`,
+    [id, hacia, req.userId, motivo, montoNuevo, desde, hacia === 'aprobado' && montoNuevo == null]
   );
   if (!u.rowCount) return res.status(409).json({ message: 'Otro usuario acaba de cambiar este pago. Recargue la lista.' });
   if (Number(p.id_usuario) !== Number(req.userId)) avisarAlAsociado(p.id_usuario, montoNuevo != null ? 'aprobado_corregido' : hacia);
