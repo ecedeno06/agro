@@ -110,7 +110,7 @@ export const GUIA: SeccionGuia[] = [
           'Entre con su mismo correo y contraseña (y el código de verificación si lo activó). Puede entrar con su huella.',
           'Acepte las notificaciones: le llegan los avisos de la campana aunque la app esté cerrada.',
           'En «Fincas», abra una finca: ve su foto, su estado, el mapa con los potreros y las reses que hay en cada potrero (propias o ajenas en alquiler).',
-          'Al crear o editar una finca, toque el mapa donde está (puede arrastrar el punto para corregirlo) o párese dentro de ella y toque «Usar GPS». La capa «Satélite» ayuda a ubicarla.',
+          'Al crear o editar una finca, toque el mapa donde está (puede arrastrar el punto para corregirlo) o párese dentro de ella y toque «Usar GPS». La capa «Satélite» ayuda a ubicarla. El botón de pantalla completa abre el mapa grande: marque o arrastre el punto ahí y toque «Listo».',
           'Si la finca es suya, toque un potrero para cambiar su estado o su foto, o «Editar y redibujar» (marque o arrastre los puntos tocando el mapa o caminando el lindero con «Mi posición»). Con «Nuevo potrero» dibuja uno nuevo.',
           'En «Reses» use los filtros (mías en mis fincas, mías en fincas ajenas, ajenas en mi terreno) y en la ficha de cada res tome su foto con la cámara.',
           'Toque un anuncio de la cinta de arriba para verlo completo y llamar o escribirle por WhatsApp a quien lo publicó.',
