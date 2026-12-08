@@ -81,16 +81,17 @@
             <th>#</th><th>Tipo</th><th>Finca</th><th>Asociado</th><th>Período</th><th>Reses</th><th class="ap-num">Total</th><th>Estado</th><th class="col-actions">Acciones</th>
           </tr>
           <tr class="ui-filter-row">
-            <th></th>
-            <th><select [ngModel]="fRol()" (ngModelChange)="fRol.set($event)" aria-label="Filtrar por tipo">
+            <th><input class="ui-col-filter ap-f-num" type="text" inputmode="numeric" placeholder="#" [ngModel]="fNumero()" (ngModelChange)="fNumero.set($event)" aria-label="Filtrar por número" /></th>
+            <th><select class="ui-col-filter" [ngModel]="fRol()" (ngModelChange)="fRol.set($event)" aria-label="Filtrar por tipo">
               <option value="">Todos</option><option value="cobro">Cobro</option><option value="pago">Pago</option></select></th>
-            <th><select [ngModel]="fFinca()" (ngModelChange)="fFinca.set($event)" aria-label="Filtrar por finca">
+            <th><select class="ui-col-filter" [ngModel]="fFinca()" (ngModelChange)="fFinca.set($event)" aria-label="Filtrar por finca">
               <option value="">Todas</option><option *ngFor="let f of fincasCobros()" [value]="f">{{ f }}</option></select></th>
-            <th><input type="text" placeholder="Nombre" [ngModel]="fPersona()" (ngModelChange)="fPersona.set($event)" aria-label="Filtrar por asociado" /></th>
-            <th></th><th></th><th></th>
-            <th><select [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)" aria-label="Filtrar por estado">
+            <th><input class="ui-col-filter" type="search" placeholder="Buscar nombre" [ngModel]="fPersona()" (ngModelChange)="fPersona.set($event)" aria-label="Filtrar por asociado" /></th>
+            <th><input class="ui-col-filter" type="search" placeholder="dd/mm/aaaa" [ngModel]="fPeriodo()" (ngModelChange)="fPeriodo.set($event)" aria-label="Filtrar por fecha del período" title="Escriba una fecha o parte de ella (ej. 12/2026)" /></th>
+            <th></th><th></th>
+            <th><select class="ui-col-filter" [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)" aria-label="Filtrar por estado">
               <option value="">Todos</option><option value="pendiente">Pendiente</option><option value="pagado">Pagado</option><option value="anulado">Anulado</option></select></th>
-            <th class="col-actions"><button type="button" class="ap-x" *ngIf="hayFiltros()" (click)="limpiarFiltros()" title="Limpiar filtros">✕</button></th>
+            <th class="col-actions"><button type="button" class="ap-x" *ngIf="hayFiltros()" (click)="limpiarFiltros()" title="Limpiar filtros" aria-label="Limpiar filtros">✕ Limpiar</button></th>
           </tr>
         </thead>
         <tbody>

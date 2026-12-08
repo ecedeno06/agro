@@ -65,19 +65,25 @@ export class AlquilerPastoComponent implements OnInit {
   fFinca = signal('');
   fPersona = signal('');
   fEstado = signal('');
+  fNumero = signal('');
+  fPeriodo = signal('');
 
   readonly tengoFincas = computed(() => this.fincas().length > 0);
 
   readonly cobrosFiltrados = computed(() => {
     const persona = this.fPersona().trim().toLowerCase();
+    const numero = this.fNumero().trim();
+    const periodo = this.fPeriodo().trim();
     return this.cobros().filter(c =>
+      (!numero || String(c.id_cobro).includes(numero)) &&
+      (!periodo || `${this.fecha(c.desde)} al ${this.fecha(c.hasta)}`.includes(periodo)) &&
       (!this.fRol() || c.rol === this.fRol()) &&
       (!this.fFinca() || c.nombre_finca === this.fFinca()) &&
       (!this.fEstado() || c.estado === this.fEstado()) &&
       (!persona || this.contraparte(c).toLowerCase().includes(persona)));
   });
   readonly fincasCobros = computed(() => [...new Set(this.cobros().map(c => c.nombre_finca))].sort());
-  readonly hayFiltros = computed(() => !!(this.fRol() || this.fFinca() || this.fPersona() || this.fEstado()));
+  readonly hayFiltros = computed(() => !!(this.fRol() || this.fFinca() || this.fPersona() || this.fEstado() || this.fNumero() || this.fPeriodo()));
 
   readonly kpis = computed(() => {
     const k = { porCobrar: 0, cobrado: 0, porPagar: 0, pagado: 0, pendienteGenerar: 0 };
@@ -230,7 +236,7 @@ export class AlquilerPastoComponent implements OnInit {
   }
   contraparte(c: Cobro): string { return c.rol === 'cobro' ? c.nombre_arrendatario : c.nombre_arrendador; }
   alternar(clave: string): void { this.abierto.set(this.abierto() === clave ? null : clave); }
-  limpiarFiltros(): void { this.fRol.set(''); this.fFinca.set(''); this.fPersona.set(''); this.fEstado.set(''); }
+  limpiarFiltros(): void { this.fRol.set(''); this.fFinca.set(''); this.fPersona.set(''); this.fEstado.set(''); this.fNumero.set(''); this.fPeriodo.set(''); }
   dinero(n: number | null | undefined): string {
     return (Number(n) || 0).toLocaleString('es-PA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }

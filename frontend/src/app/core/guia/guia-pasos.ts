@@ -306,7 +306,7 @@ export const GUIA: SeccionGuia[] = [
           'En «💵 Por cobrar» elija hasta qué fecha cobrar, revise las reses y pulse «Generar cobro». El dueño de las reses recibe el aviso y el gasto queda en cada res.',
           'El pago se hace fuera del sistema (efectivo, Yappy, transferencia). Cuando le paguen, marque «✅ Pagado»: el dueño de las reses recibe el aviso. «↩ Pendiente» lo deshace.',
           'Si se equivocó, «Anular» quita el gasto de las reses y esos días se pueden volver a cobrar. Solo se puede anular el último cobro de cada asociado.',
-          'Si sus reses pastan en finca ajena, en «🧾 Cobros y pagos» ve lo que debe.',
+          'Si sus reses pastan en finca ajena, en «🧾 Cobros y pagos» ve lo que debe. Arriba de cada columna puede filtrar por número, tipo, finca, asociado, fecha del período o estado; «✕ Limpiar» quita los filtros.',
         ],
         consejos: ['Un mes se cuenta como 30 días. Cada cobro empieza el día siguiente al último, así ningún día se cobra dos veces: puede cobrar cada fin de mes.'],
         imagenes: [img('18-alquiler-pasto', 'Tarifas de mis fincas: forma de cobro, precio de la finca y precio por potrero.')],
