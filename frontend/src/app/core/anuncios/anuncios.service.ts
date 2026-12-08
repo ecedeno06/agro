@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { environment } from '../../../environments/environment';
 
-export type TipoAnuncio = 'info' | 'aviso' | 'urgente' | 'celebracion';
+export type TipoAnuncio = 'info' | 'aviso' | 'urgente' | 'celebracion' | 'votacion';
 export interface Anuncio {
   id: number; mensaje: string; tipo: TipoAnuncio; enlace: string | null; creado_por: number;
   inicio: string; fin: string; creado_en: string; desactivado_en: string | null; editado_en?: string | null;
@@ -13,6 +13,14 @@ export interface Anuncio {
   estado: 'activo' | 'programado' | 'vencido' | 'desactivado';
   /** Solo en la cinta: el usuario es el creador o la administración del capítulo. */
   puede_desactivar?: boolean;
+  // Votación (voto secreto: solo el conteo y el voto propio)
+  opciones?: string[] | null;
+  conteo?: number[];
+  total_votos?: number;
+  /** Índice de la opción que eligió el usuario (null = no ha votado). */
+  mi_voto?: number | null;
+  /** Solo en la cinta: el usuario es asociado del capítulo y puede votar. */
+  puede_votar?: boolean;
 }
 /** Línea del registro de moderación (rechazados y publicados sin revisión de la IA). */
 export interface RegistroModeracion {
@@ -33,14 +41,17 @@ export interface PruebaModeracion {
   umbrales: { umbral: number; normalesBloqueadas: number; ofensivasQuePasan: number }[];
 }
 export type UnidadDuracion = 'minutos' | 'horas' | 'dias';
-export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; duracion: { cantidad: number; unidad: UnidadDuracion }; inicio: string; }
+export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; duracion: { cantidad: number; unidad: UnidadDuracion }; inicio: string; opciones?: string[]; }
 
 export const TIPOS_ANUNCIO: { v: TipoAnuncio; t: string; icono: string }[] = [
   { v: 'info', t: 'Información', icono: '📢' },
   { v: 'aviso', t: 'Aviso', icono: '⚠️' },
   { v: 'urgente', t: 'Urgente', icono: '🚨' },
-  { v: 'celebracion', t: 'Celebración', icono: '🎉' }
+  { v: 'celebracion', t: 'Celebración', icono: '🎉' },
+  { v: 'votacion', t: 'Votación', icono: '🗳️' }
 ];
+/** Opciones de una votación si no se escriben otras. */
+export const OPCIONES_VOTACION = ['Sí', 'No', 'Me abstengo'];
 export const iconoAnuncio = (t: TipoAnuncio) => TIPOS_ANUNCIO.find(x => x.v === t)?.icono || '📢';
 
 /** "hace 5 min", "hace 2 d"… */
@@ -104,9 +115,21 @@ export class AnunciosService {
     const espera = Math.min(...fines) - Date.now() + 2000;
     if (espera < 5 * 60000) this.alVencer = setTimeout(() => this.cargarActivos(), espera);
   }
-  lista(): Promise<{ anuncios: Anuncio[]; moderador: boolean; yo: number; puedeCrear: boolean; maxActivos: number; bloqueo: { mensaje: string; hasta: string | null; automatico: boolean } | null }> { return this.pedir(''); }
+  lista(): Promise<{ anuncios: Anuncio[]; moderador: boolean; yo: number; puedeCrear: boolean; maxActivos: number; puedeVotacion?: boolean; bloqueo: { mensaje: string; hasta: string | null; automatico: boolean } | null }> {
+    return this.pedir<any>('').then(d => { this.puedeVotacion.set(!!d.puedeVotacion); return d; });
+  }
 
   moderacion(): Promise<{ registros: RegistroModeracion[]; global: boolean; iaConfigurada: boolean }> { return this.pedir('/moderacion'); }
+
+  /** Vota (o cambia su voto) en una votación de la cinta. */
+  async votar(id: number, opcion: number): Promise<{ message: string; conteo: number[]; total_votos: number; mi_voto: number }> {
+    const r = await this.pedir<{ message: string; conteo: number[]; total_votos: number; mi_voto: number }>(`/${id}/votar`, { method: 'POST', body: JSON.stringify({ opcion }) });
+    this.activos.update(l => l.map(a => a.id === id ? { ...a, conteo: r.conteo, total_votos: r.total_votos, mi_voto: r.mi_voto } : a));
+    this.version.update(v => v + 1);
+    return r;
+  }
+  /** ¿El usuario puede crear votaciones? (administración, tesorería, superadmin). null = todavía no se sabe. */
+  readonly puedeVotacion = signal<boolean | null>(null);
 
   bloqueos(): Promise<BloqueoAnuncios[]> { return this.pedir('/bloqueos'); }
   /** Usuarios para bloquear (su capítulo; superadmin, todos). */

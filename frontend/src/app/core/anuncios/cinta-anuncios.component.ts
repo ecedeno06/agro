@@ -32,6 +32,7 @@ import { enlaceWhatsapp } from './whatsapp';
                     <span class="ca-remitente">{{ a.remitente || 'Usuario' }}{{ a.rol_remitente ? ' · ' + a.rol_remitente : '' }} · {{ hace(a.inicio) }}</span>
                     <span class="ca-sep">—</span>
                     <span class="ca-mensaje">{{ a.mensaje }}</span>
+                    @if (a.tipo === 'votacion' && a.puede_votar) { <span class="ca-votar">{{ a.mi_voto == null ? '🗳️ Votar' : '✓ Votó' }}</span> }
                   </button>
                   @if (wa(a); as url) {
                     <a class="ca-wa" [href]="url" target="_blank" rel="noopener noreferrer" [attr.tabindex]="vuelta === 1 ? -1 : 0"
@@ -61,7 +62,23 @@ import { enlaceWhatsapp } from './whatsapp';
             </div>
           </div>
           <p class="ca-modal-texto">{{ a.mensaje }}</p>
-          @if (a.telefono_remitente) {
+          @if (a.tipo === 'votacion') {
+            <div class="ca-votacion">
+              @if (a.puede_votar) {
+                <p class="ca-vot-ayuda">{{ a.mi_voto == null ? 'Toque su opción para votar:' : 'Ya votó. Puede cambiar su voto mientras la votación esté abierta:' }}</p>
+              } @else {
+                <p class="ca-vot-ayuda">Solo votan los asociados del capítulo. Resultados hasta ahora:</p>
+              }
+              @for (o of (a.opciones || []); track $index; let i = $index) {
+                <button type="button" class="ca-opcion" [class.elegida]="a.mi_voto === i" [disabled]="!a.puede_votar || votando()" (click)="votar(a, i)">
+                  @if (verConteo(a)) { <span class="ca-barra" [style.width.%]="pct(a, i)"></span> }
+                  <span class="ca-op-texto">{{ a.mi_voto === i ? '✓ ' : '' }}{{ o }}</span>
+                  @if (verConteo(a)) { <span class="ca-op-pct">{{ pct(a, i) }}% · {{ (a.conteo || [])[i] || 0 }}</span> }
+                </button>
+              }
+              <small class="ca-vot-nota">🔒 Voto secreto · {{ a.total_votos || 0 }} voto(s) · cierra el {{ fecha(a.fin) }}{{ verConteo(a) ? '' : ' · el conteo se ve después de votar' }}</small>
+            </div>
+          } @else if (a.telefono_remitente) {
             <div class="ca-contacto">
               <span class="ca-tel">📞 {{ a.telefono_remitente }}</span>
               <div class="ca-contacto-btns">
@@ -123,7 +140,7 @@ import { enlaceWhatsapp } from './whatsapp';
     .ca-modal {
       width: min(460px, 100%); padding: 18px; border-radius: 14px; background: var(--surface-color); color: var(--text-main);
       border: 1px solid var(--border-color); border-top: 4px solid var(--brand-600); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
-      &.aviso { border-top-color: #fbb315; } &.urgente { border-top-color: #dc3c3d; } &.celebracion { border-top-color: #ee7fac; }
+      &.aviso { border-top-color: #fbb315; } &.urgente { border-top-color: #dc3c3d; } &.celebracion { border-top-color: #ee7fac; } &.votacion { border-top-color: #7c3aed; }
     }
     .ca-modal-cab { display: flex; gap: 10px; align-items: center; strong { display: block; } small { color: var(--text-muted); font-size: 12px; } }
     .ca-modal-icono { font-size: 26px; }
@@ -135,6 +152,18 @@ import { enlaceWhatsapp } from './whatsapp';
     .ca-sin-tel { color: var(--text-muted); font-size: 13px; margin: 0 0 12px; }
     .ca-btn.ca-llamar { background: var(--brand-600); border-color: var(--brand-600); color: #fff; text-decoration: none; }
     .ca-btn.ca-whatsapp { background: #25d366; border-color: #25d366; color: #fff; text-decoration: none; }
+    .ca-votar { margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; background: #7c3aed; }
+    .ca-votacion { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .ca-vot-ayuda { margin: 0 0 2px; font-size: 13px; color: var(--text-muted); }
+    .ca-opcion { position: relative; overflow: hidden; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px;
+      border-radius: 10px; border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color)); color: var(--text-main);
+      font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer;
+      &:hover:not(:disabled) { border-color: #7c3aed; } &:disabled { cursor: default; }
+      &.elegida { border-color: #7c3aed; box-shadow: 0 0 0 1px #7c3aed inset; } }
+    .ca-barra { position: absolute; inset: 0 auto 0 0; background: rgba(124, 58, 237, 0.16); transition: width .3s; }
+    .ca-op-texto, .ca-op-pct { position: relative; }
+    .ca-op-pct { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    .ca-vot-nota { color: var(--text-muted); font-size: 11.5px; }
     .ca-modal-acciones { display: flex; justify-content: flex-end; gap: 8px; }
     .ca-btn {
       padding: 0.5rem 0.9rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: none; color: var(--text-main);
@@ -155,6 +184,23 @@ export class CintaAnunciosComponent {
   hace = haceCuanto;
   fecha(iso: string): string { return iso.slice(0, 10).split('-').reverse().join('/'); }
   abrir(a: Anuncio): void { this.abierto.set(a); }
+  votando = signal(false);
+  /** Conteo visible: después de votar, o para quien no vota (administración, etc.). */
+  verConteo(a: Anuncio): boolean { return !a.puede_votar || a.mi_voto != null; }
+  pct(a: Anuncio, i: number): number { const t = a.total_votos || 0; return t ? Math.round(((a.conteo || [])[i] || 0) * 100 / t) : 0; }
+  async votar(a: Anuncio, i: number): Promise<void> {
+    if (this.votando() || a.mi_voto === i) return;
+    this.votando.set(true);
+    try {
+      const r = await this.svc.votar(a.id, i);
+      this.abierto.set({ ...a, conteo: r.conteo, total_votos: r.total_votos, mi_voto: r.mi_voto });
+      avisar(r.message, 'exito');
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo registrar su voto.', 'error');
+    } finally {
+      this.votando.set(false);
+    }
+  }
   /** Número para marcar: los locales de Panamá (8 dígitos o menos) con +507. */
   tel(t: string): string { const d = t.replace(/\D/g, ''); return d.length <= 8 ? '+507' + d : '+' + d; }
   private textoWa(a: Anuncio): string {

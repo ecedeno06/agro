@@ -102,8 +102,8 @@ type Columna = { clave: string; texto: string };
                         <textarea rows="3" maxlength="200" [ngModel]="edMensaje()" (ngModelChange)="edMensaje.set($event)" aria-label="Mensaje"></textarea>
                         <small>{{ edMensaje().length }}/200</small>
                         <div class="an-ed-fila">
-                          <select [ngModel]="edTipo()" (ngModelChange)="edTipo.set($event)" aria-label="Tipo">
-                            @for (t of tipos; track t.v) { <option [value]="t.v">{{ t.icono }} {{ t.t }}</option> }
+                          <select [ngModel]="edTipo()" (ngModelChange)="edTipo.set($event)" aria-label="Tipo" [disabled]="a.tipo === 'votacion'">
+                            @for (t of tipos; track t.v) { @if (t.v !== 'votacion' || a.tipo === 'votacion') { <option [value]="t.v">{{ t.icono }} {{ t.t }}</option> } }
                           </select>
                           <input type="url" maxlength="300" placeholder="Enlace (opcional) https://…" [ngModel]="edEnlace()" (ngModelChange)="edEnlace.set($event)" aria-label="Enlace" />
                         </div>
@@ -115,7 +115,15 @@ type Columna = { clave: string; texto: string };
                     </td>
                   } @else {
                     <td class="an-mensaje">{{ icono(a.tipo) }} {{ a.mensaje }} @if (a.enlace) { <a [href]="a.enlace" target="_blank" rel="noopener noreferrer">↗</a> }
-                      @if (a.editado_en) { <small>(editado)</small> }</td>
+                      @if (a.editado_en) { <small>(editado)</small> }
+                      @if (a.tipo === 'votacion') {
+                        <div class="an-vot">
+                          @for (o of (a.opciones || []); track $index; let i = $index) {
+                            <span class="an-vot-op"><span class="an-vot-barra" [style.width.%]="pctVoto(a, i)"></span><span class="an-vot-txt">{{ o }}: <b>{{ (a.conteo || [])[i] || 0 }}</b> ({{ pctVoto(a, i) }}%)</span></span>
+                          }
+                          <small>🔒 Voto secreto · {{ a.total_votos || 0 }} voto(s){{ a.estado === 'activo' ? ' · abierta' : a.estado === 'programado' ? ' · todavía no empieza' : ' · cerrada' }}</small>
+                        </div>
+                      }</td>
                     <td>{{ textoTipo(a) }}</td>
                   }
                   <td>{{ a.remitente }}
@@ -360,6 +368,10 @@ type Columna = { clave: string; texto: string };
     .an-chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--brand-600); background: rgba(13, 148, 136, 0.12); color: var(--text-main); font: inherit; font-size: 12px; cursor: pointer; }
     .an-bloqueado { border: 1px solid rgba(220, 60, 61, 0.5); p { margin: 0 0 6px; } }
     .an-usuario { min-width: 170px; }
+    .an-vot { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-width: 360px; }
+    .an-vot-op { position: relative; overflow: hidden; display: block; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color); font-size: 12px; }
+    .an-vot-barra { position: absolute; inset: 0 auto 0 0; background: rgba(124, 58, 237, 0.18); }
+    .an-vot-txt { position: relative; }
     .an-campo input { padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main); font: inherit; font-size: 13px; }
     .an-resultados { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto;
       button { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color);
@@ -591,6 +603,7 @@ export class AnunciosComponent implements OnInit {
   wa(a: Anuncio): string | null { return enlaceWhatsapp(a.whatsapp_remitente, `Hola ${a.remitente || ''}, te escribo por tu anuncio en AgroAzuero: "${a.mensaje.slice(0, 80)}"`); }
   filtrar(k: string, v: string): void { this.filtros.set({ ...this.filtros(), [k]: v }); }
   textoEstado(a: Anuncio): string { return { activo: 'Activo', programado: 'Programado', vencido: 'Vencido', desactivado: 'Desactivado' }[a.estado]; }
+  pctVoto(a: Anuncio, i: number): number { const t = a.total_votos || 0; return t ? Math.round(((a.conteo || [])[i] || 0) * 100 / t) : 0; }
   textoTipo(a: Anuncio): string { return TIPOS_ANUNCIO.find(t => t.v === a.tipo)?.t || a.tipo; }
   fecha(iso: string): string { return iso ? `${iso.slice(0, 10).split('-').reverse().join('/')} ${iso.slice(11, 16)}` : ''; }
   private texto(a: Anuncio, k: string): string {

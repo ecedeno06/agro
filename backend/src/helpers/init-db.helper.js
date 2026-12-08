@@ -932,7 +932,7 @@ export const ensureAnuncios = async () => {
         id bigserial PRIMARY KEY,
         id_capitulo bigint,
         mensaje varchar(200) NOT NULL,
-        tipo varchar(12) NOT NULL DEFAULT 'info' CHECK (tipo IN ('info', 'aviso', 'urgente', 'celebracion')),
+        tipo varchar(12) NOT NULL DEFAULT 'info' CHECK (tipo IN ('info', 'aviso', 'urgente', 'celebracion', 'votacion')),
         enlace varchar(300),
         inicio timestamptz NOT NULL DEFAULT now(),
         fin timestamptz NOT NULL,
@@ -946,6 +946,21 @@ export const ensureAnuncios = async () => {
     await query('CREATE INDEX IF NOT EXISTS anuncios_capitulo_vigentes_idx ON public.anuncios (id_capitulo, fin) WHERE desactivado_en IS NULL');
     await query('CREATE INDEX IF NOT EXISTS anuncios_creado_por_idx ON public.anuncios (creado_por, creado_en DESC)');
     await query('ALTER TABLE public.anuncios ADD COLUMN IF NOT EXISTS editado_en timestamptz');
+    // Votaciones: tipo 'votacion' con sus opciones (arreglo de textos) y un voto por asociado (secreto: nunca se muestra quién votó qué)
+    const chk = await query(`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'anuncios_tipo_check'`);
+    if (!chk.rowCount || !chk.rows[0].def.includes('votacion')) {
+      await query('ALTER TABLE public.anuncios DROP CONSTRAINT IF EXISTS anuncios_tipo_check');
+      await query(`ALTER TABLE public.anuncios ADD CONSTRAINT anuncios_tipo_check CHECK (tipo IN ('info', 'aviso', 'urgente', 'celebracion', 'votacion'))`);
+    }
+    await query('ALTER TABLE public.anuncios ADD COLUMN IF NOT EXISTS opciones jsonb');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.anuncio_votos (
+        id_anuncio bigint NOT NULL REFERENCES public.anuncios(id) ON DELETE CASCADE,
+        id_usuario bigint NOT NULL,
+        opcion smallint NOT NULL,
+        votado_en timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (id_anuncio, id_usuario)
+      )`);
     await query(`
       CREATE TABLE IF NOT EXISTS public.anuncio_ocultos (
         id_anuncio bigint NOT NULL REFERENCES public.anuncios(id) ON DELETE CASCADE,

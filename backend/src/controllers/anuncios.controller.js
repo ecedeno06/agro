@@ -14,7 +14,9 @@ import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios, crearNotif
  *    creador, el administrador del capítulo o el superadmin.
  *  - Nadie más puede quitarlo de la cinta (no hay "ocultar para mí").
  */
-export const TIPOS_ANUNCIO = ['info', 'aviso', 'urgente', 'celebracion'];
+export const TIPOS_ANUNCIO = ['info', 'aviso', 'urgente', 'celebracion', 'votacion'];
+/** Opciones de una votación si quien la crea no escribe las suyas. */
+const OPCIONES_VOTACION = ['Sí', 'No', 'Me abstengo'];
 const MAX_ACTIVOS_POR_USUARIO = 2;
 /** Moderan anuncios (desactivar, registro de moderación y bloqueos): administración, tesorería y superadmin. */
 const ROLES_MODERADORES = ['adm', 'admin', 'tes', 'superadmin'];
@@ -125,7 +127,7 @@ async function puede(req, permiso) {
 }
 
 const SELECT_ANUNCIO = `
-  SELECT a.id, a.mensaje, a.tipo, a.enlace, a.creado_por,
+  SELECT a.id, a.mensaje, a.tipo, a.enlace, a.creado_por, a.opciones,
          to_char(a.inicio AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS inicio,
          to_char(a.fin AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS fin,
          a.creado_en, a.desactivado_en, a.editado_en,
@@ -154,10 +156,76 @@ export const getActivos = async (req, res, next) => {
       [req.userCapituloId ?? null]
     );
     const moderador = esModerador(req);
+    const votos = await votosDe(r.rows, req.userId);
+    const asociado = votos.size ? await esAsociadoDe(req.userId, req.userCapituloId) : false;
     return res.status(200).json(r.rows.map(a => {
       const mio = Number(a.creado_por) === Number(req.userId);
-      return { ...a, puede_desactivar: moderador || mio, whatsapp_remitente: mio ? null : a.whatsapp_remitente };
+      const v = votos.get(Number(a.id));
+      return {
+        ...a, puede_desactivar: moderador || mio, whatsapp_remitente: mio ? null : a.whatsapp_remitente,
+        ...(v ? { ...v, puede_votar: asociado } : {})
+      };
     }));
+  } catch (error) { next(error); }
+};
+
+/** Asociado (rol 'aso') activo en el capítulo: solo ellos votan. */
+async function esAsociadoDe(idUsuario, idCapitulo) {
+  if (idCapitulo == null) return false;
+  const r = await query(
+    `SELECT 1 FROM public.usuario_rol ur JOIN public.catalogo_rol cr ON cr.idrol = ur.id_rol
+     WHERE ur.id_usuario = $1 AND ur.id_capitulo = $2 AND ur.activo = true AND LOWER(cr.codigo) IN ('aso', 'asociado') LIMIT 1`,
+    [idUsuario, idCapitulo]);
+  return r.rowCount > 0;
+}
+
+/**
+ * Votaciones de la lista: conteo por opción, total y el voto del propio usuario
+ * (voto secreto: nunca se devuelve quién votó qué). Map id_anuncio → datos.
+ */
+async function votosDe(anuncios, idUsuario) {
+  const ids = anuncios.filter(a => a.tipo === 'votacion').map(a => Number(a.id));
+  const res = new Map();
+  if (!ids.length) return res;
+  const [conteo, mios] = await Promise.all([
+    query('SELECT id_anuncio::int AS id, opcion, COUNT(*)::int AS n FROM public.anuncio_votos WHERE id_anuncio = ANY($1::bigint[]) GROUP BY id_anuncio, opcion', [ids]),
+    query('SELECT id_anuncio::int AS id, opcion FROM public.anuncio_votos WHERE id_anuncio = ANY($1::bigint[]) AND id_usuario = $2', [ids, idUsuario]),
+  ]);
+  for (const a of anuncios.filter(x => x.tipo === 'votacion')) {
+    const opciones = Array.isArray(a.opciones) && a.opciones.length ? a.opciones : OPCIONES_VOTACION;
+    const c = opciones.map((_, i) => conteo.rows.find(x => x.id === Number(a.id) && x.opcion === i)?.n || 0);
+    const mio = mios.rows.find(x => x.id === Number(a.id));
+    res.set(Number(a.id), { opciones, conteo: c, total_votos: c.reduce((s, n) => s + n, 0), mi_voto: mio ? mio.opcion : null });
+  }
+  return res;
+}
+
+/**
+ * POST /api/anuncios/:id/votar { opcion } — solo asociados del capítulo de la votación,
+ * mientras esté vigente. Un voto por persona; puede cambiarlo mientras siga abierta.
+ */
+export const votarAnuncio = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Votación no válida.' });
+    const a = (await query(
+      `SELECT id, tipo, opciones, id_capitulo, desactivado_en IS NULL AND inicio <= now() AND fin > now() AS abierta
+       FROM public.anuncios WHERE id = $1`, [id])).rows[0];
+    if (!a || a.tipo !== 'votacion') return res.status(404).json({ message: 'La votación no existe.' });
+    if (!a.abierta) return res.status(409).json({ message: 'La votación ya cerró.' });
+    if (a.id_capitulo == null || String(a.id_capitulo) !== String(req.userCapituloId ?? '')) return res.status(403).json({ message: 'Esta votación es de otro capítulo.' });
+    if (!(await esAsociadoDe(req.userId, a.id_capitulo))) return res.status(403).json({ message: 'Solo los asociados del capítulo pueden votar.' });
+    const opciones = Array.isArray(a.opciones) && a.opciones.length ? a.opciones : OPCIONES_VOTACION;
+    const opcion = Number(req.body?.opcion);
+    if (!Number.isInteger(opcion) || opcion < 0 || opcion >= opciones.length) return res.status(400).json({ message: 'Elija una de las opciones.' });
+    const previo = await query(
+      `INSERT INTO public.anuncio_votos (id_anuncio, id_usuario, opcion) VALUES ($1, $2, $3)
+       ON CONFLICT (id_anuncio, id_usuario) DO UPDATE SET opcion = EXCLUDED.opcion, votado_en = now()
+       RETURNING (xmax::text <> '0') AS cambio`, [id, req.userId, opcion]);
+    // Sin la opción elegida en la auditoría: el voto es secreto
+    auditar(req, 'ANUNCIO_VOTO', `${previo.rows[0]?.cambio ? 'Cambió su voto' : 'Votó'} en la votación #${id}`);
+    const v = (await votosDe([{ id, tipo: 'votacion', opciones }], req.userId)).get(id);
+    return res.status(200).json({ message: `Su voto quedó registrado: «${opciones[opcion]}».`, ...v, puede_votar: true });
   } catch (error) { next(error); }
 };
 
@@ -175,9 +243,12 @@ export const getAnuncios = async (req, res, next) => {
       moderador ? [req.userId, req.userCapituloId ?? null] : [req.userId]
     );
     const bloqueo = await bloqueoActivo(req.userId, req.userCapituloId);
+    const votos = await votosDe(r.rows, req.userId);
     return res.status(200).json({
-      anuncios: r.rows,
+      anuncios: r.rows.map(a => ({ ...a, ...(votos.get(Number(a.id)) || {}) })),
       moderador,
+      // Votaciones: las crean administración, tesorería y superadmin
+      puedeVotacion: moderador,
       yo: Number(req.userId),
       // Bloqueado: no ve el formulario (la app tampoco muestra «Anunciar»)
       puedeCrear: !bloqueo && await puede(req, 'crear'),
@@ -194,7 +265,16 @@ function validarContenido(b) {
   const tipo = TIPOS_ANUNCIO.includes(b.tipo) ? b.tipo : 'info';
   const enlace = String(b.enlace || '').trim();
   if (enlace && (!/^https?:\/\/[^\s]+$/i.test(enlace) || enlace.length > 300)) return { error: 'El enlace debe empezar con http:// o https:// (máximo 300 caracteres).' };
-  return { mensaje, tipo, enlace };
+  let opciones = null;
+  if (tipo === 'votacion') {
+    // Sin opciones propias: Sí / No / Me abstengo
+    const propias = Array.isArray(b.opciones) ? b.opciones.map(o => String(o || '').replace(/\s+/g, ' ').trim()).filter(Boolean) : [];
+    opciones = propias.length ? propias : OPCIONES_VOTACION;
+    if (opciones.length < 2 || opciones.length > 5) return { error: 'La votación debe tener de 2 a 5 opciones.' };
+    if (opciones.some(o => o.length > 60)) return { error: 'Cada opción puede tener hasta 60 caracteres.' };
+    if (new Set(opciones.map(o => o.toLowerCase())).size !== opciones.length) return { error: 'Hay opciones repetidas.' };
+  }
+  return { mensaje, tipo, enlace, opciones };
 }
 
 /** Guarda una línea del registro de moderación (rechazado o publicado sin revisión de la IA). */
@@ -303,8 +383,13 @@ export const crearAnuncio = async (req, res, next) => {
     const b = req.body || {};
     const v = validarContenido(b);
     if (v.error) return res.status(400).json({ message: v.error });
-    const { mensaje, tipo, enlace } = v;
-    const mod = await revisarModeracion(req, mensaje, 'crear');
+    const { mensaje, tipo, enlace, opciones } = v;
+    if (tipo === 'votacion') {
+      if (!esModerador(req)) return res.status(403).json({ message: 'Las votaciones las crean la administración, la tesorería del capítulo y el superadmin.' });
+      if (req.userCapituloId == null) return res.status(400).json({ message: 'Entre con un capítulo para crear una votación: la votan los asociados de ese capítulo.' });
+    }
+    // Las opciones de la votación también pasan por la moderación
+    const mod = await revisarModeracion(req, opciones ? `${mensaje} · ${opciones.join(' · ')}` : mensaje, 'crear');
     if (mod.rechazo) return res.status(422).json({ message: mod.rechazo, codigo: 'contenido_inadecuado' });
 
     let minutos;
@@ -337,12 +422,12 @@ export const crearAnuncio = async (req, res, next) => {
       return res.status(409).json({ message: `Ya tiene ${MAX_ACTIVOS_POR_USUARIO} anuncios vigentes o programados. Desactive uno para publicar otro.` });
     }
     const r = await query(
-      `INSERT INTO public.anuncios (id_capitulo, mensaje, tipo, enlace, inicio, fin, creado_por, rol_codigo)
-       SELECT $1, $2, $3, $4, i.inicio, i.inicio + make_interval(mins => $5::int), $6, $7
+      `INSERT INTO public.anuncios (id_capitulo, mensaje, tipo, enlace, inicio, fin, creado_por, rol_codigo, opciones)
+       SELECT $1, $2, $3, $4, i.inicio, i.inicio + make_interval(mins => $5::int), $6, $7, $9::jsonb
        FROM (SELECT CASE WHEN $8::timestamp IS NULL THEN now() ELSE $8::timestamp AT TIME ZONE 'America/Panama' END AS inicio) i
        RETURNING id, to_char(inicio AT TIME ZONE 'America/Panama', 'DD/MM/YYYY HH24:MI') AS inicio_txt,
                  to_char(fin AT TIME ZONE 'America/Panama', 'DD/MM/YYYY HH24:MI') AS fin_txt`,
-      [req.userCapituloId ?? null, mensaje, tipo, enlace || null, minutos, req.userId, rol(req) || null, inicio]
+      [req.userCapituloId ?? null, mensaje, tipo, enlace || null, minutos, req.userId, rol(req) || null, inicio, opciones ? JSON.stringify(opciones) : null]
     );
     const a = r.rows[0];
     if (mod.sinIA) registrarModeracion(req, { accion: 'crear', resultado: 'sin_ia', texto: mensaje, idAnuncio: a.id });
@@ -360,13 +445,17 @@ export const editarAnuncio = async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Anuncio no válido.' });
-    const a = (await query('SELECT id, creado_por, id_capitulo, mensaje, desactivado_en, fin <= now() AS vencido FROM public.anuncios WHERE id = $1', [id])).rows[0];
+    const a = (await query('SELECT id, creado_por, id_capitulo, mensaje, tipo, desactivado_en, fin <= now() AS vencido FROM public.anuncios WHERE id = $1', [id])).rows[0];
     if (!a) return res.status(404).json({ message: 'El anuncio no existe.' });
     if (Number(a.creado_por) !== Number(req.userId)) return res.status(403).json({ message: 'Solo quien creó el anuncio puede editarlo.' });
     if (a.desactivado_en || a.vencido) return res.status(409).json({ message: 'El anuncio ya no está vigente; no se puede editar.' });
     const bloqueo = await bloqueoActivo(req.userId, a.id_capitulo);
     if (bloqueo) return res.status(403).json({ message: textoBloqueo(bloqueo), codigo: 'bloqueado' });
-    const v = validarContenido(req.body || {});
+    // Una votación sigue siendo votación (sus opciones y votos no se tocan); un anuncio no se vuelve votación
+    const cuerpo = { ...(req.body || {}) };
+    if (a.tipo === 'votacion') cuerpo.tipo = 'votacion';
+    else if (cuerpo.tipo === 'votacion') return res.status(400).json({ message: 'Un anuncio no se puede convertir en votación: cree una votación nueva.' });
+    const v = validarContenido(cuerpo);
     if (v.error) return res.status(400).json({ message: v.error });
     const mod = await revisarModeracion(req, v.mensaje, 'editar', id);
     if (mod.rechazo) return res.status(422).json({ message: mod.rechazo, codigo: 'contenido_inadecuado' });

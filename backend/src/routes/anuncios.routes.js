@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getActivos, getAnuncios, getModeracion, probarModeracion, crearAnuncio, editarAnuncio, desactivarAnuncio, getBloqueos, buscarUsuariosBloqueo, crearBloqueoAnuncios, levantarBloqueoAnuncios } from '../controllers/anuncios.controller.js';
+import { getActivos, getAnuncios, getModeracion, probarModeracion, crearAnuncio, editarAnuncio, desactivarAnuncio, getBloqueos, buscarUsuariosBloqueo, crearBloqueoAnuncios, levantarBloqueoAnuncios, votarAnuncio } from '../controllers/anuncios.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -20,5 +20,7 @@ router.post('/bloqueos/:id/levantar', levantarBloqueoAnuncios);
 router.post('/', crearAnuncio);
 router.put('/:id', editarAnuncio);
 router.post('/:id/desactivar', desactivarAnuncio);
+// Votaciones: solo asociados del capítulo, mientras esté abierta
+router.post('/:id/votar', votarAnuncio);
 
 export default router;

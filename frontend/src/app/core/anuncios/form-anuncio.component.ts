@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, OnInit, Output, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { avisar } from '../avisos/avisos';
-import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnuncio } from './anuncios.service';
+import { AnunciosService, OPCIONES_VOTACION, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnuncio } from './anuncios.service';
 
 /**
  * Formulario de anuncio con vista previa de la cinta. Se usa en la pantalla
@@ -19,10 +19,29 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnunc
                   [ngModel]="mensaje()" (ngModelChange)="mensaje.set($event)" name="mensaje"></textarea>
       </label>
       <div class="fa-tipos" role="radiogroup" aria-label="Tipo de anuncio">
-        @for (t of tipos; track t.v) {
+        @for (t of tiposVisibles(); track t.v) {
           <button type="button" role="radio" [attr.aria-checked]="tipo() === t.v" [class]="'fa-tipo ' + t.v" [class.activo]="tipo() === t.v" (click)="tipo.set(t.v)">{{ t.icono }} {{ t.t }}</button>
         }
       </div>
+      @if (tipo() === 'votacion') {
+        <div class="fa-votacion">
+          <span class="fa-etq">Opciones de la votación</span>
+          <div class="fa-modo" role="radiogroup" aria-label="Opciones de la votación">
+            <label><input type="radio" name="modoVot" [checked]="!opcionesPropias()" (change)="opcionesPropias.set(false)" /> Sí / No / Me abstengo</label>
+            <label><input type="radio" name="modoVot" [checked]="opcionesPropias()" (change)="opcionesPropias.set(true)" /> Escribir mis opciones (2 a 5)</label>
+          </div>
+          @if (opcionesPropias()) {
+            @for (o of opciones(); track $index; let i = $index) {
+              <div class="fa-opcion">
+                <input type="text" maxlength="60" [placeholder]="'Opción ' + (i + 1)" [ngModel]="o" (ngModelChange)="cambiarOpcion(i, $event)" [name]="'op' + i" />
+                @if (opciones().length > 2) { <button type="button" class="fa-btn" (click)="quitarOpcion(i)" aria-label="Quitar opción">✕</button> }
+              </div>
+            }
+            @if (opciones().length < 5) { <button type="button" class="fa-btn fa-mas" (click)="agregarOpcion()">＋ Agregar opción</button> }
+          }
+          <small class="fa-ayuda">Votan los asociados del capítulo tocando el anuncio en la cinta. El voto es secreto: solo se ve el conteo. Cada asociado puede cambiar su voto mientras la votación esté abierta; cierra cuando vence el anuncio.</small>
+        </div>
+      }
       <div class="fa-fila">
         <div class="fa-campo"><span>Duración</span>
           <div class="fa-duracion">
@@ -49,8 +68,8 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnunc
             {{ icono(tipo()) }} <b>{{ remitente || 'Usted' }}</b> · ahora — {{ mensaje() || 'Su mensaje aquí' }}
           </span>
         </div>
-        @if (errorDuracion()) {
-          <small class="fa-error">{{ errorDuracion() }}</small>
+        @if (errorDuracion() || errorOpciones()) {
+          <small class="fa-error">{{ errorDuracion() || errorOpciones() }}</small>
         } @else {
           <small>Lo verán los usuarios de su capítulo {{ esAhora() ? 'desde ahora' : 'desde el ' + fechaHoraTxt(inicio()) }} durante {{ duracionTxt() }}, hasta el {{ fechaHoraTxt(vence()) }} (puede desactivarlo antes).</small>
         }
@@ -58,7 +77,7 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnunc
 
       <div class="fa-acciones">
         @if (cancelable) { <button type="button" class="fa-btn" (click)="cerrar.emit(false)">Cancelar</button> }
-        <button type="submit" class="fa-btn fa-primario" [disabled]="guardando() || mensaje().trim().length < 5 || !!errorDuracion()">
+        <button type="submit" class="fa-btn fa-primario" [disabled]="guardando() || mensaje().trim().length < 5 || !!errorDuracion() || !!errorOpciones()">
           {{ guardando() ? 'Publicando…' : esAhora() ? '📢 Publicar' : '🗓 Programar' }}
         </button>
       </div>
@@ -98,6 +117,12 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnunc
     .fa-item { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-main); b { color: var(--text-muted); } &.urgente { color: #ef4444; font-weight: 700; animation: fa-brillo 1.6s ease-in-out infinite; } }
     @keyframes fa-brillo { 0%, 100% { text-shadow: 0 0 0 rgba(255, 70, 70, 0); } 50% { text-shadow: 0 0 6px rgba(255, 70, 70, 0.95), 0 0 14px rgba(255, 70, 70, 0.7), 0 0 22px rgba(255, 120, 120, 0.45); } }
     @media (prefers-reduced-motion: reduce) { .fa-item.urgente { animation: none; } }
+    .fa-votacion { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--brand-600); background: rgba(13, 148, 136, 0.06);
+      .fa-etq { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+      .fa-ayuda { font-size: 11px; color: var(--text-muted); line-height: 1.35; } }
+    .fa-modo { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; } }
+    .fa-opcion { display: flex; gap: 6px; input { flex: 1; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color)); color: var(--text-main); font: inherit; font-size: 0.9rem; } }
+    .fa-mas { align-self: flex-start; padding: 0.35rem 0.8rem; font-size: 0.8rem; }
     .fa-acciones { display: flex; justify-content: flex-end; gap: 8px; }
     .fa-btn {
       padding: 0.55rem 1rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: none; color: var(--text-main);
@@ -116,7 +141,20 @@ export class FormAnuncioComponent implements OnInit {
   /** true = se publicó. */
   @Output() cerrar = new EventEmitter<boolean>();
 
-  readonly tipos = TIPOS_ANUNCIO;
+  /** «Votación» solo para administración, tesorería y superadmin. */
+  readonly tiposVisibles = computed(() => TIPOS_ANUNCIO.filter(t => t.v !== 'votacion' || this.svc.puedeVotacion()));
+  opcionesPropias = signal(false);
+  opciones = signal<string[]>(['', '']);
+  cambiarOpcion(i: number, v: string): void { this.opciones.set(this.opciones().map((o, j) => (j === i ? v : o))); }
+  agregarOpcion(): void { this.opciones.set([...this.opciones(), '']); }
+  quitarOpcion(i: number): void { this.opciones.set(this.opciones().filter((_, j) => j !== i)); }
+  readonly errorOpciones = computed(() => {
+    if (this.tipo() !== 'votacion' || !this.opcionesPropias()) return '';
+    const l = this.opciones().map(o => o.trim()).filter(Boolean);
+    if (l.length < 2) return 'Escriba al menos 2 opciones.';
+    if (new Set(l.map(o => o.toLowerCase())).size !== l.length) return 'Hay opciones repetidas.';
+    return '';
+  });
   /** Máximo por unidad (en total, hasta 30 días); mínimo 5 minutos. */
   private static readonly MAX: Record<UnidadDuracion, number> = { minutos: 43200, horas: 720, dias: 30 };
   private static readonly MIN_POR_UNIDAD: Record<UnidadDuracion, number> = { minutos: 1, horas: 60, dias: 1440 };
@@ -161,6 +199,7 @@ export class FormAnuncioComponent implements OnInit {
 
   ngOnInit(): void {
     this.inicio.set(this.fechaHoraLocal(0)); // por defecto, el momento actual
+    if (this.svc.puedeVotacion() === null) this.svc.lista().catch(() => this.svc.puedeVotacion.set(false));
     const b = this.usarBorrador ? this.svc.borrador() : null;
     if (b) { this.mensaje.set(b.mensaje); this.tipo.set(b.tipo); this.enlace.set(b.enlace); this.svc.borrador.set(null); }
   }
@@ -173,10 +212,11 @@ export class FormAnuncioComponent implements OnInit {
       const msg = await this.svc.crear({
         mensaje: this.mensaje().trim(), tipo: this.tipo(), enlace: this.enlace().trim(),
         duracion: { cantidad: this.cantidad(), unidad: this.unidad() },
-        inicio: this.esAhora() ? '' : this.inicio()
+        inicio: this.esAhora() ? '' : this.inicio(),
+        ...(this.tipo() === 'votacion' ? { opciones: this.opcionesPropias() ? this.opciones().map(o => o.trim()).filter(Boolean) : OPCIONES_VOTACION } : {})
       });
       avisar(msg, 'exito');
-      this.mensaje.set(''); this.enlace.set(''); this.tipo.set('info'); this.inicio.set(this.fechaHoraLocal(0));
+      this.mensaje.set(''); this.enlace.set(''); this.tipo.set('info'); this.opcionesPropias.set(false); this.opciones.set(['', '']); this.inicio.set(this.fechaHoraLocal(0));
       this.cerrar.emit(true);
     } catch (e: any) {
       avisar(e.message || 'No se pudo publicar.', 'error');

@@ -73,7 +73,7 @@ export async function avisarAnuncios(idCapitulo) {
 // ---------------------------------------------------------------------------
 // Anuncios: se avisa cuando empiezan (los programados, al llegar su día).
 // ---------------------------------------------------------------------------
-const ETIQUETA_ANUNCIO = { urgente: '🚨 Anuncio urgente', aviso: '⚠️ Aviso del capítulo', celebracion: '🎉 Anuncio del capítulo', info: '📢 Anuncio del capítulo' };
+const ETIQUETA_ANUNCIO = { urgente: '🚨 Anuncio urgente', aviso: '⚠️ Aviso del capítulo', celebracion: '🎉 Anuncio del capítulo', info: '📢 Anuncio del capítulo', votacion: '🗳️ Nueva votación: toque el anuncio para votar' };
 
 export async function notificarAnunciosPendientes() {
   // Se "toman" de forma atómica para que dos procesos no avisen dos veces.
