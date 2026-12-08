@@ -382,7 +382,7 @@ export const GUIA: SeccionGuia[] = [
           'Elija cuánto dura (cantidad en minutos, horas o días: de 5 minutos a 30 días), desde cuándo (fecha y hora; vacío es ahora) y, si quiere, un enlace. Revise la vista previa y pulse «Publicar».',
           'En «Mis anuncios» puede editar el texto, duplicarlo o desactivarlo antes de que venza.',
         ],
-        consejos: ['Puede tener hasta 2 anuncios vigentes a la vez. Al tocar su anuncio en la cinta, los demás ven su teléfono y lo pueden llamar o escribirle por WhatsApp: mantenga su teléfono al día en «Mi perfil».'],
+        consejos: ['Puede tener hasta 2 anuncios vigentes a la vez. Al tocar su anuncio en la cinta, los demás ven su teléfono y lo pueden llamar o escribirle por WhatsApp: mantenga su teléfono al día en «Mi perfil».', 'Los anuncios con groserías, insultos o lenguaje ofensivo no se publican: el sistema le avisa para que corrija el texto.'],
         imagenes: [img('15-anuncios', 'Anuncios: formulario, vista previa y la lista de sus anuncios.')],
         ruta: '/dashboard/anuncios', hecho: 'anuncio', opcional: true,
       },

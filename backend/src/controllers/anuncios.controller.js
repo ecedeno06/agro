@@ -2,6 +2,7 @@ import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
+import { moderarTexto, MENSAJE_RECHAZO } from '../helpers/moderacion.helper.js';
 import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios } from '../notificaciones/notificaciones.service.js';
 
 /**
@@ -99,6 +100,17 @@ function validarContenido(b) {
   return { mensaje, tipo, enlace };
 }
 
+/**
+ * Moderación del texto antes de guardar: lista local + OpenAI (ver moderacion.helper.js).
+ * Devuelve el mensaje de rechazo o null si se puede guardar. Si la IA no respondió, se publica igual.
+ */
+async function rechazoModeracion(req, mensaje, accion) {
+  const m = await moderarTexto(mensaje);
+  if (m.permitido) return null;
+  auditar(req, 'ANUNCIO_RECHAZADO', `${accion} rechazado por ${m.fuente === 'lista' ? 'la lista de palabras' : 'la IA'} (${m.motivo}): ${mensaje.slice(0, 80)}`);
+  return MENSAJE_RECHAZO;
+}
+
 /** Unidades de duración: minutos, horas o días (total entre 5 minutos y 30 días). */
 const UNIDADES = { minutos: 1, horas: 60, dias: 1440 };
 const DURACION_MIN = 5;
@@ -125,6 +137,8 @@ export const crearAnuncio = async (req, res, next) => {
     const v = validarContenido(b);
     if (v.error) return res.status(400).json({ message: v.error });
     const { mensaje, tipo, enlace } = v;
+    const rechazo = await rechazoModeracion(req, mensaje, 'Anuncio nuevo');
+    if (rechazo) return res.status(422).json({ message: rechazo, codigo: 'contenido_inadecuado' });
 
     let minutos;
     if (b.duracion && typeof b.duracion === 'object') {
@@ -184,6 +198,8 @@ export const editarAnuncio = async (req, res, next) => {
     if (a.desactivado_en || a.vencido) return res.status(409).json({ message: 'El anuncio ya no está vigente; no se puede editar.' });
     const v = validarContenido(req.body || {});
     if (v.error) return res.status(400).json({ message: v.error });
+    const rechazo = await rechazoModeracion(req, v.mensaje, `Edición del anuncio #${id}`);
+    if (rechazo) return res.status(422).json({ message: rechazo, codigo: 'contenido_inadecuado' });
     await query('UPDATE public.anuncios SET mensaje = $2, tipo = $3, enlace = $4, editado_en = now() WHERE id = $1', [id, v.mensaje, v.tipo, v.enlace || null]);
     enSegundoPlano(() => avisarAnuncios(a.id_capitulo));
     auditar(req, 'ANUNCIO_EDITADO', `Anuncio #${id}. Antes: ${String(a.mensaje).slice(0, 80)} | Ahora: ${v.mensaje.slice(0, 80)}`);
