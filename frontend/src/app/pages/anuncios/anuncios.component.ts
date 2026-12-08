@@ -189,6 +189,8 @@ type Columna = { clave: string; texto: string };
                           <button type="button" class="an-btn an-peligro an-bloq-btn" (click)="abrirBloqueo(m.id_usuario, m.usuario || 'este usuario', m.id_capitulo)"
                                   title="Quitarle a este usuario el permiso de publicar anuncios por un tiempo">🚫 Bloquear usuario</button>
                         }
+                      } @else if (m.id_usuario === miId()) {
+                        <small title="Nadie puede bloquearse a sí mismo">(es usted)</small>
                       }
                     </td>
                     @if (modGlobal()) { <td>{{ m.capitulo || '—' }}</td> }
