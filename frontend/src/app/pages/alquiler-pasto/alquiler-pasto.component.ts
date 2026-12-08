@@ -54,6 +54,9 @@ export class AlquilerPastoComponent implements OnInit {
   ocupado = signal(false);
 
   fincas = signal<FincaTarifa[]>([]);
+  /** Finca elegida en las pastillas de «Tarifas de mis fincas» (por defecto, la primera). */
+  fincaSel = signal<number | null>(null);
+  readonly fincaActual = computed<FincaTarifa | null>(() => this.fincas().find(f => f.id_finca === this.fincaSel()) || this.fincas()[0] || null);
   hasta = signal(this.hoy);
   pendientes = signal<Pendiente[]>([]);
   sinTarifa = signal<{ nombre_finca: string; reses: number }[]>([]);

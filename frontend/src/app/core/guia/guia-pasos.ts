@@ -300,7 +300,7 @@ export const GUIA: SeccionGuia[] = [
         id: 'alquiler', icono: '🏷️', titulo: 'Cobre o pague el alquiler de pasto',
         resumen: 'Si reses de otros asociados pastan en su finca, cobre por los días que estuvieron. Si las suyas pastan en finca ajena, vea lo que debe.',
         pasos: [
-          'En «🏷️ Alquiler de pasto» › «⚙️ Tarifas de mis fincas» elija la forma de cobro: por cabeza al mes, por cabeza al día, por hectárea al mes o monto fijo al mes.',
+          'En «🏷️ Alquiler de pasto» › «⚙️ Tarifas de mis fincas» toque la pastilla de la finca (el punto verde indica que ya cobra) y elija la forma de cobro: por cabeza al mes, por cabeza al día, por hectárea al mes o monto fijo al mes.',
           'Ponga el precio de la finca y, si quiere, un precio distinto en algún potrero (mejor pasto, con agua…). Vacío usa el de la finca.',
           'Los días se cuentan solos: la app registra cuándo entra y sale cada res (Mover hato, Entregar al dueño, ventas y bajas).',
           'En «💵 Por cobrar» elija hasta qué fecha cobrar, revise las reses y pulse «Generar cobro». El dueño de las reses recibe el aviso y el gasto queda en cada res.',

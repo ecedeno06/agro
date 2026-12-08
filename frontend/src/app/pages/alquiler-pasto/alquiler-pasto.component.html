@@ -133,7 +133,18 @@
   <!-- ===================== TARIFAS ===================== -->
   <ng-container *ngIf="pestana() === 'tarifas'">
     <p class="ap-sub ap-intro">Defina cómo cobra en cada finca. Puede poner un precio distinto en un potrero (mejor pasto, con agua…); vacío usa el precio de la finca.</p>
-    <div class="glass-card ap-panel ap-tarifa" *ngFor="let f of fincas(); trackBy: porFinca">
+    <!-- Una pastilla por finca: se edita la tarifa de la finca elegida -->
+    <div class="ap-pastillas" role="tablist" aria-label="Fincas" *ngIf="fincas().length > 1">
+      <button type="button" role="tab" *ngFor="let f of fincas(); trackBy: porFinca" class="ap-pastilla"
+              [class.active]="f.id_finca === fincaActual()?.id_finca" [attr.aria-selected]="f.id_finca === fincaActual()?.id_finca"
+              (click)="fincaSel.set(f.id_finca)">
+        <span class="ap-punto" [class.on]="f.activo !== false && !!f.precio" aria-hidden="true"></span>
+        <span class="ap-pastilla-nombre">{{ f.nombre_finca }}</span>
+        <small>{{ f.activo === false ? 'Sin cobro' : f.precio ? 'B/. ' + dinero(f.precio) + ' · ' + modalidad(f.modalidad || 'cabeza_mes').t : 'Sin tarifa' }}</small>
+      </button>
+    </div>
+    <ng-container *ngFor="let f of fincas(); trackBy: porFinca">
+    <div class="glass-card ap-panel ap-tarifa" *ngIf="f.id_finca === fincaActual()?.id_finca">
       <div class="ap-fila-titulo">
         <h2>{{ f.nombre_finca }}</h2>
         <label class="ap-check"><input type="checkbox" [ngModel]="f.activo !== false" (ngModelChange)="cambiarFinca(f, 'activo', $event)" /> Cobrar alquiler en esta finca</label>
@@ -164,6 +175,7 @@
         <button type="button" class="ap-btn ap-btn-primario" (click)="guardarTarifa(f)" [disabled]="ocupado()">Guardar tarifa</button>
       </div>
     </div>
+    </ng-container>
   </ng-container>
 </div>
 

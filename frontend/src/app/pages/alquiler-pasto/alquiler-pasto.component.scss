@@ -92,3 +92,17 @@
 .ap-x { padding: 0.3rem 0.55rem; border-radius: 0.45rem; border: 1px solid var(--border-color); background: transparent;
   color: var(--text-muted); font: inherit; font-size: 0.75rem; cursor: pointer; white-space: nowrap;
   &:hover { color: var(--text-main); border-color: var(--primary-color); } }
+
+/* Tarifas: una pastilla por finca */
+.ap-pastillas { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.25rem; }
+.ap-pastilla {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 0.45rem; align-items: center; text-align: left;
+  padding: 0.5rem 0.9rem; border-radius: 999px; border: 1px solid var(--border-color); background: transparent;
+  color: var(--text-main); font: inherit; cursor: pointer; max-width: 260px;
+  small { grid-column: 2; font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  &:hover { border-color: var(--primary-color); }
+  &.active { background: var(--primary-color); border-color: var(--primary-color); color: #fff; small { color: rgba(255, 255, 255, 0.85); } }
+}
+.ap-pastilla-nombre { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-punto { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--text-muted); opacity: 0.6;
+  &.on { background: #10b981; opacity: 1; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25); } }
