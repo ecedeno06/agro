@@ -8,6 +8,8 @@ export interface Anuncio {
   remitente: string; rol_remitente: string | null; desactivado_por_nombre: string | null;
   /** Teléfono del remitente si tiene WhatsApp (no viene en los anuncios propios de la cinta). */
   whatsapp_remitente?: string | null;
+  /** Teléfono del remitente (para «Llamar»). */
+  telefono_remitente?: string | null;
   estado: 'activo' | 'programado' | 'vencido' | 'desactivado';
   /** Solo en la cinta: el usuario es el creador o la administración del capítulo. */
   puede_desactivar?: boolean;

@@ -1,5 +1,4 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { avisar, confirmar } from '../avisos/avisos';
 import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.service';
 import { enlaceWhatsapp } from './whatsapp';
@@ -9,12 +8,13 @@ import { enlaceWhatsapp } from './whatsapp';
  * van uno tras otro, cada uno con su remitente, desplazándose sin fin. Se
  * detiene al pasar el mouse. Con "reducir
  * movimiento" no se desplaza sola: se recorre deslizando.
- * Solo el creador y la administración pueden abrir un anuncio (para desactivarlo).
+ * Al tocar un anuncio se abre su detalle con el teléfono del remitente y los botones
+ * «Llamar» y «WhatsApp»; el creador y la administración ven además «Desactivar anuncio».
  */
 @Component({
   selector: 'app-cinta-anuncios',
   standalone: true,
-  imports: [NgTemplateOutlet],
+  imports: [],
   template: `
     @if (lista().length) {
       <div class="ca" [class.ca-pausa]="pausa()" role="region" aria-label="Anuncios del capítulo"
@@ -25,19 +25,14 @@ import { enlaceWhatsapp } from './whatsapp';
             @for (vuelta of [0, 1]; track vuelta) {
               <div class="ca-grupo" [attr.aria-hidden]="vuelta === 1">
                 @for (a of lista(); track a.id) {
-                  <!-- Solo el creador / la administración pueden abrirlo (para desactivarlo); los demás solo lo leen -->
-                  <ng-template #contenido>
+                  <!-- Toque el anuncio para ver el detalle, el teléfono del remitente y los botones Llamar / WhatsApp -->
+                  <button type="button" [class]="'ca-item ca-accion ' + a.tipo" (click)="abrir(a)" [attr.tabindex]="vuelta === 1 ? -1 : 0"
+                          title="Ver el anuncio y contactar al remitente">
                     <span class="ca-icono">{{ icono(a.tipo) }}</span>
                     <span class="ca-remitente">{{ a.remitente || 'Usuario' }}{{ a.rol_remitente ? ' · ' + a.rol_remitente : '' }} · {{ hace(a.inicio) }}</span>
                     <span class="ca-sep">—</span>
                     <span class="ca-mensaje">{{ a.mensaje }}</span>
-                  </ng-template>
-                  @if (a.puede_desactivar) {
-                    <button type="button" [class]="'ca-item ca-accion ' + a.tipo" (click)="abrir(a)" [attr.tabindex]="vuelta === 1 ? -1 : 0"
-                            title="Su anuncio: toque para desactivarlo"><ng-container [ngTemplateOutlet]="contenido"></ng-container></button>
-                  } @else {
-                    <span [class]="'ca-item ' + a.tipo"><ng-container [ngTemplateOutlet]="contenido"></ng-container></span>
-                  }
+                  </button>
                   @if (wa(a); as url) {
                     <a class="ca-wa" [href]="url" target="_blank" rel="noopener noreferrer" [attr.tabindex]="vuelta === 1 ? -1 : 0"
                        [title]="'Escribir a ' + a.remitente + ' por WhatsApp'" [attr.aria-label]="'Escribir a ' + a.remitente + ' por WhatsApp'"><svg width="15" height="15" viewBox="0 0 24 24" fill="#25d366" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.85 9.85 0 0 0 12.04 2Zm5.8 14.13c-.24.68-1.42 1.3-1.950 1.34-.5.05-.97.23-3.27-.68-2.76-1.090-4.5-3.91-4.64-4.09-.13-.18-1.1-1.47-1.1-2.8 0-1.33.7-1.99.95-2.26.24-.27.53-.34.71-.34h.51c.16 0 .38-.06.6.46.23.54.77 1.87.84 2 .07.14.11.3.02.48-.09.18-.14.29-.27.45-.14.16-.29.35-.41.47-.14.14-.28.28-.12.55.16.27.7 1.16 1.51 1.88 1.04.93 1.91 1.21 2.18 1.35.27.14.43.11.59-.07.16-.18.68-.79.86-1.070.18-.27.36-.23.6-.14.25.09 1.57.74 1.84.88.27.14.45.2.52.32.07.11.07.66-.17 1.33Z"/></svg></a>
@@ -66,6 +61,17 @@ import { enlaceWhatsapp } from './whatsapp';
             </div>
           </div>
           <p class="ca-modal-texto">{{ a.mensaje }}</p>
+          @if (a.telefono_remitente) {
+            <div class="ca-contacto">
+              <span class="ca-tel">📞 {{ a.telefono_remitente }}</span>
+              <div class="ca-contacto-btns">
+                <a class="ca-btn ca-llamar" [href]="'tel:' + tel(a.telefono_remitente)">📞 Llamar</a>
+                <a class="ca-btn ca-whatsapp" [href]="waDetalle(a)" target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>
+              </div>
+            </div>
+          } @else {
+            <p class="ca-sin-tel">El remitente no tiene teléfono registrado.</p>
+          }
           @if (a.enlace) { <a class="ca-enlace" [href]="a.enlace" target="_blank" rel="noopener noreferrer">Abrir enlace ↗</a> }
           <div class="ca-modal-acciones">
             @if (a.puede_desactivar) {
@@ -123,6 +129,12 @@ import { enlaceWhatsapp } from './whatsapp';
     .ca-modal-icono { font-size: 26px; }
     .ca-modal-texto { font-size: 15px; line-height: 1.5; margin: 14px 0; white-space: pre-wrap; word-break: break-word; }
     .ca-enlace { display: inline-block; margin-bottom: 12px; color: var(--brand-600); font-weight: 700; }
+    .ca-contacto { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-bottom: 12px; border-radius: 10px; background: rgba(148, 163, 184, 0.1); }
+    .ca-tel { font-weight: 700; font-size: 15px; }
+    .ca-contacto-btns { display: flex; gap: 8px; }
+    .ca-sin-tel { color: var(--text-muted); font-size: 13px; margin: 0 0 12px; }
+    .ca-btn.ca-llamar { background: var(--brand-600); border-color: var(--brand-600); color: #fff; text-decoration: none; }
+    .ca-btn.ca-whatsapp { background: #25d366; border-color: #25d366; color: #fff; text-decoration: none; }
     .ca-modal-acciones { display: flex; justify-content: flex-end; gap: 8px; }
     .ca-btn {
       padding: 0.5rem 0.9rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: none; color: var(--text-main);
@@ -143,9 +155,14 @@ export class CintaAnunciosComponent {
   hace = haceCuanto;
   fecha(iso: string): string { return iso.slice(0, 10).split('-').reverse().join('/'); }
   abrir(a: Anuncio): void { this.abierto.set(a); }
-  wa(a: Anuncio): string | null {
-    return enlaceWhatsapp(a.whatsapp_remitente, `Hola ${a.remitente || ''}, te escribo por tu anuncio en AgroAzuero: "${a.mensaje.slice(0, 80)}${a.mensaje.length > 80 ? '…' : ''}"`);
+  /** Número para marcar: los locales de Panamá (8 dígitos o menos) con +507. */
+  tel(t: string): string { const d = t.replace(/\D/g, ''); return d.length <= 8 ? '+507' + d : '+' + d; }
+  private textoWa(a: Anuncio): string {
+    return `Hola ${a.remitente || ''}, te escribo por tu anuncio en AgroAzuero: "${a.mensaje.slice(0, 80)}${a.mensaje.length > 80 ? '…' : ''}"`;
   }
+  /** WhatsApp del remitente; si no marcó WhatsApp en su perfil se intenta con su teléfono. */
+  waDetalle(a: Anuncio): string { return enlaceWhatsapp(a.whatsapp_remitente || a.telefono_remitente, this.textoWa(a)) || '#'; }
+  wa(a: Anuncio): string | null { return enlaceWhatsapp(a.whatsapp_remitente, this.textoWa(a)); }
   async desactivar(a: Anuncio): Promise<void> {
     const ok = await confirmar('Dejará de verse en la cinta de todos los usuarios del capítulo.', { titulo: 'Desactivar anuncio', aceptar: 'Desactivar', peligro: true });
     if (!ok) return;

@@ -37,6 +37,7 @@ const SELECT_ANUNCIO = `
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS remitente,
          COALESCE(cr.descripcion, a.rol_codigo) AS rol_remitente,
          CASE WHEN u.telefono_whatsapp THEN NULLIF(TRIM(u.telefono), '') END AS whatsapp_remitente,
+         NULLIF(TRIM(u.telefono), '') AS telefono_remitente,
          TRIM(CONCAT(ud.nombre, ' ', COALESCE(ud.apellidos, ''))) AS desactivado_por_nombre,
          CASE WHEN a.desactivado_en IS NOT NULL THEN 'desactivado'
               WHEN a.fin <= now() THEN 'vencido'
