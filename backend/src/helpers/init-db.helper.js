@@ -522,6 +522,9 @@ export const ensureTablaConsentimientos = async () => {
         revocado_en timestamptz
       )`);
     await query('CREATE INDEX IF NOT EXISTS consentimientos_usuario_idx ON public.consentimientos (id_usuario, tipo, version)');
+    // Aviso + términos de uso: versión combinada («2026-12-v2+t1») y firma (nombre completo escrito por el usuario)
+    await query('ALTER TABLE public.consentimientos ALTER COLUMN version TYPE varchar(40)');
+    await query('ALTER TABLE public.consentimientos ADD COLUMN IF NOT EXISTS firma varchar(150)');
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar la tabla de consentimientos:', error.message);
   }

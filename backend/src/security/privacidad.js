@@ -10,10 +10,38 @@
  * IMPORTANTE: borrador técnico; el texto debe ser validado por asesoría legal.
  */
 
+import { TERMINOS_VERSION, terminosActivos, terminosUso } from './terminos.js';
+
 export const AVISO_VERSION = '2026-12-v2';
 export const AVISO_FECHA = '2026-12-08';
 
+/**
+ * Versión que el usuario debe tener aceptada. Con los términos de uso encendidos
+ * (TERMINOS_ACTIVOS=true) es la combinación de ambos: «2026-12-v2+t1». Así las
+ * apps instaladas siguen funcionando: muestran y aceptan un solo documento.
+ */
+export const versionVigente = () => (terminosActivos() ? `${AVISO_VERSION}+${TERMINOS_VERSION}` : AVISO_VERSION);
+
+/** Aviso de privacidad y, si están encendidos, los términos de uso a continuación (secciones marcadas con termino: true). */
 export function avisoPrivacidad() {
+  const aviso = avisoSolo();
+  if (!terminosActivos()) return aviso;
+  const t = terminosUso();
+  return {
+    ...aviso,
+    version: versionVigente(),
+    titulo: 'Aviso de privacidad y Términos y condiciones de uso',
+    incluye_terminos: true,
+    terminos: { version: t.version, fecha: t.fecha, titulo: t.titulo, introduccion: t.introduccion },
+    secciones: [
+      ...aviso.secciones.map(x => ({ ...x, titulo: `Privacidad · ${x.titulo}` })),
+      { titulo: t.titulo.toUpperCase(), parrafos: [t.introduccion], termino: true },
+      ...t.secciones.map(x => ({ ...x, titulo: `Términos · ${x.titulo}`, termino: true }))
+    ]
+  };
+}
+
+function avisoSolo() {
   const responsable = process.env.PRIVACIDAD_RESPONSABLE || 'AgroAzuero (la asociación)';
   const contacto = process.env.PRIVACIDAD_CONTACTO || 'el administrador o la tesorería de su capítulo';
 

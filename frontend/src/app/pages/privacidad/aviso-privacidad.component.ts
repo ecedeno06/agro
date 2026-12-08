@@ -7,7 +7,9 @@ export interface AvisoPrivacidad {
   fecha: string;
   titulo: string;
   introduccion: string;
-  secciones: { titulo: string; parrafos?: string[]; lista?: string[] }[];
+  secciones: { titulo: string; parrafos?: string[]; lista?: string[]; termino?: boolean }[];
+  /** Con los términos de uso encendidos: el documento incluye ambos y pide firma. */
+  incluye_terminos?: boolean;
 }
 
 /** Muestra el aviso de privacidad vigente (lo sirve el backend con su versión). */

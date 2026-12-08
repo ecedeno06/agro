@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, signal } from '@angular/core';
+import { Component, EventEmitter, OnInit, Output, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -17,7 +17,7 @@ import { AvisoPrivacidad, AvisoPrivacidadComponent } from './aviso-privacidad.co
       <section class="cp-panel">
         <header class="cp-head">
           <h2 id="cp-titulo">Antes de continuar</h2>
-          <p>Para usar AgroAzuero debe leer y aceptar el aviso de privacidad{{ yaAcepto() ? ' actualizado' : '' }}.</p>
+          <p>Para usar AgroAzuero debe leer y aceptar {{ conTerminos() ? 'el aviso de privacidad y los términos y condiciones de uso' : 'el aviso de privacidad' }}{{ yaAcepto() ? ' actualizados' : '' }}.</p>
         </header>
         <div class="cp-cuerpo">
           <app-aviso-privacidad (cargado)="aviso.set($event)"></app-aviso-privacidad>
@@ -26,10 +26,14 @@ import { AvisoPrivacidad, AvisoPrivacidadComponent } from './aviso-privacidad.co
           <p *ngIf="error()" class="cp-error">{{ error() }}</p>
           <label class="cp-check">
             <input type="checkbox" [ngModel]="leido()" (ngModelChange)="leido.set($event)" [disabled]="!aviso() || enviando()" />
-            <span>He leído el aviso de privacidad y acepto el tratamiento de mis datos personales, incluida su transferencia a servidores en los Estados Unidos.</span>
+            <span>He leído el aviso de privacidad y acepto el tratamiento de mis datos personales, incluida su transferencia a servidores en los Estados Unidos.@if (conTerminos()) { También acepto los términos y condiciones de uso: soy responsable del uso de mi cuenta y de la información que registro y publico. }</span>
           </label>
+          @if (conTerminos()) {
+            <label class="cp-firma"><span>Firma: escriba su nombre completo</span>
+              <input type="text" maxlength="150" autocomplete="name" [ngModel]="firma()" (ngModelChange)="firma.set($event)" [disabled]="!aviso() || enviando()" placeholder="Nombre y apellidos" /></label>
+          }
           <div class="cp-acciones">
-            <button type="button" class="ui-btn-brand" (click)="aceptar()" [disabled]="!leido() || !aviso() || enviando()">
+            <button type="button" class="ui-btn-brand" (click)="aceptar()" [disabled]="!leido() || !aviso() || enviando() || (conTerminos() && firma().trim().length < 5)">
               {{ enviando() ? 'Guardando...' : 'Aceptar y continuar' }}
             </button>
             <button type="button" class="cp-salir" (click)="salir.emit()" [disabled]="enviando()">No acepto, cerrar sesión</button>
@@ -51,6 +55,8 @@ import { AvisoPrivacidad, AvisoPrivacidadComponent } from './aviso-privacidad.co
     .cp-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .cp-acciones .ui-btn-brand:disabled { opacity: 0.5; cursor: not-allowed; }
     .cp-salir { padding: 0.625rem 1rem; border-radius: 0.75rem; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+    .cp-firma { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--text-muted);
+      input { padding: 0.55rem 0.7rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color)); color: var(--text-main); font: inherit; font-size: 0.95rem; font-weight: 500; } }
     .cp-error { margin: 0; color: #e11d48; font-size: 0.85rem; }
   `]
 })
@@ -63,6 +69,8 @@ export class ConsentimientoPrivacidadComponent implements OnInit {
   enviando = signal(false);
   error = signal('');
   yaAcepto = signal(false);
+  firma = signal('');
+  conTerminos = computed(() => !!this.aviso()?.incluye_terminos);
 
   private headers(): Record<string, string> {
     const token = localStorage.getItem('agro_session_token');
@@ -88,7 +96,7 @@ export class ConsentimientoPrivacidadComponent implements OnInit {
       const res = await fetch(`${environment.apiUrl}/privacidad/aceptar`, {
         method: 'POST',
         headers: this.headers(),
-        body: JSON.stringify({ version: a.version })
+        body: JSON.stringify({ version: a.version, ...(this.conTerminos() ? { firma: this.firma().trim() } : {}) })
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo registrar la aceptación.');
