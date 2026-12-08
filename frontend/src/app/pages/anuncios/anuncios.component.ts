@@ -2,7 +2,7 @@ import { Component, OnInit, computed, effect, inject, signal, untracked } from '
 import { FormsModule } from '@angular/forms';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { SessionService } from '../../core/services/session.service';
-import { Anuncio, AnunciosService, RegistroModeracion, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from '../../core/anuncios/anuncios.service';
+import { Anuncio, AnunciosService, RegistroModeracion, PruebaModeracion, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from '../../core/anuncios/anuncios.service';
 import { FormAnuncioComponent } from '../../core/anuncios/form-anuncio.component';
 import { enlaceWhatsapp } from '../../core/anuncios/whatsapp';
 
@@ -121,7 +121,12 @@ type Columna = { clave: string; texto: string };
         <div class="glass-card an-panel">
           <div class="an-titulo">
             <h2>🛡️ Moderación <small class="an-sub">últimos 90 días{{ modGlobal() ? ' · todos los capítulos' : '' }}</small></h2>
-            <button type="button" class="an-btn" (click)="cargarModeracion()" [disabled]="modCargando()">↻ Actualizar</button>
+            <div class="an-ed-fila">
+              @if (modGlobal()) {
+                <button type="button" class="an-btn" (click)="probarIA()" [disabled]="probando()" title="Corre frases de prueba (normales del campo y ofensivas) por la lista y por la IA del servidor">{{ probando() ? 'Probando…' : '🧪 Probar la IA' }}</button>
+              }
+              <button type="button" class="an-btn" (click)="cargarModeracion()" [disabled]="modCargando()">↻ Actualizar</button>
+            </div>
           </div>
           @if (!modIA()) {
             <p class="an-nota an-aviso">La revisión con IA no está activa (falta la llave de OpenAI en el servidor): por ahora solo filtra la lista de palabras.</p>
@@ -153,6 +158,32 @@ type Columna = { clave: string; texto: string };
               </tbody>
             </table>
           </div>
+          @if (prueba(); as p) {
+            <div class="an-prueba">
+              <h3>Prueba de la IA · umbral actual {{ p.umbral }} · {{ correctas(p) }} de {{ p.filas.length }} correctas</h3>
+              <div class="an-umbrales">
+                @for (u of p.umbrales; track u.umbral) {
+                  <span [class.actual]="u.umbral === p.umbral" [class.ideal]="!u.normalesBloqueadas && !u.ofensivasQuePasan">Umbral {{ u.umbral }}: {{ u.normalesBloqueadas }} normales bloqueadas · {{ u.ofensivasQuePasan }} ofensivas pasan</span>
+                }
+              </div>
+              <div class="an-tabla-caja">
+                <table class="an-tabla">
+                  <thead><tr><th>Frase</th><th>Debe</th><th>Lista</th><th>IA (puntaje más alto)</th><th>Resultado</th></tr></thead>
+                  <tbody>
+                    @for (r of p.filas; track $index) {
+                      <tr [class.an-error]="!r.correcta">
+                        <td class="an-mensaje">{{ r.texto }}</td>
+                        <td>{{ r.grupo === 'normal' ? 'Pasar' : 'Bloquear' }}</td>
+                        <td>{{ r.lista || '—' }}</td>
+                        <td>{{ r.maximo.toFixed(2) }} {{ r.categoria }}{{ r.flagged ? ' · marcada' : '' }}</td>
+                        <td>{{ r.correcta ? '✅' : '❌' }} {{ r.bloqueada ? 'Bloqueada' : 'Pasa' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
           <p class="an-nota">«Rechazado»: no se publicó por lenguaje ofensivo. «Publicado sin IA»: la IA no respondió y se publicó solo con la lista de palabras; revíselo y desactívelo si hace falta. Se borra solo a los 90 días.</p>
         </div>
       }
@@ -189,6 +220,11 @@ type Columna = { clave: string; texto: string };
     .an-ed-fila { display: flex; gap: 6px; select { flex: none; } input { flex: 1; min-width: 0; } }
     .an-ed-botones { justify-content: flex-end; }
     .an-wa { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 4px; vertical-align: middle; border-radius: 50%; background: rgba(37, 211, 102, 0.14); &:hover { background: rgba(37, 211, 102, 0.3); } }
+    .an-prueba { margin: 10px 0; padding: 12px; border-radius: 10px; border: 1px dashed var(--border-color);
+      h3 { font-size: 14px; margin: 0 0 8px; } tr.an-error td { background: rgba(220, 60, 61, 0.1); } }
+    .an-umbrales { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;
+      span { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: rgba(148, 163, 184, 0.14); }
+      span.ideal { background: rgba(10, 172, 35, 0.14); color: #0aac23; } span.actual { font-weight: 800; outline: 1px solid var(--brand-600); } }
     .an-sub { font-size: 12px; font-weight: 500; color: var(--text-muted); margin-left: 6px; }
     .an-vacio { text-align: center; color: var(--text-muted) !important; padding: 1.5rem !important; }
     .an-nota { font-size: 12px; color: var(--text-muted); margin: 8px 0 0; }
@@ -293,6 +329,15 @@ export class AnunciosComponent implements OnInit {
       case 'capitulo': return m.capitulo || '';
       default: return m.texto;
     }
+  }
+  prueba = signal<PruebaModeracion | null>(null);
+  probando = signal(false);
+  correctas(p: PruebaModeracion): number { return p.filas.filter(f => f.correcta).length; }
+  async probarIA(): Promise<void> {
+    this.probando.set(true);
+    try { this.prueba.set(await this.svc.probarIA()); }
+    catch (e: any) { avisar(e.message || 'No se pudo probar la IA.', 'error'); }
+    finally { this.probando.set(false); }
   }
   async cargarModeracion(): Promise<void> {
     this.modCargando.set(true);

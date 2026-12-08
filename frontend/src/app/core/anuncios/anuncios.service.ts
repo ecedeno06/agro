@@ -19,6 +19,12 @@ export interface RegistroModeracion {
   id: number; accion: 'crear' | 'editar'; resultado: 'rechazado' | 'sin_ia'; fuente: 'lista' | 'ia' | null; motivo: string | null;
   texto: string; id_anuncio: number | null; fecha: string; usuario: string; capitulo: string | null;
 }
+/** Resultado del banco de pruebas de la IA (solo superadmin). */
+export interface PruebaModeracion {
+  umbral: number;
+  filas: { grupo: 'normal' | 'ofensiva'; texto: string; lista: string | null; flagged: boolean; marcadas: string[]; categoria: string | null; maximo: number; bloqueada: boolean; correcta: boolean }[];
+  umbrales: { umbral: number; normalesBloqueadas: number; ofensivasQuePasan: number }[];
+}
 export type UnidadDuracion = 'minutos' | 'horas' | 'dias';
 export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; duracion: { cantidad: number; unidad: UnidadDuracion }; inicio: string; }
 
@@ -94,6 +100,8 @@ export class AnunciosService {
   lista(): Promise<{ anuncios: Anuncio[]; moderador: boolean; yo: number; puedeCrear: boolean; maxActivos: number }> { return this.pedir(''); }
 
   moderacion(): Promise<{ registros: RegistroModeracion[]; global: boolean; iaConfigurada: boolean }> { return this.pedir('/moderacion'); }
+
+  probarIA(): Promise<PruebaModeracion> { return this.pedir('/moderacion/prueba', { method: 'POST', body: '{}' }); }
 
   async crear(a: NuevoAnuncio): Promise<string> {
     const d = await this.pedir<{ message: string }>('', { method: 'POST', body: JSON.stringify(a) });

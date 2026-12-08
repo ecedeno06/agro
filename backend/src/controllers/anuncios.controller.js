@@ -2,7 +2,8 @@ import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
-import { moderarTexto, iaConfigurada, MENSAJE_RECHAZO } from '../helpers/moderacion.helper.js';
+import { moderarTexto, iaConfigurada, MENSAJE_RECHAZO, revisarLista, puntajesIA, UMBRAL_ACTUAL } from '../helpers/moderacion.helper.js';
+import { NORMALES, OFENSIVAS } from '../helpers/moderacion-pruebas.js';
 import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios } from '../notificaciones/notificaciones.service.js';
 
 /**
@@ -146,6 +147,35 @@ export const getModeracion = async (req, res, next) => {
       global ? [] : [req.userCapituloId ?? null]
     );
     return res.status(200).json({ registros: r.rows, global, iaConfigurada: iaConfigurada() });
+  } catch (error) { next(error); }
+};
+
+/**
+ * POST /api/anuncios/moderacion/prueba — solo superadmin. Corre el banco de frases
+ * (normales del campo y ofensivas) por la lista y por OpenAI con la llave del
+ * servidor, en una sola consulta, y devuelve el resultado con el umbral actual
+ * y cuántos aciertos y errores habría con otros umbrales.
+ */
+export const probarModeracion = async (req, res, next) => {
+  try {
+    if (!resolverScope(req).esGlobal) return res.status(403).json({ message: 'Solo el superadmin puede correr la prueba de la IA.' });
+    const frases = [...NORMALES.map(t => ({ grupo: 'normal', texto: t })), ...OFENSIVAS.map(t => ({ grupo: 'ofensiva', texto: t }))];
+    let ia;
+    try { ia = await puntajesIA(frases.map(f => f.texto)); }
+    catch (e) { return res.status(502).json({ message: e.message }); }
+    const filas = frases.map((f, i) => {
+      const lista = revisarLista(f.texto);
+      const r = ia[i] || { flagged: false, marcadas: [], categoria: null, maximo: 0 };
+      const bloqueadaIA = r.flagged || r.maximo >= UMBRAL_ACTUAL;
+      return { ...f, lista, ...r, bloqueada: !!lista || bloqueadaIA, correcta: (f.grupo === 'ofensiva') === (!!lista || bloqueadaIA) };
+    });
+    const umbrales = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8].map(u => ({
+      umbral: u,
+      normalesBloqueadas: filas.filter(f => f.grupo === 'normal' && (f.lista || f.flagged || f.maximo >= u)).length,
+      ofensivasQuePasan: filas.filter(f => f.grupo === 'ofensiva' && !(f.lista || f.flagged || f.maximo >= u)).length,
+    }));
+    auditar(req, 'MODERACION_PRUEBA', `Prueba de la IA: ${filas.filter(f => f.correcta).length}/${filas.length} correctas con umbral ${UMBRAL_ACTUAL}`);
+    return res.status(200).json({ umbral: UMBRAL_ACTUAL, filas, umbrales });
   } catch (error) { next(error); }
 };
 

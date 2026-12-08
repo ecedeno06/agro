@@ -124,3 +124,38 @@ export async function moderarTexto(texto) {
   if (ia.rechazar) return { permitido: false, fuente: 'ia', motivo: ia.categorias.join(', ') || 'contenido inadecuado', categorias: ia.categorias, iaRevisada: true };
   return { permitido: true, fuente: null, motivo: null, categorias: [], iaRevisada: true };
 }
+
+export const UMBRAL_ACTUAL = UMBRAL;
+
+/**
+ * Puntajes de la IA para varios textos en UNA sola consulta (banco de pruebas).
+ * Lanza un error con un mensaje claro si la llave falta, es inválida o no hay cuota.
+ */
+export async function puntajesIA(textos) {
+  const llave = process.env.OPENAI_API_KEY;
+  if (!llave) throw new Error('Falta la llave de OpenAI (OPENAI_API_KEY) en el servidor.');
+  const control = new AbortController();
+  const espera = setTimeout(() => control.abort(), 20000);
+  try {
+    const r = await fetch(URL_OPENAI, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llave}` },
+      body: JSON.stringify({ model: MODELO, input: textos }),
+      signal: control.signal,
+    });
+    if (r.status === 401) throw new Error('OpenAI rechazó la llave (401): revise que OPENAI_API_KEY esté bien copiada.');
+    if (r.status === 429) throw new Error('OpenAI respondió 429 (sin cuota o demasiadas consultas): puede que haga falta cargar crédito en la cuenta.');
+    if (!r.ok) throw new Error(`OpenAI respondió ${r.status}.`);
+    const d = await r.json();
+    return (d.results || []).map(res => {
+      const s = res.category_scores || {};
+      const [categoria, maximo] = CATEGORIAS_UMBRAL.map(k => [k, Number(s[k]) || 0]).sort((a, b) => b[1] - a[1])[0];
+      return { flagged: !!res.flagged, marcadas: Object.entries(res.categories || {}).filter(([, v]) => v).map(([k]) => k), categoria, maximo };
+    });
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new Error('OpenAI no respondió a tiempo.');
+    throw e;
+  } finally {
+    clearTimeout(espera);
+  }
+}
