@@ -368,8 +368,8 @@ type Columna = { clave: string; texto: string };
     .an-bloq-btn { display: block; margin-top: 6px; white-space: nowrap; }
     .an-bloq-tag { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(220, 60, 61, 0.12); color: #dc3c3d; }
     .an-peligro-lleno { background: #dc3c3d !important; border-color: #dc3c3d !important; color: #fff !important; }
-    .an-modal-fondo { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; padding: 16px; }
-    .an-modal { width: min(460px, 100%); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; h2 { font-size: 16px; margin: 0; } }
+    .an-modal-fondo { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(3px); display: grid; place-items: center; padding: 16px; }
+    .an-modal { width: min(460px, 100%); padding: 18px 20px; background: var(--surface-color) !important; border: 1px solid var(--border-color); border-radius: 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; gap: 10px; h2 { font-size: 16px; margin: 0; } }
     .an-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted);
       select, textarea { padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main); font: inherit; font-size: 13px; } }
     .an-vacio { text-align: center; color: var(--text-muted) !important; padding: 1.5rem !important; }
