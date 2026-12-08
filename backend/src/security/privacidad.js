@@ -10,8 +10,8 @@
  * IMPORTANTE: borrador técnico; el texto debe ser validado por asesoría legal.
  */
 
-export const AVISO_VERSION = '2026-12-v1';
-export const AVISO_FECHA = '2026-12-04';
+export const AVISO_VERSION = '2026-12-v2';
+export const AVISO_FECHA = '2026-12-08';
 
 export function avisoPrivacidad() {
   const responsable = process.env.PRIVACIDAD_RESPONSABLE || 'AgroAzuero (la asociación)';
@@ -47,35 +47,44 @@ export function avisoPrivacidad() {
           'Registrar y gestionar sus fincas, su ganado y los movimientos de hato.',
           'Calcular y cobrar las cuotas, verificar pagos y emitir su estado de cuenta.',
           'Proteger su cuenta, prevenir fraudes y auditar el uso de la plataforma.',
-          'Enviarle comunicaciones relacionadas con su cuenta (por ejemplo, recuperación de contraseña).'
+          'Enviarle comunicaciones relacionadas con su cuenta (por ejemplo, recuperación de contraseña) y avisos en su teléfono.',
+          'Funciones de inteligencia artificial: revisar que los anuncios no tengan contenido ofensivo, responder sus preguntas sobre la «Guía del asociado» y explicarle sus reportes y sus potreros.'
         ]
       },
       {
-        titulo: '4. Con quién se comparten',
+        titulo: '4. Inteligencia artificial',
+        parrafos: [
+          'Algunas funciones usan el servicio de inteligencia artificial de OpenAI. Solo se le envía lo necesario: el texto de los anuncios que se publican, las preguntas que usted escribe al asistente de la guía y, cuando usted pide que le explique un reporte o sus potreros, las cifras de ese reporte (totales, promedios, estados y fechas) con los nombres de las fincas y potreros que aparecen en él.',
+          'La plataforma no le envía su cédula, su correo, sus teléfonos ni nombres de personas. Según las condiciones de OpenAI para su servicio de programación (API), esos datos no se usan para entrenar sus modelos y se guardan hasta 30 días para prevenir abusos.',
+          'Las respuestas las genera una máquina y pueden equivocarse: si algo no coincide con lo que ve en la pantalla, siga la pantalla.'
+        ]
+      },
+      {
+        titulo: '5. Con quién se comparten',
         lista: [
           'El tesorero y los administradores de su capítulo, según sus funciones (por ejemplo, para verificar sus pagos).',
           'Otros asociados del capítulo, únicamente el nombre de su finca y de su propietario cuando evalúan fincas para el movimiento de hatos.',
-          'Proveedores tecnológicos que actúan como encargados del tratamiento: alojamiento de la base de datos (Supabase, sobre Amazon Web Services), servidor de la aplicación (Render), publicación web (Vercel) y envío de correos (Resend).',
+          'Proveedores tecnológicos que actúan como encargados del tratamiento: alojamiento de la base de datos (Supabase, sobre Amazon Web Services), servidor de la aplicación (Render), publicación web (Vercel), envío de correos (Resend), notificaciones en el teléfono (Firebase, de Google) e inteligencia artificial (OpenAI).',
           'Autoridades, cuando una ley u orden competente lo exija.'
         ],
         parrafos: ['No vendemos ni cedemos sus datos a terceros con fines comerciales.']
       },
       {
-        titulo: '5. Transferencia internacional',
+        titulo: '6. Transferencia internacional',
         parrafos: [
-          'Sus datos se almacenan en servidores ubicados en los Estados Unidos de América (base de datos en la región us-west-2 de Amazon Web Services). ' +
+          'Sus datos se almacenan en servidores ubicados en los Estados Unidos de América (base de datos en la región us-west-2 de Amazon Web Services). Los servicios de notificaciones (Firebase) e inteligencia artificial (OpenAI) también procesan en los Estados Unidos los datos que se les envían. ' +
           'Al aceptar este aviso usted consiente esta transferencia internacional. Exigimos a nuestros proveedores medidas de seguridad y confidencialidad adecuadas.'
         ]
       },
       {
-        titulo: '6. Conservación',
+        titulo: '7. Conservación',
         parrafos: [
           'Conservamos sus datos mientras mantenga su cuenta o su condición de asociado. Los registros de pagos y de auditoría se conservan por el plazo que exijan las obligaciones legales y contables; ' +
           'vencido ese plazo se eliminan o se anonimizan.'
         ]
       },
       {
-        titulo: '7. Sus derechos',
+        titulo: '8. Sus derechos',
         parrafos: [
           `Usted puede ejercer en cualquier momento sus derechos de acceso, rectificación, cancelación, oposición y portabilidad, escribiendo a ${contacto}. ` +
           'Puede corregir directamente sus datos en "Mi Perfil". Si considera que sus derechos no fueron atendidos, puede acudir a la Autoridad Nacional de Transparencia y Acceso a la Información (ANTAI).',
@@ -83,14 +92,14 @@ export function avisoPrivacidad() {
         ]
       },
       {
-        titulo: '8. Seguridad',
+        titulo: '9. Seguridad',
         parrafos: [
           'Aplicamos medidas técnicas y organizativas: comunicaciones cifradas (HTTPS), contraseñas cifradas, sesiones con vencimiento, verificación en dos pasos, control de acceso por rol y capítulo, y registro de accesos. ' +
           'Ante un incidente de seguridad que afecte sus datos le notificaremos conforme a la ley.'
         ]
       },
       {
-        titulo: '9. Cambios a este aviso',
+        titulo: '10. Cambios a este aviso',
         parrafos: ['Si este aviso cambia de forma sustancial publicaremos una nueva versión y le pediremos aceptarla nuevamente.']
       }
     ]
