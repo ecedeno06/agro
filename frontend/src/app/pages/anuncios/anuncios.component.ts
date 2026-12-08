@@ -2,7 +2,7 @@ import { Component, OnInit, computed, effect, inject, signal, untracked } from '
 import { FormsModule } from '@angular/forms';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { SessionService } from '../../core/services/session.service';
-import { Anuncio, AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from '../../core/anuncios/anuncios.service';
+import { Anuncio, AnunciosService, RegistroModeracion, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from '../../core/anuncios/anuncios.service';
 import { FormAnuncioComponent } from '../../core/anuncios/form-anuncio.component';
 import { enlaceWhatsapp } from '../../core/anuncios/whatsapp';
 
@@ -115,6 +115,47 @@ type Columna = { clave: string; texto: string };
         </div>
         <p class="an-nota">Vencen solos al cumplirse los días. Solo quien lo creó, el administrador del capítulo o el superadmin pueden desactivarlo antes.</p>
       </div>
+
+      @if (moderador()) {
+        <!-- Registro de moderación: solo administración del capítulo y superadmin -->
+        <div class="glass-card an-panel">
+          <div class="an-titulo">
+            <h2>🛡️ Moderación <small class="an-sub">últimos 90 días{{ modGlobal() ? ' · todos los capítulos' : '' }}</small></h2>
+            <button type="button" class="an-btn" (click)="cargarModeracion()" [disabled]="modCargando()">↻ Actualizar</button>
+          </div>
+          @if (!modIA()) {
+            <p class="an-nota an-aviso">La revisión con IA no está activa (falta la llave de OpenAI en el servidor): por ahora solo filtra la lista de palabras.</p>
+          }
+          <div class="an-tabla-caja">
+            <table class="an-tabla">
+              <thead>
+                <tr>@for (c of columnasMod(); track c.clave) { <th>{{ c.texto }}</th> }</tr>
+                <tr class="an-fila-filtros">
+                  @for (c of columnasMod(); track c.clave) {
+                    <th><input type="search" placeholder="Filtrar" [attr.aria-label]="'Filtrar ' + c.texto" [ngModel]="filtrosMod()[c.clave] || ''" (ngModelChange)="filtrarMod(c.clave, $event)" /></th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of tablaMod(); track m.id) {
+                  <tr>
+                    <td>{{ fecha(m.fecha) }}</td>
+                    <td><span class="an-estado" [class]="'an-estado ' + (m.resultado === 'rechazado' ? 'desactivado' : 'programado')">{{ textoMod(m, 'resultado') }}</span></td>
+                    <td>{{ textoMod(m, 'motivo') }}</td>
+                    <td class="an-mensaje">{{ m.texto }}</td>
+                    <td>{{ m.usuario }}</td>
+                    @if (modGlobal()) { <td>{{ m.capitulo || '—' }}</td> }
+                    <td>{{ textoMod(m, 'accion') }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td [attr.colspan]="columnasMod().length" class="an-vacio">{{ modCargando() ? 'Cargando…' : 'Sin registros: no se ha rechazado ningún anuncio.' }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="an-nota">«Rechazado»: no se publicó por lenguaje ofensivo. «Publicado sin IA»: la IA no respondió y se publicó solo con la lista de palabras; revíselo y desactívelo si hace falta. Se borra solo a los 90 días.</p>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -148,6 +189,7 @@ type Columna = { clave: string; texto: string };
     .an-ed-fila { display: flex; gap: 6px; select { flex: none; } input { flex: 1; min-width: 0; } }
     .an-ed-botones { justify-content: flex-end; }
     .an-wa { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 4px; vertical-align: middle; border-radius: 50%; background: rgba(37, 211, 102, 0.14); &:hover { background: rgba(37, 211, 102, 0.3); } }
+    .an-sub { font-size: 12px; font-weight: 500; color: var(--text-muted); margin-left: 6px; }
     .an-vacio { text-align: center; color: var(--text-muted) !important; padding: 1.5rem !important; }
     .an-nota { font-size: 12px; color: var(--text-muted); margin: 8px 0 0; }
     .an-aviso { padding: 10px 12px; border-radius: 10px; background: rgba(251, 179, 21, 0.1); border: 1px dashed rgba(251, 179, 21, 0.6); color: var(--text-main); }
@@ -218,12 +260,49 @@ export class AnunciosComponent implements OnInit {
       this.miId.set(Number(d.yo));
       this.puedeCrear.set(d.puedeCrear);
       this.maxActivos.set(d.maxActivos);
+      if (d.moderador) void this.cargarModeracion();
     } catch (e: any) {
       this.error.set(e.message || 'Error de conexión');
     } finally {
       this.cargando.set(false);
     }
   }
+  // ---------- Registro de moderación (administración y superadmin) ----------
+  registrosMod = signal<RegistroModeracion[]>([]);
+  modGlobal = signal(false);
+  modIA = signal(true);
+  modCargando = signal(false);
+  filtrosMod = signal<Record<string, string>>({});
+  columnasMod = computed<Columna[]>(() => [
+    { clave: 'fecha', texto: 'Fecha' }, { clave: 'resultado', texto: 'Resultado' }, { clave: 'motivo', texto: 'Motivo' },
+    { clave: 'texto', texto: 'Texto' }, { clave: 'usuario', texto: 'Usuario' },
+    ...(this.modGlobal() ? [{ clave: 'capitulo', texto: 'Capítulo' }] : []), { clave: 'accion', texto: 'Al' }
+  ]);
+  tablaMod = computed(() => {
+    const f = this.filtrosMod();
+    return this.registrosMod().filter(m => Object.entries(f).every(([k, v]) => !v || this.textoMod(m, k).toLowerCase().includes(v.toLowerCase())));
+  });
+  filtrarMod(k: string, v: string): void { this.filtrosMod.set({ ...this.filtrosMod(), [k]: v }); }
+  textoMod(m: RegistroModeracion, k: string): string {
+    switch (k) {
+      case 'fecha': return this.fecha(m.fecha);
+      case 'resultado': return m.resultado === 'rechazado' ? 'Rechazado' : 'Publicado sin IA';
+      case 'motivo': return m.resultado === 'sin_ia' ? 'La IA no respondió' : `${m.fuente === 'lista' ? 'Lista de palabras' : 'IA'}: ${m.motivo || ''}`;
+      case 'accion': return (m.accion === 'crear' ? 'Publicar' : 'Editar') + (m.id_anuncio ? ` (#${m.id_anuncio})` : '');
+      case 'usuario': return m.usuario || '';
+      case 'capitulo': return m.capitulo || '';
+      default: return m.texto;
+    }
+  }
+  async cargarModeracion(): Promise<void> {
+    this.modCargando.set(true);
+    try {
+      const d = await this.svc.moderacion();
+      this.registrosMod.set(d.registros); this.modGlobal.set(d.global); this.modIA.set(d.iaConfigurada);
+    } catch (e: any) { avisar(e.message || 'No se pudo cargar la moderación.', 'error'); }
+    finally { this.modCargando.set(false); }
+  }
+
   async desactivar(a: Anuncio): Promise<void> {
     const ajeno = a.creado_por !== this.miId();
     const ok = await confirmar(`${ajeno ? `Este anuncio es de ${a.remitente}. ` : ''}Dejará de verse en la cinta de todos los usuarios del capítulo.`,

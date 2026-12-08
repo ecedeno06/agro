@@ -14,6 +14,11 @@ export interface Anuncio {
   /** Solo en la cinta: el usuario es el creador o la administración del capítulo. */
   puede_desactivar?: boolean;
 }
+/** Línea del registro de moderación (rechazados y publicados sin revisión de la IA). */
+export interface RegistroModeracion {
+  id: number; accion: 'crear' | 'editar'; resultado: 'rechazado' | 'sin_ia'; fuente: 'lista' | 'ia' | null; motivo: string | null;
+  texto: string; id_anuncio: number | null; fecha: string; usuario: string; capitulo: string | null;
+}
 export type UnidadDuracion = 'minutos' | 'horas' | 'dias';
 export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; duracion: { cantidad: number; unidad: UnidadDuracion }; inicio: string; }
 
@@ -87,6 +92,8 @@ export class AnunciosService {
     if (espera < 5 * 60000) this.alVencer = setTimeout(() => this.cargarActivos(), espera);
   }
   lista(): Promise<{ anuncios: Anuncio[]; moderador: boolean; yo: number; puedeCrear: boolean; maxActivos: number }> { return this.pedir(''); }
+
+  moderacion(): Promise<{ registros: RegistroModeracion[]; global: boolean; iaConfigurada: boolean }> { return this.pedir('/moderacion'); }
 
   async crear(a: NuevoAnuncio): Promise<string> {
     const d = await this.pedir<{ message: string }>('', { method: 'POST', body: JSON.stringify(a) });

@@ -1188,3 +1188,32 @@ export const ensureEstadosYFotos = async () => {
     console.error('[DB Init] ❌ Error al asegurar estados y fotos:', error.message);
   }
 };
+
+/**
+ * Registro de moderación de los anuncios: los rechazados por la lista de
+ * palabras o la IA, y los que se publicaron sin revisión de la IA (no respondió).
+ * Lo ven el superadmin (todo) y la administración del capítulo (su capítulo).
+ * Se borra solo a los 90 días (Ley 81: no se guardan datos más de lo necesario).
+ */
+export const ensureModeracion = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.moderacion_registros (
+        id bigserial PRIMARY KEY,
+        origen varchar(20) NOT NULL DEFAULT 'anuncio',
+        accion varchar(20) NOT NULL,
+        resultado varchar(20) NOT NULL CHECK (resultado IN ('rechazado', 'sin_ia')),
+        fuente varchar(10),
+        motivo text,
+        texto text NOT NULL,
+        id_usuario bigint,
+        id_capitulo bigint,
+        id_anuncio bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS moderacion_registros_cap_idx ON public.moderacion_registros (id_capitulo, creado_en DESC)');
+    await query("DELETE FROM public.moderacion_registros WHERE creado_en < now() - interval '90 days'");
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el registro de moderación:', error.message);
+  }
+};

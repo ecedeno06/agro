@@ -21,6 +21,9 @@ const UMBRAL = Math.min(Math.max(Number(process.env.MODERACION_UMBRAL) || 0.5, 0
 /** Categorías que se revisan con el umbral (las demás cuentan solo si vienen "flagged"). */
 const CATEGORIAS_UMBRAL = ['harassment', 'harassment/threatening', 'hate', 'hate/threatening', 'sexual', 'violence/graphic'];
 
+/** Si está configurada la llave de OpenAI (sin ella solo trabaja la lista local). */
+export const iaConfigurada = () => !!process.env.OPENAI_API_KEY;
+
 export const MENSAJE_RECHAZO = 'El anuncio contiene lenguaje ofensivo o inadecuado y no se publicó. Corríjalo e intente de nuevo.';
 
 /** Números y símbolos usados para disfrazar letras: h1jueput4, m!erda, @… */

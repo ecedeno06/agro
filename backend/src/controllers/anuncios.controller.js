@@ -2,7 +2,7 @@ import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
-import { moderarTexto, MENSAJE_RECHAZO } from '../helpers/moderacion.helper.js';
+import { moderarTexto, iaConfigurada, MENSAJE_RECHAZO } from '../helpers/moderacion.helper.js';
 import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios } from '../notificaciones/notificaciones.service.js';
 
 /**
@@ -100,16 +100,54 @@ function validarContenido(b) {
   return { mensaje, tipo, enlace };
 }
 
+/** Guarda una línea del registro de moderación (rechazado o publicado sin revisión de la IA). */
+function registrarModeracion(req, { accion, resultado, fuente = null, motivo = null, texto, idAnuncio = null }) {
+  query(
+    `INSERT INTO public.moderacion_registros (accion, resultado, fuente, motivo, texto, id_usuario, id_capitulo, id_anuncio)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [accion, resultado, fuente, motivo, texto, req.userId, req.userCapituloId ?? null, idAnuncio]
+  ).catch(e => console.error('[moderacion] No se pudo registrar:', e.message));
+}
+
 /**
  * Moderación del texto antes de guardar: lista local + OpenAI (ver moderacion.helper.js).
- * Devuelve el mensaje de rechazo o null si se puede guardar. Si la IA no respondió, se publica igual.
+ * Devuelve { rechazo } con el mensaje si no se puede guardar, y sinIA = true si la IA
+ * está configurada pero no respondió (se publica igual y se deja constancia después).
  */
-async function rechazoModeracion(req, mensaje, accion) {
+async function revisarModeracion(req, mensaje, accion, idAnuncio = null) {
   const m = await moderarTexto(mensaje);
-  if (m.permitido) return null;
-  auditar(req, 'ANUNCIO_RECHAZADO', `${accion} rechazado por ${m.fuente === 'lista' ? 'la lista de palabras' : 'la IA'} (${m.motivo}): ${mensaje.slice(0, 80)}`);
-  return MENSAJE_RECHAZO;
+  if (!m.permitido) {
+    auditar(req, 'ANUNCIO_RECHAZADO', `${accion === 'crear' ? 'Anuncio nuevo' : 'Edición del anuncio #' + idAnuncio} rechazado por ${m.fuente === 'lista' ? 'la lista de palabras' : 'la IA'} (${m.motivo}): ${mensaje.slice(0, 80)}`);
+    registrarModeracion(req, { accion, resultado: 'rechazado', fuente: m.fuente, motivo: m.motivo, texto: mensaje, idAnuncio });
+    return { rechazo: MENSAJE_RECHAZO, sinIA: false };
+  }
+  return { rechazo: null, sinIA: iaConfigurada() && !m.iaRevisada };
 }
+
+/**
+ * GET /api/anuncios/moderacion — registro de moderación de los últimos 90 días.
+ * Superadmin: todos los capítulos; administración: su capítulo. Los demás, no.
+ */
+export const getModeracion = async (req, res, next) => {
+  try {
+    if (!esModerador(req)) return res.status(403).json({ message: 'Solo la administración del capítulo y el superadmin ven el registro de moderación.' });
+    await query("DELETE FROM public.moderacion_registros WHERE creado_en < now() - interval '90 days'");
+    const global = resolverScope(req).esGlobal;
+    const r = await query(
+      `SELECT m.id, m.accion, m.resultado, m.fuente, m.motivo, m.texto, m.id_anuncio,
+              to_char(m.creado_en AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS fecha,
+              TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS usuario, c.nombre_capitulo AS capitulo
+       FROM public.moderacion_registros m
+       LEFT JOIN public.usuarios u ON u."idUsuario" = m.id_usuario
+       LEFT JOIN public.capitulo c ON c.id_capitulo = m.id_capitulo
+       WHERE ${global ? 'TRUE' : 'm.id_capitulo IS NOT DISTINCT FROM $1'}
+       ORDER BY m.creado_en DESC
+       LIMIT 500`,
+      global ? [] : [req.userCapituloId ?? null]
+    );
+    return res.status(200).json({ registros: r.rows, global, iaConfigurada: iaConfigurada() });
+  } catch (error) { next(error); }
+};
 
 /** Unidades de duración: minutos, horas o días (total entre 5 minutos y 30 días). */
 const UNIDADES = { minutos: 1, horas: 60, dias: 1440 };
@@ -137,8 +175,8 @@ export const crearAnuncio = async (req, res, next) => {
     const v = validarContenido(b);
     if (v.error) return res.status(400).json({ message: v.error });
     const { mensaje, tipo, enlace } = v;
-    const rechazo = await rechazoModeracion(req, mensaje, 'Anuncio nuevo');
-    if (rechazo) return res.status(422).json({ message: rechazo, codigo: 'contenido_inadecuado' });
+    const mod = await revisarModeracion(req, mensaje, 'crear');
+    if (mod.rechazo) return res.status(422).json({ message: mod.rechazo, codigo: 'contenido_inadecuado' });
 
     let minutos;
     if (b.duracion && typeof b.duracion === 'object') {
@@ -178,6 +216,7 @@ export const crearAnuncio = async (req, res, next) => {
       [req.userCapituloId ?? null, mensaje, tipo, enlace || null, minutos, req.userId, rol(req) || null, inicio]
     );
     const a = r.rows[0];
+    if (mod.sinIA) registrarModeracion(req, { accion: 'crear', resultado: 'sin_ia', texto: mensaje, idAnuncio: a.id });
     enSegundoPlano(notificarAnunciosPendientes);
     auditar(req, 'ANUNCIO_CREADO', `Anuncio #${a.id} (${tipo}, ${textoDuracion(minutos)}${inicio ? ', desde ' + a.inicio_txt : ''}): ${mensaje.slice(0, 80)}`);
     return res.status(201).json({
@@ -198,9 +237,10 @@ export const editarAnuncio = async (req, res, next) => {
     if (a.desactivado_en || a.vencido) return res.status(409).json({ message: 'El anuncio ya no está vigente; no se puede editar.' });
     const v = validarContenido(req.body || {});
     if (v.error) return res.status(400).json({ message: v.error });
-    const rechazo = await rechazoModeracion(req, v.mensaje, `Edición del anuncio #${id}`);
-    if (rechazo) return res.status(422).json({ message: rechazo, codigo: 'contenido_inadecuado' });
+    const mod = await revisarModeracion(req, v.mensaje, 'editar', id);
+    if (mod.rechazo) return res.status(422).json({ message: mod.rechazo, codigo: 'contenido_inadecuado' });
     await query('UPDATE public.anuncios SET mensaje = $2, tipo = $3, enlace = $4, editado_en = now() WHERE id = $1', [id, v.mensaje, v.tipo, v.enlace || null]);
+    if (mod.sinIA) registrarModeracion(req, { accion: 'editar', resultado: 'sin_ia', texto: v.mensaje, idAnuncio: id });
     enSegundoPlano(() => avisarAnuncios(a.id_capitulo));
     auditar(req, 'ANUNCIO_EDITADO', `Anuncio #${id}. Antes: ${String(a.mensaje).slice(0, 80)} | Ahora: ${v.mensaje.slice(0, 80)}`);
     return res.status(200).json({ message: 'Anuncio actualizado.' });
