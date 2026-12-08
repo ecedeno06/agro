@@ -380,7 +380,7 @@ export const GUIA: SeccionGuia[] = [
         pasos: [
           'Pulse «＋ Anunciar» arriba, o entre a «Anuncios».',
           'Escriba el mensaje (5 a 200 caracteres) y elija el tipo: información, aviso, urgente (el texto brilla en rojo) o celebración.',
-          'Elija cuánto dura (cantidad en minutos, horas o días: de 5 minutos a 30 días), desde cuándo (fecha y hora; vacío es ahora) y, si quiere, un enlace. Revise la vista previa y pulse «Publicar».',
+          'Elija cuánto dura (cantidad en minutos, horas o días: de 5 minutos a 30 días), desde cuándo (ya viene con la fecha y hora actual; cámbiela para programarlo) y, si quiere, un enlace para dar más información (ubicación en Google Maps, fotos, un formulario o una página; en la cinta sale un «↗» para abrirlo). Revise la vista previa y pulse «Publicar».',
           'En «Mis anuncios» puede editar el texto, duplicarlo o desactivarlo antes de que venza.',
         ],
         consejos: ['Puede tener hasta 2 anuncios vigentes a la vez. Al tocar su anuncio en la cinta, los demás ven su teléfono y lo pueden llamar o escribirle por WhatsApp: mantenga su teléfono al día en «Mi perfil».', 'Los anuncios con groserías, insultos o lenguaje ofensivo no se publican: el sistema le avisa para que corrija el texto.'],

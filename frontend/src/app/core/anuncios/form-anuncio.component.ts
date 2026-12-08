@@ -34,10 +34,11 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnunc
               <option value="dias">días</option>
             </select>
           </div></div>
-        <label class="fa-campo"><span>Desde <small>(vacío = ahora)</small></span>
+        <label class="fa-campo"><span>Desde <small>(cámbielo para programarlo)</small></span>
           <input type="datetime-local" [min]="minInicio()" [max]="maxInicio" [ngModel]="inicio()" (ngModelChange)="inicio.set($event || '')" name="inicio" /></label>
         <label class="fa-campo fa-ancho"><span>Enlace (opcional)</span>
-          <input type="url" maxlength="300" placeholder="https://…" [ngModel]="enlace()" (ngModelChange)="enlace.set($event)" name="enlace" /></label>
+          <input type="url" maxlength="300" placeholder="https://… (ubicación, foto, formulario, página)" [ngModel]="enlace()" (ngModelChange)="enlace.set($event)" name="enlace" />
+          <small class="fa-ayuda">Para dar más información: la ubicación en Google Maps, un álbum de fotos, un formulario de inscripción o una página. En la cinta sale un «↗» para abrirlo.</small></label>
       </div>
 
       <div class="fa-previa" aria-label="Vista previa">
@@ -69,6 +70,7 @@ import { AnunciosService, TIPOS_ANUNCIO, TipoAnuncio, UnidadDuracion, iconoAnunc
       display: flex; flex-direction: column; gap: 4px; min-width: 0;
       > span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted); display: flex; justify-content: space-between; }
       small { font-weight: 500; text-transform: none; }
+      .fa-ayuda { font-size: 11px; line-height: 1.35; color: var(--text-muted); }
       textarea, input, select {
         padding: 0.55rem 0.7rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color));
         color: var(--text-main); font: inherit; font-size: 0.9rem;
@@ -158,6 +160,7 @@ export class FormAnuncioComponent implements OnInit {
   icono = iconoAnuncio;
 
   ngOnInit(): void {
+    this.inicio.set(this.fechaHoraLocal(0)); // por defecto, el momento actual
     const b = this.usarBorrador ? this.svc.borrador() : null;
     if (b) { this.mensaje.set(b.mensaje); this.tipo.set(b.tipo); this.enlace.set(b.enlace); this.svc.borrador.set(null); }
   }
@@ -173,7 +176,7 @@ export class FormAnuncioComponent implements OnInit {
         inicio: this.esAhora() ? '' : this.inicio()
       });
       avisar(msg, 'exito');
-      this.mensaje.set(''); this.enlace.set(''); this.tipo.set('info'); this.inicio.set('');
+      this.mensaje.set(''); this.enlace.set(''); this.tipo.set('info'); this.inicio.set(this.fechaHoraLocal(0));
       this.cerrar.emit(true);
     } catch (e: any) {
       avisar(e.message || 'No se pudo publicar.', 'error');
