@@ -76,6 +76,7 @@ import { enlaceWhatsapp } from './whatsapp';
                   @if (verConteo(a)) { <span class="ca-op-pct">{{ pct(a, i) }}% · {{ (a.conteo || [])[i] || 0 }}</span> }
                 </button>
               }
+              <small class="ca-vot-quorum" [class.ok]="a.quorum_alcanzado">Votaron {{ a.total_votos || 0 }} de {{ a.miembros || 0 }} ({{ a.participacion || 0 }}%) · quórum {{ a.quorum || 51 }}%: {{ a.quorum_alcanzado ? '✅ alcanzado' : 'faltan ' + (a.faltan_votos || 0) + ' voto(s)' }}</small>
               <small class="ca-vot-nota">🔒 Voto secreto · {{ a.total_votos || 0 }} voto(s) · cierra el {{ fecha(a.fin) }}{{ verConteo(a) ? '' : ' · el conteo se ve después de votar' }}</small>
             </div>
           } @else if (a.telefono_remitente) {
@@ -163,6 +164,7 @@ import { enlaceWhatsapp } from './whatsapp';
     .ca-barra { position: absolute; inset: 0 auto 0 0; background: rgba(124, 58, 237, 0.16); transition: width .3s; }
     .ca-op-texto, .ca-op-pct { position: relative; }
     .ca-op-pct { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    .ca-vot-quorum { font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 6px; background: rgba(251, 179, 21, 0.12); &.ok { background: rgba(10, 172, 35, 0.14); } }
     .ca-vot-nota { color: var(--text-muted); font-size: 11.5px; }
     .ca-modal-acciones { display: flex; justify-content: flex-end; gap: 8px; }
     .ca-btn {
@@ -193,7 +195,8 @@ export class CintaAnunciosComponent {
     this.votando.set(true);
     try {
       const r = await this.svc.votar(a.id, i);
-      this.abierto.set({ ...a, conteo: r.conteo, total_votos: r.total_votos, mi_voto: r.mi_voto });
+      const { message, ...datos } = r;
+      this.abierto.set({ ...a, ...datos });
       avisar(r.message, 'exito');
     } catch (e: any) {
       avisar(e.message || 'No se pudo registrar su voto.', 'error');

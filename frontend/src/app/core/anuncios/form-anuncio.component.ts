@@ -39,6 +39,9 @@ import { AnunciosService, OPCIONES_VOTACION, TIPOS_ANUNCIO, TipoAnuncio, UnidadD
             }
             @if (opciones().length < 5) { <button type="button" class="fa-btn fa-mas" (click)="agregarOpcion()">＋ Agregar opción</button> }
           }
+          <label class="fa-quorum"><span>Quórum mínimo</span>
+            <input type="number" min="1" max="100" step="1" [ngModel]="quorum()" (ngModelChange)="quorum.set(+$event || 0)" name="quorum" aria-label="Quórum mínimo en porcentaje" /> %
+            <small>de los usuarios del capítulo deben votar para que sea válida</small></label>
           <small class="fa-ayuda">Votan todos los usuarios del capítulo (asociados, tesorería y administración) tocando el anuncio en la cinta. El voto es secreto: solo se ve el conteo. Cada uno puede cambiar su voto mientras la votación esté abierta; cierra cuando vence el anuncio.</small>
         </div>
       }
@@ -122,6 +125,8 @@ import { AnunciosService, OPCIONES_VOTACION, TIPOS_ANUNCIO, TipoAnuncio, UnidadD
       .fa-ayuda { font-size: 11px; color: var(--text-muted); line-height: 1.35; } }
     .fa-modo { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; } }
     .fa-opcion { display: flex; gap: 6px; input { flex: 1; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color)); color: var(--text-main); font: inherit; font-size: 0.9rem; } }
+    .fa-quorum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; span { font-weight: 700; } small { color: var(--text-muted); font-size: 11.5px; }
+      input { width: 70px; padding: 0.4rem 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color)); color: var(--text-main); font: inherit; } }
     .fa-mas { align-self: flex-start; padding: 0.35rem 0.8rem; font-size: 0.8rem; }
     .fa-acciones { display: flex; justify-content: flex-end; gap: 8px; }
     .fa-btn {
@@ -144,12 +149,17 @@ export class FormAnuncioComponent implements OnInit {
   /** «Votación» solo para administración, tesorería y superadmin. */
   readonly tiposVisibles = computed(() => TIPOS_ANUNCIO.filter(t => t.v !== 'votacion' || this.svc.puedeVotacion()));
   opcionesPropias = signal(false);
+  /** % mínimo de usuarios del capítulo que deben votar (por defecto 51). */
+  quorum = signal(51);
   opciones = signal<string[]>(['', '']);
   cambiarOpcion(i: number, v: string): void { this.opciones.set(this.opciones().map((o, j) => (j === i ? v : o))); }
   agregarOpcion(): void { this.opciones.set([...this.opciones(), '']); }
   quitarOpcion(i: number): void { this.opciones.set(this.opciones().filter((_, j) => j !== i)); }
   readonly errorOpciones = computed(() => {
-    if (this.tipo() !== 'votacion' || !this.opcionesPropias()) return '';
+    if (this.tipo() !== 'votacion') return '';
+    const q = this.quorum();
+    if (!Number.isInteger(q) || q < 1 || q > 100) return 'El quórum debe ser un porcentaje de 1 a 100.';
+    if (!this.opcionesPropias()) return '';
     const l = this.opciones().map(o => o.trim()).filter(Boolean);
     if (l.length < 2) return 'Escriba al menos 2 opciones.';
     if (new Set(l.map(o => o.toLowerCase())).size !== l.length) return 'Hay opciones repetidas.';
@@ -213,10 +223,10 @@ export class FormAnuncioComponent implements OnInit {
         mensaje: this.mensaje().trim(), tipo: this.tipo(), enlace: this.enlace().trim(),
         duracion: { cantidad: this.cantidad(), unidad: this.unidad() },
         inicio: this.esAhora() ? '' : this.inicio(),
-        ...(this.tipo() === 'votacion' ? { opciones: this.opcionesPropias() ? this.opciones().map(o => o.trim()).filter(Boolean) : OPCIONES_VOTACION } : {})
+        ...(this.tipo() === 'votacion' ? { opciones: this.opcionesPropias() ? this.opciones().map(o => o.trim()).filter(Boolean) : OPCIONES_VOTACION, quorum: this.quorum() } : {})
       });
       avisar(msg, 'exito');
-      this.mensaje.set(''); this.enlace.set(''); this.tipo.set('info'); this.opcionesPropias.set(false); this.opciones.set(['', '']); this.inicio.set(this.fechaHoraLocal(0));
+      this.mensaje.set(''); this.enlace.set(''); this.tipo.set('info'); this.opcionesPropias.set(false); this.opciones.set(['', '']); this.quorum.set(51); this.inicio.set(this.fechaHoraLocal(0));
       this.cerrar.emit(true);
     } catch (e: any) {
       avisar(e.message || 'No se pudo publicar.', 'error');

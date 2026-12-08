@@ -953,6 +953,8 @@ export const ensureAnuncios = async () => {
       await query(`ALTER TABLE public.anuncios ADD CONSTRAINT anuncios_tipo_check CHECK (tipo IN ('info', 'aviso', 'urgente', 'celebracion', 'votacion'))`);
     }
     await query('ALTER TABLE public.anuncios ADD COLUMN IF NOT EXISTS opciones jsonb');
+    // Quórum de la votación: % mínimo de usuarios del capítulo que deben votar para que sea válida
+    await query('ALTER TABLE public.anuncios ADD COLUMN IF NOT EXISTS quorum smallint');
     await query(`
       CREATE TABLE IF NOT EXISTS public.anuncio_votos (
         id_anuncio bigint NOT NULL REFERENCES public.anuncios(id) ON DELETE CASCADE,

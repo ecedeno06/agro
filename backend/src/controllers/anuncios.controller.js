@@ -17,6 +17,8 @@ import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios, crearNotif
 export const TIPOS_ANUNCIO = ['info', 'aviso', 'urgente', 'celebracion', 'votacion'];
 /** Opciones de una votación si quien la crea no escribe las suyas. */
 const OPCIONES_VOTACION = ['Sí', 'No', 'Me abstengo'];
+/** Quórum por defecto: % de usuarios del capítulo que deben votar para que la votación sea válida. */
+const QUORUM_DEFECTO = 51;
 const MAX_ACTIVOS_POR_USUARIO = 2;
 /** Moderan anuncios (desactivar, registro de moderación y bloqueos): administración, tesorería y superadmin. */
 const ROLES_MODERADORES = ['adm', 'admin', 'tes', 'superadmin'];
@@ -127,7 +129,7 @@ async function puede(req, permiso) {
 }
 
 const SELECT_ANUNCIO = `
-  SELECT a.id, a.mensaje, a.tipo, a.enlace, a.creado_por, a.opciones,
+  SELECT a.id, a.mensaje, a.tipo, a.enlace, a.creado_por, a.opciones, a.quorum, a.id_capitulo::int AS id_capitulo,
          to_char(a.inicio AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS inicio,
          to_char(a.fin AT TIME ZONE 'America/Panama', 'YYYY-MM-DD"T"HH24:MI') AS fin,
          a.creado_en, a.desactivado_en, a.editado_en,
@@ -189,15 +191,29 @@ async function votosDe(anuncios, idUsuario) {
   const ids = anuncios.filter(a => a.tipo === 'votacion').map(a => Number(a.id));
   const res = new Map();
   if (!ids.length) return res;
-  const [conteo, mios] = await Promise.all([
+  const capitulos = [...new Set(anuncios.filter(a => a.tipo === 'votacion' && a.id_capitulo != null).map(a => Number(a.id_capitulo)))];
+  const [conteo, mios, miembros] = await Promise.all([
     query('SELECT id_anuncio::int AS id, opcion, COUNT(*)::int AS n FROM public.anuncio_votos WHERE id_anuncio = ANY($1::bigint[]) GROUP BY id_anuncio, opcion', [ids]),
     query('SELECT id_anuncio::int AS id, opcion FROM public.anuncio_votos WHERE id_anuncio = ANY($1::bigint[]) AND id_usuario = $2', [ids, idUsuario]),
+    // Padrón: usuarios con algún rol activo en el capítulo (los mismos que pueden votar)
+    query(`SELECT ur.id_capitulo::int AS id, COUNT(DISTINCT ur.id_usuario)::int AS n
+           FROM public.usuario_rol ur JOIN public.usuarios u ON u."idUsuario" = ur.id_usuario
+           WHERE ur.activo = true AND u.activo = true AND ur.id_capitulo = ANY($1::bigint[]) GROUP BY ur.id_capitulo`, [capitulos]),
   ]);
   for (const a of anuncios.filter(x => x.tipo === 'votacion')) {
     const opciones = Array.isArray(a.opciones) && a.opciones.length ? a.opciones : OPCIONES_VOTACION;
     const c = opciones.map((_, i) => conteo.rows.find(x => x.id === Number(a.id) && x.opcion === i)?.n || 0);
     const mio = mios.rows.find(x => x.id === Number(a.id));
-    res.set(Number(a.id), { opciones, conteo: c, total_votos: c.reduce((s, n) => s + n, 0), mi_voto: mio ? mio.opcion : null });
+    const total = c.reduce((s, n) => s + n, 0);
+    const padron = miembros.rows.find(x => x.id === Number(a.id_capitulo))?.n || 0;
+    const quorum = Number(a.quorum) || QUORUM_DEFECTO;
+    // Votos necesarios: el entero que alcanza el % (51 % de 35 = 17,85 → 18)
+    const necesarios = Math.ceil(padron * quorum / 100);
+    res.set(Number(a.id), {
+      opciones, conteo: c, total_votos: total, mi_voto: mio ? mio.opcion : null,
+      miembros: padron, participacion: padron ? Math.round(total * 1000 / padron) / 10 : 0,
+      quorum, votos_necesarios: necesarios, quorum_alcanzado: padron > 0 && total >= necesarios, faltan_votos: Math.max(0, necesarios - total)
+    });
   }
   return res;
 }
@@ -211,7 +227,7 @@ export const votarAnuncio = async (req, res, next) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Votación no válida.' });
     const a = (await query(
-      `SELECT id, tipo, opciones, id_capitulo, desactivado_en IS NULL AND inicio <= now() AND fin > now() AS abierta
+      `SELECT id, tipo, opciones, quorum, id_capitulo, desactivado_en IS NULL AND inicio <= now() AND fin > now() AS abierta
        FROM public.anuncios WHERE id = $1`, [id])).rows[0];
     if (!a || a.tipo !== 'votacion') return res.status(404).json({ message: 'La votación no existe.' });
     if (!a.abierta) return res.status(409).json({ message: 'La votación ya cerró.' });
@@ -226,7 +242,7 @@ export const votarAnuncio = async (req, res, next) => {
        RETURNING (xmax::text <> '0') AS cambio`, [id, req.userId, opcion]);
     // Sin la opción elegida en la auditoría: el voto es secreto
     auditar(req, 'ANUNCIO_VOTO', `${previo.rows[0]?.cambio ? 'Cambió su voto' : 'Votó'} en la votación #${id}`);
-    const v = (await votosDe([{ id, tipo: 'votacion', opciones }], req.userId)).get(id);
+    const v = (await votosDe([{ id, tipo: 'votacion', opciones, quorum: a.quorum, id_capitulo: a.id_capitulo }], req.userId)).get(id);
     return res.status(200).json({ message: `Su voto quedó registrado: «${opciones[opcion]}».`, ...v, puede_votar: true });
   } catch (error) { next(error); }
 };
@@ -276,7 +292,12 @@ function validarContenido(b) {
     if (opciones.some(o => o.length > 60)) return { error: 'Cada opción puede tener hasta 60 caracteres.' };
     if (new Set(opciones.map(o => o.toLowerCase())).size !== opciones.length) return { error: 'Hay opciones repetidas.' };
   }
-  return { mensaje, tipo, enlace, opciones };
+  let quorum = null;
+  if (tipo === 'votacion') {
+    quorum = b.quorum == null || b.quorum === '' ? QUORUM_DEFECTO : Number(b.quorum);
+    if (!Number.isInteger(quorum) || quorum < 1 || quorum > 100) return { error: 'El quórum debe ser un porcentaje entero de 1 a 100.' };
+  }
+  return { mensaje, tipo, enlace, opciones, quorum };
 }
 
 /** Guarda una línea del registro de moderación (rechazado o publicado sin revisión de la IA). */
@@ -385,7 +406,7 @@ export const crearAnuncio = async (req, res, next) => {
     const b = req.body || {};
     const v = validarContenido(b);
     if (v.error) return res.status(400).json({ message: v.error });
-    const { mensaje, tipo, enlace, opciones } = v;
+    const { mensaje, tipo, enlace, opciones, quorum } = v;
     if (tipo === 'votacion') {
       if (!esModerador(req)) return res.status(403).json({ message: 'Las votaciones las crean la administración, la tesorería del capítulo y el superadmin.' });
       if (req.userCapituloId == null) return res.status(400).json({ message: 'Entre con un capítulo para crear una votación: la votan los asociados de ese capítulo.' });
@@ -424,12 +445,12 @@ export const crearAnuncio = async (req, res, next) => {
       return res.status(409).json({ message: `Ya tiene ${MAX_ACTIVOS_POR_USUARIO} anuncios vigentes o programados. Desactive uno para publicar otro.` });
     }
     const r = await query(
-      `INSERT INTO public.anuncios (id_capitulo, mensaje, tipo, enlace, inicio, fin, creado_por, rol_codigo, opciones)
-       SELECT $1, $2, $3, $4, i.inicio, i.inicio + make_interval(mins => $5::int), $6, $7, $9::jsonb
+      `INSERT INTO public.anuncios (id_capitulo, mensaje, tipo, enlace, inicio, fin, creado_por, rol_codigo, opciones, quorum)
+       SELECT $1, $2, $3, $4, i.inicio, i.inicio + make_interval(mins => $5::int), $6, $7, $9::jsonb, $10::smallint
        FROM (SELECT CASE WHEN $8::timestamp IS NULL THEN now() ELSE $8::timestamp AT TIME ZONE 'America/Panama' END AS inicio) i
        RETURNING id, to_char(inicio AT TIME ZONE 'America/Panama', 'DD/MM/YYYY HH24:MI') AS inicio_txt,
                  to_char(fin AT TIME ZONE 'America/Panama', 'DD/MM/YYYY HH24:MI') AS fin_txt`,
-      [req.userCapituloId ?? null, mensaje, tipo, enlace || null, minutos, req.userId, rol(req) || null, inicio, opciones ? JSON.stringify(opciones) : null]
+      [req.userCapituloId ?? null, mensaje, tipo, enlace || null, minutos, req.userId, rol(req) || null, inicio, opciones ? JSON.stringify(opciones) : null, quorum]
     );
     const a = r.rows[0];
     if (mod.sinIA) registrarModeracion(req, { accion: 'crear', resultado: 'sin_ia', texto: mensaje, idAnuncio: a.id });

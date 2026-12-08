@@ -125,7 +125,13 @@ type Columna = { clave: string; texto: string };
                           @for (o of (a.opciones || []); track $index; let i = $index) {
                             <span class="an-vot-op"><span class="an-vot-barra" [style.width.%]="pctVoto(a, i)"></span><span class="an-vot-txt">{{ o }}: <b>{{ (a.conteo || [])[i] || 0 }}</b> ({{ pctVoto(a, i) }}%)</span></span>
                           }
-                          <small>🔒 Voto secreto · {{ a.total_votos || 0 }} voto(s){{ a.estado === 'activo' ? ' · abierta' : a.estado === 'programado' ? ' · todavía no empieza' : ' · cerrada' }}</small>
+                          <small>🔒 Voto secreto · {{ a.estado === 'activo' ? 'abierta' : a.estado === 'programado' ? 'todavía no empieza' : 'cerrada' }}</small>
+                          <span class="an-quorum" [class.ok]="a.quorum_alcanzado" [class.no]="!a.quorum_alcanzado && (a.estado === 'vencido' || a.estado === 'desactivado')">
+                            Votaron {{ a.total_votos || 0 }} de {{ a.miembros || 0 }} ({{ a.participacion || 0 }}%) · quórum {{ a.quorum || 51 }}% ({{ a.votos_necesarios || 0 }} votos) ·
+                            @if (a.quorum_alcanzado) { {{ a.estado === 'activo' || a.estado === 'programado' ? '✅ quórum alcanzado' : '✅ Válida' }} }
+                            @else if (a.estado === 'vencido' || a.estado === 'desactivado') { ❌ Sin quórum: no es válida }
+                            @else { faltan {{ a.faltan_votos }} voto(s) }
+                          </span>
                         </div>
                       }</td>
                     <td>{{ textoTipo(a) }}</td>
@@ -376,6 +382,8 @@ type Columna = { clave: string; texto: string };
     .an-vot-op { position: relative; overflow: hidden; display: block; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color); font-size: 12px; }
     .an-vot-barra { position: absolute; inset: 0 auto 0 0; background: rgba(124, 58, 237, 0.18); }
     .an-vot-txt { position: relative; }
+    .an-quorum { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: rgba(251, 179, 21, 0.12); color: var(--text-main);
+      &.ok { background: rgba(10, 172, 35, 0.14); } &.no { background: rgba(220, 60, 61, 0.12); color: #dc3c3d; } }
     .an-campo input { padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main); font: inherit; font-size: 13px; }
     .an-resultados { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto;
       button { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color);

@@ -21,6 +21,8 @@ export interface Anuncio {
   mi_voto?: number | null;
   /** Solo en la cinta: el usuario es asociado del capítulo y puede votar. */
   puede_votar?: boolean;
+  /** Quórum: usuarios del capítulo (padrón), % que votó, % mínimo y si se alcanzó. */
+  miembros?: number; participacion?: number; quorum?: number; votos_necesarios?: number; quorum_alcanzado?: boolean; faltan_votos?: number;
 }
 /** Línea del registro de moderación (rechazados y publicados sin revisión de la IA). */
 export interface RegistroModeracion {
@@ -41,7 +43,7 @@ export interface PruebaModeracion {
   umbrales: { umbral: number; normalesBloqueadas: number; ofensivasQuePasan: number }[];
 }
 export type UnidadDuracion = 'minutos' | 'horas' | 'dias';
-export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; duracion: { cantidad: number; unidad: UnidadDuracion }; inicio: string; opciones?: string[]; }
+export interface NuevoAnuncio { mensaje: string; tipo: TipoAnuncio; enlace: string; duracion: { cantidad: number; unidad: UnidadDuracion }; inicio: string; opciones?: string[]; quorum?: number; }
 
 export const TIPOS_ANUNCIO: { v: TipoAnuncio; t: string; icono: string }[] = [
   { v: 'info', t: 'Información', icono: '📢' },
@@ -122,9 +124,10 @@ export class AnunciosService {
   moderacion(): Promise<{ registros: RegistroModeracion[]; global: boolean; iaConfigurada: boolean }> { return this.pedir('/moderacion'); }
 
   /** Vota (o cambia su voto) en una votación de la cinta. */
-  async votar(id: number, opcion: number): Promise<{ message: string; conteo: number[]; total_votos: number; mi_voto: number }> {
-    const r = await this.pedir<{ message: string; conteo: number[]; total_votos: number; mi_voto: number }>(`/${id}/votar`, { method: 'POST', body: JSON.stringify({ opcion }) });
-    this.activos.update(l => l.map(a => a.id === id ? { ...a, conteo: r.conteo, total_votos: r.total_votos, mi_voto: r.mi_voto } : a));
+  async votar(id: number, opcion: number): Promise<{ message: string } & Partial<Anuncio>> {
+    const r = await this.pedir<{ message: string } & Partial<Anuncio>>(`/${id}/votar`, { method: 'POST', body: JSON.stringify({ opcion }) });
+    const { message, ...datos } = r;
+    this.activos.update(l => l.map(a => a.id === id ? { ...a, ...datos } : a));
     this.version.update(v => v + 1);
     return r;
   }
