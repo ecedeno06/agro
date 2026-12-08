@@ -114,6 +114,7 @@ export const GUIA: SeccionGuia[] = [
           'En «Reses» use los filtros (mías en mis fincas, mías en fincas ajenas, ajenas en mi terreno) y en la ficha de cada res tome su foto con la cámara.',
           'Toque un anuncio de la cinta de arriba para verlo completo y llamar o escribirle por WhatsApp a quien lo publicó.',
           'En «Cuenta», toque su foto (o sus iniciales) para tomar una foto, elegirla de la galería, verla o quitarla. Es la misma foto de perfil de la web.',
+          'En «Inicio» (o en «Cuenta») toque «✨ Pregúntele a la guía» y escriba su duda: la IA le responde con los pasos de esta guía y un botón para ir a la pantalla.',
         ],
         consejos: ['El potrero debe quedar dentro del perímetro de la finca y sin montarse sobre otro: si no, la app le avisa al guardar.'],
         imagenes: [],
@@ -429,7 +430,7 @@ export const GUIA: SeccionGuia[] = [
         id: 'ia', icono: '✨', titulo: 'Use la IA para entender sus datos',
         resumen: 'Una inteligencia artificial le responde dudas sobre el sistema, le explica sus reportes en palabras y le recomienda qué hacer con sus potreros.',
         pasos: [
-          'En «Guía del asociado», arriba, use «✨ Pregúntele a la guía»: escriba su duda (por ejemplo, «¿cómo alquilo un potrero?») y pulse «Preguntar». También puede tocar una de las preguntas de ejemplo.',
+          'En «Guía del asociado», arriba, use «✨ Pregúntele a la guía»: escriba su duda (por ejemplo, «¿cómo alquilo un potrero?») y pulse «Preguntar». También puede tocar una de las preguntas de ejemplo. Debajo de la respuesta, «➜ Ir a …» lo lleva a la pantalla. En la app del teléfono está en «Inicio».',
           'En «Reporte de producción», «Lechería» y «Alquiler de pasto», pulse «✨ Explicar con IA»: le resume lo que muestran las cifras de la pantalla, con lo importante y una sugerencia. Use primero los filtros si quiere que explique solo una parte.',
           'En «Mis Fincas», pulse «✨ Recomendaciones para mis potreros»: revisa sus potreros (ocupación, descanso y capacidad) y le dice cuáles están listos para recibir ganado, cuáles deben seguir descansando y cuáles conviene rotar.',
           'Debajo de cada respuesta puede «📋 Copiar» el texto o pulsar «↻ Volver a generar».',
