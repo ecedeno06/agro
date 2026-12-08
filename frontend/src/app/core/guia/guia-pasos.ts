@@ -113,6 +113,7 @@ export const GUIA: SeccionGuia[] = [
           'Si la finca es suya, toque un potrero para cambiar su estado o su foto, o «Editar y redibujar» (marque o arrastre los puntos tocando el mapa o caminando el lindero con «Mi posición»). Con «Nuevo potrero» dibuja uno nuevo.',
           'En «Reses» use los filtros (mías en mis fincas, mías en fincas ajenas, ajenas en mi terreno) y en la ficha de cada res tome su foto con la cámara.',
           'Toque un anuncio de la cinta de arriba para verlo completo y llamar o escribirle por WhatsApp a quien lo publicó.',
+          'En «Cuenta», toque su foto (o sus iniciales) para tomar una foto, elegirla de la galería, verla o quitarla. Es la misma foto de perfil de la web.',
         ],
         consejos: ['El potrero debe quedar dentro del perímetro de la finca y sin montarse sobre otro: si no, la app le avisa al guardar.'],
         imagenes: [],
