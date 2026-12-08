@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CuotasResumenComponent } from '../cuotas-resumen/cuotas-resumen.component';
 import { TarjetaGuiaComponent } from '../../core/guia/tarjeta-guia.component';
+import { UsoIaComponent } from '../../core/ia/uso-ia.component';
 import { environment } from '../../../environments/environment';
 
 interface FincaResumen {
@@ -33,7 +34,7 @@ const EDADES: { clave: string; texto: string }[] = [
 @Component({
   selector: 'app-monitoreo',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, CuotasResumenComponent, TarjetaGuiaComponent],
+  imports: [CommonModule, FormsModule, RouterLink, CuotasResumenComponent, TarjetaGuiaComponent, UsoIaComponent],
   templateUrl: './monitoreo.component.html',
   styleUrls: ['./monitoreo.component.scss']
 })

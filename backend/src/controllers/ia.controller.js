@@ -11,7 +11,7 @@
 import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import {
-  generarTexto, consultasRestantes, registrarUso, iaGenerativaDisponible, LIMITE_DIARIO, modeloActual, modelosDisponibles,
+  generarTexto, consultasRestantes, registrarUso, iaGenerativaDisponible, LIMITE_DIARIO, modeloActual, modelosDisponibles, llaveOpenAI,
 } from '../helpers/openai.helper.js';
 import { estadoDe } from './reporte-lecheria.controller.js';
 
@@ -180,17 +180,28 @@ ${ESTILO}`,
 export const usoIA = async (req, res, next) => {
   try {
     if (!resolverScope(req).esGlobal) return res.status(403).json({ message: 'Solo el superadmin ve el uso de la IA.' });
-    const [porFuncion, porUsuario] = await Promise.all([
+    const [porFuncion, porUsuario, porDia, hoy, moderacion] = await Promise.all([
       query(`SELECT funcion, COUNT(*)::int AS consultas, SUM(tokens_entrada)::int AS tokens_entrada, SUM(tokens_salida)::int AS tokens_salida
              FROM public.ia_uso WHERE creado_en > now() - interval '30 days' GROUP BY funcion ORDER BY consultas DESC`),
       query(`SELECT TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS usuario, COUNT(*)::int AS consultas
              FROM public.ia_uso i LEFT JOIN public.usuarios u ON u."idUsuario" = i.id_usuario
              WHERE i.creado_en > now() - interval '30 days' GROUP BY u.nombre, u.apellidos ORDER BY consultas DESC LIMIT 20`),
+      query(`SELECT to_char((creado_en AT TIME ZONE 'America/Panama')::date, 'YYYY-MM-DD') AS dia, COUNT(*)::int AS consultas,
+                    SUM(tokens_entrada + tokens_salida)::int AS tokens
+             FROM public.ia_uso WHERE creado_en > now() - interval '30 days' GROUP BY 1 ORDER BY 1`),
+      query(`SELECT COUNT(*)::int AS consultas, COUNT(DISTINCT id_usuario)::int AS usuarios FROM public.ia_uso
+             WHERE (creado_en AT TIME ZONE 'America/Panama')::date = (now() AT TIME ZONE 'America/Panama')::date`),
+      query(`SELECT resultado, fuente, COUNT(*)::int AS n FROM public.moderacion_registros
+             WHERE creado_en > now() - interval '30 days' GROUP BY resultado, fuente`).catch(() => ({ rows: [] })),
     ]);
     let modelo = null, modelos = [], error = null;
     if (iaGenerativaDisponible()) {
       try { modelo = await modeloActual(); modelos = await modelosDisponibles(); } catch (e) { error = e?.seguro ? e.message : 'No se pudo consultar a OpenAI.'; }
     }
-    return res.status(200).json({ activa: iaGenerativaDisponible(), limite: LIMITE_DIARIO, modelo, modelos, error, porFuncion: porFuncion.rows, porUsuario: porUsuario.rows });
+    // Cómo termina la llave del servidor (igual que la muestra OpenAI en su lista), para comparar
+    const k = llaveOpenAI();
+    const llave = k ? { termina: '…' + k.slice(-4), largo: k.length } : null;
+    return res.status(200).json({ activa: iaGenerativaDisponible(), limite: LIMITE_DIARIO, modelo, modelos, error, llave,
+      hoy: hoy.rows[0], porDia: porDia.rows, porFuncion: porFuncion.rows, porUsuario: porUsuario.rows, moderacion: moderacion.rows });
   } catch (error) { next(error); }
 };
