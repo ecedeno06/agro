@@ -157,7 +157,13 @@ export async function puntajesIA(textos) {
       body: JSON.stringify({ model: MODELO, input: textos }),
       signal: control.signal,
     });
-    if (r.status === 401) throw errorPropio('OpenAI rechazó la llave (401): revise que OPENAI_API_KEY esté bien copiada.');
+    if (r.status === 401) {
+      // Diagnóstico solo para el superadmin (este banco de pruebas es suyo): cómo termina la llave
+      // que tiene el servidor, igual que la muestra OpenAI en su lista («sk-…_ucA»), nunca completa.
+      const d = await r.json().catch(() => ({}));
+      const dice = errorSeguro({ message: d?.error?.message || d?.error?.code || 'sin detalle' });
+      throw errorPropio(`OpenAI rechazó la llave (401). La llave en el servidor termina en «…${llave.slice(-4)}» y tiene ${llave.length} caracteres. OpenAI dice: ${dice}`);
+    }
     if (r.status === 429) throw errorPropio('OpenAI respondió 429 (sin cuota o demasiadas consultas): puede que haga falta cargar crédito en la cuenta.');
     if (!r.ok) throw errorPropio(`OpenAI respondió ${r.status}.`);
     const d = await r.json();
