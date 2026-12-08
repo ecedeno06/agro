@@ -33,7 +33,7 @@ const DISFRAZ = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8
 export function normalizar(texto) {
   return String(texto || '')
     .toLowerCase()
-    .normalize('NFD').replace(/[0300-036f]/g, '')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/[0134578@$!|]/g, c => DISFRAZ[c])
     .replace(/([a-z])\1+/g, '$1');
 }
@@ -69,7 +69,7 @@ const RE_PALABRAS = new RegExp(`(^|[^a-z])(${PALABRAS.join('|')})(?=$|[^a-z])`);
 
 /** Revisión local. Devuelve la palabra encontrada o null. */
 export function revisarLista(texto) {
-  const sinReducir = String(texto || '').toLowerCase().normalize('NFD').replace(/[0300-036f]/g, '');
+  const sinReducir = String(texto || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const abreviatura = RE_ABREVIATURAS.exec(sinReducir);
   if (abreviatura) return abreviatura[2];
   const n = normalizar(texto);
