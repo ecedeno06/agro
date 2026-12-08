@@ -14,6 +14,7 @@ import {
   generarTexto, consultasRestantes, registrarUso, iaGenerativaDisponible, LIMITE_DIARIO, modeloActual, modelosDisponibles, llaveOpenAI,
 } from '../helpers/openai.helper.js';
 import { estadoDe } from './reporte-lecheria.controller.js';
+import { pasosGuia, buscarPasos, textoPaso, separarPaso } from '../helpers/guia-ia.helper.js';
 
 const ESTILO = `Responde en español de Panamá, tratando al usuario de «usted», con frases cortas y claras para un productor agropecuario.
 Usa los nombres de botones y menús entre «» tal como aparecen. No inventes datos, cifras ni pantallas que no estén en la información dada.
@@ -30,11 +31,11 @@ async function puedeConsultar(req, res) {
 }
 
 /** Ejecuta la consulta, registra el uso y responde { respuesta, restantes }. */
-async function responder(req, res, funcion, peticion) {
+async function responder(req, res, funcion, peticion, transformar = (t) => ({ respuesta: t })) {
   try {
     const r = await generarTexto(peticion);
     registrarUso(req.userId, funcion, r);
-    return res.status(200).json({ respuesta: r.texto, restantes: Math.max(0, (await consultasRestantes(req.userId))) });
+    return res.status(200).json({ ...transformar(r.texto), restantes: Math.max(0, (await consultasRestantes(req.userId))) });
   } catch (e) {
     if (e?.seguro) return res.status(e.status || 502).json({ message: e.message });
     throw e;
@@ -51,30 +52,48 @@ export const estadoIA = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
+const RUTA_OK = /^\/dashboard\/[a-z0-9\-/]+$/;
+
 /**
- * POST /api/ia/guia { pregunta, contexto: [{ titulo, texto }], historial?: [{ role, content }] }
- * El navegador manda los pasos de la guía más relacionados con la pregunta (la guía es pública).
+ * POST /api/ia/guia { pregunta, contexto?: [{ id, titulo, texto, ruta }], historial?: [{ role, content }] }
+ * La web manda los pasos de la guía más relacionados (la guía es pública); la app del teléfono
+ * no la tiene: si no viene contexto, el servidor los busca en /guia/guia.json.
+ * Responde { respuesta, paso: { id, titulo, ruta } | null, restantes } — paso es la pantalla de la
+ * guía que más usó la IA (para el botón «Ir a la pantalla»).
  */
 export const preguntarGuia = async (req, res, next) => {
   try {
     const pregunta = texto(req.body?.pregunta, 500);
     if (pregunta.length < 3) return res.status(400).json({ message: 'Escriba su pregunta.' });
-    const contexto = (Array.isArray(req.body?.contexto) ? req.body.contexto : []).slice(0, 8)
-      .map(p => `## ${texto(p?.titulo, 120)}\n${String(p?.texto ?? '').slice(0, 2500)}`).join('\n\n').slice(0, 14000);
     const historial = (Array.isArray(req.body?.historial) ? req.body.historial : []).slice(-6)
       .filter(m => m && (m.role === 'user' || m.role === 'assistant'))
       .map(m => ({ role: m.role, content: String(m.content ?? '').slice(0, 1500) }));
+    let pasos = (Array.isArray(req.body?.contexto) ? req.body.contexto : []).slice(0, 8).map(p => ({
+      id: texto(p?.id, 40).replace(/[^a-z0-9_-]/gi, ''), titulo: texto(p?.titulo, 120), texto: String(p?.texto ?? '').slice(0, 2500),
+      ruta: RUTA_OK.test(String(p?.ruta || '')) ? String(p.ruta) : null,
+    }));
+    if (!pasos.length) {
+      const anteriores = historial.filter(m => m.role === 'user').slice(-2).map(m => m.content).join(' ');
+      pasos = buscarPasos(await pasosGuia(), pregunta + ' ' + anteriores)
+        .map(p => ({ id: p.id, titulo: p.titulo, texto: textoPaso(p), ruta: p.ruta }));
+    }
+    const contexto = pasos.map(p => `## [${p.id || '?'}] ${p.titulo}${p.ruta ? ' (pantalla: ' + p.ruta + ')' : ''}\n${p.texto}`).join('\n\n').slice(0, 14000);
     if (!(await puedeConsultar(req, res))) return;
     return await responder(req, res, 'guia', {
       sistema: `Eres el asistente de la «Guía del asociado» de AgroAzuero, un sistema web y móvil para asociados ganaderos y agrícolas de Panamá.
 Responde SOLO con base en estos pasos de la guía. Si la respuesta no está ahí, dilo con amabilidad y sugiera revisar la «Guía del asociado» o preguntar a la administración del capítulo.
 Indique el camino exacto (menú › pantalla › botón). Máximo 8 viñetas.
 ${ESTILO}
+Al final, en una línea aparte, escribe exactamente [[paso:ID]] con el ID (lo que va entre corchetes en el título) del paso que más usaste, o [[paso:ninguno]] si no usaste ninguno.
 
 PASOS DE LA GUÍA:
 ${contexto || '(sin pasos relacionados)'}`,
       mensajes: [...historial, { role: 'user', content: pregunta }],
       maxTokens: 600,
+    }, (t) => {
+      const { texto: limpio, id } = separarPaso(t);
+      const p = id ? pasos.find(x => x.id === id) : null;
+      return { respuesta: limpio, paso: p ? { id: p.id, titulo: p.titulo, ruta: p.ruta } : null };
     });
   } catch (error) { next(error); }
 };

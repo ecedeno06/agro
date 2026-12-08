@@ -3,6 +3,8 @@ import { environment } from '../../../environments/environment';
 
 export interface RespuestaIA { respuesta: string; restantes: number; }
 export interface MensajeIA { role: 'user' | 'assistant'; content: string; }
+/** Pantalla de la guía que más usó la IA (para «Ir a la pantalla»). */
+export interface PasoIA { id: string; titulo: string; ruta: string | null; }
 
 /**
  * IA generativa del servidor: asistente de la guía, resúmenes de reportes y
@@ -35,8 +37,9 @@ export class IaService {
       this.activa.set(d.activa); this.restantes.set(d.restantes); this.limite.set(d.limite);
     } catch { this.activa.set(false); }
   }
-  guia(pregunta: string, contexto: { titulo: string; texto: string }[], historial: MensajeIA[]): Promise<RespuestaIA> {
-    return this.pedir<RespuestaIA>('/guia', { pregunta, contexto, historial }).then(d => this.alResponder(d));
+  guia(pregunta: string, contexto: { id: string; titulo: string; texto: string; ruta: string | null }[], historial: MensajeIA[]): Promise<RespuestaIA & { paso: PasoIA | null }> {
+    return this.pedir<RespuestaIA & { paso: PasoIA | null }>('/guia', { pregunta, contexto, historial: historial.map(m => ({ role: m.role, content: m.content })) })
+      .then(d => { this.alResponder(d); return d; });
   }
   resumen(reporte: 'produccion' | 'ganaderia' | 'lecheria' | 'alquiler' | 'potreros', datos: unknown): Promise<RespuestaIA> {
     return this.pedir<RespuestaIA>('/resumen', { reporte, datos }).then(d => this.alResponder(d));
