@@ -2,8 +2,8 @@
  * Términos y condiciones de uso de la plataforma: responsabilidad del usuario
  * sobre su cuenta, lo que registra y lo que publica.
  *
- * Se muestran y aceptan junto con el aviso de privacidad (misma ventana), solo
- * si TERMINOS_ACTIVOS=true en el servidor. Cada cambio sustancial del texto
+ * Se muestran y aceptan junto con el aviso de privacidad (misma ventana).
+ * Encendidos por defecto; TERMINOS_ACTIVOS=false en el servidor los apaga. Cada cambio sustancial del texto
  * debe subir TERMINOS_VERSION: todos deberán aceptarlo de nuevo.
  *
  * IMPORTANTE: borrador; el texto debe ser validado por asesoría legal.
@@ -12,8 +12,8 @@
 export const TERMINOS_VERSION = 't1';
 export const TERMINOS_FECHA = '2026-12-08';
 
-/** ¿Hay que mostrar y exigir los términos? (apagado hasta que la asociación los apruebe) */
-export const terminosActivos = () => String(process.env.TERMINOS_ACTIVOS || '').trim().toLowerCase() === 'true';
+/** ¿Hay que mostrar y exigir los términos? Encendidos desde el 2026-12-08; se apagan con TERMINOS_ACTIVOS=false. */
+export const terminosActivos = () => String(process.env.TERMINOS_ACTIVOS ?? 'true').trim().toLowerCase() !== 'false';
 
 export function terminosUso() {
   const responsable = process.env.PRIVACIDAD_RESPONSABLE || 'AgroAzuero (la asociación)';
