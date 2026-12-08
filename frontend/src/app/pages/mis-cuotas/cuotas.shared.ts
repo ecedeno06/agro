@@ -20,6 +20,8 @@ export interface PagoCuota {
   id_usuario: number;
   id_capitulo: number;
   monto: number;
+  /** Monto que reportó el asociado, si tesorería lo corrigió al aprobar. */
+  monto_reportado?: number | null;
   fecha_pago: string;
   metodo: string;
   referencia: string | null;

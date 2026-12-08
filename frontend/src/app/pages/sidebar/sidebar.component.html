@@ -32,6 +32,7 @@
             <span class="nav-icon">
               <img *ngIf="isUrlIcon(m.icono)" [src]="getIconUrl(m.icono)" alt="" />
               <span *ngIf="!isUrlIcon(m.icono)">{{ m.icono }}</span>
+              <span class="nav-badge" *ngIf="contador(m) as n" [title]="n + ' pago(s) de cuota por verificar'">{{ n > 99 ? '99+' : n }}</span>
             </span>
             <span class="nav-label" *ngIf="!collapsed()">{{ m.nombre }}</span>
             <svg *ngIf="!collapsed()" class="expand-arrow" [class.rotated]="activeSubmenu() === m.id" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -49,6 +50,7 @@
               <span class="nav-icon">
                 <img *ngIf="isUrlIcon(sub.icono)" [src]="getIconUrl(sub.icono)" alt="" />
                 <span *ngIf="!isUrlIcon(sub.icono)">{{ sub.icono }}</span>
+                <span class="nav-badge" *ngIf="contador(sub) as n" [title]="n + ' pago(s) de cuota por verificar'">{{ n > 99 ? '99+' : n }}</span>
               </span>
               <span class="nav-label">{{ sub.nombre }}</span>
             </a>
@@ -66,6 +68,7 @@
           <span class="nav-icon">
             <img *ngIf="isUrlIcon(m.icono)" [src]="getIconUrl(m.icono)" alt="" />
             <span *ngIf="!isUrlIcon(m.icono)">{{ m.icono }}</span>
+            <span class="nav-badge" *ngIf="contador(m) as n" [title]="n + ' pago(s) de cuota por verificar'">{{ n > 99 ? '99+' : n }}</span>
           </span>
           <span class="nav-label" *ngIf="!collapsed()">{{ m.nombre }}</span>
         </a>

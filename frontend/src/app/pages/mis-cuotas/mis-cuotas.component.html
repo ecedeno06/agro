@@ -176,7 +176,8 @@
               <tr *ngIf="pagosFiltrados().length === 0"><td colspan="7" class="empty">No hay pagos.</td></tr>
               <tr *ngFor="let p of pagosFiltrados()">
                 <td class="cell-num">{{ p.fecha_pago }}</td>
-                <td class="cell-num cell-strong">{{ p.monto | number:'1.2-2' }}</td>
+                <td class="cell-num cell-strong">{{ p.monto | number:'1.2-2' }}
+                  <div class="mc-muted" *ngIf="p.monto_reportado != null" title="Tesorería corrigió el monto según el comprobante">reportó {{ p.monto_reportado | number:'1.2-2' }}</div></td>
                 <td>{{ metodoTexto(p.metodo) }}<div class="mc-muted" *ngIf="p.canal === 'tesoreria'">Registrado por tesorería</div></td>
                 <td>{{ p.referencia || '—' }}</td>
                 <td class="mc-aplicado">{{ p.estado === 'aprobado' ? (aplicacionTexto(p) || 'Pendiente de aplicar (sin cuota configurada)') : (p.estado === 'por_verificar' ? 'Se aplicará al aprobarse' : '—') }}</td>

@@ -1,4 +1,5 @@
-import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { PendientesTesoreriaService } from '../../core/tesoreria/pendientes-tesoreria.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -91,6 +92,9 @@ export class TesoreriaComponent implements OnInit {
   /** Cuotas a las que se aplicó el pago en revisión (undefined = cargando). */
   aplicacionRevision = signal<{ aplicado: { anio: number; mes: number; monto: number }[]; a_favor: number } | null | undefined>(undefined);
   motivo = signal('');
+  /** Monto a aprobar: el tesorero lo corrige si no coincide con el comprobante. */
+  montoAprobar = signal('');
+  private readonly pendientes = inject(PendientesTesoreriaService);
   procesando = signal(false);
   errorPanel = signal('');
 
@@ -239,6 +243,7 @@ export class TesoreriaComponent implements OnInit {
     this.comprobanteRevision.set(null);
     this.cargarAplicacion(p);
     this.motivo.set('');
+    this.montoAprobar.set(Number(p.monto).toFixed(2));
     this.errorPanel.set('');
     if (p.tiene_comprobante) {
       try {
@@ -330,18 +335,25 @@ export class TesoreriaComponent implements OnInit {
       return;
     }
     if (accion === 'anular' && !await confirmar('¿Anular este pago aprobado? Dejará de contar en el estado de cuenta del asociado.')) return;
+    let monto: number | undefined;
+    if (accion === 'aprobar') {
+      monto = Number(String(this.montoAprobar()).replace(/,/g, ''));
+      if (!(monto > 0)) { this.errorPanel.set('Indique el monto a aprobar (mayor que 0).'); return; }
+      if (Math.abs(monto - Number(p.monto)) >= 0.005
+        && !await confirmar(`El asociado reportó ${Number(p.monto).toFixed(2)}. ¿Aprobar el pago por ${monto.toFixed(2)}? Se le avisará que el monto se corrigió.`)) return;
+    }
     this.procesando.set(true);
     this.errorPanel.set('');
     try {
       const data = await this.pedir<{ message: string }>(`${this.api}/pagos/${p.id_pago}/${accion}`, {
         method: 'PUT',
-        body: JSON.stringify({ motivo: this.motivo() })
+        body: JSON.stringify({ motivo: this.motivo(), ...(monto != null ? { monto } : {}) })
       });
       if (accion === 'aprobar') await this.reciboDePago(p.id_usuario, p.id_capitulo, p.id_pago).catch(() => null);
       this.procesando.set(false);
       this.cerrarRevision();
       this.exito.set(data.message + (accion === 'aprobar' ? ' Recibo guardado en el historial del asociado.' : ''));
-      await Promise.all([this.cargarPagos(), this.cargarAsociados()]);
+      await Promise.all([this.cargarPagos(), this.cargarAsociados(), this.pendientes.cargar()]);
       const sel = this.asociadoSel();
       if (sel) await this.cargarEstadoAsociado(sel.id_usuario);
     } catch (e: any) {

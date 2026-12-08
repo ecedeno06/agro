@@ -6,10 +6,11 @@ import { crearNotificaciones, usuariosDelCapitulo, enSegundoPlano } from '../not
 
 /** Avisos de cuotas (campana + push). Sin montos: el detalle se ve en la app con sesión. */
 const AVISO_PAGO = {
-  aprobado: { titulo: '✅ Pago de cuota aprobado', mensaje: 'Tesorería aprobó su pago. Ya está aplicado a su estado de cuenta.' },
+  aprobado: { titulo: '✅ Pago de cuota aprobado', mensaje: 'Tesorería aprobó su pago. Ya está aplicado a sus cuotas y su recibo está en Mis Cuotas.' },
+  aprobado_corregido: { titulo: '✅ Pago de cuota aprobado', mensaje: 'Tesorería aprobó su pago con el monto corregido según el comprobante. Ya está aplicado y su recibo está en Mis Cuotas.' },
   rechazado: { titulo: '❌ Pago de cuota rechazado', mensaje: 'Tesorería rechazó su pago. Vea el motivo en Mis Cuotas.' },
   anulado: { titulo: '🚫 Pago de cuota anulado', mensaje: 'Tesorería anuló un pago suyo. Vea el motivo en Mis Cuotas.' },
-  registrado: { titulo: '💳 Pago de cuota registrado', mensaje: 'Tesorería registró un pago a su nombre. Ya está aplicado a su estado de cuenta.' },
+  registrado: { titulo: '💳 Pago de cuota registrado', mensaje: 'Tesorería registró un pago a su nombre. Ya está aplicado a sus cuotas y su recibo está en Mis Cuotas.' },
 };
 function avisarAlAsociado(idUsuario, clave) {
   const a = AVISO_PAGO[clave];
@@ -47,11 +48,28 @@ const auditar = (req, evento, descripcion) =>
 const esTesorero = (req) => String(req.userRol || '').trim().toLowerCase() === 'tes';
 
 /**
- * Mientras no exista la pasarela de pagos, solo Tesorería aplica pagos: el asociado
- * no puede reportarlos. Se reactiva con CUOTAS_ASOCIADO_PUEDE_REPORTAR=true.
+ * Avisa de un pago por verificar a los tesoreros del capítulo. Si el capítulo
+ * no tiene tesorero, avisa a su administración para que asigne uno (la
+ * administración no entra a Tesorería; el superadmin sí puede verificarlo).
  */
-const asociadoPuedeReportar = () => String(process.env.CUOTAS_ASOCIADO_PUEDE_REPORTAR || '').trim().toLowerCase() === 'true';
-const MSG_SOLO_TESORERO = 'Por ahora los pagos solo los registra el tesorero de su capítulo. Entréguele su pago o comprobante y él lo aplicará.';
+async function avisarPagoPorVerificar(idCapitulo, idAsociado) {
+  const n = await query('SELECT TRIM(CONCAT(nombre, \' \', COALESCE(apellidos, \'\'))) AS nombre FROM public.usuarios WHERE "idUsuario" = $1', [idAsociado]);
+  const quien = n.rows[0]?.nombre || 'Un asociado';
+  const tesoreros = await usuariosDelCapitulo(idCapitulo, { roles: ['tes'], excluir: [idAsociado] });
+  if (tesoreros.length) {
+    await crearNotificaciones(tesoreros.map((id) => ({
+      idUsuario: id, tipo: 'cuota', titulo: '💳 Pago de cuota por verificar',
+      mensaje: `${quien} reportó un pago. Revíselo en Tesorería.`, enlace: '/dashboard/tesoreria',
+    })));
+    return;
+  }
+  const admins = await usuariosDelCapitulo(idCapitulo, { roles: ['adm', 'admin'], excluir: [idAsociado] });
+  await crearNotificaciones(admins.map((id) => ({
+    idUsuario: id, tipo: 'cuota', titulo: '💳 Pago de cuota sin tesorero',
+    mensaje: `${quien} reportó un pago, pero el capítulo no tiene tesorero. Asígnele a alguien el rol de tesorería para que lo verifique.`,
+    enlace: '/dashboard/usuarios',
+  })));
+}
 
 // ---------------------------------------------------------------------------
 // Datos base
@@ -84,7 +102,7 @@ async function configsCapitulo(idCapitulo) {
 const SELECT_PAGOS = `
   SELECT p.id_pago, p.id_usuario, p.id_capitulo, p.monto::float AS monto,
          to_char(p.fecha_pago, 'YYYY-MM-DD') AS fecha_pago, p.metodo, p.referencia, p.canal, p.estado,
-         p.motivo_rechazo, p.observaciones, p.creado_en, p.revisado_en,
+         p.motivo_rechazo, p.observaciones, p.creado_en, p.revisado_en, p.monto_reportado::float AS monto_reportado,
          (p.comprobante IS NOT NULL) AS tiene_comprobante, p.comprobante_tipo,
          (p.recibo IS NOT NULL) AS tiene_recibo, p.recibo_generado_en,
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_asociado,
@@ -226,7 +244,7 @@ export const miEstado = async (req, res, next) => {
     const pedido = entero(req.query.capitulo);
     const idCapitulo = pedido && capitulos.some(c => c.id_capitulo === pedido) ? pedido : (pedido ? null : capitulos[0].id_capitulo);
     if (!idCapitulo) return res.status(403).json({ message: 'No tiene rol de asociado en este capítulo.' });
-    return res.status(200).json({ ...(await estadoDe(req.userId, idCapitulo)), id_capitulo: idCapitulo, capitulos, puede_reportar: asociadoPuedeReportar(), aviso_pagos: asociadoPuedeReportar() ? null : MSG_SOLO_TESORERO });
+    return res.status(200).json({ ...(await estadoDe(req.userId, idCapitulo)), id_capitulo: idCapitulo, capitulos, puede_reportar: true, aviso_pagos: null });
   } catch (error) {
     next(error);
   }
@@ -250,7 +268,6 @@ export const simular = async (req, res, next) => {
 /** POST /api/mis-cuotas/pagos — el asociado reporta un pago (queda por verificar) */
 export const reportarPago = async (req, res, next) => {
   try {
-    if (!asociadoPuedeReportar()) return res.status(403).json({ message: MSG_SOLO_TESORERO });
     const idCapitulo = await capituloDelAsociado(req, res, req.body?.id_capitulo);
     if (!idCapitulo) return;
     const { datos, error } = validarPago(req.body || {});
@@ -267,14 +284,7 @@ export const reportarPago = async (req, res, next) => {
       [req.userId, idCapitulo, datos.monto, datos.fecha_pago, datos.metodo, datos.referencia,
        datos.comprobante, datos.comprobante_tipo, datos.observaciones]
     );
-    enSegundoPlano(async () => {
-      const tesoreros = await usuariosDelCapitulo(idCapitulo, { roles: ['tes'], excluir: [req.userId] });
-      const n = await query('SELECT TRIM(CONCAT(nombre, \' \', COALESCE(apellidos, \'\'))) AS nombre FROM public.usuarios WHERE "idUsuario" = $1', [req.userId]);
-      await crearNotificaciones(tesoreros.map((id) => ({
-        idUsuario: id, tipo: 'cuota', titulo: '💳 Pago de cuota por verificar',
-        mensaje: `${n.rows[0]?.nombre || 'Un asociado'} reportó un pago. Revíselo en Tesorería.`, enlace: '/dashboard/tesoreria',
-      })));
-    });
+    enSegundoPlano(() => avisarPagoPorVerificar(idCapitulo, req.userId));
     auditar(req, 'CUOTA_PAGO_REPORTADO', `Pago #${r.rows[0].id_pago} por ${datos.monto} (${datos.metodo}) en capítulo #${idCapitulo}`);
     return res.status(201).json({
       message: 'Pago reportado. Quedará aplicado cuando el tesorero lo verifique.',
@@ -411,7 +421,23 @@ export const pagosTesoreria = async (req, res, next) => {
   }
 };
 
-async function cambiarEstadoPago(req, res, { desde, hacia, evento, exigirMotivo }) {
+/** GET /api/tesoreria/pendientes — pagos por verificar (contador del menú). Sin los propios del tesorero. */
+export const pendientesTesoreria = async (req, res, next) => {
+  try {
+    const { esGlobal, idCapitulo } = resolverScope(req);
+    if (!esGlobal && !idCapitulo) return res.status(200).json({ total: 0 });
+    const r = await query(
+      `SELECT COUNT(*)::int AS total FROM public.cuota_pagos
+       WHERE estado = 'por_verificar' AND ($1::bigint IS NULL OR id_capitulo = $1) AND ($2::boolean OR id_usuario <> $3)`,
+      [esGlobal ? null : idCapitulo, esGlobal, req.userId]
+    );
+    return res.status(200).json({ total: r.rows[0].total });
+  } catch (error) {
+    next(error);
+  }
+};
+
+async function cambiarEstadoPago(req, res, { desde, hacia, evento, exigirMotivo, permitirMonto = false }) {
   const id = entero(req.params.id);
   const motivo = req.body?.motivo ? String(req.body.motivo).trim().slice(0, 300) : '';
   if (exigirMotivo && !motivo) return res.status(400).json({ message: 'Indique el motivo.' });
@@ -424,21 +450,33 @@ async function cambiarEstadoPago(req, res, { desde, hacia, evento, exigirMotivo 
     return res.status(403).json({ message: 'No puede verificar sus propios pagos; debe hacerlo otro tesorero o el superadmin.' });
   }
 
-  await query(
+  // Al aprobar, el tesorero puede corregir el monto si no coincide con el comprobante.
+  let montoNuevo = null;
+  if (permitirMonto && req.body?.monto != null && req.body.monto !== '') {
+    const m = r2(req.body.monto);
+    if (!Number.isFinite(m) || m <= 0 || m > 100000) return res.status(400).json({ message: 'El monto corregido no es válido.' });
+    if (m !== r2(p.monto)) montoNuevo = m;
+  }
+
+  const u = await query(
     `UPDATE public.cuota_pagos SET estado = $2, revisado_por = $3, revisado_en = now(),
             motivo_rechazo = CASE WHEN $4 = '' THEN motivo_rechazo ELSE $4 END,
-            recibo = CASE WHEN $2 = 'aprobado' THEN recibo ELSE NULL END,
-            recibo_generado_en = CASE WHEN $2 = 'aprobado' THEN recibo_generado_en ELSE NULL END
-     WHERE id_pago = $1`,
-    [id, hacia, req.userId, motivo]
+            monto_reportado = CASE WHEN $5::numeric IS NULL THEN monto_reportado ELSE COALESCE(monto_reportado, monto) END,
+            monto = COALESCE($5::numeric, monto),
+            recibo = CASE WHEN $2 = 'aprobado' AND $5::numeric IS NULL THEN recibo ELSE NULL END,
+            recibo_generado_en = CASE WHEN $2 = 'aprobado' AND $5::numeric IS NULL THEN recibo_generado_en ELSE NULL END
+     WHERE id_pago = $1 AND estado = ANY($6::text[])`,
+    [id, hacia, req.userId, motivo, montoNuevo, desde]
   );
-  if (Number(p.id_usuario) !== Number(req.userId)) avisarAlAsociado(p.id_usuario, hacia);
-  auditar(req, evento, `Pago #${id} (${p.monto}) → ${hacia}${motivo ? ': ' + motivo : ''}`);
-  return res.status(200).json({ message: `Pago ${hacia.replace('_', ' ')}.` });
+  if (!u.rowCount) return res.status(409).json({ message: 'Otro usuario acaba de cambiar este pago. Recargue la lista.' });
+  if (Number(p.id_usuario) !== Number(req.userId)) avisarAlAsociado(p.id_usuario, montoNuevo != null ? 'aprobado_corregido' : hacia);
+  const nota = montoNuevo != null ? ` (monto corregido de ${r2(p.monto)} a ${montoNuevo})` : '';
+  auditar(req, evento, `Pago #${id} (${p.monto}) → ${hacia}${nota}${motivo ? ': ' + motivo : ''}`);
+  return res.status(200).json({ message: montoNuevo != null ? `Pago aprobado por ${montoNuevo.toFixed(2)}.` : `Pago ${hacia.replace('_', ' ')}.` });
 }
 
 export const aprobarPago = (req, res, next) =>
-  cambiarEstadoPago(req, res, { desde: ['por_verificar'], hacia: 'aprobado', evento: 'CUOTA_PAGO_APROBADO' }).catch(next);
+  cambiarEstadoPago(req, res, { desde: ['por_verificar'], hacia: 'aprobado', evento: 'CUOTA_PAGO_APROBADO', permitirMonto: true }).catch(next);
 export const rechazarPago = (req, res, next) =>
   cambiarEstadoPago(req, res, { desde: ['por_verificar'], hacia: 'rechazado', evento: 'CUOTA_PAGO_RECHAZADO', exigirMotivo: true }).catch(next);
 export const anularPago = (req, res, next) =>

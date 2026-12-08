@@ -1,7 +1,8 @@
-import { Component, Input, Output, EventEmitter, signal, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnDestroy, signal, inject, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { NavigationService } from '../../core/services/navigation.service';
+import { PendientesTesoreriaService } from '../../core/tesoreria/pendientes-tesoreria.service';
 
 @Component({
   selector: 'app-sidebar',
@@ -13,8 +14,33 @@ import { NavigationService } from '../../core/services/navigation.service';
     '[class.collapsed]': 'collapsed()'
   }
 })
-export class SidebarComponent {
+export class SidebarComponent implements OnDestroy {
   readonly navService = inject(NavigationService);
+  readonly pendientes = inject(PendientesTesoreriaService);
+
+  constructor() {
+    // Contador de pagos por verificar: solo si el menú del rol activo trae «Tesorería».
+    effect(() => {
+      const menu = this.navService.menu();
+      const tiene = menu.some((m: any) => this.esTesoreria(m.ruta) || (m.submenu || []).some((s: any) => this.esTesoreria(s.ruta)));
+      this.pendientes.detener();
+      if (tiene) this.pendientes.iniciar();
+    }, { allowSignalWrites: true });
+  }
+
+  ngOnDestroy(): void { this.pendientes.detener(); }
+
+  esTesoreria(ruta: string | null | undefined): boolean {
+    return String(ruta || '').replace(/^\//, '') === 'tesoreria';
+  }
+
+  /** Pagos por verificar para mostrar junto a «Tesorería» (o su grupo). */
+  contador(m: any): number {
+    const n = this.pendientes.total();
+    if (!n) return 0;
+    if (this.esTesoreria(m?.ruta) || (m?.submenu || []).some((s: any) => this.esTesoreria(s.ruta))) return n;
+    return 0;
+  }
 
   readonly collapsed = signal(false);
   readonly activeSubmenu = signal<number | null>(null);

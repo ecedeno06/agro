@@ -18,6 +18,7 @@ export const tesoreriaRouter = Router();
 tesoreriaRouter.use(authMiddleware, C.soloTesoreria);
 tesoreriaRouter.get('/capitulos', C.capitulosTesoreria);
 tesoreriaRouter.get('/pagos', C.pagosTesoreria);
+tesoreriaRouter.get('/pendientes', C.pendientesTesoreria);
 tesoreriaRouter.post('/pagos', C.registrarPagoTesoreria);
 tesoreriaRouter.get('/pagos/:id/comprobante', C.verComprobante);
 tesoreriaRouter.get('/pagos/:id/recibo', C.verRecibo);

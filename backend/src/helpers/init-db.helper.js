@@ -548,6 +548,8 @@ export const ensureReciboPagos = async () => {
   try {
     await query('ALTER TABLE public.cuota_pagos ADD COLUMN IF NOT EXISTS recibo TEXT');
     await query('ALTER TABLE public.cuota_pagos ADD COLUMN IF NOT EXISTS recibo_generado_en TIMESTAMPTZ');
+    // Monto que reportó el asociado cuando el tesorero lo corrige al aprobar (null = sin corrección)
+    await query('ALTER TABLE public.cuota_pagos ADD COLUMN IF NOT EXISTS monto_reportado numeric(12,2)');
   } catch (error) {
     console.error('[DB Init] ❌ No se pudo agregar el recibo a cuota_pagos:', error.message);
   }

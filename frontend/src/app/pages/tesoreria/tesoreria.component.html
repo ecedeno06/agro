@@ -248,7 +248,8 @@
       <div *ngIf="errorPanel()" class="alert danger">{{ errorPanel() }}</div>
 
       <div class="ts-detalle">
-        <div><span class="mc-label">Monto</span><strong class="ts-monto">{{ p.monto | number:'1.2-2' }}</strong></div>
+        <div><span class="mc-label">Monto</span><strong class="ts-monto">{{ p.monto | number:'1.2-2' }}</strong>
+          <small class="mc-muted" *ngIf="p.monto_reportado != null"> · reportó {{ p.monto_reportado | number:'1.2-2' }}</small></div>
         <div><span class="mc-label">Estado</span><span class="ui-badge" [ngClass]="estadoPago[p.estado].b"><span class="dot"></span>{{ estadoPago[p.estado].t }}</span></div>
         <div><span class="mc-label">Fecha del pago</span>{{ p.fecha_pago }}</div>
         <div><span class="mc-label">Método</span>{{ metodoTexto(p.metodo) }}</div>
@@ -289,6 +290,10 @@
       <p class="mc-muted" *ngIf="!p.tiene_comprobante">Sin comprobante adjunto.</p>
 
       <ng-container *ngIf="p.estado === 'por_verificar' || p.estado === 'aprobado'">
+        <label class="mc-field" *ngIf="p.estado === 'por_verificar'">
+          <span>Monto a aprobar (corríjalo si no coincide con el comprobante)</span>
+          <input type="text" appMonto placeholder="0.00" [ngModel]="montoAprobar()" (ngModelChange)="montoAprobar.set($event)" [disabled]="procesando()" />
+        </label>
         <label class="mc-field">
           <span>Motivo {{ p.estado === 'por_verificar' ? '(obligatorio para rechazar)' : '(obligatorio para anular)' }}</span>
           <input type="text" maxlength="300" placeholder="Ej. La referencia no aparece en el estado bancario" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" [disabled]="procesando()" />
