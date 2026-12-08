@@ -21,8 +21,19 @@ const UMBRAL = Math.min(Math.max(Number(process.env.MODERACION_UMBRAL) || 0.5, 0
 /** Categorías que se revisan con el umbral (las demás cuentan solo si vienen "flagged"). */
 const CATEGORIAS_UMBRAL = ['harassment', 'harassment/threatening', 'hate', 'hate/threatening', 'sexual', 'violence/graphic'];
 
+/**
+ * Llave de OpenAI limpia: sin espacios ni saltos de línea (al pegarla en Render a
+ * veces se cuela uno y la cabecera HTTP queda inválida).
+ */
+const llaveOpenAI = () => String(process.env.OPENAI_API_KEY || '').replace(/\s+/g, '');
 /** Si está configurada la llave de OpenAI (sin ella solo trabaja la lista local). */
-export const iaConfigurada = () => !!process.env.OPENAI_API_KEY;
+export const iaConfigurada = () => !!llaveOpenAI();
+
+/** Mensaje de error sin la llave: nunca se muestra ni se escribe en los registros. */
+function errorSeguro(e) {
+  if (e?.name === 'AbortError') return 'tiempo agotado';
+  return String(e?.message || 'error desconocido').replace(/sk-[A-Za-z0-9_-]+/g, 'sk-***').replace(/Bearer\s+\S+/g, 'Bearer ***').slice(0, 200);
+}
 
 export const MENSAJE_RECHAZO = 'El anuncio contiene lenguaje ofensivo o inadecuado y no se publicó. Corríjalo e intente de nuevo.';
 
@@ -81,7 +92,7 @@ export function revisarLista(texto) {
 
 /** Consulta a OpenAI. Devuelve { rechazar, categorias } o null si no se pudo revisar. */
 async function revisarIA(texto) {
-  const llave = process.env.OPENAI_API_KEY;
+  const llave = llaveOpenAI();
   if (!llave) return null;
   const control = new AbortController();
   const espera = setTimeout(() => control.abort(), ESPERA_MS);
@@ -105,7 +116,7 @@ async function revisarIA(texto) {
     const categorias = [...new Set([...marcadas, ...sobreUmbral])];
     return { rechazar: !!res.flagged || sobreUmbral.length > 0, categorias, puntajes };
   } catch (e) {
-    console.warn(`[moderacion] OpenAI no respondió (${e?.name === 'AbortError' ? 'tiempo agotado' : e?.message}); el texto pasa sin revisión de IA.`);
+    console.warn(`[moderacion] OpenAI no respondió (${errorSeguro(e)}); el texto pasa sin revisión de IA.`);
     return null;
   } finally {
     clearTimeout(espera);
@@ -131,8 +142,11 @@ export const UMBRAL_ACTUAL = UMBRAL;
  * Puntajes de la IA para varios textos en UNA sola consulta (banco de pruebas).
  * Lanza un error con un mensaje claro si la llave falta, es inválida o no hay cuota.
  */
+/** Error con mensaje propio (sin datos de la llave): se puede mostrar tal cual. */
+const errorPropio = (m) => Object.assign(new Error(m), { seguro: true });
+
 export async function puntajesIA(textos) {
-  const llave = process.env.OPENAI_API_KEY;
+  const llave = llaveOpenAI();
   if (!llave) throw new Error('Falta la llave de OpenAI (OPENAI_API_KEY) en el servidor.');
   const control = new AbortController();
   const espera = setTimeout(() => control.abort(), 20000);
@@ -143,9 +157,9 @@ export async function puntajesIA(textos) {
       body: JSON.stringify({ model: MODELO, input: textos }),
       signal: control.signal,
     });
-    if (r.status === 401) throw new Error('OpenAI rechazó la llave (401): revise que OPENAI_API_KEY esté bien copiada.');
-    if (r.status === 429) throw new Error('OpenAI respondió 429 (sin cuota o demasiadas consultas): puede que haga falta cargar crédito en la cuenta.');
-    if (!r.ok) throw new Error(`OpenAI respondió ${r.status}.`);
+    if (r.status === 401) throw errorPropio('OpenAI rechazó la llave (401): revise que OPENAI_API_KEY esté bien copiada.');
+    if (r.status === 429) throw errorPropio('OpenAI respondió 429 (sin cuota o demasiadas consultas): puede que haga falta cargar crédito en la cuenta.');
+    if (!r.ok) throw errorPropio(`OpenAI respondió ${r.status}.`);
     const d = await r.json();
     return (d.results || []).map(res => {
       const s = res.category_scores || {};
@@ -154,7 +168,9 @@ export async function puntajesIA(textos) {
     });
   } catch (e) {
     if (e?.name === 'AbortError') throw new Error('OpenAI no respondió a tiempo.');
-    throw e;
+    if (e?.seguro) throw e;
+    console.warn(`[moderacion] Prueba de la IA falló: ${errorSeguro(e)}`);
+    throw new Error('No se pudo consultar a OpenAI. Revise que OPENAI_API_KEY esté bien copiada en Render (sin espacios) y vuelva a intentar.');
   } finally {
     clearTimeout(espera);
   }
