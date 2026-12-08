@@ -35,6 +35,9 @@ type Columna = { clave: string; texto: string };
         <button type="button" class="an-met" [class.activa]="metrica() === 'activos'" (click)="verMetrica('activos')">
           <span class="an-met-n">{{ activos() }}</span><span>🟢 En la cinta</span>
         </button>
+        <button type="button" class="an-met morada" [class.activa]="metrica() === 'votaciones'" (click)="verMetrica('votaciones')" title="Ver solo las votaciones con sus resultados">
+          <span class="an-met-n">{{ votaciones() }}</span><span>🗳️ Votaciones</span>
+        </button>
         @if (moderador()) {
           <button type="button" class="an-met roja" [class.activa]="metrica() === 'ia'" (click)="verMetrica('ia')" title="Rechazados por la IA (OpenAI)">
             <span class="an-met-n">{{ rechazadosIA() }}</span><span>🤖 Rechazados por la IA</span>
@@ -69,7 +72,8 @@ type Columna = { clave: string; texto: string };
 
       <div class="glass-card an-panel" id="an-tabla-anuncios">
         <div class="an-titulo">
-          <h2>{{ moderador() ? 'Anuncios del capítulo' : 'Mis anuncios' }}</h2>
+          <h2>{{ soloVotaciones() ? '🗳️ Votaciones y sus resultados' : moderador() ? 'Anuncios del capítulo' : 'Mis anuncios' }}</h2>
+          @if (soloVotaciones()) { <button type="button" class="an-chip" (click)="verMetrica('votaciones')">Ver todos los anuncios ✕</button> }
           <div class="an-filtros">
             @if (moderador()) {
               <label><input type="checkbox" [ngModel]="soloMios()" (ngModelChange)="soloMios.set($event)" /> Solo los míos</label>
@@ -146,7 +150,7 @@ type Columna = { clave: string; texto: string };
                   </td>
                 </tr>
               } @empty {
-                <tr><td [attr.colspan]="columnas.length + 1" class="an-vacio">{{ cargando() ? 'Cargando…' : 'No hay anuncios.' }}</td></tr>
+                <tr><td [attr.colspan]="columnas.length + 1" class="an-vacio">{{ cargando() ? 'Cargando…' : soloVotaciones() ? 'Todavía no hay votaciones. Cree una con el tipo «🗳️ Votación».' : 'No hay anuncios.' }}</td></tr>
               }
             </tbody>
           </table>
@@ -363,7 +367,7 @@ type Columna = { clave: string; texto: string };
       transition: border-color .15s, background .15s;
       &:hover { border-color: var(--brand-600); }
       &.activa { border-color: var(--brand-600); background: rgba(13, 148, 136, 0.12); box-shadow: 0 0 0 1px var(--brand-600) inset; }
-      &.roja .an-met-n { color: #dc3c3d; } }
+      &.roja .an-met-n { color: #dc3c3d; } &.morada .an-met-n { color: #7c3aed; } }
     .an-met-n { font-size: 22px; font-weight: 800; line-height: 1.1; }
     .an-chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--brand-600); background: rgba(13, 148, 136, 0.12); color: var(--text-main); font: inherit; font-size: 12px; cursor: pointer; }
     .an-bloqueado { border: 1px solid rgba(220, 60, 61, 0.5); p { margin: 0 0 6px; } }
@@ -433,7 +437,10 @@ export class AnunciosComponent implements OnInit {
 
   // ---------- Métricas (pastillas) ----------
   bloqueo = signal<{ mensaje: string; hasta: string | null; automatico: boolean } | null>(null);
-  metrica = signal<'' | 'publicados' | 'activos' | 'ia' | 'lista' | 'bloqueados'>('');
+  metrica = signal<'' | 'publicados' | 'activos' | 'votaciones' | 'ia' | 'lista' | 'bloqueados'>('');
+  /** Mostrar solo votaciones en la tabla (pastilla «Votaciones»). */
+  soloVotaciones = signal(false);
+  votaciones = computed(() => this.anuncios().filter(a => a.tipo === 'votacion').length);
   /** Filtro del registro de moderación por quién rechazó: '' todos, 'ia' o 'lista'. */
   fFuente = signal<'' | 'ia' | 'lista'>('');
   activos = computed(() => this.anuncios().filter(a => a.estado === 'activo').length);
@@ -441,11 +448,15 @@ export class AnunciosComponent implements OnInit {
   rechazadosLista = computed(() => this.registrosMod().filter(m => m.resultado === 'rechazado' && m.fuente === 'lista').length);
   bloqueadosVigentes = computed(() => this.bloqueos().filter(b => b.estado === 'vigente').length);
   /** Al tocar una pastilla: aplica su filtro y lleva a la tabla. Tocarla otra vez quita el filtro. */
-  verMetrica(m: 'publicados' | 'activos' | 'ia' | 'lista' | 'bloqueados'): void {
+  verMetrica(m: 'publicados' | 'activos' | 'votaciones' | 'ia' | 'lista' | 'bloqueados'): void {
     const quitar = this.metrica() === m;
     this.metrica.set(quitar ? '' : m);
     let destino = 'an-tabla-anuncios';
-    if (m === 'publicados' || m === 'activos') {
+    this.soloVotaciones.set(m === 'votaciones' && !quitar);
+    if (m === 'votaciones') {
+      this.fEstado.set('');
+      this.soloMios.set(false);
+    } else if (m === 'publicados' || m === 'activos') {
       this.fEstado.set(quitar || m === 'publicados' ? '' : 'activo');
       this.soloMios.set(false);
     } else if (m === 'ia' || m === 'lista') {
@@ -517,6 +528,7 @@ export class AnunciosComponent implements OnInit {
     return this.anuncios().filter(a =>
       (!this.soloMios() || a.creado_por === this.miId()) &&
       (!this.fEstado() || a.estado === this.fEstado()) &&
+      (!this.soloVotaciones() || a.tipo === 'votacion') &&
       Object.entries(f).every(([k, v]) => !v || this.texto(a, k).toLowerCase().includes(v.toLowerCase())));
   });
 
