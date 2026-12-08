@@ -6,7 +6,7 @@ import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
 import { AdjuntoComprobanteComponent, Adjunto } from '../../core/adjuntos/adjunto-comprobante.component';
 import {
-  ESTADO_MES, ESTADO_PAGO, EstadoCuenta, MESES_LARGO, METODOS_PAGO, MesCuota, PagoCuota,
+  ESTADO_MES, ESTADO_PAGO, EstadoCuenta, MESES, MESES_LARGO, METODOS_PAGO, MesCuota, PagoCuota,
   abrirComprobante, authHeaders, leerArchivo, mesTexto, metodoTexto,
   datosRecibo
 } from './cuotas.shared';
@@ -35,6 +35,7 @@ export class MisCuotasComponent implements OnInit {
   readonly mesTexto = mesTexto;
   readonly metodoTexto = metodoTexto;
   readonly mesesLargo = MESES_LARGO;
+  readonly mesesCortos = MESES;
 
   capitulos = signal<CapituloAso[]>([]);
   idCapitulo = signal<number | null>(null);

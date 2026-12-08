@@ -340,7 +340,7 @@
           </div>
           <div class="mc-meses ts-sin-pad">
             <div class="mc-mes" *ngFor="let m of mesesSel()" [ngClass]="'st-' + estadoMesInfo(m).c">
-              <div class="mc-mes-top"><span class="mc-mes-nombre">{{ mesesLargo[m.mes - 1] }}</span><span class="mc-mes-estado">{{ estadoMesInfo(m).t }}</span></div>
+              <div class="mc-mes-top"><span class="mc-mes-nombre" [title]="mesesLargo[m.mes - 1]">{{ mesesCortos[m.mes - 1] }}</span><span class="mc-mes-estado">{{ estadoMesInfo(m).t }}</span></div>
               <div class="mc-mes-monto"><strong>{{ m.pagado | number:'1.2-2' }}</strong><span> / {{ m.total | number:'1.2-2' }}</span></div>
               <div class="mc-barra"><span [style.width.%]="porcentaje(m)"></span></div>
               <div class="mc-mes-pie"><span>Vence {{ m.vencimiento.slice(8, 10) }}/{{ m.vencimiento.slice(5, 7) }}</span><span *ngIf="m.mora" class="mc-mora">+ mora {{ m.mora | number:'1.2-2' }}</span></div>

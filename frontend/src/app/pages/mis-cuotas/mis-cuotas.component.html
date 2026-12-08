@@ -110,7 +110,7 @@
           <div class="mc-mes mc-mes-click" *ngFor="let m of mesesDelAnio()" [ngClass]="'st-' + estadoMesInfo(m).c"
                (click)="verMes(m)" title="Ver los pagos aplicados a este mes">
             <div class="mc-mes-top">
-              <span class="mc-mes-nombre">{{ mesesLargo[m.mes - 1] }}</span>
+              <span class="mc-mes-nombre" [title]="mesesLargo[m.mes - 1]">{{ mesesCortos[m.mes - 1] }}</span>
               <span class="mc-mes-estado">{{ estadoMesInfo(m).t }}</span>
             </div>
             <div class="mc-mes-monto">
