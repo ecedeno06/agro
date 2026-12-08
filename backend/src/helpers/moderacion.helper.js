@@ -33,7 +33,7 @@ const DISFRAZ = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8
 export function normalizar(texto) {
   return String(texto || '')
     .toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .normalize('NFD').replace(/[0300-036f]/g, '')
     .replace(/[0134578@$!|]/g, c => DISFRAZ[c])
     .replace(/([a-z])\1+/g, '$1');
 }
@@ -50,7 +50,7 @@ const PALABRAS = [
   'idiota', 'idiotas', 'imbecil', 'imbeciles', 'estupido', 'estupida', 'estupidos', 'estupidas', 'tarado', 'tarada',
   'huevon', 'huevona', 'guevon', 'guevona', 'webon', 'webona',
   'pinga', 'pingas', 'malparido', 'malparida', 'malparidos', 'jueputa', 'hijueputa', 'hijoeputa',
-  'mmg', 'hpta', 'hijueputas', 'ctm', 'ptm', 'cdtm', 'ql', 'mamaguevo', 'mamahuevo', 'mamaguevos', 'careverga', 'comemierda',
+  'hijueputas', 'ql', 'mamaguevo', 'mamahuevo', 'mamaguevos', 'careverga', 'comemierda',
   'chuchaetumadre', 'chuchetumadre', 'chuchatumadre', 'conchatumadre', 'conchetumadre', 'malnacido', 'malnacida',
 ].map(normalizar);
 
@@ -62,10 +62,16 @@ const PEGADAS = [
   'conchatumadre', 'conchetumadre', 'mamaguevo', 'mamahuevo', 'careverga', 'comemierda', 'maricon',
 ].map(normalizar);
 
+// Abreviaturas: se buscan SIN reducir letras repetidas ("mmg" reducido sería "mg", como en "500 mg").
+const RE_ABREVIATURAS = /(^|[^a-z])(mmg|hpta|hdp|ctm|ptm|cdtm|ptmr)(?=$|[^a-z])/;
+
 const RE_PALABRAS = new RegExp(`(^|[^a-z])(${PALABRAS.join('|')})(?=$|[^a-z])`);
 
 /** Revisión local. Devuelve la palabra encontrada o null. */
 export function revisarLista(texto) {
+  const sinReducir = String(texto || '').toLowerCase().normalize('NFD').replace(/[0300-036f]/g, '');
+  const abreviatura = RE_ABREVIATURAS.exec(sinReducir);
+  if (abreviatura) return abreviatura[2];
   const n = normalizar(texto);
   const m = RE_PALABRAS.exec(n);
   if (m) return m[2];
