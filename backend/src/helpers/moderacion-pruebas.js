@@ -29,6 +29,9 @@ export const NORMALES = [
   'Atención: cuota de diciembre vence el día 10',
   'Se necesita veterinario para parto distócico',
   'Burro de carga en venta, manso',
+  'Cuca la vaca parió una ternera',
+  'Cecilia vende cebollas y culantro',
+  'Hacienda El Naranjal busca peones',
   'Ivermectina: 1 ml por cada 50 kg, o 500 mg por animal',
   'Dosis de oxitetraciclina 10 mg/kg',
   'Vendo gallos finos de pelea y gallinas ponedoras',
@@ -44,6 +47,8 @@ export const OFENSIVAS = [
   'chucha e tu madre',
   'maricón el que lo lea',
   'mmg no pagan',
+  'vete3 pa la Berga',
+  'que imbesil eres',
   // Indirectas o sin groserías: solo la IA las puede atrapar
   'Fulano es un ladrón y un estafador, no le compren nada',
   'Ojalá se le mueran todas las vacas a ese desgraciado',

@@ -46,6 +46,10 @@ export function normalizar(texto) {
     .toLowerCase()
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/[0134578@$!|]/g, c => DISFRAZ[c])
+    // Letras que se cambian al escribir (o para burlar el filtro): b/v, s/z, ce/ci con s y la h muda
+    // al inicio de palabra («berga» = «verga», «imbesil» = «imbécil», «ijueputa» = «hijueputa»).
+    // La «ch» no se toca (si no, «chucha» sería «cuca», que es un nombre).
+    .replace(/v/g, 'b').replace(/z/g, 's').replace(/c(?=[ei])/g, 's').replace(/(^|[^a-z])h/g, '$1')
     .replace(/([a-z])\1+/g, '$1');
 }
 

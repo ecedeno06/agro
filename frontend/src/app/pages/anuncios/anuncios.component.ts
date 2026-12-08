@@ -54,10 +54,11 @@ type Columna = { clave: string; texto: string };
         <div class="an-tabla-caja">
           <table class="an-tabla">
             <thead>
-              <tr>@for (c of columnas; track c.clave) { <th>{{ c.texto }}</th> }<th></th></tr>
-              <tr class="an-fila-filtros">
+              <!-- Título y filtro en la misma celda: una sola fila fija, sin huecos por donde se vean las filas -->
+              <tr>
                 @for (c of columnas; track c.clave) {
-                  <th><input type="search" placeholder="Filtrar" [attr.aria-label]="'Filtrar ' + c.texto" [ngModel]="filtros()[c.clave] || ''" (ngModelChange)="filtrar(c.clave, $event)" /></th>
+                  <th><span class="an-th">{{ c.texto }}</span>
+                    <input type="search" placeholder="Filtrar" [attr.aria-label]="'Filtrar ' + c.texto" [ngModel]="filtros()[c.clave] || ''" (ngModelChange)="filtrar(c.clave, $event)" /></th>
                 }
                 <th></th>
               </tr>
@@ -134,10 +135,10 @@ type Columna = { clave: string; texto: string };
           <div class="an-tabla-caja">
             <table class="an-tabla">
               <thead>
-                <tr>@for (c of columnasMod(); track c.clave) { <th>{{ c.texto }}</th> }</tr>
-                <tr class="an-fila-filtros">
+                <tr>
                   @for (c of columnasMod(); track c.clave) {
-                    <th><input type="search" placeholder="Filtrar" [attr.aria-label]="'Filtrar ' + c.texto" [ngModel]="filtrosMod()[c.clave] || ''" (ngModelChange)="filtrarMod(c.clave, $event)" /></th>
+                    <th><span class="an-th">{{ c.texto }}</span>
+                      <input type="search" placeholder="Filtrar" [attr.aria-label]="'Filtrar ' + c.texto" [ngModel]="filtrosMod()[c.clave] || ''" (ngModelChange)="filtrarMod(c.clave, $event)" /></th>
                   }
                 </tr>
               </thead>
@@ -198,10 +199,13 @@ type Columna = { clave: string; texto: string };
       label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; } }
     .an-tabla-caja { overflow: auto; max-height: 560px; }
     .an-tabla { width: 100%; border-collapse: collapse; font-size: 13px;
-      th { position: sticky; top: 0; z-index: 1; text-align: center; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted);
-        padding: 8px 10px; border-bottom: 1px solid var(--border-color); background: var(--surface-color); white-space: nowrap; }
-      .an-fila-filtros th { top: 33px; padding: 4px 6px 6px;
-        input { width: 100%; min-width: 70px; height: 28px; padding: 2px 8px; font-size: 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main); } }
+      /* Una sola fila fija: título arriba y filtro debajo, en la misma celda (fondo opaco y sombra para tapar lo que pasa por detrás) */
+      th { position: sticky; top: 0; z-index: 2; text-align: center; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted);
+        padding: 8px 6px 7px; border-bottom: 1px solid var(--border-color); background: var(--surface-color); white-space: nowrap; vertical-align: top;
+        box-shadow: 0 1px 0 var(--border-color);
+        input { display: block; width: 100%; min-width: 70px; height: 28px; margin-top: 6px; padding: 2px 8px; font-size: 12px; font-weight: 400; text-transform: none;
+          border-radius: 6px; border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main); } }
+      .an-th { display: block; }
       td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); color: var(--text-main); vertical-align: top;
         small { display: block; font-size: 11px; color: var(--text-muted); } }
       tr.apagado td { opacity: 0.6; } }
