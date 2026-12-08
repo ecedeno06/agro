@@ -16,7 +16,7 @@ const ESPERA_MS = 45000;
 export const LIMITE_DIARIO = Math.max(1, Number(process.env.IA_LIMITE_DIARIO) || 30);
 
 /** Llave limpia: sin espacios ni saltos de línea. */
-export const llaveOpenAI = () => String(process.env.OPENAI_API_KEY || '').replace(/\s+/g, '');
+export const llaveOpenAI = () => String(process.env.OPENAI_API_KEY || '').replace(/\s+/g, '').replace(/^["'`]+|["'`]+$/g, '');
 export const iaGenerativaDisponible = () => !!llaveOpenAI();
 
 /** Mensaje de error sin la llave. */

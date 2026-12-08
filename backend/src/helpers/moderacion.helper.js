@@ -25,7 +25,7 @@ const CATEGORIAS_UMBRAL = ['harassment', 'harassment/threatening', 'hate', 'hate
  * Llave de OpenAI limpia: sin espacios ni saltos de línea (al pegarla en Render a
  * veces se cuela uno y la cabecera HTTP queda inválida).
  */
-const llaveOpenAI = () => String(process.env.OPENAI_API_KEY || '').replace(/\s+/g, '');
+const llaveOpenAI = () => String(process.env.OPENAI_API_KEY || '').replace(/\s+/g, '').replace(/^["'`]+|["'`]+$/g, '');
 /** Si está configurada la llave de OpenAI (sin ella solo trabaja la lista local). */
 export const iaConfigurada = () => !!llaveOpenAI();
 
