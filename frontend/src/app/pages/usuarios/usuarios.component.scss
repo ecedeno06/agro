@@ -622,3 +622,7 @@
 /* «Aceptaciones de términos» junto a «Registrar Usuario» */
 .aceptaciones-btn { margin-left: auto; margin-right: 10px; background: var(--surface-color); color: var(--text-main); border: 1px solid var(--border-color); font-weight: 600;
   &:hover { border-color: var(--primary-color); } }
+
+/* Estado de acceso como botón (activar / bloquear) */
+.status-btn { border: 1px solid currentColor; cursor: pointer; font-family: inherit; transition: filter .15s; }
+.status-btn:hover { filter: brightness(1.25); }

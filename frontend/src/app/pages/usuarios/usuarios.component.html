@@ -58,7 +58,7 @@
               <th>Tipo</th>
               <th>Identificación (DNI / RUC)</th>
               <th>Rol</th>
-              <th>Estado</th>
+              <th title="Si el usuario puede entrar a la plataforma">Acceso</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -82,9 +82,18 @@
               <td>{{ user.dni || user.ruc || 'N/A' }}</td>
               <td><span class="role-badge">{{ user.rol | uppercase }}</span></td>
               <td>
-                <span class="status-badge" [class.active]="user.activo !== false">
-                  {{ user.activo !== false ? 'Activo' : 'Inactivo (Solo Registro)' }}
-                </span>
+                @if (sessionService.puedeEditarUsuarios()) {
+                  <!-- Toque para activar o desactivar el acceso (si puede entrar a la plataforma) -->
+                  <button type="button" class="status-badge status-btn" [class.active]="user.activo !== false"
+                          (click)="$event.stopPropagation(); cambiarAcceso(user)"
+                          [title]="user.activo !== false ? 'Puede entrar. Toque para bloquear su acceso.' : 'No puede entrar. Toque para activarlo.'">
+                    {{ user.activo !== false ? 'Activo' : 'Inactivo · Activar' }}
+                  </button>
+                } @else {
+                  <span class="status-badge" [class.active]="user.activo !== false">
+                    {{ user.activo !== false ? 'Activo' : 'Inactivo (Solo Registro)' }}
+                  </span>
+                }
               </td>
               <td (click)="$event.stopPropagation()">
                 <div class="icon-actions">

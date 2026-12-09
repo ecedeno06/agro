@@ -54,6 +54,7 @@ import { environment } from '../../../environments/environment';
 import { SessionService } from '../../core/services/session.service';
 import { AceptacionesComponent } from '../../core/privacidad/aceptaciones.component';
 import { combinarTelefono, CODIGO_TELEFONO_DEFECTO } from '../../core/utils/telefono.util';
+import { avisar, confirmar } from '../../core/avisos/avisos';
 
 type PaisTelefonoOpcion = { codigo_iso2: string; nombre: string; codigo_telefono: string | null };
 
@@ -279,6 +280,28 @@ export class UsuariosComponent implements OnInit {
   editarUsuario(usuario: Usuario): void {
     this.seleccionarUsuario(usuario);
     setTimeout(() => this.usuarioTabRef?.activarEdicionDatos(), 0);
+  }
+
+  /** Activa o bloquea el acceso del usuario (usuarios.activo). Al activar, ofrece darle una contraseña nueva. */
+  async cambiarAcceso(usuario: Usuario): Promise<void> {
+    const nombre = [usuario.nombre, (usuario as any).apellidos].filter(Boolean).join(' ');
+    const activar = usuario.activo === false;
+    const ok = await confirmar(activar
+      ? `${nombre} podrá entrar a la plataforma.`
+      : `${nombre} ya no podrá entrar y se cerrarán sus sesiones abiertas. Sus datos no se borran.`,
+      { titulo: activar ? 'Activar acceso' : 'Bloquear acceso', aceptar: activar ? 'Activar' : 'Bloquear', peligro: !activar });
+    if (!ok) return;
+    try {
+      const r = await fetch(`${this.apiBaseUrl}/usuarios/${usuario.idUsuario}/toggle-acceso`, { method: 'PUT', headers: this.getAuthHeaders() });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.message || 'No se pudo cambiar el acceso.');
+      avisar(d.message, 'exito');
+      await this.cargarUsuarios();
+      if (activar && await confirmar('Si se creó sin contraseña (solo registro), necesita una para entrar. ¿Le genera una contraseña nueva ahora? Se le envía por correo y puede compartirla por WhatsApp.',
+        { titulo: '¿Contraseña nueva?', aceptar: 'Generar contraseña' })) {
+        this.resetPasswordDirecto({ ...usuario, activo: true });
+      }
+    } catch (e: any) { avisar(e.message || 'Error de conexión.', 'error'); }
   }
 
   resetPasswordDirecto(usuario: Usuario): void {
