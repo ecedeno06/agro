@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { avisar, confirmar, pedirContrasena } from '../../core/avisos/avisos';
+import { avisar, confirmar, pedirIdentidad } from '../../core/avisos/avisos';
 import { SessionService } from '../../core/services/session.service';
 import { Anuncio, AnunciosService, BloqueoAnuncios, RegistroModeracion, PruebaModeracion, TIPOS_ANUNCIO, TipoAnuncio, iconoAnuncio } from '../../core/anuncios/anuncios.service';
 import { FormAnuncioComponent } from '../../core/anuncios/form-anuncio.component';
@@ -611,8 +611,8 @@ export class AnunciosComponent implements OnInit {
 
   async desactivar(a: Anuncio): Promise<void> {
     const ajeno = a.creado_por !== this.miId();
-    const clave = await pedirContrasena(`${ajeno ? `Este anuncio es de ${a.remitente}. ` : ''}Dejará de verse en la cinta de todos los usuarios del capítulo. Para confirmar, escriba la contraseña con la que entró.`,
-      { titulo: 'Desactivar anuncio', aceptar: 'Desactivar' });
+    const clave = await pedirIdentidad(`${ajeno ? `Este anuncio es de ${a.remitente}. ` : ''}Dejará de verse en la cinta de todos los usuarios del capítulo. Para confirmar que es usted, use su contraseña${this.svc.con2FA() ? ' o el código de su autenticador' : ''}.`,
+      { titulo: 'Desactivar anuncio', aceptar: 'Desactivar', con2FA: this.svc.con2FA() });
     if (clave == null) return;
     try { avisar(await this.svc.desactivar(a.id, clave), 'exito'); } catch (e: any) { avisar(e.message, 'error'); }
   }

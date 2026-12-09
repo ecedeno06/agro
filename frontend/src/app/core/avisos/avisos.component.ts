@@ -28,9 +28,20 @@ import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './
             </label>
           }
           @if (c.clave; as k) {
+            @if (k.con2FA) {
+              <div class="av-metodos" role="tablist">
+                <button type="button" [class.activo]="k.metodo === 'password'" (click)="k.metodo = 'password'; k.error = ''; enfocar()">🔑 Contraseña</button>
+                <button type="button" [class.activo]="k.metodo === 'codigo'" (click)="k.metodo = 'codigo'; k.error = ''; enfocar()">📱 Código del autenticador</button>
+              </div>
+            }
             <label class="av-monto">
-              <span>Contraseña</span>
-              <input type="password" class="av-clave" autocomplete="current-password" placeholder="Su contraseña" [ngModel]="k.valor" (ngModelChange)="k.valor = $event; k.error = ''" aria-label="Contraseña" />
+              @if (k.metodo === 'password') {
+                <span>Contraseña</span>
+                <input type="password" class="av-clave" autocomplete="current-password" placeholder="Su contraseña" [ngModel]="k.valor" (ngModelChange)="k.valor = $event; k.error = ''" aria-label="Contraseña" />
+              } @else {
+                <span>Código de 6 dígitos</span>
+                <input type="text" class="av-clave av-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" [ngModel]="k.codigo" (ngModelChange)="k.codigo = $event; k.error = ''" aria-label="Código del autenticador" />
+              }
               @if (k.error) { <em class="av-monto-error">{{ k.error }}</em> }
             </label>
           }
@@ -80,6 +91,10 @@ import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './
       font-size: 1.6rem; font-weight: 700; padding: 0.55rem 0.8rem 0.55rem 0; font-variant-numeric: tabular-nums; }
     .av-clave { width: 100%; box-sizing: border-box; padding: 0.65rem 0.8rem; border-radius: 0.7rem; border: 2px solid var(--primary-color, #14b8a6);
       background: var(--surface-color, #0f172a); color: var(--text-main, #f1f5f9); font-size: 1rem; outline: none; }
+    .av-metodos { display: flex; gap: 4px; margin-top: 1rem; padding: 4px; border-radius: 0.7rem; background: var(--surface-color, #0f172a); border: 1px solid var(--border-color, #33405a);
+      button { flex: 1; padding: 0.45rem 0.5rem; border: none; border-radius: 0.5rem; background: transparent; color: var(--text-muted, #94a3b8); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+      button.activo { background: var(--primary-color, #14b8a6); color: #fff; } }
+    .av-codigo { text-align: center; letter-spacing: 0.4em; font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
     .av-monto small { font-size: 0.72rem; color: var(--text-muted, #94a3b8); }
     .av-monto-error { font-style: normal; font-size: 0.8rem; color: var(--danger-color, #f87171); font-weight: 600; }
     .av-dialogo .av-botones button { min-width: 7.5rem; padding: 0.6rem 1.1rem; }
@@ -114,6 +129,8 @@ export class AvisosComponent {
       }
     });
   }
+
+  enfocar(): void { setTimeout(() => document.querySelector<HTMLInputElement>('.av-clave')?.focus(), 30); }
 
   /** Esc cancela y Enter acepta la confirmación más reciente. */
   @HostListener('document:keydown', ['$event'])

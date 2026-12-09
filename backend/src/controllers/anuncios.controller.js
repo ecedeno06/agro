@@ -1,8 +1,8 @@
-import bcrypt from 'bcrypt';
 import { query } from '../db.js';
 import { resolverScope, esRolGlobal } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
+import { confirmarIdentidad } from '../security/confirmar-identidad.js';
 import { moderarTexto, iaConfigurada, MENSAJE_RECHAZO, revisarLista, puntajesIA, UMBRAL_ACTUAL } from '../helpers/moderacion.helper.js';
 import { NORMALES, OFENSIVAS } from '../helpers/moderacion-pruebas.js';
 import { enSegundoPlano, notificarAnunciosPendientes, avisarAnuncios, crearNotificaciones, usuariosDelCapitulo } from '../notificaciones/notificaciones.service.js';
@@ -503,12 +503,11 @@ export const desactivarAnuncio = async (req, res, next) => {
     const moderaCapitulo = esModerador(req) && (esGlobal || String(a.id_capitulo ?? '') === String(req.userCapituloId ?? ''));
     if (!esCreador && !moderaCapitulo) return res.status(403).json({ message: 'Solo quien creó el anuncio, la administración o la tesorería del capítulo pueden desactivarlo.' });
     if (a.desactivado_en) return res.status(200).json({ message: 'El anuncio ya estaba desactivado.' });
-    // Se confirma con la contraseña de la sesión (403, no 401: no es que la sesión haya vencido)
-    const clave = String(req.body?.password || '');
-    const u = clave ? await query('SELECT password FROM public.usuarios WHERE "idUsuario" = $1', [req.userId]) : null;
-    if (!clave || !u?.rowCount || !u.rows[0].password || !(await bcrypt.compare(clave, u.rows[0].password))) {
-      auditar(req, 'ANUNCIO_DESACTIVAR_CLAVE', `Contraseña incorrecta al desactivar el anuncio #${id}`);
-      return res.status(403).json({ message: 'La contraseña no es correcta. El anuncio sigue activo.' });
+    // Se confirma la identidad: contraseña (o huella en la app) o código del autenticador
+    const fallo = await confirmarIdentidad(req.userId, { password: req.body?.password, codigo: req.body?.codigo });
+    if (fallo) {
+      if (fallo.status === 403) auditar(req, 'ANUNCIO_DESACTIVAR_CLAVE', `Confirmación incorrecta al desactivar el anuncio #${id}`);
+      return res.status(fallo.status).json({ message: fallo.message + (fallo.status === 403 ? ' El anuncio sigue activo.' : '') });
     }
     await query('UPDATE public.anuncios SET desactivado_en = now(), desactivado_por = $2 WHERE id = $1', [id, req.userId]);
     enSegundoPlano(() => avisarAnuncios(a.id_capitulo));

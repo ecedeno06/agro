@@ -1,5 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { environment } from '../../../environments/environment';
+import { SessionService } from '../services/session.service';
+import { Identidad } from '../avisos/avisos';
 
 export type TipoAnuncio = 'info' | 'aviso' | 'urgente' | 'celebracion' | 'votacion';
 export interface Anuncio {
@@ -162,9 +164,13 @@ export class AnunciosService {
     this.cambio();
     return d.message;
   }
-  /** Requiere la contraseña de la sesión (la verifica el servidor). */
-  async desactivar(id: number, password: string): Promise<string> {
-    const d = await this.pedir<{ message: string }>(`/${id}/desactivar`, { method: 'POST', body: JSON.stringify({ password }) });
+  private readonly session = inject(SessionService);
+  /** El usuario tiene la verificación en dos pasos: puede confirmar con el código del autenticador. */
+  con2FA(): boolean { return !!this.session.user()?.twoFactorEnabled; }
+
+  /** Requiere confirmar la identidad (contraseña o código del autenticador; lo verifica el servidor). */
+  async desactivar(id: number, identidad: Identidad): Promise<string> {
+    const d = await this.pedir<{ message: string }>(`/${id}/desactivar`, { method: 'POST', body: JSON.stringify(identidad) });
     this.cambio();
     return d.message;
   }

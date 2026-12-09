@@ -5,7 +5,8 @@ import { signal } from '@angular/core';
  *  - confirmar(msg): toast con Cancelar / Aceptar; devuelve Promise<boolean>.
  *  - avisar(msg, tipo): toast informativo que se cierra solo.
  *  - pedirMonto(msg): diálogo con un campo de dinero tipo cajero; Promise<number | null>.
- *  - pedirContrasena(msg): diálogo que pide la contraseña de la sesión; Promise<string | null>.
+ *  - pedirIdentidad(msg): confirma con la contraseña o el código del autenticador (si tiene 2FA);
+ *    Promise<{ password } | { codigo } | null>.
  * Los muestra <app-avisos>, montado una vez en AppComponent.
  */
 export type TipoAviso = 'info' | 'exito' | 'error';
@@ -19,8 +20,8 @@ export interface Confirmacion {
   resolver: (v: boolean) => void;
   /** Si existe, el diálogo pide un monto (reemplaza a prompt()). */
   monto?: { valor: number | null; etiqueta: string; minimo: number; error: string };
-  /** Si existe, el diálogo pide la contraseña de la sesión. */
-  clave?: { valor: string; error: string };
+  /** Si existe, el diálogo confirma la identidad: contraseña o código del autenticador. */
+  clave?: { metodo: 'password' | 'codigo'; valor: string; codigo: string; con2FA: boolean; error: string };
 }
 
 export interface Toast { id: number; mensaje: string; tipo: TipoAviso; }
@@ -56,8 +57,9 @@ export function responder(c: Confirmacion, valor: boolean): void {
       return;
     }
   }
-  if (valor && c.clave && !c.clave.valor) {
-    c.clave.error = 'Escriba su contraseña.';
+  const k = c.clave;
+  if (valor && k && (k.metodo === 'password' ? !k.valor : !/^\d{6}$/.test(k.codigo.replace(/\s+/g, '')))) {
+    k.error = k.metodo === 'password' ? 'Escriba su contraseña.' : 'Escriba los 6 dígitos del autenticador.';
     confirmaciones.update(l => [...l]);
     return;
   }
@@ -83,20 +85,24 @@ export function pedirMonto(mensaje: string, opciones: OpcionesMonto = {}): Promi
   });
 }
 
-export interface OpcionesContrasena { titulo?: string; aceptar?: string; peligro?: boolean; }
+export interface OpcionesIdentidad { titulo?: string; aceptar?: string; peligro?: boolean; /** El usuario tiene la verificación en dos pasos activa. */ con2FA?: boolean; }
+export type Identidad = { password: string } | { codigo: string };
 
-/** Pide la contraseña de la sesión para confirmar una acción delicada (la verifica el servidor). null si cancela. */
-export function pedirContrasena(mensaje: string, opciones: OpcionesContrasena = {}): Promise<string | null> {
-  return new Promise<string | null>(resolver => {
-    const clave = { valor: '', error: '' };
+/**
+ * Confirma una acción delicada con la contraseña de la sesión o, si el usuario tiene
+ * el 2FA activo, con el código de su autenticador (lo verifica el servidor). null si cancela.
+ */
+export function pedirIdentidad(mensaje: string, opciones: OpcionesIdentidad = {}): Promise<Identidad | null> {
+  return new Promise<Identidad | null>(resolver => {
+    const clave = { metodo: 'password' as 'password' | 'codigo', valor: '', codigo: '', con2FA: !!opciones.con2FA, error: '' };
     confirmaciones.update(l => [...l, {
       id: ++secuencia,
       mensaje,
-      titulo: opciones.titulo ?? 'Confirme con su contraseña',
+      titulo: opciones.titulo ?? 'Confirme que es usted',
       aceptar: opciones.aceptar ?? 'Confirmar',
       peligro: opciones.peligro ?? true,
       clave,
-      resolver: ok => resolver(ok ? clave.valor : null)
+      resolver: ok => resolver(!ok ? null : clave.metodo === 'codigo' ? { codigo: clave.codigo.replace(/\s+/g, '') } : { password: clave.valor })
     }]);
   });
 }
