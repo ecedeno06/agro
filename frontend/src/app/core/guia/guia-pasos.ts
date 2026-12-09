@@ -111,7 +111,7 @@ export const GUIA: SeccionGuia[] = [
           'Entre con su mismo correo y contraseña (y el código de verificación si lo activó). Puede entrar con su huella.',
           'Acepte las notificaciones: le llegan los avisos de la campana aunque la app esté cerrada.',
           'En «Fincas», abra una finca: ve su foto, su estado, el mapa con los potreros y las reses que hay en cada potrero (propias o ajenas en alquiler).',
-          'Al crear o editar una finca, toque el mapa donde está (puede arrastrar el punto para corregirlo) o párese dentro de ella y toque «Usar GPS». La capa «Satélite» ayuda a ubicarla. El botón de pantalla completa abre el mapa grande: marque o arrastre el punto ahí y toque «Listo».',
+          'Al crear o editar una finca, toque el mapa donde está (puede arrastrar el punto para corregirlo) o párese dentro de ella y toque «Usar GPS». El botón «🛰️ Satélite» de la esquina del mapa cambia a la vista satelital (y «🗺️ Mapa» la regresa); ayuda a ubicarla. El botón de pantalla completa abre el mapa grande: marque o arrastre el punto ahí y toque «Listo».',
           'Si no sabe dónde queda en el mapa, escriba el nombre de un lugar cercano en «Buscar lugar» (por ejemplo, Cerro Quema Los Santos) y toque «Buscar». Elija el lugar en la lista: el mapa se mueve ahí. Luego toque el mapa donde está la finca.',
           'Si la finca es suya, toque un potrero para cambiar su estado o su foto, o «Editar y redibujar» (marque o arrastre los puntos tocando el mapa o caminando el lindero con «Mi posición»). Con «Nuevo potrero» dibuja uno nuevo.',
           'En «Reses» use los filtros (mías en mis fincas, mías en fincas ajenas, ajenas en mi terreno) y en la ficha de cada res tome su foto con la cámara.',
