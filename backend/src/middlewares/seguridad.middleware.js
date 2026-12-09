@@ -51,8 +51,12 @@ export function opcionesCors() {
  * instancia; si la API escala a varias instancias, mover a Redis/BD.
  * @param {{ ventanaMs: number, max: number, clave: (req) => string, mensaje: string }} opts
  */
+/** Todos los registros de intentos, para poder liberar una cuenta (liberarIntentos). */
+const REGISTROS = [];
+
 export function limitarIntentos({ ventanaMs, max, clave, mensaje }) {
   const registro = new Map(); // clave -> { inicio, cuenta }
+  REGISTROS.push(registro);
 
   // Limpieza periódica para no acumular claves viejas
   setInterval(() => {
@@ -82,6 +86,19 @@ export function limitarIntentos({ ventanaMs, max, clave, mensaje }) {
   };
 }
 
+/**
+ * Borra los intentos contados de una cuenta (ingreso por correo y códigos 2FA por usuario),
+ * para que pueda intentar de inmediato. Lo usa la administración. Devuelve cuántos bloqueos quitó.
+ */
+export function liberarIntentos({ email, idUsuario }) {
+  const claves = [];
+  if (email) claves.push(`login:${String(email).trim().toLowerCase()}`);
+  if (idUsuario != null) claves.push(`2fa:${idUsuario}`, `frase2fa:${idUsuario}`);
+  let quitados = 0;
+  for (const registro of REGISTROS) for (const k of claves) if (registro.delete(k)) quitados++;
+  return quitados;
+}
+
 const QUINCE_MIN = 15 * 60 * 1000;
 const UNA_HORA = 60 * 60 * 1000;
 const normalizar = (v) => String(v || '').trim().toLowerCase();
@@ -90,7 +107,7 @@ const normalizar = (v) => String(v || '').trim().toLowerCase();
 export const limiteLoginCuenta = limitarIntentos({
   ventanaMs: QUINCE_MIN, max: 10,
   clave: (req) => req.body?.email ? `login:${normalizar(req.body.email)}` : null,
-  mensaje: 'Demasiados intentos de inicio de sesión para esta cuenta.'
+  mensaje: 'Demasiados intentos de inicio de sesión para esta cuenta. La administración de su capítulo puede liberarlo de inmediato.'
 });
 export const limiteLoginIp = limitarIntentos({
   ventanaMs: QUINCE_MIN, max: 30,

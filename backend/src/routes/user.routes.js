@@ -36,6 +36,7 @@ router.put('/:id', authMiddleware, userController.actualizarUsuarioAdmin);
 router.post('/:id/reset-password', authMiddleware, userController.resetPasswordAdmin);
 router.post('/:id/asignar-password', authMiddleware, userController.asignarPasswordAdmin);
 router.put('/:id/toggle-acceso', authMiddleware, userController.toggleAccesoUsuario);
+router.post('/:id/liberar-intentos', authMiddleware, userController.liberarIntentosUsuario);
 router.post('/:id/enviar-invitacion', authMiddleware, userController.enviarInvitacionUsuario);
 
 export default router;

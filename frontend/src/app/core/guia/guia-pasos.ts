@@ -45,7 +45,7 @@ export const GUIA: SeccionGuia[] = [
           'La primera vez el sistema le pide cambiar la contraseña temporal por una suya.',
           'Lea el aviso de privacidad y los términos y condiciones de uso, marque la casilla de aceptación, escriba su nombre completo como firma y pulse «Aceptar y continuar». (Si su capítulo no pide los términos, solo verá el aviso de privacidad.)',
         ],
-        consejos: ['¿Olvidó la contraseña? Use «Olvidé mi contraseña» en la misma pantalla: le llega una temporal al correo.', 'Si le sale «Su usuario está inactivo», pida a la administración de su capítulo que le asigne o restablezca la contraseña: así queda activo.', 'Al aceptar los términos de uso, usted se hace responsable de su cuenta y de lo que registra y publica (por ejemplo, números de finca, tomos o folios). No preste su contraseña. Si los términos cambian, el sistema le pedirá aceptarlos de nuevo.'],
+        consejos: ['¿Olvidó la contraseña? Use «Olvidé mi contraseña» en la misma pantalla: le llega una temporal al correo.', 'Si le sale «Su usuario está inactivo», pida a la administración de su capítulo que le asigne o restablezca la contraseña: así queda activo.', 'Si se equivoca varias veces y le sale «Demasiados intentos», espere los minutos que indica o pida a la administración de su capítulo que lo libere para intentar de inmediato.', 'Al aceptar los términos de uso, usted se hace responsable de su cuenta y de lo que registra y publica (por ejemplo, números de finca, tomos o folios). No preste su contraseña. Si los términos cambian, el sistema le pedirá aceptarlos de nuevo.'],
         imagenes: [img('00-login', 'Pantalla de ingreso: correo y contraseña.')],
       },
       {

@@ -304,6 +304,16 @@ export class UsuariosComponent implements OnInit {
     } catch (e: any) { avisar(e.message || 'Error de conexión.', 'error'); }
   }
 
+  /** Borra los intentos fallidos contados del usuario («Demasiados intentos…») para que entre ya. */
+  async liberarIntentos(usuario: Usuario): Promise<void> {
+    try {
+      const r = await fetch(`${this.apiBaseUrl}/usuarios/${usuario.idUsuario}/liberar-intentos`, { method: 'POST', headers: this.getAuthHeaders() });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.message || 'No se pudo liberar.');
+      avisar(d.message, d.quitados ? 'exito' : 'info', 7000);
+    } catch (e: any) { avisar(e.message || 'Error de conexión.', 'error'); }
+  }
+
   resetPasswordDirecto(usuario: Usuario): void {
     this.seleccionarUsuario(usuario);
     setTimeout(() => this.usuarioTabRef?.resetearPasswordCorreo(), 0);

@@ -16,6 +16,9 @@ const VENTANA_MS = 10 * 60 * 1000;
 const MAX_FALLOS = 5;
 const fallos = new Map(); // idUsuario → { n, desde }
 
+/** La administración libera al usuario: se borran sus intentos fallidos de confirmación. */
+export const liberarConfirmaciones = (idUsuario) => fallos.delete(Number(idUsuario)) || fallos.delete(String(idUsuario));
+
 export async function confirmarIdentidad(idUsuario, datos = {}) {
   const f = fallos.get(idUsuario);
   if (f && Date.now() - f.desde < VENTANA_MS && f.n >= MAX_FALLOS) {

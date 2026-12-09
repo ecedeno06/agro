@@ -5,6 +5,15 @@ import { resolverRol } from '../security/rol.helper.js';
 import { enviarCorreo, escaparHtml } from '../utils/correo.js';
 import { esSuperadmin } from '../security/superuser.service.js';
 import { politica } from '../security/politica-password.js';
+import { registrarAuditoria } from '../security/auditoria.service.js';
+import { liberarIntentos } from '../middlewares/seguridad.middleware.js';
+import { liberarConfirmaciones } from '../security/confirmar-identidad.js';
+
+/** Borra los intentos fallidos contados (ingreso, 2FA y confirmaciones) para que pueda intentar ya. */
+function liberarCuenta(idUsuario, email) {
+  liberarConfirmaciones(idUsuario);
+  return liberarIntentos({ email, idUsuario });
+}
 
 export const getUsuarios = async (req, res, next) => {
   try {
@@ -497,6 +506,7 @@ export const resetPasswordAdmin = async (req, res, next) => {
     );
 
     const usuario = usuarioRes.rows[0];
+    liberarCuenta(usuario.idUsuario, usuario.email);
 
     // Fire-and-forget: además del enlace de WhatsApp que arma el frontend,
     // se envía la misma contraseña temporal por correo como canal adicional.
@@ -563,6 +573,7 @@ export const asignarPasswordAdmin = async (req, res, next) => {
       'UPDATE public.usuarios SET password = $1, debe_cambiar_password = $2, activo = true WHERE "idUsuario" = $3',
       [hash, forzar, id]
     );
+    liberarCuenta(usuario.idUsuario, usuario.email);
 
     // La contraseña anterior deja de servir: se cierran sus sesiones abiertas
     // (excepto la del propio superadmin si se asigna a sí mismo).
@@ -618,13 +629,14 @@ export const toggleAccesoUsuario = async (req, res, next) => {
   }
 
   try {
-    const actual = await query('SELECT activo FROM public.usuarios WHERE "idUsuario" = $1', [id]);
+    const actual = await query('SELECT activo, email FROM public.usuarios WHERE "idUsuario" = $1', [id]);
     if (actual.rows.length === 0) {
       return res.status(404).json({ message: 'Usuario no encontrado.' });
     }
 
     const nuevoEstado = !actual.rows[0].activo;
     await query('UPDATE public.usuarios SET activo = $1 WHERE "idUsuario" = $2', [nuevoEstado, id]);
+    if (nuevoEstado) liberarCuenta(id, actual.rows[0].email);
 
     if (!nuevoEstado) {
       await query(
@@ -642,6 +654,23 @@ export const toggleAccesoUsuario = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+/**
+ * POST /api/usuarios/:id/liberar-intentos (admin/superadmin): el usuario se equivocó varias veces y
+ * quedó esperando («Demasiados intentos…»). Se borran sus intentos para que pruebe de inmediato.
+ */
+export const liberarIntentosUsuario = async (req, res, next) => {
+  if (!esAdminOSuperadmin(req)) {
+    return res.status(403).json({ message: 'Solo un administrador puede liberar los intentos de un usuario.' });
+  }
+  try {
+    const u = await query('SELECT "idUsuario", nombre, email FROM public.usuarios WHERE "idUsuario" = $1', [req.params.id]);
+    if (!u.rowCount) return res.status(404).json({ message: 'Usuario no encontrado.' });
+    const quitados = liberarCuenta(u.rows[0].idUsuario, u.rows[0].email);
+    registrarAuditoria({ idUsuario: req.userId, evento: 'INTENTOS_LIBERADOS', descripcion: `Liberó los intentos de ingreso de ${u.rows[0].email}`, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
+    return res.status(200).json({ message: quitados ? `Listo: ${u.rows[0].nombre} ya puede intentar entrar de nuevo.` : `${u.rows[0].nombre} no tenía intentos bloqueados. Si no puede entrar, revise que esté activo o restablezca su contraseña.`, quitados });
+  } catch (error) { next(error); }
 };
 
 /**

@@ -118,6 +118,15 @@
                   >
                     🔑
                   </button>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    title="Liberar intentos: si se equivocó varias veces y le pide esperar, puede intentar de inmediato"
+                    *ngIf="sessionService.puedeEditarUsuarios()"
+                    (click)="liberarIntentos(user)"
+                  >
+                    🔓
+                  </button>
                 </div>
               </td>
             </tr>
