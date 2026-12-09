@@ -112,13 +112,20 @@ export const login = async (req, res, next) => {
     );
 
     if (result.rows.length === 0) {
+      // Usuario inactivo con la contraseña correcta: se le dice por qué no entra (con otra contraseña, el mensaje es el genérico)
+      const inactivo = await query(
+        'SELECT password FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(TRIM($1)) AND activo = false ORDER BY "idUsuario" LIMIT 1', [email]);
+      if (inactivo.rows[0]?.password && await bcrypt.compare(password, inactivo.rows[0].password)) {
+        return res.status(403).json({ message: 'Su usuario está inactivo. Pida a la administración de su capítulo que lo active.', usuarioInactivo: true });
+      }
       return res.status(401).json({ message: 'Credenciales inválidas.' });
     }
 
     const usuario = result.rows[0];
 
-    // Verificar la contraseña
-    const match = await bcrypt.compare(password, usuario.password);
+    // Verificar la contraseña (si no coincide, se prueba sin espacios al inicio o al final: el teclado del teléfono suele agregarlos)
+    const match = await bcrypt.compare(password, usuario.password)
+      || (password.trim() !== password && password.trim().length > 0 && await bcrypt.compare(password.trim(), usuario.password));
     if (!match) {
       return res.status(401).json({ message: 'Credenciales inválidas.' });
     }

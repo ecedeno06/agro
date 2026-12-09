@@ -140,7 +140,8 @@ export const crearUsuario = async (req, res, next) => {
 
     if (password && password.trim().length > 0) {
       const saltRounds = 10;
-      hashedPassword = await bcrypt.hash(password, saltRounds);
+      // Sin espacios al inicio ni al final (el teclado del teléfono suele agregar uno)
+      hashedPassword = await bcrypt.hash(password.trim(), saltRounds);
       activo = true;
       debeCambiarPassword = true;
     } else {
@@ -479,7 +480,7 @@ export const resetPasswordAdmin = async (req, res, next) => {
 
   try {
     const usuarioRes = await query(
-      'SELECT "idUsuario", nombre, email, telefono, telefono_whatsapp FROM public.usuarios WHERE "idUsuario" = $1',
+      'SELECT "idUsuario", nombre, email, telefono, telefono_whatsapp, activo FROM public.usuarios WHERE "idUsuario" = $1',
       [id]
     );
     if (usuarioRes.rows.length === 0) {
@@ -489,8 +490,9 @@ export const resetPasswordAdmin = async (req, res, next) => {
     const nuevaPassword = generarPasswordSegura();
     const hash = await bcrypt.hash(nuevaPassword, 10);
 
+    // Darle contraseña es darle acceso: si estaba inactivo (p. ej. creado «Solo registro», sin contraseña), se activa
     await query(
-      'UPDATE public.usuarios SET password = $1, debe_cambiar_password = true WHERE "idUsuario" = $2',
+      'UPDATE public.usuarios SET password = $1, debe_cambiar_password = true, activo = true WHERE "idUsuario" = $2',
       [hash, id]
     );
 
@@ -508,7 +510,8 @@ export const resetPasswordAdmin = async (req, res, next) => {
     }
 
     return res.status(200).json({
-      message: 'Contraseña restablecida correctamente.',
+      message: usuario.activo ? 'Contraseña restablecida correctamente.' : 'Contraseña restablecida. El usuario estaba inactivo y quedó activo: ya puede entrar.',
+      activado: !usuario.activo,
       password: nuevaPassword,
       nombre: usuario.nombre,
       telefono: usuario.telefono,
@@ -529,7 +532,9 @@ export const resetPasswordAdmin = async (req, res, next) => {
  */
 export const asignarPasswordAdmin = async (req, res, next) => {
   const { id } = req.params;
-  const { password, debeCambiar = true, notificar = false } = req.body || {};
+  const { debeCambiar = true, notificar = false } = req.body || {};
+  // Sin espacios al inicio ni al final (el teclado del teléfono suele agregar uno)
+  const password = typeof req.body?.password === 'string' ? req.body.password.trim() : req.body?.password;
 
   try {
     if ((req.userRol || '').toLowerCase() !== 'superadmin' || !(await esSuperadmin(req.userId))) {
@@ -543,7 +548,7 @@ export const asignarPasswordAdmin = async (req, res, next) => {
     }
 
     const usuarioRes = await query(
-      'SELECT "idUsuario", nombre, email FROM public.usuarios WHERE "idUsuario" = $1',
+      'SELECT "idUsuario", nombre, email, activo FROM public.usuarios WHERE "idUsuario" = $1',
       [id]
     );
     if (usuarioRes.rows.length === 0) {
@@ -554,7 +559,8 @@ export const asignarPasswordAdmin = async (req, res, next) => {
 
     const hash = await bcrypt.hash(password, 10);
     await query(
-      'UPDATE public.usuarios SET password = $1, debe_cambiar_password = $2 WHERE "idUsuario" = $3',
+      // Darle contraseña es darle acceso: si estaba inactivo (creado «Solo registro»), se activa
+      'UPDATE public.usuarios SET password = $1, debe_cambiar_password = $2, activo = true WHERE "idUsuario" = $3',
       [hash, forzar, id]
     );
 
@@ -580,9 +586,11 @@ export const asignarPasswordAdmin = async (req, res, next) => {
     }
 
     return res.status(200).json({
-      message: forzar
+      message: (forzar
         ? 'Contraseña asignada. El usuario deberá cambiarla al iniciar sesión.'
-        : 'Contraseña asignada. El usuario podrá entrar con ella sin cambiarla.',
+        : 'Contraseña asignada. El usuario podrá entrar con ella sin cambiarla.')
+        + (usuario.activo ? '' : ' Estaba inactivo y quedó activo.'),
+      activado: !usuario.activo,
       debeCambiar: forzar,
       emailEnviado
     });

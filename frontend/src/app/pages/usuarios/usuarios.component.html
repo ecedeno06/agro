@@ -203,7 +203,7 @@
             type="text" 
             [(ngModel)]="nuevoUsuario.password" 
             name="regPassword" 
-            placeholder="Dejar vacío para 'Solo Registro'" 
+            placeholder="Escriba una o pulse ⚡ Generar" 
             style="flex: 1;"
           />
           <button 
@@ -216,7 +216,11 @@
             ⚡ Generar
           </button>
         </div>
-        <span class="field-hint">Si se deja vacío, el usuario quedará inactivo hasta ser invitado por correo.</span>
+        @if (!(nuevoUsuario.password || '').trim()) {
+          <span class="field-hint" style="color: #f59e0b; font-weight: 600;">⚠️ Sin contraseña el usuario queda INACTIVO y no podrá entrar (solo registro, p. ej. Junta Directiva). Para darle acceso después, use «Asignar contraseña» o «Restablecer contraseña» en su ficha: eso lo activa.</span>
+        } @else {
+          <span class="field-hint">Podrá entrar con esta contraseña y deberá cambiarla la primera vez. Los espacios al inicio o al final no cuentan.</span>
+        }
       </div>
 
       <!-- CAMPOS EXCLUSIVOS PERSONA NATURAL -->
