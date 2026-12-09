@@ -13,7 +13,8 @@
   width: 84px; height: 84px; padding: 0; overflow: hidden; border: none; border-radius: 50%; cursor: pointer;
   font-size: 28px; font-weight: 700; color: #134e4a; background: #5eead4;
   box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.35);
-  img { width: 100%; height: 100%; object-fit: cover; }
+  /* La foto ocupa exactamente el círculo (en la cuadrícula el alto 100% tomaba el alto original de la imagen) */
+  img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
   .pf-avatar-camara {
     position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 24px;
     background: rgba(0, 0, 0, 0.5); opacity: 0; transition: opacity 0.18s ease;
