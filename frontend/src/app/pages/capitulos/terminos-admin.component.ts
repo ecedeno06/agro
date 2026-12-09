@@ -2,6 +2,7 @@ import { Component, EventEmitter, OnInit, Output, computed, signal } from '@angu
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
+import { descargarTerminosPdf } from '../../core/pdf/terminos-pdf';
 
 interface Seccion { titulo: string; parrafos?: string[]; lista?: string[] }
 interface Version {
@@ -49,6 +50,7 @@ interface SeccionEd { titulo: string; parrafos: string; lista: string }
                   <td>{{ v.estado === 'borrador' ? '—' : v.aceptaciones }}</td>
                   <td class="ta-acc">
                     <button type="button" class="ta-btn" (click)="verPrevia(v)">Ver</button>
+                    <button type="button" class="ta-btn" (click)="pdf(v)" [disabled]="generando()" title="Descargar esta versión en PDF">📄 PDF</button>
                     @if (v.estado === 'borrador') {
                       <button type="button" class="ta-btn" (click)="editar(v)">Editar</button>
                       <button type="button" class="ta-btn ta-pri" (click)="publicar(v)" [disabled]="ocupado()">Publicar</button>
@@ -106,6 +108,7 @@ interface SeccionEd { titulo: string; parrafos: string; lista: string }
           <div class="ta-pie">
             <button type="button" class="ta-btn" (click)="volver()">← Volver a las versiones</button>
             <span class="ta-esp"></span>
+            <button type="button" class="ta-btn" (click)="pdfBorrador()" [disabled]="generando()" title="PDF con lo que tiene escrito ahora (aunque no esté guardado)">📄 PDF</button>
             <button type="button" class="ta-btn" (click)="guardar()" [disabled]="ocupado()">{{ ocupado() ? 'Guardando…' : '💾 Guardar borrador' }}</button>
             <button type="button" class="ta-btn ta-pri" (click)="guardarYPublicar()" [disabled]="ocupado()">📢 Guardar y publicar</button>
           </div>
@@ -115,7 +118,8 @@ interface SeccionEd { titulo: string; parrafos: string; lista: string }
           <div class="ta-fondo ta-sobre" (click)="viendo.set(null)">
             <section class="ta-modal ta-chico" (click)="$event.stopPropagation()">
               <header class="ta-cab"><h2>{{ v.version }} · {{ v.estado === 'publicada' ? 'Vigente' : v.estado === 'borrador' ? 'Borrador' : 'Archivada' }}</h2>
-                <button type="button" class="ta-x" (click)="viendo.set(null)" aria-label="Cerrar">&times;</button></header>
+                <div class="ta-acc"><button type="button" class="ta-btn" (click)="pdf(v)" [disabled]="generando()">📄 Descargar PDF</button>
+                <button type="button" class="ta-x" (click)="viendo.set(null)" aria-label="Cerrar">&times;</button></div></header>
               <div class="ta-previa">
                 <h3>{{ v.titulo }}</h3><p>{{ v.introduccion }}</p>
                 @for (s of v.secciones; track $index) {
@@ -207,6 +211,21 @@ export class TerminosAdminComponent implements OnInit {
   }
 
   verPrevia(v: Version): void { this.viendo.set(v); }
+
+  // ---------- PDF ----------
+  generando = signal(false);
+  async pdf(v: Version): Promise<void> {
+    this.generando.set(true);
+    try { await descargarTerminosPdf(v); }
+    catch (e: any) { avisar(e?.message || 'No se pudo generar el PDF.', 'error'); }
+    finally { this.generando.set(false); }
+  }
+  /** PDF del borrador con lo que está escrito en el editor. */
+  pdfBorrador(): Promise<void> {
+    const v = this.editando();
+    if (!v) return Promise.resolve();
+    return this.pdf({ ...v, titulo: this.edTitulo, introduccion: this.edIntro, secciones: this.seccionesLimpias() });
+  }
 
   async nuevoBorrador(desde?: Version): Promise<void> {
     this.ocupado.set(true);
