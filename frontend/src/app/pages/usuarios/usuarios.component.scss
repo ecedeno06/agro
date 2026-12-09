@@ -618,3 +618,7 @@
     }
   }
 }
+
+/* «Aceptaciones de términos» junto a «Registrar Usuario» */
+.aceptaciones-btn { margin-left: auto; margin-right: 10px; background: var(--surface-color); color: var(--text-main); border: 1px solid var(--border-color); font-weight: 600;
+  &:hover { border-color: var(--primary-color); } }

@@ -7,6 +7,8 @@
         <h2>Mantenimiento de Usuarios</h2>
         <p class="subtitle">Administra y registra los perfiles de personas naturales y jurídicas en AgroNet.</p>
       </div>
+      <button type="button" class="action-btn aceptaciones-btn" *ngIf="sessionService.puedeEditarUsuarios()" (click)="verAceptaciones.set(true)"
+              title="Quién aceptó el aviso de privacidad y los términos de uso, y su historial">✅ Aceptaciones de términos</button>
       <button 
         type="button" 
         class="action-btn register-user-btn"
@@ -295,3 +297,5 @@
   </div>
 
 </div>
+
+<app-aceptaciones *ngIf="verAceptaciones()" (cerrar)="verAceptaciones.set(false)"></app-aceptaciones>

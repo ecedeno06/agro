@@ -52,6 +52,7 @@ type Usuario = {
 import { UsuarioTabComponent } from './usuario-tab/usuario-tab.component';
 import { environment } from '../../../environments/environment';
 import { SessionService } from '../../core/services/session.service';
+import { AceptacionesComponent } from '../../core/privacidad/aceptaciones.component';
 import { combinarTelefono, CODIGO_TELEFONO_DEFECTO } from '../../core/utils/telefono.util';
 
 type PaisTelefonoOpcion = { codigo_iso2: string; nombre: string; codigo_telefono: string | null };
@@ -59,7 +60,7 @@ type PaisTelefonoOpcion = { codigo_iso2: string; nombre: string; codigo_telefono
 @Component({
   selector: 'app-usuarios',
   standalone: true,
-  imports: [CommonModule, FormsModule, UsuarioTabComponent],
+  imports: [CommonModule, FormsModule, UsuarioTabComponent, AceptacionesComponent],
   templateUrl: './usuarios.component.html',
   styleUrls: ['./usuarios.component.scss']
 })
@@ -78,6 +79,8 @@ export class UsuariosComponent implements OnInit {
   // Catálogo de roles: se carga desde catalogo_rol (antes estaba hardcodeado
   // y no coincidía con los códigos reales, ej. 'admin' vs 'adm').
   roles = signal<RolCatalogo[]>([]);
+  /** Ventana «Aceptaciones de términos» (administración: su capítulo; superadmin: todos). */
+  verAceptaciones = signal(false);
 
   // Catálogo de capítulos: solo se carga y se muestra para SUPERADMIN, que
   // puede crear usuarios en cualquier capítulo. Los demás roles (adm, sec)

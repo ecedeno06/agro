@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { descargarTerminosPdf } from '../../core/pdf/terminos-pdf';
+import { AceptacionesComponent } from '../../core/privacidad/aceptaciones.component';
 
 interface Seccion { titulo: string; parrafos?: string[]; lista?: string[] }
 interface Version {
@@ -20,7 +21,7 @@ interface SeccionEd { titulo: string; parrafos: string; lista: string }
 @Component({
   selector: 'app-terminos-admin',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, AceptacionesComponent],
   template: `
     <div class="ta-fondo" (click)="cerrar.emit()">
       <section class="ta-modal" role="dialog" aria-modal="true" aria-label="Términos y condiciones de uso" (click)="$event.stopPropagation()">
@@ -37,6 +38,8 @@ interface SeccionEd { titulo: string; parrafos: string; lista: string }
           <div class="ta-barra">
             <button type="button" class="ta-btn ta-pri" (click)="nuevoBorrador()" [disabled]="hayBorrador() || ocupado()">＋ Nuevo borrador (copia de la vigente)</button>
             @if (hayBorrador()) { <small>Ya hay un borrador: edítelo, publíquelo o bórrelo.</small> }
+            <span class="ta-esp"></span>
+            <button type="button" class="ta-btn" (click)="verAceptaciones.set(true)">✅ Aceptaciones (quién aceptó)</button>
           </div>
           <table class="ta-tabla">
             <thead><tr><th>Versión</th><th>Estado</th><th>Creado</th><th>Publicado</th><th>Aceptaciones</th><th></th></tr></thead>
@@ -114,6 +117,7 @@ interface SeccionEd { titulo: string; parrafos: string; lista: string }
           </div>
         }
 
+        @if (verAceptaciones()) { <app-aceptaciones (cerrar)="verAceptaciones.set(false)"></app-aceptaciones> }
         @if (viendo(); as v) {
           <div class="ta-fondo ta-sobre" (click)="viendo.set(null)">
             <section class="ta-modal ta-chico" (click)="$event.stopPropagation()">
@@ -183,6 +187,7 @@ export class TerminosAdminComponent implements OnInit {
   ocupado = signal(false);
   hayBorrador = computed(() => this.versiones().some(v => v.estado === 'borrador'));
   viendo = signal<Version | null>(null);
+  verAceptaciones = signal(false);
 
   editando = signal<Version | null>(null);
   previa = signal(false);

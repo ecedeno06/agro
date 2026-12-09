@@ -526,6 +526,9 @@ export const ensureTablaConsentimientos = async () => {
     // Aviso + términos de uso: versión combinada («2026-12-v2+t1») y firma (nombre completo escrito por el usuario)
     await query('ALTER TABLE public.consentimientos ALTER COLUMN version TYPE varchar(40)');
     await query('ALTER TABLE public.consentimientos ADD COLUMN IF NOT EXISTS firma varchar(150)');
+    // Quién anuló una aceptación (null = la revocó el propio usuario) y por qué
+    await query('ALTER TABLE public.consentimientos ADD COLUMN IF NOT EXISTS anulado_por bigint');
+    await query('ALTER TABLE public.consentimientos ADD COLUMN IF NOT EXISTS motivo_anulacion varchar(200)');
     // Términos y condiciones de uso: versiones editables (borrador → publicada → archivada)
     await query(`
       CREATE TABLE IF NOT EXISTS public.terminos_versiones (
