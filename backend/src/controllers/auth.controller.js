@@ -107,7 +107,7 @@ export const login = async (req, res, next) => {
 
     // Buscar al usuario en la base de datos (con idUsuario en camelCase)
     const result = await query(
-      'SELECT "idUsuario", nombre, email, password, rol, activo, debe_cambiar_password, two_factor_enabled, two_factor_secret FROM usuarios WHERE email = $1 AND activo = true',
+      'SELECT "idUsuario", nombre, email, password, rol, activo, debe_cambiar_password, two_factor_enabled, two_factor_secret FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(TRIM($1)) AND activo = true ORDER BY "idUsuario" LIMIT 1',
       [email]
     );
 
@@ -658,7 +658,7 @@ export const forgotPassword = async (req, res, next) => {
 
     // Buscar si el usuario existe
     const result = await query(
-      'SELECT "idUsuario", nombre FROM usuarios WHERE email = $1 AND activo = true',
+      'SELECT "idUsuario", nombre FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(TRIM($1)) AND activo = true ORDER BY "idUsuario" LIMIT 1',
       [email]
     );
 
@@ -706,7 +706,7 @@ export const obtenerPista = async (req, res, next) => {
     }
 
     const result = await query(
-      'SELECT pista FROM usuarios WHERE email = $1 AND activo = true',
+      'SELECT pista FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(TRIM($1)) AND activo = true ORDER BY "idUsuario" LIMIT 1',
       [email.trim().toLowerCase()]
     );
 

@@ -128,7 +128,7 @@ export const crearUsuario = async (req, res, next) => {
     }
 
     // Verificar si el correo ya está registrado
-    const checkEmail = await query('SELECT email FROM usuarios WHERE email = $1', [email]);
+    const checkEmail = await query('SELECT email FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(TRIM($1))', [email]);
     if (checkEmail.rows.length > 0) {
       return res.status(409).json({ message: 'El correo electrónico ya está registrado.' });
     }
