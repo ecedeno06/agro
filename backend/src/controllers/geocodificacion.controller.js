@@ -58,3 +58,54 @@ export const reverseGeocode = async (req, res, next) => {
     next(error);
   }
 };
+
+// Busca un lugar por nombre (ej. "Cerro Quema Los Santos") para ubicarlo en el mapa.
+// Primero Google Geocoding (limitado a Panamá); si no encuentra nada, OpenStreetMap
+// (Nominatim), que tiene muchos cerros, ríos y caseríos. Devuelve hasta 6 lugares.
+// GET /api/geocodificacion/buscar?q=
+export const buscarLugar = async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 120);
+    if (q.length < 3) return res.status(400).json({ message: 'Escriba al menos 3 letras del lugar.' });
+
+    const lugares = [];
+    const vistos = new Set();
+    const agregar = (nombre, direccion, lat, lng) => {
+      const la = Number(lat), ln = Number(lng);
+      if (!Number.isFinite(la) || !Number.isFinite(ln)) return;
+      const clave = la.toFixed(3) + ',' + ln.toFixed(3);
+      if (vistos.has(clave)) return;
+      vistos.add(clave);
+      lugares.push({ nombre, direccion, lat: la, lng: ln });
+    };
+
+    if (MAPKEY) {
+      try {
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(q)}&components=country:PA&key=${MAPKEY}&language=es&region=pa`;
+        const data = await (await fetch(url)).json();
+        for (const r of (data.results || []).slice(0, 5)) {
+          // Google devuelve el país entero cuando no reconoce el nombre: no sirve
+          if (r.types?.includes('country')) continue;
+          agregar(r.address_components?.[0]?.long_name || q, r.formatted_address || '', r.geometry?.location?.lat, r.geometry?.location?.lng);
+        }
+      } catch { /* sigue con OpenStreetMap */ }
+    }
+
+    if (lugares.length < 3) {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=pa&accept-language=es&q=${encodeURIComponent(q)}`;
+        const resp = await fetch(url, { headers: { 'User-Agent': 'AgroAzuero/1.0 (busqueda de lugares)' } });
+        if (resp.ok) {
+          for (const r of await resp.json()) {
+            const partes = String(r.display_name || '').split(',').map((s) => s.trim());
+            agregar(r.name || partes[0] || q, partes.slice(1).join(', '), r.lat, r.lon);
+          }
+        }
+      } catch { /* sin resultados de OpenStreetMap */ }
+    }
+
+    return res.status(200).json({ lugares: lugares.slice(0, 6) });
+  } catch (error) {
+    next(error);
+  }
+};

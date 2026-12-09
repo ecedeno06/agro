@@ -112,6 +112,7 @@ export const GUIA: SeccionGuia[] = [
           'Acepte las notificaciones: le llegan los avisos de la campana aunque la app esté cerrada.',
           'En «Fincas», abra una finca: ve su foto, su estado, el mapa con los potreros y las reses que hay en cada potrero (propias o ajenas en alquiler).',
           'Al crear o editar una finca, toque el mapa donde está (puede arrastrar el punto para corregirlo) o párese dentro de ella y toque «Usar GPS». La capa «Satélite» ayuda a ubicarla. El botón de pantalla completa abre el mapa grande: marque o arrastre el punto ahí y toque «Listo».',
+          'Si no sabe dónde queda en el mapa, escriba el nombre de un lugar cercano en «Buscar lugar» (por ejemplo, Cerro Quema Los Santos) y toque «Buscar». Elija el lugar en la lista: el mapa se mueve ahí. Luego toque el mapa donde está la finca.',
           'Si la finca es suya, toque un potrero para cambiar su estado o su foto, o «Editar y redibujar» (marque o arrastre los puntos tocando el mapa o caminando el lindero con «Mi posición»). Con «Nuevo potrero» dibuja uno nuevo.',
           'En «Reses» use los filtros (mías en mis fincas, mías en fincas ajenas, ajenas en mi terreno) y en la ficha de cada res tome su foto con la cámara.',
           'Toque un anuncio de la cinta de arriba para verlo completo y llamar o escribirle por WhatsApp a quien lo publicó. Si es una votación (🗳️ «Votar»), toque su opción para votar: su respuesta queda con fondo verde.',
@@ -121,7 +122,7 @@ export const GUIA: SeccionGuia[] = [
         ],
         consejos: [
           'El potrero debe quedar dentro del perímetro de la finca y sin montarse sobre otro: si no, la app le avisa al guardar.',
-          'Si «Usar GPS» no encuentra su ubicación, encienda la «Ubicación» del teléfono, dele permiso a AgroAzuero o salga a un lugar abierto. También puede marcar el punto tocando el mapa.',
+          'Si «Usar GPS» no encuentra su ubicación, encienda la «Ubicación» del teléfono, dele permiso a AgroAzuero o salga a un lugar abierto. También puede buscar un lugar cercano por su nombre y marcar el punto tocando el mapa.',
         ],
         imagenes: [],
         opcional: true,
