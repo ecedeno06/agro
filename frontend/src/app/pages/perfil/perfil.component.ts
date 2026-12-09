@@ -1,6 +1,5 @@
 import { Component, signal, computed, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { AvisoPrivacidadComponent } from '../privacidad/aviso-privacidad.component';
 import { FormsModule } from '@angular/forms';
 import { SessionService } from '../../core/services/session.service';
@@ -17,7 +16,7 @@ type OcupacionOpcion = { id: number; categoria_id: number; nombre_es: string; re
 @Component({
   selector: 'app-perfil',
   standalone: true,
-  imports: [CommonModule, FormsModule, DireccionesComponent, SelectorFotoComponent, RouterLink, AvisoPrivacidadComponent],
+  imports: [CommonModule, FormsModule, DireccionesComponent, SelectorFotoComponent, AvisoPrivacidadComponent],
   templateUrl: './perfil.component.html',
   styleUrls: ['./perfil.component.scss']
 })
@@ -28,46 +27,8 @@ export class PerfilComponent implements OnInit {
 
   private readonly apiBaseUrl = environment.apiUrl;
 
-  // Estados de carga e información para cuotas
-  loadingCuotas = signal(false);
-  errorCuotasMsg = signal('');
-  successCuotasMsg = signal('');
-
-  // Sección Cuotas
-  cuotas = signal<any[]>([]);
-  capitulos = signal<any[]>([]);
-  selectedYear = signal<number>(new Date().getFullYear());
-  selectedCapitulo = signal<number | null>(null);
-  readonly availableYears = [2026, 2025, 2024, 2023];
-  readonly mesesAno = [
-    { numero: 1, nombre: 'Enero' },
-    { numero: 2, nombre: 'Febrero' },
-    { numero: 3, nombre: 'Marzo' },
-    { numero: 4, nombre: 'Abril' },
-    { numero: 5, nombre: 'Mayo' },
-    { numero: 6, nombre: 'Junio' },
-    { numero: 7, nombre: 'Julio' },
-    { numero: 8, nombre: 'Agosto' },
-    { numero: 9, nombre: 'Septiembre' },
-    { numero: 10, nombre: 'Octubre' },
-    { numero: 11, nombre: 'Noviembre' },
-    { numero: 12, nombre: 'Diciembre' }
-  ];
-
-  // Formulario registrar pago
-  readonly showRegistrarPago = signal(false);
-  readonly nuevoPago = {
-    id_capitulo: null as number | null,
-    monto: 10.00,
-    mes_periodo: new Date().getMonth() + 1,
-    anio_periodo: new Date().getFullYear(),
-    metodo_pago: 'Transferencia',
-    referencia_pago: '',
-    observaciones: ''
-  };
-
   // --- Pestañas de la página de perfil ---
-  readonly activeTab = signal<'perfil' | 'direcciones' | 'cuotas' | 'privacidad'>('perfil');
+  readonly activeTab = signal<'perfil' | 'direcciones' | 'privacidad'>('perfil');
 
   // ---------- Privacidad (Ley 81) ----------
   readonly privacidad = signal<{ version_vigente: string; aceptado: boolean; aceptado_en: string | null; historial: { version: string; aceptado_en: string; revocado_en: string | null }[] } | null>(null);
@@ -142,6 +103,14 @@ export class PerfilComponent implements OnInit {
   };
 
 
+  /** Copia de lo guardado: el pie muestra «Cambios sin guardar» cuando el formulario difiere. */
+  private guardado = '';
+  private estadoFormulario(): string {
+    return JSON.stringify({ ...this.editForm, codigo: this.telefonoCodigoPais() });
+  }
+  private tomarFoto(): void { this.guardado = this.estadoFormulario(); }
+  sinGuardar(): boolean { return this.guardado !== '' && this.estadoFormulario() !== this.guardado; }
+
   /** Carga (o recarga) el formulario con los datos actuales de la sesión. */
   inicializarFormularioPerfil(): void {
     const u = this.user();
@@ -155,6 +124,7 @@ export class PerfilComponent implements OnInit {
     this.editForm.tipo_persona = u?.tipoPersona || 'natural';
     this.editForm.dni = u?.dni || '';
     this.sincronizarOcupacionForm();
+    this.tomarFoto();
     this.editError.set('');
     this.editSuccess.set('');
   }
@@ -182,6 +152,7 @@ export class PerfilComponent implements OnInit {
       // Fusiona lo devuelto por el backend con el usuario en sesión (conserva
       // campos que este formulario no toca, ej. avatar, twoFactorEnabled).
       this.sessionService.setUser({ ...this.user(), ...data.usuario });
+      this.tomarFoto();
       this.editSuccess.set('Perfil actualizado exitosamente.');
       this.showToast('✅ Datos guardados satisfactoriamente.');
     } catch (error: any) {
@@ -190,38 +161,6 @@ export class PerfilComponent implements OnInit {
       this.editLoading.set(false);
     }
   }
-
-  // Determinar si el usuario logueado tiene el rol de Asociado ('aso')
-  readonly esAsociado = computed(() => {
-    const activeUser = this.user();
-    if (!activeUser) return false;
-
-    const roleValues = [
-      activeUser.rol,
-      activeUser.rolCodigo,
-      activeUser.codigo_rol,
-      activeUser.codigo
-    ].map(r => String(r || '').trim().toLowerCase());
-
-    return roleValues.some(r => r === 'aso' || r === 'asociado');
-  });
-
-  // Mapear el estado mensual de cuotas (Pagado o Pendiente)
-  readonly cuotasMensuales = computed(() => {
-    const listaCuotas = this.cuotas();
-    return this.mesesAno.map(mes => {
-      const pago = listaCuotas.find(c => 
-        c.mes_periodo === mes.numero && 
-        Number(c.anio_periodo) === Number(this.selectedYear()) &&
-        (this.selectedCapitulo() === null || Number(c.id_capitulo) === Number(this.selectedCapitulo()))
-      );
-      return {
-        ...mes,
-        pagado: !!pago,
-        detalle: pago || null
-      };
-    });
-  });
 
   async ngOnInit(): Promise<void> {
     // El dashboard puede haber montado este componente con el snapshot de
@@ -233,9 +172,6 @@ export class PerfilComponent implements OnInit {
     this.inicializarFormularioPerfil();
     this.cargarPaisesTelefono();
     await this.cargarCatalogoOcupaciones();
-    if (this.esAsociado()) {
-      this.cargarCapitulos();
-    }
   }
 
   async cargarPaisesTelefono(): Promise<void> {
@@ -322,78 +258,6 @@ export class PerfilComponent implements OnInit {
       'Content-Type': 'application/json',
       ...(token ? { 'Authorization': `Bearer ${token}` } : {})
     };
-  }
-
-  async cargarCapitulos(): Promise<void> {
-    try {
-      const response = await fetch(`${this.apiBaseUrl}/cuotas/capitulos`, {
-        headers: this.getAuthHeaders()
-      });
-      if (response.ok) {
-        const data = await response.json();
-        this.capitulos.set(data);
-        if (data.length > 0) {
-          this.selectedCapitulo.set(data[0].id_capitulo);
-          this.nuevoPago.id_capitulo = data[0].id_capitulo;
-          this.cargarCuotas();
-        }
-      }
-    } catch (error) {
-      console.error('Error al cargar capítulos asociados:', error);
-    }
-  }
-
-  async cargarCuotas(): Promise<void> {
-    this.loadingCuotas.set(true);
-    this.errorCuotasMsg.set('');
-    
-    let url = `${this.apiBaseUrl}/cuotas?anio=${this.selectedYear()}`;
-    if (this.selectedCapitulo()) {
-      url += `&capitulo=${this.selectedCapitulo()}`;
-    }
-
-    try {
-      const response = await fetch(url, {
-        headers: this.getAuthHeaders()
-      });
-      if (!response.ok) {
-        throw new Error('Error al obtener el historial de cuotas');
-      }
-      const data = await response.json();
-      this.cuotas.set(data);
-    } catch (error: any) {
-      this.errorCuotasMsg.set(error.message || 'Error de conexión');
-    } finally {
-      this.loadingCuotas.set(false);
-    }
-  }
-
-  async registrarPago(): Promise<void> {
-    if (!this.nuevoPago.id_capitulo || !this.nuevoPago.monto || this.loadingCuotas()) return;
-    this.loadingCuotas.set(true);
-    this.errorCuotasMsg.set('');
-    this.successCuotasMsg.set('');
-
-    try {
-      const response = await fetch(`${this.apiBaseUrl}/cuotas`, {
-        method: 'POST',
-        headers: this.getAuthHeaders(),
-        body: JSON.stringify(this.nuevoPago)
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.message || 'Error al registrar pago de cuota.');
-      }
-
-      this.successCuotasMsg.set('Pago de cuota registrado con éxito.');
-      this.showRegistrarPago.set(false);
-      await this.cargarCuotas();
-    } catch (error: any) {
-      this.errorCuotasMsg.set(error.message || 'Error de red');
-    } finally {
-      this.loadingCuotas.set(false);
-    }
   }
 
   // ==============================================

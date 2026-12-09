@@ -1,248 +1,194 @@
-<section class="glass-card profile-card">
-  @if (editSuccess()) {
-    <div class="alert success animate-in" style="margin-bottom: 1.5rem;">{{ editSuccess() }}</div>
-  }
-  <div class="profile-header">
-    <div class="profile-header-left">
-      <div class="user-avatar-large" (click)="selectorFotoPerfil.abrirSelector()" title="Cambiar foto">
-        <img *ngIf="user()?.avatar" [src]="user()?.avatar" alt="Avatar" />
-        <span *ngIf="!user()?.avatar" class="initials-large">{{ getUserInitials() }}</span>
-        <div class="avatar-overlay">📷</div>
-      </div>
-      <div class="profile-info">
-        <h2>{{ user()?.nombre }}</h2>
-        <span class="badge" [class.admin]="user()?.rol === 'admin'">{{ user()?.rol }}</span>
-      </div>
+<!-- Mi Perfil (diseño como ISE): portada con foto y datos, pestañas, secciones en tarjetas y pie con el estado de los cambios. -->
+<section class="pf-hero">
+  <button type="button" class="pf-avatar" (click)="selectorFotoPerfil.abrirSelector()" title="Cambiar foto">
+    @if (user()?.avatar) { <img [src]="user()?.avatar" alt="Foto de perfil" /> } @else { <span>{{ getUserInitials() }}</span> }
+    <i class="pf-avatar-camara">📷</i>
+  </button>
+  <div class="pf-hero-texto">
+    <h1>{{ user()?.nombre }}</h1>
+    <p class="pf-correo">✉️ {{ user()?.email }}</p>
+    <div class="pf-chips">
+      <span class="pf-chip pf-chip-rol">🛡️ {{ user()?.rolDescripcion || user()?.rol }}</span>
+      @if (user()?.nombreCapitulo) { <span class="pf-chip">🏛️ {{ user()?.nombreCapitulo }}</span> }
+      @if (user()?.ocupacion) { <span class="pf-chip">💼 {{ user()?.ocupacion }}</span> }
     </div>
   </div>
-
-  <app-selector-foto
-    #selectorFotoPerfil
-    style="display:contents"
-    [foto]="user()?.avatar"
-    [nombre]="user()?.nombre || ''"
-    [ocultarDisparador]="true"
-    [cuadrado]="false"
-    [tamano]="110"
-    (fotoCambiada)="onFotoPerfilCambiada($event)"
-    (fotoEliminada)="onFotoPerfilEliminada()"
-  ></app-selector-foto>
-
-  <div class="avatar-toast" *ngIf="pageToast()" [class.error]="pageToastError()">
-    {{ pageToast() }}
+  <div class="pf-hero-nota">
+    <span>Sus datos de contacto permiten que el capítulo y otros asociados lo ubiquen.</span>
+    @if (user()?.avatar) {
+      <button type="button" class="pf-quitar-foto" (click)="confirmarQuitarAvatar()">🗑️ Quitar foto</button>
+    }
   </div>
+</section>
 
-  <button
-    type="button"
-    class="remove-avatar-link"
-    *ngIf="user()?.avatar"
-    (click)="confirmarQuitarAvatar()"
-  >
-    🗑️ Quitar foto de perfil
-  </button>
+<app-selector-foto
+  #selectorFotoPerfil
+  style="display:contents"
+  [foto]="user()?.avatar"
+  [nombre]="user()?.nombre || ''"
+  [ocultarDisparador]="true"
+  [cuadrado]="false"
+  [tamano]="110"
+  (fotoCambiada)="onFotoPerfilCambiada($event)"
+  (fotoEliminada)="onFotoPerfilEliminada()"
+></app-selector-foto>
 
-  <hr class="divider">
+@if (pageToast()) {
+  <div class="avatar-toast" [class.error]="pageToastError()">{{ pageToast() }}</div>
+}
 
-  <!-- ============================================== -->
-  <!-- PESTAÑAS: Perfil / Cuotas                       -->
-  <!-- ============================================== -->
-  <nav class="profile-tabs-nav">
-    <button
-      type="button"
-      class="profile-tab-btn"
-      [class.active]="activeTab() === 'perfil'"
-      (click)="activeTab.set('perfil')"
-    >
-      👤 Perfil
-    </button>
-    <button
-      type="button"
-      class="profile-tab-btn"
-      [class.active]="activeTab() === 'direcciones'"
-      (click)="activeTab.set('direcciones')"
-    >
-      📍 Direcciones
-    </button>
-    <button
-      type="button"
-      class="profile-tab-btn"
-      [class.active]="activeTab() === 'cuotas'"
-      (click)="activeTab.set('cuotas')"
-    >
-      💰 Cuotas
-    </button>
-    <button
-      type="button"
-      class="profile-tab-btn"
-      [class.active]="activeTab() === 'privacidad'"
-      (click)="abrirPrivacidad()"
-    >
-      🔒 Privacidad
-    </button>
-  </nav>
+<nav class="pf-tabs">
+  <button type="button" [class.active]="activeTab() === 'perfil'" (click)="activeTab.set('perfil')">👤 Datos personales</button>
+  <button type="button" [class.active]="activeTab() === 'direcciones'" (click)="activeTab.set('direcciones')">📍 Direcciones</button>
+  <button type="button" [class.active]="activeTab() === 'privacidad'" (click)="abrirPrivacidad()">🔒 Privacidad</button>
+</nav>
 
-  @if (activeTab() === 'perfil') {
-    <div class="tab-content animate-in">
-      @if (editError()) {
-        <div class="alert danger animate-in" style="margin-bottom: 1.25rem;">{{ editError() }}</div>
-      }
+<!-- ============ DATOS PERSONALES ============ -->
+@if (activeTab() === 'perfil') {
+  <form class="pf-form animate-in" (ngSubmit)="guardarPerfil()">
+    @if (editError()) { <div class="alert danger">{{ editError() }}</div> }
 
-      <form (ngSubmit)="guardarPerfil()" class="modal-form">
-        <label class="form-field">
-          <span>Nombre</span>
+    <section class="pf-tarjeta">
+      <h2 class="pf-seccion">🪪 Identificación</h2>
+      <div class="pf-grid">
+        <label class="pf-campo pf-ancho">
+          <span>Nombre completo *</span>
           <input type="text" [(ngModel)]="editForm.nombre" name="editNombre" required [disabled]="editLoading()" />
         </label>
-
-        <label class="form-field">
-          <span>Correo Electrónico</span>
-          <div class="locked-input-wrapper">
-            <input type="email" [value]="user()?.email" name="editEmail" disabled readonly class="readonly-input" />
-            <span class="lock-icon" title="El correo no se puede modificar">🔒</span>
-          </div>
-        </label>
-
-        <label class="form-field">
-          <span>Teléfono</span>
-          <div class="telefono-row">
-            <select
-              class="codigo-pais-select"
-              [ngModel]="telefonoCodigoPais()"
-              (ngModelChange)="telefonoCodigoPais.set($event)"
-              name="editCodigoPaisTelefono"
-              [disabled]="editLoading()"
-              title="Código de país"
-            >
-              <option *ngFor="let p of paisesTelefono()" [value]="p.codigo_telefono" [disabled]="!p.codigo_telefono">
-                {{ p.codigo_telefono ? '+' + p.codigo_telefono : '—' }} {{ p.nombre }}
-              </option>
-            </select>
-            <input type="text" [(ngModel)]="editForm.telefono" name="editTelefono" placeholder="Ej. 6123-4567" [disabled]="editLoading()" />
-            <label class="checkbox-field checkbox-inline" title="Este teléfono recibe mensajes de WhatsApp">
-              <input type="checkbox" [(ngModel)]="editForm.telefono_whatsapp" name="editTelefonoWhatsapp" [disabled]="editLoading()" />
-              <span>📱</span>
-            </label>
-          </div>
-        </label>
-
-        <label class="form-field">
-          <span>Ocupación</span>
-          <ng-container *ngIf="!ocupacionEsManual(); else ocupacionManual">
-            <div class="ocupacion-row">
-              <select
-                [ngModel]="categoriaOcupacionId()"
-                (ngModelChange)="onCategoriaOcupacionChange($event)"
-                name="editCategoriaOcupacion"
-                [disabled]="editLoading()"
-              >
-                <option [ngValue]="null">-- Categoría --</option>
-                <option *ngFor="let c of categoriasOcupacion()" [ngValue]="c.id">{{ c.nombre_es }}</option>
-              </select>
-              <select
-                [ngModel]="ocupacionSeleccionadaId()"
-                (ngModelChange)="onOcupacionChange($event)"
-                name="editOcupacion"
-                [disabled]="editLoading() || !categoriaOcupacionId()"
-              >
-                <option [ngValue]="null">-- Seleccionar --</option>
-                <option [ngValue]="-1">Otro / no está en la lista</option>
-                <option *ngFor="let o of ocupacionesFiltradas()" [ngValue]="o.id">{{ o.nombre_es }}</option>
-              </select>
-            </div>
-          </ng-container>
-          <ng-template #ocupacionManual>
-            <input type="text" [(ngModel)]="editForm.ocupacion" name="editOcupacion" placeholder="Ej. Agricultor" [disabled]="editLoading()" />
-            <small class="hint-legado" *ngIf="ocupacionesTodas().length > 0">
-              <a href="javascript:void(0)" (click)="volverASeleccionarOcupacion()">↩ Elegir de la lista del catálogo</a>
-            </small>
-          </ng-template>
-        </label>
-
-        <label class="form-field">
-          <span>Fecha de Nacimiento</span>
-          <input type="date" [(ngModel)]="editForm.fecha_nacimiento" name="editFechaNacimiento" [disabled]="editLoading()" />
-        </label>
-
-        <label class="form-field">
-          <span>Tipo de Persona</span>
+        <label class="pf-campo">
+          <span>Tipo de persona</span>
           <select [(ngModel)]="editForm.tipo_persona" name="editTipoPersona" [disabled]="editLoading()">
             <option value="natural">Natural</option>
             <option value="juridica">Jurídica</option>
           </select>
         </label>
-
-        <label class="form-field">
-          <span>DNI</span>
+        <label class="pf-campo">
+          <span>Cédula</span>
           <input type="text" [(ngModel)]="editForm.dni" name="editDni" placeholder="Ej. 8-888-1234" [disabled]="editLoading()" />
         </label>
+        <label class="pf-campo">
+          <span>Fecha de nacimiento</span>
+          <input type="date" [(ngModel)]="editForm.fecha_nacimiento" name="editFechaNacimiento" [disabled]="editLoading()" />
+        </label>
+      </div>
+    </section>
 
-        <div class="modal-actions">
-          <button type="submit" class="primary-btn save-btn" [disabled]="editLoading() || !editForm.nombre.trim()">
-            {{ editLoading() ? 'Guardando...' : '💾 Guardar' }}
-          </button>
-          <button type="button" class="secondary-btn cancel-btn" (click)="inicializarFormularioPerfil()" [disabled]="editLoading()">
-            Descartar Cambios
-          </button>
+    <section class="pf-tarjeta">
+      <h2 class="pf-seccion">📞 Contacto</h2>
+      <div class="pf-grid">
+        <label class="pf-campo">
+          <span>Correo electrónico</span>
+          <div class="pf-bloqueado">
+            <input type="email" [value]="user()?.email" name="editEmail" disabled readonly />
+            <i title="El correo no se puede modificar">🔒</i>
+          </div>
+          <small class="pf-ayuda">Es su usuario para entrar. Si necesita cambiarlo, pídalo a la administración de su capítulo.</small>
+        </label>
+        <div class="pf-campo">
+          <span>Teléfono</span>
+          <div class="pf-telefono">
+            <select class="pf-codigo" [ngModel]="telefonoCodigoPais()" (ngModelChange)="telefonoCodigoPais.set($event)"
+                    name="editCodigoPaisTelefono" [disabled]="editLoading()" title="Código de país">
+              @for (p of paisesTelefono(); track p.codigo_iso2) {
+                <option [value]="p.codigo_telefono" [disabled]="!p.codigo_telefono">{{ p.codigo_telefono ? '+' + p.codigo_telefono : '—' }} {{ p.nombre }}</option>
+              }
+            </select>
+            <input type="text" [(ngModel)]="editForm.telefono" name="editTelefono" placeholder="Ej. 6123-4567" [disabled]="editLoading()" />
+          </div>
+          <label class="pf-check">
+            <input type="checkbox" [(ngModel)]="editForm.telefono_whatsapp" name="editTelefonoWhatsapp" [disabled]="editLoading()" />
+            Este teléfono tiene WhatsApp
+          </label>
         </div>
-      </form>
-    </div>
-  }
-</section>
+        <div class="pf-campo pf-ancho">
+          <span>Ocupación</span>
+          @if (!ocupacionEsManual()) {
+            <div class="pf-ocupacion">
+              <select [ngModel]="categoriaOcupacionId()" (ngModelChange)="onCategoriaOcupacionChange($event)" name="editCategoriaOcupacion" [disabled]="editLoading()">
+                <option [ngValue]="null">-- Categoría --</option>
+                @for (c of categoriasOcupacion(); track c.id) { <option [ngValue]="c.id">{{ c.nombre_es }}</option> }
+              </select>
+              <select [ngModel]="ocupacionSeleccionadaId()" (ngModelChange)="onOcupacionChange($event)" name="editOcupacion" [disabled]="editLoading() || !categoriaOcupacionId()">
+                <option [ngValue]="null">-- Seleccionar --</option>
+                <option [ngValue]="-1">Otro / no está en la lista</option>
+                @for (o of ocupacionesFiltradas(); track o.id) { <option [ngValue]="o.id">{{ o.nombre_es }}</option> }
+              </select>
+            </div>
+          } @else {
+            <input type="text" [(ngModel)]="editForm.ocupacion" name="editOcupacion" placeholder="Ej. Agricultor" [disabled]="editLoading()" />
+            @if (ocupacionesTodas().length > 0) {
+              <button type="button" class="pf-enlace" (click)="volverASeleccionarOcupacion()">↩ Elegir de la lista</button>
+            }
+          }
+        </div>
+      </div>
+    </section>
 
-<!-- ============================================== -->
-<!-- SECCIÓN: DIRECCIONES DEL USUARIO                -->
-<!-- ============================================== -->
+    <div class="pf-pie" [class.pf-sucio]="sinGuardar()">
+      <span class="pf-estado" [class.pf-pendiente]="sinGuardar()"><i></i>{{ sinGuardar() ? 'Cambios sin guardar' : 'Todo guardado' }}</span>
+      <button type="button" class="btn btn-outline" (click)="inicializarFormularioPerfil()" [disabled]="editLoading() || !sinGuardar()">Descartar cambios</button>
+      <button type="submit" class="btn btn-accent" [disabled]="editLoading() || !sinGuardar() || !editForm.nombre.trim()">
+        {{ editLoading() ? 'Guardando...' : '✔ Guardar' }}
+      </button>
+    </div>
+  </form>
+}
+
+<!-- ============ DIRECCIONES ============ -->
 @if (activeTab() === 'direcciones') {
-  <section class="glass-card m-top-md animate-in">
+  <section class="pf-tarjeta animate-in">
     <app-direcciones></app-direcciones>
   </section>
 }
 
-<!-- ============================================== -->
-<!-- SECCIÓN: HISTORIAL DE CUOTAS DE ASOCIADO        -->
-<!-- ============================================== -->
+<!-- ============ PRIVACIDAD ============ -->
 @if (activeTab() === 'privacidad') {
-<section class="glass-card m-top-md animate-in" style="padding: 1.5rem;">
-  <h2>Privacidad y protección de datos</h2>
-  <p class="section-desc">Ley 81 de 2019 de Protección de Datos Personales.</p>
-  @if (privacidadError()) { <div class="alert danger" style="margin: 0.75rem 0;">{{ privacidadError() }}</div> }
-  @if (privacidad(); as pv) {
-    <p style="margin: 0.75rem 0;">
-      @if (pv.aceptado) {
-        ✅ Aceptó la versión <strong>{{ pv.version_vigente }}</strong> del aviso de privacidad el {{ pv.aceptado_en | date:'dd/MM/yyyy HH:mm' }}.
-      } @else {
-        ⚠️ No ha aceptado la versión vigente ({{ pv.version_vigente }}) del aviso de privacidad.
+  <div class="pf-form animate-in">
+    <section class="pf-tarjeta">
+      <h2 class="pf-seccion">🔒 Privacidad y protección de datos</h2>
+      <p class="pf-ayuda pf-sin-margen">Ley 81 de 2019 de Protección de Datos Personales.</p>
+      @if (privacidadError()) { <div class="alert danger" style="margin-top: 0.75rem;">{{ privacidadError() }}</div> }
+      @if (privacidad(); as pv) {
+        <div class="pf-estado-privacidad" [class.pf-ok]="pv.aceptado">
+          <b>{{ pv.aceptado ? '✅' : '⚠️' }}</b>
+          <div>
+            @if (pv.aceptado) {
+              <strong>Aceptado</strong>
+              <span>Versión {{ pv.version_vigente }} · {{ pv.aceptado_en | date:'dd/MM/yyyy HH:mm' }}</span>
+            } @else {
+              <strong>Pendiente de aceptar</strong>
+              <span>Versión vigente {{ pv.version_vigente }}</span>
+            }
+          </div>
+        </div>
+        @if (pv.historial.length > 1) {
+          <details class="pf-historial">
+            <summary>Historial de aceptaciones ({{ pv.historial.length }})</summary>
+            <ul>
+              @for (h of pv.historial; track h.aceptado_en) {
+                <li>
+                  <span>Versión <strong>{{ h.version }}</strong></span>
+                  <span>{{ h.aceptado_en | date:'dd/MM/yyyy' }}@if (h.revocado_en) { · revocada {{ h.revocado_en | date:'dd/MM/yyyy' }}}</span>
+                </li>
+              }
+            </ul>
+          </details>
+        }
+      } @else if (!privacidadError()) {
+        <p class="pf-ayuda">Cargando...</p>
       }
-    </p>
-    @if (pv.historial.length > 1) {
-      <details style="margin-bottom: 0.75rem;">
-        <summary class="section-desc" style="cursor: pointer;">Historial de aceptaciones</summary>
-        <ul class="section-desc">
-          @for (h of pv.historial; track h.aceptado_en) {
-            <li>Versión {{ h.version }}: aceptada {{ h.aceptado_en | date:'dd/MM/yyyy' }}@if (h.revocado_en) {, revocada {{ h.revocado_en | date:'dd/MM/yyyy' }}}</li>
-          }
-        </ul>
-      </details>
+      <p class="pf-ayuda">Puede corregir sus datos en la pestaña <strong>Datos personales</strong>. Para pedir una copia de sus datos o su eliminación, contacte al administrador de su capítulo.</p>
+      <div class="pf-acciones">
+        <button type="button" class="btn btn-outline" (click)="verAviso.set(!verAviso())">📄 {{ verAviso() ? 'Ocultar aviso' : 'Ver aviso de privacidad' }}</button>
+        <button type="button" class="btn btn-outline pf-peligro" (click)="revocarConsentimiento()" [disabled]="revocando()">
+          🚫 {{ revocando() ? 'Revocando...' : 'Revocar consentimiento' }}
+        </button>
+      </div>
+    </section>
+    @if (verAviso()) {
+      <section class="pf-tarjeta">
+        <app-aviso-privacidad></app-aviso-privacidad>
+      </section>
     }
-  }
-  <p class="section-desc">Puede corregir sus datos en la pestaña <strong>Perfil</strong>. Para pedir una copia de sus datos o su eliminación, contacte al administrador de su capítulo.</p>
-  <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem;">
-    <button type="button" class="btn btn-outline" (click)="verAviso.set(!verAviso())">📄 {{ verAviso() ? 'Ocultar aviso' : 'Ver aviso de privacidad' }}</button>
-    <button type="button" class="btn btn-outline" style="border-color: rgba(225, 29, 72, 0.55); color: #f43f5e;" (click)="revocarConsentimiento()" [disabled]="revocando()">
-      🚫 {{ revocando() ? 'Revocando...' : 'Revocar consentimiento' }}
-    </button>
   </div>
-  @if (verAviso()) {
-    <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-color);">
-      <app-aviso-privacidad></app-aviso-privacidad>
-    </div>
-  }
-</section>
-}
-
-@if (activeTab() === 'cuotas') {
-<section class="glass-card m-top-md animate-in" style="text-align: center; padding: 2rem;">
-  <h2>Las cuotas ahora tienen su propia sección</h2>
-  <p class="section-desc">En <strong>Mis Cuotas</strong> verás tu estado de cuenta, meses vencidos, mora, pagos parciales y adelantados. Por ahora los pagos los registra el tesorero de tu capítulo.</p>
-  <a routerLink="/dashboard/mis-cuotas" class="action-btn register-pago-btn" style="display: inline-flex; margin-top: 1rem; text-decoration: none;">💳 Ir a Mis Cuotas</a>
-</section>
 }
