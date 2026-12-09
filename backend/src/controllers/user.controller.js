@@ -164,7 +164,7 @@ export const crearUsuario = async (req, res, next) => {
         [
           nombre,
           apellidos || null,
-          email,
+          String(email).trim().toLowerCase(),
           hashedPassword,
           telefono || null,
           // Se mantiene sincronizada con el catálogo por compatibilidad, pero la
@@ -438,7 +438,7 @@ export const actualizarUsuarioAdmin = async (req, res, next) => {
       [
         nombre.trim(),
         apellidos ? apellidos.trim() : null,
-        email.trim(),
+        email.trim().toLowerCase(),
         telefono || null,
         !!telefono_whatsapp,
         tipo_persona || 'natural',
