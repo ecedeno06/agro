@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { avisar, confirmar } from '../avisos/avisos';
+import { avisar, pedirContrasena } from '../avisos/avisos';
 import { Anuncio, AnunciosService, haceCuanto, iconoAnuncio } from './anuncios.service';
 import { enlaceWhatsapp } from './whatsapp';
 
@@ -219,9 +219,8 @@ export class CintaAnunciosComponent {
   waDetalle(a: Anuncio): string { return enlaceWhatsapp(a.whatsapp_remitente || a.telefono_remitente, this.textoWa(a)) || '#'; }
   wa(a: Anuncio): string | null { return enlaceWhatsapp(a.whatsapp_remitente, this.textoWa(a)); }
   async desactivar(a: Anuncio): Promise<void> {
-    const ok = await confirmar('Dejará de verse en la cinta de todos los usuarios del capítulo.', { titulo: 'Desactivar anuncio', aceptar: 'Desactivar', peligro: true });
-    if (!ok) return;
-    this.abierto.set(null);
-    try { avisar(await this.svc.desactivar(a.id), 'exito'); } catch (e: any) { avisar(e.message, 'error'); }
+    const clave = await pedirContrasena('Dejará de verse en la cinta de todos los usuarios del capítulo. Para confirmar, escriba la contraseña con la que entró.', { titulo: 'Desactivar anuncio', aceptar: 'Desactivar' });
+    if (clave == null) return;
+    try { avisar(await this.svc.desactivar(a.id, clave), 'exito'); this.abierto.set(null); } catch (e: any) { avisar(e.message, 'error'); }
   }
 }

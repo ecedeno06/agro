@@ -5,6 +5,7 @@ import { signal } from '@angular/core';
  *  - confirmar(msg): toast con Cancelar / Aceptar; devuelve Promise<boolean>.
  *  - avisar(msg, tipo): toast informativo que se cierra solo.
  *  - pedirMonto(msg): diálogo con un campo de dinero tipo cajero; Promise<number | null>.
+ *  - pedirContrasena(msg): diálogo que pide la contraseña de la sesión; Promise<string | null>.
  * Los muestra <app-avisos>, montado una vez en AppComponent.
  */
 export type TipoAviso = 'info' | 'exito' | 'error';
@@ -18,6 +19,8 @@ export interface Confirmacion {
   resolver: (v: boolean) => void;
   /** Si existe, el diálogo pide un monto (reemplaza a prompt()). */
   monto?: { valor: number | null; etiqueta: string; minimo: number; error: string };
+  /** Si existe, el diálogo pide la contraseña de la sesión. */
+  clave?: { valor: string; error: string };
 }
 
 export interface Toast { id: number; mensaje: string; tipo: TipoAviso; }
@@ -53,6 +56,11 @@ export function responder(c: Confirmacion, valor: boolean): void {
       return;
     }
   }
+  if (valor && c.clave && !c.clave.valor) {
+    c.clave.error = 'Escriba su contraseña.';
+    confirmaciones.update(l => [...l]);
+    return;
+  }
   confirmaciones.update(l => l.filter(x => x.id !== c.id));
   c.resolver(valor);
 }
@@ -71,6 +79,24 @@ export function pedirMonto(mensaje: string, opciones: OpcionesMonto = {}): Promi
       peligro: false,
       monto,
       resolver: ok => resolver(ok ? Number(monto.valor) : null)
+    }]);
+  });
+}
+
+export interface OpcionesContrasena { titulo?: string; aceptar?: string; peligro?: boolean; }
+
+/** Pide la contraseña de la sesión para confirmar una acción delicada (la verifica el servidor). null si cancela. */
+export function pedirContrasena(mensaje: string, opciones: OpcionesContrasena = {}): Promise<string | null> {
+  return new Promise<string | null>(resolver => {
+    const clave = { valor: '', error: '' };
+    confirmaciones.update(l => [...l, {
+      id: ++secuencia,
+      mensaje,
+      titulo: opciones.titulo ?? 'Confirme con su contraseña',
+      aceptar: opciones.aceptar ?? 'Confirmar',
+      peligro: opciones.peligro ?? true,
+      clave,
+      resolver: ok => resolver(ok ? clave.valor : null)
     }]);
   });
 }

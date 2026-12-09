@@ -12,7 +12,7 @@ import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './
       @let c = confirmaciones()[confirmaciones().length - 1];
       <div class="av-fondo" (click)="responder(c, false)">
         <div class="av-dialogo" [class.peligro]="c.peligro" role="alertdialog" aria-modal="true" [attr.aria-label]="c.titulo" (click)="$event.stopPropagation()">
-          <div class="av-dialogo-icono">{{ c.monto ? '💵' : c.peligro ? '⚠️' : '💬' }}</div>
+          <div class="av-dialogo-icono">{{ c.monto ? '💵' : c.clave ? '🔐' : c.peligro ? '⚠️' : '💬' }}</div>
           <h3>{{ c.titulo }}</h3>
           <p>{{ c.mensaje }}</p>
           @if (c.monto; as m) {
@@ -25,6 +25,13 @@ import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './
               </div>
               <small>Escriba los dígitos: 8 → 0.08 · 87 → 0.87 · 875 → 8.75</small>
               @if (m.error) { <em class="av-monto-error">{{ m.error }}</em> }
+            </label>
+          }
+          @if (c.clave; as k) {
+            <label class="av-monto">
+              <span>Contraseña</span>
+              <input type="password" class="av-clave" autocomplete="current-password" placeholder="Su contraseña" [ngModel]="k.valor" (ngModelChange)="k.valor = $event; k.error = ''" aria-label="Contraseña" />
+              @if (k.error) { <em class="av-monto-error">{{ k.error }}</em> }
             </label>
           }
           <div class="av-botones">
@@ -71,6 +78,8 @@ import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './
     .av-moneda { padding: 0 0.75rem; font-weight: 700; color: var(--text-muted, #94a3b8); font-size: 1.1rem; }
     .av-monto-campo input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--text-main, #f1f5f9);
       font-size: 1.6rem; font-weight: 700; padding: 0.55rem 0.8rem 0.55rem 0; font-variant-numeric: tabular-nums; }
+    .av-clave { width: 100%; box-sizing: border-box; padding: 0.65rem 0.8rem; border-radius: 0.7rem; border: 2px solid var(--primary-color, #14b8a6);
+      background: var(--surface-color, #0f172a); color: var(--text-main, #f1f5f9); font-size: 1rem; outline: none; }
     .av-monto small { font-size: 0.72rem; color: var(--text-muted, #94a3b8); }
     .av-monto-error { font-style: normal; font-size: 0.8rem; color: var(--danger-color, #f87171); font-weight: 600; }
     .av-dialogo .av-botones button { min-width: 7.5rem; padding: 0.6rem 1.1rem; }
@@ -99,8 +108,9 @@ export class AvisosComponent {
     // Al abrir un diálogo de monto, el cursor queda en el campo (autofocus no aplica a elementos nuevos)
     effect(() => {
       const lista = confirmaciones();
-      if (lista[lista.length - 1]?.monto) {
-        setTimeout(() => document.querySelector<HTMLInputElement>('.av-monto-campo input')?.focus(), 30);
+      const ult = lista[lista.length - 1];
+      if (ult?.monto || ult?.clave) {
+        setTimeout(() => document.querySelector<HTMLInputElement>('.av-monto-campo input, .av-clave')?.focus(), 30);
       }
     });
   }

@@ -162,8 +162,9 @@ export class AnunciosService {
     this.cambio();
     return d.message;
   }
-  async desactivar(id: number): Promise<string> {
-    const d = await this.pedir<{ message: string }>(`/${id}/desactivar`, { method: 'POST', body: '{}' });
+  /** Requiere la contraseña de la sesión (la verifica el servidor). */
+  async desactivar(id: number, password: string): Promise<string> {
+    const d = await this.pedir<{ message: string }>(`/${id}/desactivar`, { method: 'POST', body: JSON.stringify({ password }) });
     this.cambio();
     return d.message;
   }
