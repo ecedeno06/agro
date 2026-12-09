@@ -101,7 +101,10 @@ export async function generarTexto({ sistema, mensajes, maxTokens = 700 }) {
   }
   const texto = String(d?.choices?.[0]?.message?.content || '').trim();
   if (!texto) throw errorIA('La IA no devolvió respuesta. Intente de nuevo.');
-  return { texto, modelo, tokensEntrada: d?.usage?.prompt_tokens || 0, tokensSalida: d?.usage?.completion_tokens || 0 };
+  return {
+    texto, modelo, tokensEntrada: d?.usage?.prompt_tokens || 0, tokensSalida: d?.usage?.completion_tokens || 0,
+    tokensCache: d?.usage?.prompt_tokens_details?.cached_tokens || 0,
+  };
 }
 
 // ---------- Uso y límite diario ----------
@@ -109,7 +112,7 @@ export async function generarTexto({ sistema, mensajes, maxTokens = 700 }) {
 export async function consultasRestantes(idUsuario) {
   const r = await query(
     `SELECT COUNT(*)::int AS n FROM public.ia_uso
-     WHERE id_usuario = $1 AND (creado_en AT TIME ZONE 'America/Panama')::date = (now() AT TIME ZONE 'America/Panama')::date`,
+     WHERE id_usuario = $1 AND ok AND (creado_en AT TIME ZONE 'America/Panama')::date = (now() AT TIME ZONE 'America/Panama')::date`,
     [idUsuario]
   );
   return Math.max(0, LIMITE_DIARIO - r.rows[0].n);
@@ -117,7 +120,15 @@ export async function consultasRestantes(idUsuario) {
 
 export function registrarUso(idUsuario, funcion, resultado) {
   query(
-    'INSERT INTO public.ia_uso (id_usuario, funcion, modelo, tokens_entrada, tokens_salida) VALUES ($1, $2, $3, $4, $5)',
-    [idUsuario, funcion, resultado.modelo, resultado.tokensEntrada, resultado.tokensSalida]
+    'INSERT INTO public.ia_uso (id_usuario, funcion, modelo, tokens_entrada, tokens_salida, tokens_cache) VALUES ($1, $2, $3, $4, $5, $6)',
+    [idUsuario, funcion, resultado.modelo, resultado.tokensEntrada, resultado.tokensSalida, resultado.tokensCache || 0]
   ).catch(e => console.error('[ia] No se pudo registrar el uso:', e.message));
+}
+
+/** Consulta que falló (sin la llave ni datos del usuario): para el monitoreo; no cuenta para el límite. */
+export function registrarFallo(idUsuario, funcion, mensaje) {
+  query(
+    'INSERT INTO public.ia_uso (id_usuario, funcion, modelo, ok, error) VALUES ($1, $2, $3, false, $4)',
+    [idUsuario, funcion, modeloCache.id, errorSeguro({ message: mensaje }).slice(0, 120)]
+  ).catch(e => console.error('[ia] No se pudo registrar el fallo:', e.message));
 }

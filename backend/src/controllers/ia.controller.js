@@ -11,7 +11,7 @@
 import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import {
-  generarTexto, consultasRestantes, registrarUso, iaGenerativaDisponible, LIMITE_DIARIO, modeloActual, modelosDisponibles, llaveOpenAI,
+  generarTexto, consultasRestantes, registrarUso, registrarFallo, iaGenerativaDisponible, LIMITE_DIARIO, modeloActual, modelosDisponibles, llaveOpenAI,
 } from '../helpers/openai.helper.js';
 import { estadoDe } from './reporte-lecheria.controller.js';
 import { pasosGuia, buscarPasos, textoPaso, separarPaso } from '../helpers/guia-ia.helper.js';
@@ -37,6 +37,8 @@ async function responder(req, res, funcion, peticion, transformar = (t) => ({ re
     registrarUso(req.userId, funcion, r);
     return res.status(200).json({ ...transformar(r.texto), restantes: Math.max(0, (await consultasRestantes(req.userId))) });
   } catch (e) {
+    // Fallos de OpenAI quedan registrados para el monitoreo (no cuentan para el límite del usuario)
+    if (e?.seguro && e.status !== 503) registrarFallo(req.userId, funcion, e.message);
     if (e?.seguro) return res.status(e.status || 502).json({ message: e.message });
     throw e;
   }
@@ -195,21 +197,56 @@ ${ESTILO}`,
   } catch (error) { next(error); }
 };
 
-/** GET /api/ia/uso — solo superadmin: uso de los últimos 30 días, modelo y modelos disponibles. */
+/**
+ * Base de los últimos 30 días con el gasto estimado de cada consulta: tokens × precio
+ * del modelo (ia_precios, USD por millón). Sin precio, el gasto queda en NULL.
+ * Los tokens de caché se cobran a su precio (si no se puso, al de entrada).
+ */
+const BASE_30_DIAS = `
+  WITH b AS (
+    SELECT i.*, (i.creado_en AT TIME ZONE 'America/Panama') AS local,
+           CASE WHEN NOT i.ok THEN 0 WHEN p.modelo IS NULL THEN NULL ELSE
+             (GREATEST(i.tokens_entrada - i.tokens_cache, 0) * p.entrada
+              + i.tokens_cache * COALESCE(NULLIF(p.entrada_cache, 0), p.entrada)
+              + i.tokens_salida * p.salida) / 1000000.0 END AS gasto
+    FROM public.ia_uso i LEFT JOIN public.ia_precios p ON p.modelo = i.modelo
+    WHERE i.creado_en > now() - interval '30 days'
+  )`;
+
+/** GET /api/ia/uso — solo superadmin: uso de los últimos 30 días, gasto estimado, errores, modelo y precios. */
 export const usoIA = async (req, res, next) => {
   try {
     if (!resolverScope(req).esGlobal) return res.status(403).json({ message: 'Solo el superadmin ve el uso de la IA.' });
-    const [porFuncion, porUsuario, porDia, hoy, moderacion] = await Promise.all([
-      query(`SELECT funcion, COUNT(*)::int AS consultas, SUM(tokens_entrada)::int AS tokens_entrada, SUM(tokens_salida)::int AS tokens_salida
-             FROM public.ia_uso WHERE creado_en > now() - interval '30 days' GROUP BY funcion ORDER BY consultas DESC`),
+    const [totales, porFuncion, porUsuario, porDia, porHora, hoy, errores, precios, moderacion] = await Promise.all([
+      query(`${BASE_30_DIAS}
+             SELECT COUNT(*) FILTER (WHERE ok)::int AS consultas, COUNT(*) FILTER (WHERE NOT ok)::int AS errores,
+                    COALESCE(SUM(tokens_entrada), 0)::int AS tokens_entrada, COALESCE(SUM(tokens_salida), 0)::int AS tokens_salida,
+                    COALESCE(SUM(tokens_cache), 0)::int AS tokens_cache, SUM(gasto)::float AS gasto,
+                    COALESCE(ARRAY_AGG(DISTINCT modelo) FILTER (WHERE ok AND gasto IS NULL AND modelo IS NOT NULL), '{}') AS sin_precio
+             FROM b`),
+      query(`${BASE_30_DIAS}
+             SELECT funcion, COUNT(*)::int AS consultas, SUM(tokens_entrada)::int AS tokens_entrada, SUM(tokens_salida)::int AS tokens_salida,
+                    SUM(gasto)::float AS gasto
+             FROM b WHERE ok GROUP BY funcion ORDER BY consultas DESC`),
       query(`SELECT TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS usuario, COUNT(*)::int AS consultas
              FROM public.ia_uso i LEFT JOIN public.usuarios u ON u."idUsuario" = i.id_usuario
-             WHERE i.creado_en > now() - interval '30 days' GROUP BY u.nombre, u.apellidos ORDER BY consultas DESC LIMIT 20`),
-      query(`SELECT to_char((creado_en AT TIME ZONE 'America/Panama')::date, 'YYYY-MM-DD') AS dia, COUNT(*)::int AS consultas,
-                    SUM(tokens_entrada + tokens_salida)::int AS tokens
-             FROM public.ia_uso WHERE creado_en > now() - interval '30 days' GROUP BY 1 ORDER BY 1`),
-      query(`SELECT COUNT(*)::int AS consultas, COUNT(DISTINCT id_usuario)::int AS usuarios FROM public.ia_uso
-             WHERE (creado_en AT TIME ZONE 'America/Panama')::date = (now() AT TIME ZONE 'America/Panama')::date`),
+             WHERE i.ok AND i.creado_en > now() - interval '30 days' GROUP BY u.nombre, u.apellidos ORDER BY consultas DESC LIMIT 20`),
+      query(`${BASE_30_DIAS}
+             SELECT to_char(local::date, 'YYYY-MM-DD') AS dia, COUNT(*) FILTER (WHERE ok)::int AS consultas,
+                    COUNT(*) FILTER (WHERE NOT ok)::int AS errores, COALESCE(SUM(tokens_entrada + tokens_salida), 0)::int AS tokens,
+                    SUM(gasto)::float AS gasto
+             FROM b GROUP BY 1 ORDER BY 1`),
+      query(`${BASE_30_DIAS}
+             SELECT EXTRACT(HOUR FROM local)::int AS hora, COUNT(*)::int AS consultas FROM b WHERE ok GROUP BY 1 ORDER BY 1`),
+      query(`SELECT COUNT(*)::int AS consultas, COUNT(DISTINCT id_usuario)::int AS usuarios,
+                    COALESCE(MAX(n), 0)::int AS max_usuario
+             FROM (SELECT id_usuario, COUNT(*) OVER (PARTITION BY id_usuario) AS n FROM public.ia_uso
+                   WHERE ok AND (creado_en AT TIME ZONE 'America/Panama')::date = (now() AT TIME ZONE 'America/Panama')::date) t`),
+      query(`SELECT to_char(creado_en AT TIME ZONE 'America/Panama', 'DD/MM/YYYY HH24:MI') AS fecha, funcion, error
+             FROM public.ia_uso WHERE NOT ok AND creado_en > now() - interval '30 days' ORDER BY creado_en DESC LIMIT 5`),
+      query(`SELECT modelo, entrada::float, entrada_cache::float, salida::float,
+                    to_char(actualizado_en AT TIME ZONE 'America/Panama', 'DD/MM/YYYY') AS actualizado_en
+             FROM public.ia_precios ORDER BY modelo`),
       query(`SELECT resultado, fuente, COUNT(*)::int AS n FROM public.moderacion_registros
              WHERE creado_en > now() - interval '30 days' GROUP BY resultado, fuente`).catch(() => ({ rows: [] })),
     ]);
@@ -221,6 +258,27 @@ export const usoIA = async (req, res, next) => {
     const k = llaveOpenAI();
     const llave = k ? { termina: '…' + k.slice(-4), largo: k.length } : null;
     return res.status(200).json({ activa: iaGenerativaDisponible(), limite: LIMITE_DIARIO, modelo, modelos, error, llave,
-      hoy: hoy.rows[0], porDia: porDia.rows, porFuncion: porFuncion.rows, porUsuario: porUsuario.rows, moderacion: moderacion.rows });
+      totales: totales.rows[0], hoy: hoy.rows[0], porDia: porDia.rows, porHora: porHora.rows, porFuncion: porFuncion.rows,
+      porUsuario: porUsuario.rows, errores: errores.rows, precios: precios.rows, moderacion: moderacion.rows });
+  } catch (error) { next(error); }
+};
+
+/** PUT /api/ia/precios { modelo, entrada, entrada_cache, salida } — solo superadmin. USD por millón de tokens. */
+export const guardarPrecio = async (req, res, next) => {
+  try {
+    if (!resolverScope(req).esGlobal) return res.status(403).json({ message: 'Solo el superadmin cambia los precios de la IA.' });
+    const b = req.body || {};
+    const modelo = String(b.modelo || '').trim().slice(0, 80);
+    if (!modelo) return res.status(400).json({ message: 'Falta el modelo.' });
+    const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 100000 ? Math.round(n * 10000) / 10000 : null; };
+    const entrada = num(b.entrada), salida = num(b.salida), entradaCache = num(b.entrada_cache ?? 0);
+    if (entrada == null || salida == null || entradaCache == null) return res.status(400).json({ message: 'Los precios deben ser números de 0 en adelante (USD por millón de tokens).' });
+    await query(
+      `INSERT INTO public.ia_precios (modelo, entrada, entrada_cache, salida, actualizado_por, actualizado_en)
+       VALUES ($1, $2, $3, $4, $5, now())
+       ON CONFLICT (modelo) DO UPDATE SET entrada = EXCLUDED.entrada, entrada_cache = EXCLUDED.entrada_cache,
+         salida = EXCLUDED.salida, actualizado_por = EXCLUDED.actualizado_por, actualizado_en = now()`,
+      [modelo, entrada, entradaCache, salida, req.userId]);
+    return res.status(200).json({ message: `Precio de ${modelo} guardado.` });
   } catch (error) { next(error); }
 };

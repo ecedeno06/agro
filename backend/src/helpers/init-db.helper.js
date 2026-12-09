@@ -1313,6 +1313,20 @@ export const ensureIA = async () => {
         creado_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS ia_uso_usuario_idx ON public.ia_uso (id_usuario, creado_en DESC)');
+    // Tokens que OpenAI tomó de su caché (más baratos) y consultas que fallaron (no cuentan para el límite)
+    await query('ALTER TABLE public.ia_uso ADD COLUMN IF NOT EXISTS tokens_cache integer NOT NULL DEFAULT 0');
+    await query('ALTER TABLE public.ia_uso ADD COLUMN IF NOT EXISTS ok boolean NOT NULL DEFAULT true');
+    await query('ALTER TABLE public.ia_uso ADD COLUMN IF NOT EXISTS error varchar(120)');
+    // Precio por modelo (USD por millón de tokens), lo pone el superadmin: para el gasto estimado
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.ia_precios (
+        modelo varchar(80) PRIMARY KEY,
+        entrada numeric(10,4) NOT NULL DEFAULT 0,
+        entrada_cache numeric(10,4) NOT NULL DEFAULT 0,
+        salida numeric(10,4) NOT NULL DEFAULT 0,
+        actualizado_por bigint,
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
     await query("DELETE FROM public.ia_uso WHERE creado_en < now() - interval '365 days'");
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar la tabla de uso de IA:', error.message);
