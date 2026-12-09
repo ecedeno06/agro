@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { esRolGlobal } from '../security/scope.helper.js';
-import { AVISO_VERSION, VERSION_CON_TERMINOS } from '../security/privacidad.js';
+import { AVISO_VERSION, versionConTerminos } from '../security/privacidad.js';
+import { terminosVigentes } from '../security/terminos.js';
 import { sqlTerminosRequeridos } from '../helpers/parametros.helper.js';
 import { CACHE_SESION_MS, cacheSesiones } from '../security/cache-sesiones.js';
 
@@ -123,7 +124,7 @@ export default async function authMiddleware(req, res, next) {
          JOIN public.usuarios u ON u."idUsuario" = s.id_usuario
          LEFT JOIN public.catalogo_rol r ON r.codigo = s.rol_codigo
          WHERE s.token = $1 AND s.activo = true AND s.expira_en > NOW()`,
-        [token, VERSION_CON_TERMINOS, AVISO_VERSION]
+        [token, versionConTerminos(await terminosVigentes()), AVISO_VERSION]
       );
       if (result.rowCount === 0) {
         return res.status(401).json({ message: 'Sesión expirada o inválida. Inicie sesión nuevamente.' });
@@ -153,7 +154,7 @@ export default async function authMiddleware(req, res, next) {
       return res.status(403).json({
         message: 'Debe aceptar el aviso de privacidad y los términos vigentes para continuar.',
         requiresPrivacyConsent: true,
-        version: VERSION_CON_TERMINOS
+        version: AVISO_VERSION
       });
     }
 

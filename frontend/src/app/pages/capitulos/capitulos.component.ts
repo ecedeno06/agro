@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
+import { TerminosAdminComponent } from './terminos-admin.component';
 
 export interface Capitulo {
   id_capitulo: number;
@@ -28,7 +29,7 @@ type FormCapitulo = Omit<Capitulo, 'id_capitulo' | 'total_usuarios' | 'fecha_reg
 @Component({
   selector: 'app-capitulos',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TerminosAdminComponent],
   templateUrl: './capitulos.component.html',
   styleUrls: ['./capitulos.component.scss']
 })
@@ -222,6 +223,9 @@ export class CapitulosComponent implements OnInit {
       this.errorMsg.set(e.message || 'Error de conexión.');
     }
   }
+
+  /** Ventana de los términos y condiciones de uso (versiones, borrador, publicar). */
+  verTerminos = signal(false);
 
   // ---------- Parámetros del capítulo ----------
   paramCap = signal<Capitulo | null>(null);

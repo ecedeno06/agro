@@ -1,7 +1,7 @@
 import { query } from '../db.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
-import { AVISO_VERSION, VERSION_CON_TERMINOS, versionPara, avisoPrivacidad } from '../security/privacidad.js';
-import { TERMINOS_VERSION, terminosRequeridos, terminosEnAlgunCapitulo, terminosUso } from '../security/terminos.js';
+import { AVISO_VERSION, versionConTerminos, avisoPrivacidad } from '../security/privacidad.js';
+import { terminosRequeridos, terminosEnAlgunCapitulo, terminosVigentes } from '../security/terminos.js';
 import { obtenerIpCliente } from '../helpers/geoip.helper.js';
 
 /**
@@ -39,22 +39,25 @@ export const getAviso = async (req, res, next) => {
   try {
     const { conSesion, idCapitulo } = await capituloDeToken(req);
     const conTerminos = conSesion ? await terminosRequeridos(idCapitulo) : await terminosEnAlgunCapitulo();
-    return res.status(200).json(avisoPrivacidad(conTerminos));
+    return res.status(200).json(avisoPrivacidad(conTerminos ? await terminosVigentes() : null));
   } catch (error) {
     next(error);
   }
 };
 
 /** GET /api/privacidad/terminos (público): los términos de uso solos, para leerlos o revisarlos. */
-export const getTerminos = (req, res) => res.status(200).json(terminosUso());
+export const getTerminos = async (req, res, next) => {
+  try { return res.status(200).json(await terminosVigentes()); } catch (error) { next(error); }
+};
 
 /** Aceptación vigente: la versión con términos, o la del aviso solo si el capítulo no exige términos. */
 async function consentimientoVigente(idUsuario, conTerminos) {
+  const conVersion = versionConTerminos(await terminosVigentes());
   const r = await query(
     `SELECT id, version, aceptado_en FROM public.consentimientos
      WHERE id_usuario = $1 AND tipo = 'privacidad' AND version = ANY($2::text[]) AND revocado_en IS NULL
      ORDER BY aceptado_en DESC LIMIT 1`,
-    [idUsuario, conTerminos ? [VERSION_CON_TERMINOS] : [AVISO_VERSION, VERSION_CON_TERMINOS]]
+    [idUsuario, conTerminos ? [conVersion] : [AVISO_VERSION, conVersion]]
   );
   return r.rows[0] || null;
 }
@@ -70,7 +73,7 @@ export const getEstado = async (req, res, next) => {
       [req.userId]
     );
     return res.status(200).json({
-      version_vigente: versionPara(conTerminos),
+      version_vigente: conTerminos ? versionConTerminos(await terminosVigentes()) : AVISO_VERSION,
       incluye_terminos: conTerminos,
       aceptado: !!c,
       aceptado_en: c?.aceptado_en || null,
@@ -85,13 +88,15 @@ export const getEstado = async (req, res, next) => {
 export const aceptar = async (req, res, next) => {
   try {
     const requiere = await terminosRequeridos(req.userCapituloId);
+    const terminos = await terminosVigentes();
+    const conVersion = versionConTerminos(terminos);
     const version = String(req.body?.version || '');
     // Vale la versión con términos siempre; la del aviso solo, si el capítulo no exige términos
-    const valida = version === VERSION_CON_TERMINOS || (version === AVISO_VERSION && !requiere);
+    const valida = version === conVersion || (version === AVISO_VERSION && !requiere);
     if (!valida) {
-      return res.status(409).json({ message: 'El aviso de privacidad o los términos de uso cambiaron. Recargue la página y léalos de nuevo.', version_vigente: versionPara(requiere) });
+      return res.status(409).json({ message: 'El aviso de privacidad o los términos de uso cambiaron. Recargue la página y léalos de nuevo.', version_vigente: requiere ? conVersion : AVISO_VERSION });
     }
-    const conTerminos = version === VERSION_CON_TERMINOS;
+    const conTerminos = version === conVersion;
     // Firma: nombre completo escrito por el usuario (las apps anteriores no la envían)
     const firma = req.body?.firma ? String(req.body.firma).replace(/\s+/g, ' ').trim().slice(0, 150) : null;
     if (firma !== null && firma.length < 5) return res.status(400).json({ message: 'Escriba su nombre completo como firma.' });
@@ -107,7 +112,7 @@ export const aceptar = async (req, res, next) => {
         await query(
           `INSERT INTO public.consentimientos (id_usuario, tipo, version, ip, user_agent, firma)
            VALUES ($1, 'terminos', $2, $3, $4, $5)`,
-          [req.userId, TERMINOS_VERSION, ip, agente, firma]
+          [req.userId, terminos.version, ip, agente, firma]
         );
       }
       auditar(req, 'PRIVACIDAD_ACEPTADA', `Aviso de privacidad${conTerminos ? ' y términos de uso' : ''} ${version} aceptado${firma ? ' · firma: ' + firma : ''}`);

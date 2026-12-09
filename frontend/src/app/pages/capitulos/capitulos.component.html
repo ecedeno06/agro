@@ -6,6 +6,7 @@
       <h1>Capítulos</h1>
       <p>Administra los capítulos de la asociación. Solo disponible para el superadministrador.</p>
     </div>
+    <button type="button" class="cp-btn-terminos" (click)="verTerminos.set(true)" title="Editar y publicar los términos y condiciones de uso">📜 Términos y condiciones</button>
     <button type="button" class="ui-btn-brand" (click)="abrirNuevo()">
       <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 4.5v15m7.5-7.5h-15" stroke-linecap="round" stroke-linejoin="round"></path></svg>
       <span>Nuevo Capítulo</span>
@@ -229,4 +230,6 @@
       </div>
     </section>
   </div>
+
+  <app-terminos-admin *ngIf="verTerminos()" (cerrar)="verTerminos.set(false)"></app-terminos-admin>
 </div>

@@ -4,8 +4,12 @@
  *
  * Se muestran y aceptan junto con el aviso de privacidad (misma ventana) en los
  * capítulos que tienen encendido el parámetro «terminos_activos» (encendido por
- * defecto; lo cambia el superadmin en Capítulos › Parámetros). Cada cambio sustancial del texto
- * debe subir TERMINOS_VERSION: todos deberán aceptarlo de nuevo.
+ * defecto; lo cambia el superadmin en Capítulos › Parámetros).
+ *
+ * El texto vigente vive en la tabla terminos_versiones y lo edita el superadmin
+ * (Capítulos › «📜 Términos y condiciones»): se edita un borrador y al publicarlo
+ * pasa a ser la versión vigente (t1, t2…); todos deben aceptarla de nuevo.
+ * El texto de abajo (terminosBase) es la versión inicial t1 con que se llena la tabla.
  *
  * IMPORTANTE: borrador; el texto debe ser validado por asesoría legal.
  */
@@ -13,8 +17,27 @@
 import { query } from '../db.js';
 import { parametroCapitulo, sqlTerminosRequeridos } from '../helpers/parametros.helper.js';
 
-export const TERMINOS_VERSION = 't1';
-export const TERMINOS_FECHA = '2026-12-08';
+const VERSION_BASE = 't1';
+const FECHA_BASE = '2026-12-08';
+
+let vigenteCache = null;
+/** Términos vigentes: la última versión publicada (o el texto base si la tabla aún no existe). Se guarda 60 s. */
+export async function terminosVigentes() {
+  if (vigenteCache && vigenteCache.hasta > Date.now()) return vigenteCache.datos;
+  let datos;
+  try {
+    const r = await query(
+      `SELECT id, version, titulo, introduccion, secciones, to_char(publicado_en AT TIME ZONE 'America/Panama', 'YYYY-MM-DD') AS fecha
+       FROM public.terminos_versiones WHERE estado = 'publicada' ORDER BY publicado_en DESC, id DESC LIMIT 1`);
+    datos = r.rowCount ? r.rows[0] : terminosBase();
+  } catch {
+    datos = terminosBase();
+  }
+  vigenteCache = { datos, hasta: Date.now() + 60 * 1000 };
+  return datos;
+}
+/** Tras publicar una versión: que todos usen la nueva de inmediato. */
+export function olvidarTerminosVigentes() { vigenteCache = null; }
 
 /** ¿El capítulo exige los términos? (sin capítulo, p. ej. superadmin global: no) */
 export async function terminosRequeridos(idCapitulo) {
@@ -31,13 +54,14 @@ export async function terminosEnAlgunCapitulo() {
   return algunoCache.valor;
 }
 
-export function terminosUso() {
+/** Texto inicial (versión t1): con él se llena la tabla terminos_versiones la primera vez. */
+export function terminosBase() {
   const responsable = process.env.PRIVACIDAD_RESPONSABLE || 'AgroAzuero (la asociación)';
   const contacto = process.env.PRIVACIDAD_CONTACTO || 'el administrador o la tesorería de su capítulo';
 
   return {
-    version: TERMINOS_VERSION,
-    fecha: TERMINOS_FECHA,
+    version: VERSION_BASE,
+    fecha: FECHA_BASE,
     titulo: 'Términos y condiciones de uso',
     introduccion:
       `Estos términos regulan el uso de la plataforma AgroAzuero (página web y aplicación del teléfono) que ofrece ${responsable}. ` +
@@ -118,3 +142,6 @@ export function terminosUso() {
     ]
   };
 }
+
+/** Compatibilidad (script del PDF): el texto base. */
+export const terminosUso = terminosBase;

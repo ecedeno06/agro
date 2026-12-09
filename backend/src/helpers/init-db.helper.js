@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt';
 import { query } from '../db.js';
+import { terminosBase } from '../security/terminos.js';
 
 export const ensureSuperadminExists = async () => {
   const email = process.env.SUPERADMIN_EMAIL || 'superadmin@agro.com';
@@ -525,6 +526,30 @@ export const ensureTablaConsentimientos = async () => {
     // Aviso + términos de uso: versión combinada («2026-12-v2+t1») y firma (nombre completo escrito por el usuario)
     await query('ALTER TABLE public.consentimientos ALTER COLUMN version TYPE varchar(40)');
     await query('ALTER TABLE public.consentimientos ADD COLUMN IF NOT EXISTS firma varchar(150)');
+    // Términos y condiciones de uso: versiones editables (borrador → publicada → archivada)
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.terminos_versiones (
+        id serial PRIMARY KEY,
+        version varchar(20) NOT NULL UNIQUE,
+        titulo varchar(150) NOT NULL,
+        introduccion text NOT NULL,
+        secciones jsonb NOT NULL,
+        estado varchar(12) NOT NULL DEFAULT 'borrador' CHECK (estado IN ('borrador', 'publicada', 'archivada')),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        editado_en timestamptz,
+        publicado_por bigint,
+        publicado_en timestamptz
+      )`);
+    // Primera vez: el texto del código como t1 publicada (mismo número: nadie vuelve a aceptar por esto)
+    const hayTerminos = await query('SELECT 1 FROM public.terminos_versiones LIMIT 1');
+    if (!hayTerminos.rowCount) {
+      const t = terminosBase();
+      await query(
+        `INSERT INTO public.terminos_versiones (version, titulo, introduccion, secciones, estado, publicado_en)
+         VALUES ($1, $2, $3, $4::jsonb, 'publicada', $5::date)`,
+        [t.version, t.titulo, t.introduccion, JSON.stringify(t.secciones), t.fecha]);
+    }
     // Parámetros por capítulo (clave → valor); se declaran en helpers/parametros.helper.js
     await query(`
       CREATE TABLE IF NOT EXISTS public.capitulo_parametros (
