@@ -37,7 +37,11 @@ import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './
             <label class="av-monto">
               @if (k.metodo === 'password') {
                 <span>Contraseña</span>
-                <input type="password" class="av-clave" autocomplete="current-password" placeholder="Su contraseña" [ngModel]="k.valor" (ngModelChange)="k.valor = $event; k.error = ''" aria-label="Contraseña" />
+                <!-- Siempre en blanco: el navegador no rellena la contraseña guardada. Es un campo de texto
+                     que se ve con puntos (los navegadores solo autocompletan los campos type=password). -->
+                <input type="text" class="av-clave av-oculto" [attr.name]="'confirmar-' + c.id" autocomplete="off" autocapitalize="off" spellcheck="false"
+                       data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other"
+                       placeholder="Su contraseña" [ngModel]="k.valor" (ngModelChange)="k.valor = $event; k.error = ''" aria-label="Contraseña" />
               } @else {
                 <span>Código de 6 dígitos</span>
                 <input type="text" class="av-clave av-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" [ngModel]="k.codigo" (ngModelChange)="k.codigo = $event; k.error = ''" aria-label="Código del autenticador" />
@@ -94,6 +98,7 @@ import { Confirmacion, cerrarToast, confirmaciones, responder, toasts } from './
     .av-metodos { display: flex; gap: 4px; margin-top: 1rem; padding: 4px; border-radius: 0.7rem; background: var(--surface-color, #0f172a); border: 1px solid var(--border-color, #33405a);
       button { flex: 1; padding: 0.45rem 0.5rem; border: none; border-radius: 0.5rem; background: transparent; color: var(--text-muted, #94a3b8); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
       button.activo { background: var(--primary-color, #14b8a6); color: #fff; } }
+    .av-oculto { -webkit-text-security: disc; text-security: disc; }
     .av-codigo { text-align: center; letter-spacing: 0.4em; font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
     .av-monto small { font-size: 0.72rem; color: var(--text-muted, #94a3b8); }
     .av-monto-error { font-style: normal; font-size: 0.8rem; color: var(--danger-color, #f87171); font-weight: 600; }
