@@ -164,7 +164,9 @@ import { enlaceWhatsapp } from './whatsapp';
       border-radius: 10px; border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color)); color: var(--text-main);
       font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer;
       &:hover:not(:disabled) { border-color: #7c3aed; } &:disabled { cursor: default; }
-      &.elegida { border-color: #7c3aed; box-shadow: 0 0 0 1px #7c3aed inset; } }
+      /* Su respuesta: fondo verde */
+      &.elegida { border-color: #16a34a; box-shadow: 0 0 0 1px #16a34a inset; background: rgba(22, 163, 74, 0.22);
+        .ca-barra { background: rgba(22, 163, 74, 0.28); } .ca-op-pct { color: var(--text-main); } } }
     .ca-barra { position: absolute; inset: 0 auto 0 0; background: rgba(124, 58, 237, 0.16); transition: width .3s; }
     .ca-op-texto, .ca-op-pct { position: relative; }
     .ca-op-pct { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
