@@ -1,0 +1,148 @@
+<section class="pv-panel" *ngIf="producto() as p" (keydown.enter)="$event.preventDefault()">
+  <div class="pv-panel-head">
+    <h4>💵 Gastos · {{ p.producto }}</h4>
+    <button type="button" class="pv-cerrar" (click)="cerrar()" title="Cerrar" aria-label="Cerrar gastos">✕</button>
+  </div>
+
+  <!-- Ciclo -->
+  <div class="pv-fila" *ngIf="ciclos().length">
+    <label class="pv-campo pv-ancho"><span>Ciclo o siembra</span>
+      <select [ngModel]="idCiclo()" (ngModelChange)="elegirCiclo($event)" [ngModelOptions]="so">
+        <option *ngFor="let c of ciclos()" [ngValue]="c.id_ciclo">{{ nombreCiclo(c) }}{{ c.estado === 'cerrado' ? ' · cerrado' : '' }}</option>
+      </select></label>
+    <ng-container *ngIf="ciclo() as c">
+      <button type="button" class="pv-chip" (click)="editarCiclo(c)" [disabled]="ocupado()">✏️ Nombre y fechas</button>
+      <button type="button" class="pv-chip" *ngIf="c.estado === 'abierto' && delCiclo().length" (click)="cerrarCiclo(c)" [disabled]="ocupado()">🔒 Cerrar ciclo</button>
+      <button type="button" class="pv-chip" *ngIf="c.estado === 'cerrado' && !hayAbierto()" (click)="reabrirCiclo(c)" [disabled]="ocupado()">🔓 Reabrir</button>
+      <button type="button" class="pv-chip pv-chip-rojo" *ngIf="!delCiclo().length" (click)="eliminarCiclo(c)" [disabled]="ocupado()">Eliminar ciclo</button>
+    </ng-container>
+    <button type="button" class="ui-btn-brand" *ngIf="!hayAbierto()" (click)="nuevoCiclo()" [disabled]="ocupado()">+ Nuevo ciclo</button>
+  </div>
+  <p class="pv-nota gp-aire" *ngIf="!ciclos().length">Anote el primer gasto y el ciclo se abre solo con las fechas de la producción.</p>
+
+  <div class="gp-caja" *ngIf="formCiclo() as modo">
+    <div class="pv-fila">
+      <label class="pv-campo pv-ancho"><span>Nombre (opcional)</span>
+        <input type="text" maxlength="80" placeholder="Ej. Siembra de verano" [ngModel]="cNombre()" (ngModelChange)="cNombre.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo"><span>Desde *</span>
+        <input type="date" [ngModel]="cDesde()" (ngModelChange)="cDesde.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo"><span>Hasta (cosecha)</span>
+        <input type="date" [min]="cDesde()" [ngModel]="cHasta()" (ngModelChange)="cHasta.set($event)" [ngModelOptions]="so" /></label>
+      <button type="button" class="ui-btn-brand" (click)="guardarCiclo()" [disabled]="ocupado() || !cDesde()">{{ modo === 'nuevo' ? 'Abrir ciclo' : 'Guardar ciclo' }}</button>
+      <button type="button" class="pv-chip" (click)="formCiclo.set(null)">Cancelar</button>
+    </div>
+  </div>
+
+  <div class="alert danger" role="alert" *ngIf="error()">{{ error() }}</div>
+
+  <!-- Anotar un gasto -->
+  <div class="gp-caja" *ngIf="puedeAnotar()">
+    <span class="pv-label">{{ editando() ? 'Corregir gasto' : 'Anotar gasto' }}</span>
+    <div class="pv-fila">
+      <label class="pv-campo"><span>Fecha</span>
+        <input type="date" [max]="hoy" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo"><span>Tipo de gasto *</span>
+        <select [ngModel]="tipo()" (ngModelChange)="elegirTipo($event)" [ngModelOptions]="so">
+          <option value="" disabled>Seleccione…</option>
+          <option *ngFor="let t of tipos" [value]="t.id">{{ t.icono }} {{ t.nombre }}</option>
+        </select></label>
+      <label class="pv-campo pv-ancho"><span>Descripción</span>
+        <input type="text" maxlength="200" placeholder="Ej. urea, bomba de riego, limpieza" [ngModel]="descripcion()" (ngModelChange)="descripcion.set($event)" [ngModelOptions]="so" /></label>
+    </div>
+
+    <label class="gp-check"><input type="checkbox" [ngModel]="porJornales()" (ngModelChange)="cambiarJornales($event)" [ngModelOptions]="so" /> 👷 Es mano de obra (jornales × pago por día)</label>
+    <label class="gp-check" *ngIf="porJornales()"><input type="checkbox" [ngModel]="propio()" (ngModelChange)="propio.set($event)" [ngModelOptions]="so" /> Es trabajo propio o de la familia (no se pagó; se muestra aparte)</label>
+
+    <div class="pv-fila">
+      <ng-container *ngIf="porJornales(); else compra">
+        <label class="pv-campo gp-corto"><span>Jornales *</span>
+          <input type="number" min="0" step="0.5" placeholder="Ej. 4" [ngModel]="cantidad()" (ngModelChange)="cantidad.set($event)" [ngModelOptions]="so" /></label>
+        <label class="pv-campo"><span>{{ propio() ? 'Valor por día *' : 'Pago por día *' }}</span>
+          <div class="pv-monto"><em>B/.</em><input type="text" appMonto placeholder="0.00" [ngModel]="pagoDia()" (ngModelChange)="pagoDia.set($event)" [ngModelOptions]="so" /></div></label>
+        <div class="pv-campo"><span>Monto</span><strong class="gp-monto">B/. {{ monto() | number:'1.2-2' }}</strong></div>
+      </ng-container>
+      <ng-template #compra>
+        <label class="pv-campo"><span>Monto *</span>
+          <div class="pv-monto"><em>B/.</em><input type="text" appMonto placeholder="0.00" [ngModel]="montoFijo()" (ngModelChange)="montoFijo.set($event)" [ngModelOptions]="so" /></div></label>
+        <label class="pv-campo gp-corto"><span>Cantidad</span>
+          <input type="number" min="0" step="0.01" placeholder="Ej. 3" [ngModel]="cantidad()" (ngModelChange)="cantidad.set($event)" [ngModelOptions]="so" /></label>
+        <label class="pv-campo gp-corto"><span>Unidad</span>
+          <input type="text" maxlength="20" placeholder="sacos, litros" [ngModel]="unidad()" (ngModelChange)="unidad.set($event)" [ngModelOptions]="so" /></label>
+        <label class="pv-campo pv-ancho"><span>Proveedor</span>
+          <input type="text" maxlength="120" [ngModel]="proveedor()" (ngModelChange)="proveedor.set($event)" [ngModelOptions]="so" /></label>
+      </ng-template>
+      <label class="pv-campo pv-ancho"><span>Notas</span>
+        <input type="text" maxlength="1000" [ngModel]="notas()" (ngModelChange)="notas.set($event)" [ngModelOptions]="so" /></label>
+    </div>
+
+    <details class="gp-mas">
+      <summary>Más opciones{{ (anios() || 1) > 1 ? ' · se reparte en ' + anios() + ' años' : '' }}{{ repartir().length ? ' · repartido entre ' + (repartir().length + 1) + ' productos' : '' }}</summary>
+      <label class="gp-linea">Cultivo de varios años (naranja, café…): este gasto se reparte en
+        <input type="number" min="1" max="30" step="1" [ngModel]="anios()" (ngModelChange)="anios.set($event)" [ngModelOptions]="so" aria-label="Años en que se reparte el gasto" /> año(s)</label>
+      <ng-container *ngIf="!editando() && otros().length">
+        <span class="gp-sub">Repartir este gasto también con:</span>
+        <label class="gp-check" *ngFor="let o of otros()">
+          <input type="checkbox" [ngModel]="repartir().includes(o.id)" (ngModelChange)="alternarReparto(o.id, $event)" [ngModelOptions]="so" />
+          {{ o.producto }}{{ o.area ? ' (' + o.area + ' ha)' : '' }}</label>
+        <p class="pv-nota" *ngIf="reparto() as r">
+          Se reparte {{ r.porArea ? 'según las hectáreas' : 'en partes iguales, porque a algún producto le falta el área' }}<ng-container *ngIf="monto() > 0">:
+          <ng-container *ngFor="let f of r.filas; let ult = last">{{ f.producto }} B/. {{ f.monto | number:'1.2-2' }}{{ ult ? '.' : ' · ' }}</ng-container></ng-container></p>
+      </ng-container>
+    </details>
+
+    <div class="pv-acciones">
+      <button type="button" class="ui-btn-brand" (click)="guardar()" [disabled]="ocupado() || !tipo() || !(monto() > 0)">{{ ocupado() ? 'Guardando…' : editando() ? 'Guardar cambios' : '+ Anotar gasto' }}</button>
+      <button type="button" class="pv-chip" *ngIf="editando()" (click)="limpiarForm()">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Resumen del ciclo -->
+  <ng-container *ngIf="delCiclo().length">
+    <div class="pv-total">
+      <div *ngIf="totales().propio > 0"><span>Pagado</span><strong>B/. {{ totales().pagado | number:'1.2-2' }}</strong></div>
+      <div *ngIf="totales().propio > 0"><span>Trabajo propio o de la familia</span><strong>B/. {{ totales().propio | number:'1.2-2' }}</strong></div>
+      <div class="pv-total-final"><span>Total gastado en el ciclo</span><strong>B/. {{ totales().total | number:'1.2-2' }}</strong></div>
+    </div>
+    <div class="gp-tipos">
+      <div *ngFor="let t of totales().porTipo">
+        <span>{{ t.icono }} {{ t.nombre }}</span>
+        <i aria-hidden="true"><b [style.width.%]="t.parte"></b></i>
+        <strong>B/. {{ t.total | number:'1.2-2' }}</strong><small>{{ t.parte }} %</small>
+      </div>
+    </div>
+
+    <div class="ui-table-wrap">
+      <table class="ui-table gp-tabla">
+        <thead>
+          <tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th class="num">Monto</th><th class="col-actions">Acciones</th></tr>
+          <tr class="ui-filter-row">
+            <th><input class="ui-col-filter" type="search" placeholder="dd/mm/aaaa" [ngModel]="fFecha()" (ngModelChange)="fFecha.set($event)" [ngModelOptions]="so" aria-label="Filtrar por fecha" /></th>
+            <th><select class="ui-col-filter" [ngModel]="fTipo()" (ngModelChange)="fTipo.set($event)" [ngModelOptions]="so" aria-label="Filtrar por tipo">
+              <option value="">Todos</option><option *ngFor="let t of totales().porTipo" [value]="t.id">{{ t.nombre }}</option></select></th>
+            <th><input class="ui-col-filter" type="search" placeholder="Buscar" [ngModel]="fDetalle()" (ngModelChange)="fDetalle.set($event)" [ngModelOptions]="so" aria-label="Filtrar por detalle" /></th>
+            <th></th>
+            <th class="col-actions"><button type="button" class="ui-filter-clear" *ngIf="hayFiltros()" (click)="limpiarFiltros()">✕ Limpiar</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let g of filtrados()">
+            <td>{{ fechaCorta(g.fecha) }}</td>
+            <td>{{ nombreTipo(g.tipo) }}</td>
+            <td>{{ g.descripcion || g.proveedor || g.notas || '—' }}
+              <small class="gp-det" *ngIf="g.cantidad">{{ g.cantidad | number:'1.0-2' }} {{ g.unidad || '' }}</small>
+              <small class="gp-det" *ngIf="g.trabajo_propio">Trabajo propio</small>
+              <small class="gp-det" *ngIf="g.grupo">Parte de B/. {{ g.monto_total | number:'1.2-2' }} repartidos</small>
+              <small class="gp-det" *ngIf="g.anios > 1">Se reparte en {{ g.anios }} años</small></td>
+            <td class="num"><strong>{{ g.monto | number:'1.2-2' }}</strong></td>
+            <td class="col-actions"><ng-container *ngIf="ciclo()?.estado === 'abierto'">
+              <button type="button" class="gp-ico" *ngIf="!g.grupo" (click)="editar(g)" [disabled]="ocupado()" title="Corregir" aria-label="Corregir gasto">✏️</button>
+              <button type="button" class="gp-ico" (click)="eliminar(g)" [disabled]="ocupado()" title="Eliminar" aria-label="Eliminar gasto">🗑️</button></ng-container></td>
+          </tr>
+          <tr *ngIf="!filtrados().length"><td colspan="5">Ningún gasto coincide con los filtros.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+  <p class="pv-nota" *ngIf="ciclo() && !delCiclo().length">Este ciclo aún no tiene gastos.</p>
+  <p class="pv-nota">🔒 Solo usted ve estos gastos. El transporte, el empaque y la comisión de una venta se anotan en la venta, no aquí.</p>
+</section>

@@ -840,6 +840,56 @@ export const ensureVentaProductos = async () => {
 };
 
 /**
+ * Gastos de producción por ciclo (siembra o período) de cada producto de la finca.
+ *  - produccion_ciclos: un solo ciclo abierto por producto.
+ *  - produccion_gastos: los gastos del ciclo; "grupo" une las partes de un gasto
+ *    repartido entre varios productos; "anios" reparte la siembra de cultivos de varios años.
+ */
+export const ensureProduccionGastos = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.produccion_ciclos (
+        id_ciclo bigserial PRIMARY KEY,
+        id_finca_producto integer NOT NULL REFERENCES public.finca_productos(id) ON DELETE CASCADE,
+        nombre varchar(80),
+        desde date NOT NULL,
+        hasta date,
+        estado varchar(10) NOT NULL DEFAULT 'abierto' CHECK (estado IN ('abierto', 'cerrado')),
+        cerrado_en timestamptz,
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        CHECK (hasta IS NULL OR hasta >= desde)
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS produccion_ciclos_fp_idx ON public.produccion_ciclos (id_finca_producto)');
+    await query("CREATE UNIQUE INDEX IF NOT EXISTS produccion_ciclos_abierto_idx ON public.produccion_ciclos (id_finca_producto) WHERE estado = 'abierto'");
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.produccion_gastos (
+        id_gasto bigserial PRIMARY KEY,
+        id_ciclo bigint NOT NULL REFERENCES public.produccion_ciclos(id_ciclo) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        tipo varchar(20) NOT NULL,
+        descripcion varchar(200),
+        cantidad numeric(12,2),
+        unidad varchar(20),
+        monto numeric(12,2) NOT NULL CHECK (monto > 0),
+        proveedor varchar(120),
+        notas varchar(1000),
+        trabajo_propio boolean NOT NULL DEFAULT false,
+        anios smallint NOT NULL DEFAULT 1 CHECK (anios BETWEEN 1 AND 30),
+        grupo uuid,
+        monto_total numeric(12,2),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS produccion_gastos_ciclo_idx ON public.produccion_gastos (id_ciclo, fecha DESC)');
+    await query('CREATE INDEX IF NOT EXISTS produccion_gastos_grupo_idx ON public.produccion_gastos (grupo) WHERE grupo IS NOT NULL');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar los gastos de producción:', error.message);
+  }
+};
+
+/**
  * Menús "Mis Ventas" y "Mis Compras": muestran solo los datos propios del
  * asociado, así que son exclusivos del rol asociado (con los permisos que ese
  * rol tiene en Mis Reses). A cualquier otro rol se le quitan.

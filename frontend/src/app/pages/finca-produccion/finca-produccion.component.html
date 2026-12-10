@@ -178,9 +178,12 @@
         <span *ngIf="item.ver_mapa" title="Visible en el Mapa de Fincas"> · 🗺️ en el mapa</span>
       </div>
 
+      <div class="pr-gastado" *ngIf="gp.resumenDe(item.id) as g">💵 Gastado: <strong>B/. {{ g.total | number:'1.2-2' }}</strong> · {{ gp.nombreCiclo(g) }}</div>
+
       <div class="pr-acciones" *ngIf="!readOnly">
-        <button type="button" class="pr-btn pr-btn-sec" (click)="pv.abrirProduccion(item.id)" title="Registrar lo producido (suma a la existencia)">📥 Producción</button>
-        <button type="button" class="pr-btn pr-btn-pri" (click)="pv.abrirVenta(item.id)" [disabled]="!item.stock"
+        <button type="button" class="pr-btn pr-btn-sec" (click)="gp.cerrar(); pv.abrirProduccion(item.id)" title="Registrar lo producido (suma a la existencia)">📥 Producción</button>
+        <button type="button" class="pr-btn pr-btn-sec" *ngIf="gp.propia()" (click)="gp.abrir(item.id)" title="Anotar y ver los gastos de esta producción">💵 Gastos</button>
+        <button type="button" class="pr-btn pr-btn-pri" (click)="gp.cerrar(); pv.abrirVenta(item.id)" [disabled]="!item.stock"
                 [title]="item.stock ? 'Vender este producto' : 'Sin existencia: registre la producción primero'">💰 Vender</button>
         <span class="pr-sep"></span>
         <button type="button" class="pr-ico" title="Editar producción" (click)="abrirEditarForm(item)">✏️</button>
@@ -189,6 +192,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Gastos de la producción, por ciclo -->
+  <app-gastos-produccion #gp [idFinca]="idFinca" (abierto)="pv.cerrarPanel()"></app-gastos-produccion>
 
   <!-- Producción y venta de productos (paneles + ventas de la finca) -->
   <app-productos-venta #pv [idFinca]="idFinca" [readOnly]="readOnly" [mostrarExistencias]="false" (cambio)="cargarProduccionesDeFinca()"></app-productos-venta>

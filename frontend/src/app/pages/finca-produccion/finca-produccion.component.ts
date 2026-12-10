@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
 import { ProductosVentaComponent } from './productos-venta.component';
+import { GastosProduccionComponent } from './gastos-produccion.component';
 
 export interface FincaProductoItem {
   id: number;
@@ -44,7 +45,7 @@ export interface SubproductoOption {
 @Component({
   selector: 'app-finca-produccion',
   standalone: true,
-  imports: [CommonModule, FormsModule, ProductosVentaComponent],
+  imports: [CommonModule, FormsModule, ProductosVentaComponent, GastosProduccionComponent],
   templateUrl: './finca-produccion.component.html',
   styleUrls: ['./finca-produccion.component.scss']
 })

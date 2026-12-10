@@ -289,6 +289,14 @@ export const deleteFincaProducto = async (req, res, next) => {
   const { id } = req.params;
 
   try {
+    // Los gastos de la producción se perderían con ella
+    const conGastos = await query(
+      `SELECT 1 FROM public.produccion_gastos g JOIN public.produccion_ciclos pc ON pc.id_ciclo = g.id_ciclo
+       WHERE pc.id_finca_producto = $1 LIMIT 1`, [id]);
+    if (conGastos.rowCount) {
+      return res.status(409).json({ message: 'Esta producción tiene gastos registrados. Desactívela con 🔒 o elimine antes sus gastos.' });
+    }
+
     const result = await query('DELETE FROM public.finca_productos WHERE id = $1 RETURNING *', [id]);
     if (result.rows.length === 0) {
       return res.status(404).json({ message: 'Registro de producción no encontrado.' });
