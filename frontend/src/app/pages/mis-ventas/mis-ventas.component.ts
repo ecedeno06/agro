@@ -68,6 +68,7 @@ export class MisVentasComponent implements OnInit, OnDestroy {
   fTipo = signal<'' | 'reses' | 'productos'>('');
   fProducto = signal('');
   fRegion = signal('');
+  fComprador = signal('');
   fPago = signal<'' | 'contado' | 'credito' | 'pendiente' | 'vencido'>('');
   fEstado = signal<'activa' | 'anulada' | ''>('activa');
   busqueda = signal('');
@@ -173,6 +174,10 @@ export class MisVentasComponent implements OnInit, OnDestroy {
   productosDisponibles = computed(() => [...new Set(this.ventas().flatMap(v => v.items.map(i => i.producto)))].sort((a, b) => a.localeCompare(b, 'es')));
   regionesDisponibles = computed(() => [...new Set(this.ventas().map(v => v.region))].sort((a, b) => a.localeCompare(b, 'es')));
 
+  /** Nombres para sugerir al escribir; el mismo nombre con otras mayúsculas o tildes sale una vez. */
+  compradoresDisponibles = computed(() => [...new Map(this.ventas().map(v => [this.normalizar(v.comprador_nombre), (v.comprador_nombre || '').trim()])).values()]
+    .filter(Boolean).sort((a, b) => a.localeCompare(b, 'es')));
+
   vencida(v: Venta): boolean {
     return v.estado === 'activa' && v.forma_pago === 'credito' && v.saldo > 0 && !!v.fecha_vencimiento && v.fecha_vencimiento < this.hoy;
   }
@@ -180,10 +185,12 @@ export class MisVentasComponent implements OnInit, OnDestroy {
   /** Ventas según los filtros de arriba (sin búsqueda ni filtros de columna). */
   filtradas = computed(() => {
     const tipo = this.fTipo(), prod = this.fProducto(), reg = this.fRegion(), pago = this.fPago(), est = this.fEstado();
+    const compr = this.normalizar(this.fComprador()).split(/s+/).filter(Boolean);
     return this.ventas().filter(v => {
       if (tipo && v.tipo !== tipo) return false;
       if (est && v.estado !== est) return false;
       if (reg && v.region !== reg) return false;
+      if (compr.length) { const nombre = this.normalizar(v.comprador_nombre); if (!compr.every(t => nombre.includes(t))) return false; }
       if (prod && !v.items.some(i => i.producto === prod)) return false;
       if (pago === 'contado' && v.forma_pago !== 'contado') return false;
       if (pago === 'credito' && v.forma_pago !== 'credito') return false;
@@ -256,10 +263,10 @@ export class MisVentasComponent implements OnInit, OnDestroy {
   iconoOrden(c: Col): string { const o = this.orden(); return o.col === c ? (o.dir === 1 ? '▲' : '▼') : ''; }
   readonly porClaveCol = (_: number, c: { clave: Col }) => c.clave;
 
-  hayFiltros = computed(() => !!(this.fTipo() || this.fProducto() || this.fRegion() || this.fPago() || this.fEstado() !== 'activa' ||
+  hayFiltros = computed(() => !!(this.fTipo() || this.fProducto() || this.fRegion() || this.fComprador().trim() || this.fPago() || this.fEstado() !== 'activa' ||
     this.busqueda() || Object.values(this.filtrosCol()).some(t => t)));
   limpiar(): void {
-    this.fTipo.set(''); this.fProducto.set(''); this.fRegion.set(''); this.fPago.set(''); this.fEstado.set('activa');
+    this.fTipo.set(''); this.fProducto.set(''); this.fRegion.set(''); this.fComprador.set(''); this.fPago.set(''); this.fEstado.set('activa');
     this.busqueda.set(''); this.filtrosCol.set({});
   }
 

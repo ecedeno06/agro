@@ -348,7 +348,8 @@ export const GUIA: SeccionGuia[] = [
         id: 'mis-ventas', icono: '📈', titulo: 'Consulte sus ventas',
         resumen: 'Todo lo vendido (reses y productos) con su ganancia, por mes, producto y región.',
         pasos: [
-          'Entre a «Mis Ventas». Filtre por periodo, tipo, producto, región, pago y estado.',
+          'Entre a «Mis Ventas». Filtre por periodo, tipo, producto, comprador, región, pago y estado.',
+          'Para ver lo que le ha comprado una persona, escriba su nombre (o parte de él) en «Comprador». Los totales, los gráficos y el listado cambian con ese filtro.',
           'Las tarjetas muestran el neto vendido, las reses vendidas, las ventas de productos, lo que le deben y la ganancia en reses y en productos. Los productos sin gastos anotados dicen «sin gastos registrados».',
           'Vea el «📊 Resumen» o el «🗺️ Mapa por región». Exporte a CSV o descargue el comprobante de cada venta.',
         ],

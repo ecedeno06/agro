@@ -32,6 +32,9 @@
         <option value="">Todos</option>
         <option *ngFor="let p of productosDisponibles()" [value]="p">{{ p }}</option>
       </select></label>
+    <label class="mv-campo"><span>Comprador</span>
+      <input type="search" list="mv-compradores" placeholder="Buscar por nombre…" autocomplete="off" [ngModel]="fComprador()" (ngModelChange)="fComprador.set($event || '')" />
+      <datalist id="mv-compradores"><option *ngFor="let c of compradoresDisponibles()" [value]="c"></option></datalist></label>
     <label class="mv-campo"><span>Región</span>
       <select [ngModel]="fRegion()" (ngModelChange)="fRegion.set($event)">
         <option value="">Todas</option>
