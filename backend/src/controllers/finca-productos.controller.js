@@ -1,4 +1,13 @@
 import { query } from '../db.js';
+import { puedeOperarFinca, puedeConsultarFinca } from '../helpers/acceso-finca.helper.js';
+
+/** Producción que la sesión puede cambiar (dueño de la finca, propietario legal o superadmin), o null. */
+async function produccionPropia(req, id) {
+  const n = Number(id);
+  if (!Number.isSafeInteger(n) || n <= 0) return null;
+  const r = await query('SELECT id, finca_id, area_produccion, activo FROM public.finca_productos WHERE id = $1', [n]);
+  return r.rows[0] && (await puedeOperarFinca(req, r.rows[0].finca_id)) ? r.rows[0] : null;
+}
 
 /**
  * Auxiliar para validar que la suma de áreas de producciones activas
@@ -51,6 +60,9 @@ export const getFincaProductos = async (req, res, next) => {
   try {
     if (!finca_id) {
       return res.status(400).json({ message: 'El parámetro finca_id es obligatorio.' });
+    }
+    if (!(await puedeConsultarFinca(req, finca_id))) {
+      return res.status(403).json({ message: 'No tiene permiso para ver la producción de esta finca.' });
     }
 
     // Traer información de producciones y tamaño total de la finca
@@ -113,6 +125,9 @@ export const addFincaProducto = async (req, res, next) => {
         message: 'La finca y al menos la categoría o subproducto son obligatorios.'
       });
     }
+    if (!(await puedeOperarFinca(req, finca_id))) {
+      return res.status(403).json({ message: 'Solo el dueño de la finca puede registrar su producción.' });
+    }
 
     // Validar límite de área si la producción es activa
     if (activo !== false && area_produccion) {
@@ -169,7 +184,6 @@ export const addFincaProducto = async (req, res, next) => {
 export const updateFincaProducto = async (req, res, next) => {
   const { id } = req.params;
   const {
-    finca_id,
     categoria_producto,
     subproducto_id,
     area_produccion,
@@ -182,19 +196,12 @@ export const updateFincaProducto = async (req, res, next) => {
   } = req.body;
 
   try {
-    // Obtener finca_id actual si no viene en body
-    let targetFincaId = finca_id;
-    if (!targetFincaId) {
-      const actual = await query('SELECT finca_id FROM public.finca_productos WHERE id = $1', [id]);
-      if (actual.rows.length === 0) {
-        return res.status(404).json({ message: 'Registro de producción no encontrado.' });
-      }
-      targetFincaId = actual.rows[0].finca_id;
-    }
+    const actual = await produccionPropia(req, id);
+    if (!actual) return res.status(404).json({ message: 'Registro de producción no encontrado.' });
 
     // Validar límite de área si está activa
     if (activo !== false && area_produccion) {
-      const ok = await validarAreaFinca(res, targetFincaId, area_produccion, id);
+      const ok = await validarAreaFinca(res, actual.finca_id, area_produccion, id);
       if (!ok) return;
     }
 
@@ -252,15 +259,13 @@ export const toggleEstadoFincaProducto = async (req, res, next) => {
   const { id } = req.params;
 
   try {
-    const actual = await query('SELECT finca_id, area_produccion, activo FROM public.finca_productos WHERE id = $1', [id]);
-    if (actual.rows.length === 0) {
-      return res.status(404).json({ message: 'Registro de producción no encontrado.' });
-    }
+    const actual = await produccionPropia(req, id);
+    if (!actual) return res.status(404).json({ message: 'Registro de producción no encontrado.' });
 
-    const nuevoEstado = !actual.rows[0].activo;
+    const nuevoEstado = !actual.activo;
 
-    if (nuevoEstado && actual.rows[0].area_produccion) {
-      const ok = await validarAreaFinca(res, actual.rows[0].finca_id, actual.rows[0].area_produccion, id);
+    if (nuevoEstado && actual.area_produccion) {
+      const ok = await validarAreaFinca(res, actual.finca_id, actual.area_produccion, id);
       if (!ok) return;
     }
 
@@ -289,6 +294,8 @@ export const deleteFincaProducto = async (req, res, next) => {
   const { id } = req.params;
 
   try {
+    if (!(await produccionPropia(req, id))) return res.status(404).json({ message: 'Registro de producción no encontrado.' });
+
     // Los gastos de la producción se perderían con ella
     const conGastos = await query(
       `SELECT 1 FROM public.produccion_gastos g JOIN public.produccion_ciclos pc ON pc.id_ciclo = g.id_ciclo
