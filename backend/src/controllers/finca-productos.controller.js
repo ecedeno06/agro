@@ -145,9 +145,9 @@ export const addFincaProducto = async (req, res, next) => {
         area_produccion != null && area_produccion !== '' ? Number(area_produccion) : null,
         desde || null,
         hasta || null,
-        // Si el formulario no los envía se conservan (la existencia la mueven producción y ventas)
-        precio != null && precio !== '' ? Number(precio) : null,
-        stock != null && stock !== '' ? Number(stock) : null,
+        // Al crear empiezan en 0: el precio queda con la primera venta y la existencia con lo producido
+        precio != null && precio !== '' ? Number(precio) : 0,
+        stock != null && stock !== '' ? Number(stock) : 0,
         activo !== false,
         ver_mapa === true
       ]
@@ -222,8 +222,9 @@ export const updateFincaProducto = async (req, res, next) => {
         area_produccion != null && area_produccion !== '' ? Number(area_produccion) : null,
         desde || null,
         hasta || null,
-        precio != null && precio !== '' ? Number(precio) : 0,
-        stock != null && stock !== '' ? Number(stock) : 0,
+        // Si el formulario no los envía se conservan (la existencia la mueven producción y ventas)
+        precio != null && precio !== '' ? Number(precio) : null,
+        stock != null && stock !== '' ? Number(stock) : null,
         activo !== false,
         ver_mapa === true,
         id
