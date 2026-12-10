@@ -1,0 +1,105 @@
+<div class="pv-fila">
+  <label class="pv-campo"><span>Fecha</span>
+    <input type="date" [max]="hoy" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [ngModelOptions]="so" /></label>
+  <label class="pv-campo pv-corto"><span>Entregado ({{ unidad || 'litros' }}) *</span>
+    <input type="number" min="0" step="0.01" placeholder="Ej. 90" [ngModel]="cantidad()" (ngModelChange)="cantidad.set($event)" [ngModelOptions]="so" /></label>
+  <label class="pv-campo pv-ancho"><span>Planta, quesera o comprador *</span>
+    <input type="text" maxlength="160" list="en-compradores" autocomplete="off" placeholder="¿A quién le entrega?" [ngModel]="comprador()" (ngModelChange)="comprador.set($event || '')" [ngModelOptions]="so" /></label>
+  <label class="pv-campo pv-ancho"><span>Notas</span>
+    <input type="text" maxlength="500" placeholder="Ej. n.º de boleta" [ngModel]="notas()" (ngModelChange)="notas.set($event)" [ngModelOptions]="so" /></label>
+  <button type="button" class="ui-btn-brand" (click)="anotar()" [disabled]="ocupado() || !(cantidad()! > 0) || !comprador().trim()">+ Anotar entrega</button>
+</div>
+<datalist id="en-compradores"><option *ngFor="let c of compradores()" [value]="c"></option></datalist>
+<p class="pv-nota">Anote los litros aunque no sepa el precio. Cuando le paguen, use «💵 Registrar pago».</p>
+
+<div class="alert danger" role="alert" *ngIf="error()">{{ error() }}</div>
+
+<span class="pv-label pv-mt" *ngIf="porCobrar().length">Entregas por cobrar</span>
+<div class="en-pend" *ngFor="let p of porCobrar()">
+  <div><strong>{{ p.comprador }}</strong>
+    <small>{{ p.entregas }} entrega(s) · {{ p.desde === p.hasta ? fechaCorta(p.desde) : 'del ' + fechaCorta(p.desde) + ' al ' + fechaCorta(p.hasta) }}</small></div>
+  <strong class="en-total">{{ p.total | number:'1.0-2' }} {{ unidad || '' }}</strong>
+  <button type="button" class="ui-btn-brand" *ngIf="pagoDe() !== p.comprador" (click)="abrirPago(p)" [disabled]="ocupado()">💵 Registrar pago</button>
+</div>
+
+<div class="en-caja" *ngIf="pagoDe() as quien">
+  <h5>💵 Pago de {{ quien }}</h5>
+  <span class="pv-label">¿Qué período le pagan?</span>
+  <div class="pv-seg en-seg">
+    <button type="button" *ngFor="let p of periodos" [class.active]="periodo() === p.id" [attr.aria-pressed]="periodo() === p.id" (click)="elegirPeriodo(p.id)">{{ p.nombre }}</button>
+  </div>
+  <div class="pv-fila">
+    <label class="pv-campo"><span>Desde</span>
+      <input type="date" [max]="hasta()" [ngModel]="desde()" (ngModelChange)="cambiarFecha('desde', $event)" [ngModelOptions]="so" /></label>
+    <label class="pv-campo"><span>Hasta</span>
+      <input type="date" [min]="desde()" [ngModel]="hasta()" (ngModelChange)="cambiarFecha('hasta', $event)" [ngModelOptions]="so" /></label>
+    <div class="pv-campo"><span>Usted entregó</span><strong class="en-total en-alto">{{ enPeriodo().total | number:'1.0-2' }} {{ unidad || '' }}</strong></div>
+  </div>
+  <p class="pv-aviso" *ngIf="!enPeriodo().entregas">⚠️ No hay entregas por cobrar en esas fechas.</p>
+
+  <div class="pv-fila">
+    <label class="pv-campo pv-corto"><span>Le pagan ({{ unidad || 'litros' }}) *</span>
+      <input type="number" min="0" step="0.01" [ngModel]="pagado()" (ngModelChange)="pagado.set($event)" [ngModelOptions]="so" /></label>
+    <label class="pv-campo"><span>Precio por {{ unidad || 'litro' }} *</span>
+      <div class="pv-monto"><em>B/.</em><input type="number" min="0" step="0.0001" placeholder="Ej. 0.525" [ngModel]="precioPago()" (ngModelChange)="precioPago.set($event)" [ngModelOptions]="so" /></div></label>
+    <label class="pv-campo"><span>Bonificación (total)</span>
+      <div class="pv-monto"><em>B/.</em><input type="text" appMonto placeholder="0.00" [ngModel]="bonificacion()" (ngModelChange)="bonificacion.set($event)" [ngModelOptions]="so" /></div></label>
+  </div>
+
+  <span class="pv-label">Descuentos del pago</span>
+  <div class="pv-chips">
+    <button type="button" class="pv-chip" *ngFor="let c of conceptos" (click)="agregarDescuento(c)">+ {{ c }}</button>
+    <button type="button" class="pv-chip" (click)="agregarDescuento('')">+ Otro</button>
+  </div>
+  <div class="pv-linea" *ngFor="let d of descuentos(); let i = index; trackBy: porPosicion">
+    <input class="pv-prod" type="text" maxlength="80" placeholder="Concepto" aria-label="Concepto del descuento" [ngModel]="d.concepto" (ngModelChange)="editarDescuento(i, 'concepto', $event)" [ngModelOptions]="so" />
+    <div class="pv-monto"><em>B/.</em><input type="text" appMonto placeholder="0.00" aria-label="Monto del descuento" [ngModel]="d.monto" (ngModelChange)="editarDescuento(i, 'monto', $event)" [ngModelOptions]="so" /></div>
+    <button type="button" class="pv-x" (click)="quitarDescuento(i)" title="Quitar" aria-label="Quitar descuento">✕</button>
+  </div>
+
+  <span class="pv-label pv-mt">Pago</span>
+  <div class="pv-fila">
+    <div class="pv-seg">
+      <button type="button" [class.active]="!credito()" [attr.aria-pressed]="!credito()" (click)="credito.set(false)">Ya me pagó</button>
+      <button type="button" [class.active]="credito()" [attr.aria-pressed]="credito()" (click)="credito.set(true)">Me paga después</button>
+    </div>
+    <label class="pv-campo"><span>{{ credito() ? 'Fecha de la cuenta' : 'Fecha del pago' }}</span>
+      <input type="date" [max]="hoy" [ngModel]="fechaPago()" (ngModelChange)="fechaPago.set($event)" [ngModelOptions]="so" /></label>
+    <label class="pv-campo" *ngIf="credito()"><span>Me paga el *</span>
+      <input type="date" [min]="fechaPago()" [ngModel]="vence()" (ngModelChange)="vence.set($event)" [ngModelOptions]="so" /></label>
+    <label class="pv-campo pv-ancho"><span>Notas</span>
+      <input type="text" maxlength="700" placeholder="Ej. n.º de cheque" [ngModel]="notasPago()" (ngModelChange)="notasPago.set($event)" [ngModelOptions]="so" /></label>
+  </div>
+  <label class="en-check"><input type="checkbox" [ngModel]="esAsociado()" (ngModelChange)="cambiarAsociado($event)" [ngModelOptions]="so" /> El comprador es un asociado del capítulo</label>
+  <div class="pv-fila" *ngIf="esAsociado()">
+    <label class="pv-campo pv-ancho"><span>Asociado *</span>
+      <select [ngModel]="idAsociado()" (ngModelChange)="idAsociado.set($event)" [ngModelOptions]="so">
+        <option [ngValue]="null" disabled>Seleccione…</option>
+        <option *ngFor="let a of asociados()" [ngValue]="a.id_usuario">{{ a.nombre }}</option>
+      </select></label>
+  </div>
+
+  <div class="alert danger" role="alert" *ngIf="errorCalculo()">{{ errorCalculo() }}</div>
+  <div class="pv-total" aria-live="polite" *ngIf="totales() as t">
+    <div><span>Leche: {{ pagado() || 0 | number:'1.0-2' }} {{ unidad || '' }} × B/. {{ precioPago() || 0 | number:'1.2-4' }}</span><strong>B/. {{ t.leche | number:'1.2-2' }}</strong></div>
+    <div *ngIf="t.bonificacion > 0"><span>Bonificación</span><strong>+ B/. {{ t.bonificacion | number:'1.2-2' }}</strong></div>
+    <div *ngIf="t.descuentos > 0"><span>Descuentos</span><strong>− B/. {{ t.descuentos | number:'1.2-2' }}</strong></div>
+    <div class="pv-total-final"><span>{{ credito() ? 'Le deben' : 'Recibe' }}</span><strong>B/. {{ t.neto | number:'1.2-2' }}</strong></div>
+    <p class="pv-aviso" *ngIf="t.neto < 0">⚠️ Los descuentos son más que lo pagado.</p>
+    <p class="pv-aviso" *ngIf="t.diferencia < 0 && pagado()! > 0">⚠️ Le pagan {{ -t.diferencia | number:'1.0-2' }} {{ unidad || '' }} menos de lo que entregó{{ t.montoDiferencia > 0 ? ' (B/. ' + (t.montoDiferencia | number:'1.2-2') + ')' : '' }}.</p>
+    <small *ngIf="t.diferencia > 0">Le pagan {{ t.diferencia | number:'1.0-2' }} {{ unidad || '' }} más de lo que anotó. Revise si faltó alguna entrega.</small>
+    <ng-container *ngIf="calculo() as c">
+      <ng-container *ngIf="c.costo != null">
+        <div><span>Costo de producirla{{ c.provisional ? ' (estimado)' : '' }}</span><strong>− B/. {{ c.costo | number:'1.2-2' }}</strong></div>
+        <div class="pv-ganancia" [class.pv-perdida]="c.ganancia! < 0"><span>{{ c.ganancia! < 0 ? 'Pérdida' : 'Ganancia' }}{{ c.provisional ? ' estimada' : '' }}</span><strong>B/. {{ (c.ganancia! < 0 ? -c.ganancia! : c.ganancia!) | number:'1.2-2' }}</strong></div>
+        <small *ngIf="c.con_costo! < (pagado() || 0) - 0.02">La ganancia es solo de la parte que tiene gastos registrados.</small>
+      </ng-container>
+      <small *ngIf="c.costo === null">Anote sus gastos en «💵 Gastos» para ver la ganancia.</small>
+    </ng-container>
+  </div>
+
+  <div class="pv-acciones">
+    <button type="button" class="ui-btn-brand" (click)="registrarPago()" [disabled]="ocupado() || !listo()">{{ ocupado() ? 'Registrando…' : 'Guardar pago' }}</button>
+    <button type="button" class="pv-chip" (click)="cerrarPago()">Cancelar</button>
+  </div>
+</div>

@@ -864,6 +864,34 @@ export const ensureProduccionSalidas = async () => {
 };
 
 /**
+ * Entregas de leche a una planta o quesera, que paga después.
+ *  - Al entregar, la leche sale de la existencia (id_venta NULL = por cobrar).
+ *  - Al llegar el pago, las entregas del período quedan unidas a una sola venta;
+ *    ventas.liquidacion guarda el período y lo entregado frente a lo pagado.
+ */
+export const ensureProduccionEntregas = async () => {
+  try {
+    await query('ALTER TABLE public.ventas ADD COLUMN IF NOT EXISTS liquidacion jsonb');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.produccion_entregas (
+        id bigserial PRIMARY KEY,
+        id_finca_producto integer NOT NULL REFERENCES public.finca_productos(id) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        comprador varchar(160) NOT NULL,
+        cantidad numeric(12,2) NOT NULL CHECK (cantidad > 0),
+        notas varchar(500),
+        id_venta bigint REFERENCES public.ventas(id_venta) ON DELETE SET NULL,
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS produccion_entregas_fp_idx ON public.produccion_entregas (id_finca_producto, fecha DESC)');
+    await query('CREATE INDEX IF NOT EXISTS produccion_entregas_venta_idx ON public.produccion_entregas (id_venta) WHERE id_venta IS NOT NULL');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar las entregas de producción:', error.message);
+  }
+};
+
+/**
  * Gastos de producción por ciclo (siembra o período) de cada producto de la finca.
  *  - produccion_ciclos: un solo ciclo abierto por producto.
  *  - produccion_gastos: los gastos del ciclo; "grupo" une las partes de un gasto

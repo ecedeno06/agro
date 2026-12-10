@@ -4,6 +4,7 @@ import {
   registrarOrdeno, registrarSalida, eliminarSalida,
   previsualizarVentaProductos, crearVentaProductos
 } from '../controllers/productos-venta.controller.js';
+import { registrarEntrega, eliminarEntrega, previsualizarLiquidacion, crearLiquidacion } from '../controllers/entregas.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -18,6 +19,10 @@ router.delete('/produccion/registro/:id', eliminarRegistroProduccion);
 router.post('/ordeno/:id', registrarOrdeno);
 router.post('/salidas/:id', registrarSalida);
 router.delete('/salidas/:id', eliminarSalida);
+router.post('/entregas/:id', registrarEntrega);
+router.delete('/entregas/:id', eliminarEntrega);
+router.post('/liquidaciones/:id/previsualizar', previsualizarLiquidacion);
+router.post('/liquidaciones/:id', crearLiquidacion);
 router.post('/previsualizar', previsualizarVentaProductos);
 router.post('/', crearVentaProductos);
 

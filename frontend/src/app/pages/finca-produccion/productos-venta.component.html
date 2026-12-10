@@ -24,15 +24,20 @@
       <div><span>Existencia</span><strong>{{ p.stock | number:'1.0-2' }} {{ p.unidad || '' }}</strong></div>
       <div><span>{{ esLeche() ? 'Ordeñado este mes' : 'Producido este mes' }}</span><strong>{{ totalMes() | number:'1.0-2' }} {{ p.unidad || '' }}</strong>
         <small class="pv-det" *ngIf="esLeche() && mes()?.dias">promedio {{ totalMes() / mes()!.dias | number:'1.0-1' }} por día</small></div>
-      <div><span>Vendido este mes</span><strong>{{ mes()?.vendido || 0 | number:'1.0-2' }} {{ p.unidad || '' }}</strong></div>
+      <div *ngIf="mes()?.entregado"><span>🚚 Entregado este mes</span><strong>{{ mes()!.entregado | number:'1.0-2' }} {{ p.unidad || '' }}</strong></div>
+      <div><span>{{ esLeche() ? 'Venta directa este mes' : 'Vendido este mes' }}</span><strong>{{ mes()?.vendido || 0 | number:'1.0-2' }} {{ p.unidad || '' }}</strong></div>
       <div *ngFor="let u of usosMes()"><span>{{ u.icono }} {{ u.nombre }}</span><strong>{{ u.total | number:'1.0-2' }} {{ p.unidad || '' }}</strong></div>
     </div>
 
     <ng-container *ngIf="!readOnly">
       <div class="pv-seg">
         <button type="button" [class.active]="modoReg() === 'entra'" [attr.aria-pressed]="modoReg() === 'entra'" (click)="cambiarModo('entra')">{{ esLeche() ? '🥛 Ordeño' : '📥 Producción' }}</button>
+        <button type="button" *ngIf="esLeche()" [class.active]="modoReg() === 'entrega'" [attr.aria-pressed]="modoReg() === 'entrega'" (click)="cambiarModo('entrega')">🚚 Entregas</button>
         <button type="button" [class.active]="modoReg() === 'sale'" [attr.aria-pressed]="modoReg() === 'sale'" (click)="cambiarModo('sale')">📤 Uso o pérdida</button>
       </div>
+
+      <app-entregas-leche *ngIf="modoReg() === 'entrega'" [idProducto]="p.id_finca_producto" [unidad]="p.unidad" [precio]="precioEntrega()" [entregas]="entregas()"
+        (cambio)="recargarProducto()" (pagada)="pagoRegistrado($event)"></app-entregas-leche>
 
       <!-- Ordeño del día -->
       <ng-container *ngIf="modoReg() === 'entra' && esLeche()">
@@ -54,13 +59,21 @@
             <input type="number" min="0" step="0.01" placeholder="0" [ngModel]="ordCasa()" (ngModelChange)="ordCasa.set($event)" [ngModelOptions]="so" /></label>
           <label class="pv-campo pv-corto"><span>⚠️ Pérdida</span>
             <input type="number" min="0" step="0.01" placeholder="0" [ngModel]="ordPerdida()" (ngModelChange)="ordPerdida.set($event)" [ngModelOptions]="so" /></label>
+        </div>
+        <span class="pv-label">¿La entrega a una planta o quesera? (opcional)</span>
+        <div class="pv-fila">
+          <label class="pv-campo pv-corto"><span>🚚 Entregado</span>
+            <input type="number" min="0" step="0.01" placeholder="0" [ngModel]="ordEntrega()" (ngModelChange)="ordEntrega.set($event)" [ngModelOptions]="so" /></label>
+          <label class="pv-campo pv-ancho"><span>¿A quién?</span>
+            <input type="text" maxlength="160" list="pv-compradores-leche" autocomplete="off" placeholder="Planta, quesera o comprador" [ngModel]="ordComprador()" (ngModelChange)="ordComprador.set($event || '')" [ngModelOptions]="so" /></label>
+          <datalist id="pv-compradores-leche"><option *ngFor="let c of compradoresLeche()" [value]="c"></option></datalist>
           <button type="button" class="ui-btn-brand" (click)="registrarOrdeno()" [disabled]="guardandoReg() || !(ordeno().total > 0)">{{ guardandoReg() ? 'Guardando…' : '+ Anotar ordeño' }}</button>
         </div>
-        <p class="pv-nota" aria-live="polite" *ngIf="ordeno().total > 0">Ordeño: <strong>{{ ordeno().total | number:'1.0-2' }} {{ p.unidad || '' }}</strong><ng-container *ngIf="ordeno().usos > 0 && ordeno().queda >= 0"> · quedan {{ ordeno().queda | number:'1.0-2' }} para vender</ng-container><ng-container *ngIf="ordeno().queda < 0"> · ⚠️ lo que no se vende es más que lo ordeñado</ng-container>.</p>
+        <p class="pv-nota" aria-live="polite" *ngIf="ordeno().total > 0">Ordeño: <strong>{{ ordeno().total | number:'1.0-2' }} {{ p.unidad || '' }}</strong><ng-container *ngIf="ordeno().usa && ordeno().queda >= 0"> · quedan {{ ordeno().queda | number:'1.0-2' }} para vender</ng-container><ng-container *ngIf="ordeno().queda < 0 && !ordeno().falta"> · {{ -ordeno().queda | number:'1.0-2' }} salen de la existencia</ng-container><ng-container *ngIf="ordeno().falta"> · ⚠️ no alcanza la leche para todo eso</ng-container>.</p>
       </ng-container>
 
       <!-- Producción de los demás productos, y uso o pérdida de cualquiera -->
-      <div class="pv-fila" *ngIf="modoReg() === 'sale' || !esLeche()">
+      <div class="pv-fila" *ngIf="modoReg() === 'sale' || (modoReg() === 'entra' && !esLeche())">
         <label class="pv-campo"><span>Fecha</span>
           <input type="date" [max]="hoy" [ngModel]="regFecha()" (ngModelChange)="regFecha.set($event)" [ngModelOptions]="so" /></label>
         <label class="pv-campo" *ngIf="modoReg() === 'sale'"><span>¿En qué se fue? *</span>
@@ -75,7 +88,7 @@
         <button type="button" class="ui-btn-brand" *ngIf="modoReg() === 'entra'" (click)="registrarProduccion()" [disabled]="guardandoReg() || !(regCantidad()! > 0)">{{ guardandoReg() ? 'Guardando…' : '+ Sumar a la existencia' }}</button>
         <button type="button" class="ui-btn-brand" *ngIf="modoReg() === 'sale'" (click)="registrarSalida()" [disabled]="guardandoReg() || !salDestino() || !(regCantidad()! > 0)">{{ guardandoReg() ? 'Guardando…' : '− Descontar de la existencia' }}</button>
       </div>
-      <p class="pv-nota" *ngIf="modoReg() === 'sale'">Anote aquí lo que no se vendió. Lo vendido se descuenta solo con «💰 Vender».</p>
+      <p class="pv-nota" *ngIf="modoReg() === 'sale'">Anote aquí lo que no se vendió. Lo vendido se descuenta solo con «💰 Vender»{{ esLeche() ? ' o «🚚 Entregas»' : '' }}.</p>
     </ng-container>
 
     <div class="pv-tabla" *ngIf="movimientos().length">
@@ -97,7 +110,7 @@
             <td>{{ m.texto }}</td>
             <td class="num" [class.pv-sale]="m.salida">{{ m.salida ? '− ' : '+ ' }}{{ m.cantidad | number:'1.0-2' }}</td>
             <td>{{ m.notas || '—' }}</td>
-            <td class="num"><button type="button" class="pv-x" *ngIf="!readOnly" (click)="quitarMovimiento(m)" title="Quitar registro" aria-label="Quitar registro">✕</button></td>
+            <td class="num"><button type="button" class="pv-x" *ngIf="!readOnly && !m.fijo" (click)="quitarMovimiento(m)" title="Quitar registro" aria-label="Quitar registro">✕</button></td>
           </tr>
           <tr *ngIf="!movFiltrados().length"><td colspan="5">Nada coincide con los filtros.</td></tr>
         </tbody>

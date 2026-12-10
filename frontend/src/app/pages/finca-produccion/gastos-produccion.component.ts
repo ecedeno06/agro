@@ -6,7 +6,7 @@ import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 
 interface Ciclo { id_ciclo: number; nombre: string | null; estado: 'abierto' | 'cerrado'; desde: string; hasta: string | null;
-  cosecha_esperada: number | null; costo: number; cosechado: number; costo_unidad: number | null; vendido: number; ingresos: number; usado: number; perdido: number; resultado: number; }
+  cosecha_esperada: number | null; costo: number; cosechado: number; costo_unidad: number | null; vendido: number; ingresos: number; usado: number; perdido: number; entregado: number; resultado: number; }
 interface GastoProd {
   id_gasto: number; id_ciclo: number; fecha: string; tipo: string; descripcion: string | null; cantidad: number | null; unidad: string | null;
   monto: number; proveedor: string | null; notas: string | null; trabajo_propio: boolean; anios: number; grupo: string | null; monto_total: number | null;

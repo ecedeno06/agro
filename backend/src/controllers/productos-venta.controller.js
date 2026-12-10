@@ -20,19 +20,19 @@ import { calcularCostos, cicloCerradoEn, datosDeCosto } from '../helpers/costo-p
 const auditar = (req, evento, descripcion) =>
   registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
 
-const entero = (v) => {
+export const entero = (v) => {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : null;
 };
-const textoCorto = (v, max) => {
+export const textoCorto = (v, max) => {
   if (v === undefined || v === null) return null;
   const s = String(v).trim();
   return s ? s.slice(0, max) : null;
 };
-const r2 = (n) => Math.round(Number(n) * 100) / 100;
-const hoyISO = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+export const r2 = (n) => Math.round(Number(n) * 100) / 100;
+export const hoyISO = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
-const fechaValida = (v) => FECHA_RE.test(v) && !Number.isNaN(Date.parse(v));
+export const fechaValida = (v) => FECHA_RE.test(v) && !Number.isNaN(Date.parse(v));
 
 /** Finca que la sesión puede operar (dueño, propietario legal o superadmin). */
 async function fincaPropia(req, idFinca) {
@@ -55,7 +55,7 @@ const SELECT_PRODUCTO = `
   LEFT JOIN public.unidades_medida u ON u.id = cp.unidad_medida_id`;
 
 /** Producto de una finca propia (o null). */
-async function productoPropio(req, idFP) {
+export async function productoPropio(req, idFP) {
   const r = await query(`${SELECT_PRODUCTO} WHERE fp.id = $1`, [idFP]);
   const p = r.rows[0];
   if (!p || !(await fincaPropia(req, p.finca_id))) return null;
@@ -71,13 +71,13 @@ const TURNOS = { manana: 'mañana', tarde: 'tarde' };
 const CANTIDAD_MAX = 99999999;
 
 /** ¿Es leche recién ordeñada? Se reconoce por el nombre del catálogo («Leche», «Leche cruda», «Leche de cabra»…). */
-const esLeche = (nombre) => {
+export const esLeche = (nombre) => {
   const n = String(nombre || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
   return /^leche\b/.test(n) && !/polvo|condensada|evaporada/.test(n);
 };
-const fallo = (status, message) => Object.assign(new Error(message), { status });
+export const fallo = (status, message) => Object.assign(new Error(message), { status });
 /** Cantidad opcional del formulario: 0 si viene vacía, NaN si no es válida. */
-const cantidadOpcional = (v) => {
+export const cantidadOpcional = (v) => {
   if (v === undefined || v === null || v === '') return 0;
   const n = r2(Number(v));
   return n >= 0 && n <= CANTIDAD_MAX ? n : NaN;
@@ -105,6 +105,23 @@ export const getProductosFinca = async (req, res, next) => {
   }
 };
 
+const normalizar = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Entrega a una planta o quesera que paga después: descuenta la existencia y queda por cobrar.
+ * Si ya le entregó a ese comprador, usa el nombre como lo escribió la primera vez (sin duplicarlo por mayúsculas o tildes).
+ */
+export async function registrarEntregaTx(tx, p, { fecha, comprador, cantidad, notas }, idUsuario) {
+  const r = await tx('UPDATE public.finca_productos SET stock = stock - $2, actualizado_en = now() WHERE id = $1 AND stock >= $2', [p.id_finca_producto, cantidad]);
+  if (!r.rowCount) throw fallo(409, `No alcanza la existencia de ${p.producto} para entregar ${cantidad} ${p.unidad || ''}. Anote primero el ordeño.`.replace(' .', '.'));
+  const previos = await tx('SELECT comprador FROM public.produccion_entregas WHERE id_finca_producto = $1 GROUP BY comprador ORDER BY MIN(id)', [p.id_finca_producto]);
+  const nombre = previos.rows.find(x => normalizar(x.comprador) === normalizar(comprador))?.comprador || comprador;
+  await tx(
+    'INSERT INTO public.produccion_entregas (id_finca_producto, fecha, comprador, cantidad, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6)',
+    [p.id_finca_producto, fecha, nombre, cantidad, notas, idUsuario]
+  );
+}
+
 /** GET /api/ventas-productos/produccion/:id — últimos 100 registros y 100 salidas, y en qué se fue lo del mes */
 export const getRegistrosProduccion = async (req, res, next) => {
   try {
@@ -116,7 +133,7 @@ export const getRegistrosProduccion = async (req, res, next) => {
       [p.id_finca_producto]
     );
     const inicioMes = `${hoyISO().slice(0, 7)}-01`;
-    const [salidas, mes, salidasMes, vendidoMes] = await Promise.all([
+    const [salidas, mes, salidasMes, vendidoMes, entregas, entregadoMes, ultimoPago] = await Promise.all([
       query(
         `SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, destino, cantidad::float AS cantidad, notas
          FROM public.produccion_salidas WHERE id_finca_producto = $1 ORDER BY fecha DESC, id DESC LIMIT 100`, [p.id_finca_producto]),
@@ -128,12 +145,30 @@ export const getRegistrosProduccion = async (req, res, next) => {
          WHERE id_finca_producto = $1 AND fecha >= $2 GROUP BY destino`, [p.id_finca_producto, inicioMes]),
       query(
         `SELECT COALESCE(SUM(vp.cantidad), 0)::float AS total FROM public.venta_productos vp JOIN public.ventas v ON v.id_venta = vp.id_venta
-         WHERE vp.id_finca_producto = $1 AND v.estado = 'activa' AND v.fecha >= $2`, [p.id_finca_producto, inicioMes])
+         WHERE vp.id_finca_producto = $1 AND v.estado = 'activa' AND v.fecha >= $2
+           AND v.liquidacion IS NULL`, [p.id_finca_producto, inicioMes]),
+      // Todas las que faltan por cobrar, y las últimas ya pagadas
+      query(
+        `(SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, comprador, cantidad::float AS cantidad, notas, id_venta
+          FROM public.produccion_entregas WHERE id_finca_producto = $1 AND id_venta IS NULL)
+         UNION ALL
+         (SELECT id, to_char(fecha, 'YYYY-MM-DD'), comprador, cantidad::float, notas, id_venta
+          FROM public.produccion_entregas WHERE id_finca_producto = $1 AND id_venta IS NOT NULL ORDER BY fecha DESC, id DESC LIMIT 100)
+         ORDER BY fecha DESC, id DESC`, [p.id_finca_producto]),
+      query(
+        `SELECT COALESCE(SUM(cantidad), 0)::float AS total FROM public.produccion_entregas
+         WHERE id_finca_producto = $1 AND fecha >= $2`, [p.id_finca_producto, inicioMes]),
+      // Precio exacto del último pago (el "último precio" del producto solo guarda 2 decimales)
+      query(
+        `SELECT (v.liquidacion->>'precio')::float AS precio FROM public.ventas v
+         JOIN public.venta_productos vp ON vp.id_venta = v.id_venta
+         WHERE vp.id_finca_producto = $1 AND v.estado = 'activa' AND v.liquidacion IS NOT NULL
+         ORDER BY v.id_venta DESC LIMIT 1`, [p.id_finca_producto])
     ]);
     return res.status(200).json({
-      producto: p, es_leche: esLeche(p.producto), registros: r.rows, salidas: salidas.rows, total_mes: mes.rows[0].total,
+      producto: p, es_leche: esLeche(p.producto), registros: r.rows, salidas: salidas.rows, entregas: entregas.rows, precio_entrega: ultimoPago.rows[0]?.precio ?? null, total_mes: mes.rows[0].total,
       mes: {
-        dias: mes.rows[0].dias, vendido: vendidoMes.rows[0].total,
+        dias: mes.rows[0].dias, vendido: vendidoMes.rows[0].total, entregado: entregadoMes.rows[0].total,
         ...Object.fromEntries(Object.keys(DESTINOS).map(d => [d, salidasMes.rows.find(x => x.destino === d)?.total || 0]))
       }
     });
@@ -169,8 +204,8 @@ export const registrarProduccion = async (req, res, next) => {
 };
 
 /**
- * POST /api/ventas-productos/ordeno/:id { fecha, manana, tarde, animales, casa, perdida, notas }
- * Ordeño del día: una cantidad por turno y, si quiere, lo que no se va a vender. Todo o nada.
+ * POST /api/ventas-productos/ordeno/:id { fecha, manana, tarde, animales, casa, perdida, entrega, comprador, notas }
+ * Ordeño del día: una cantidad por turno y, si quiere, lo que no se va a vender y lo entregado a la planta. Todo o nada.
  */
 export const registrarOrdeno = async (req, res, next) => {
   try {
@@ -182,11 +217,13 @@ export const registrarOrdeno = async (req, res, next) => {
     if (!fechaValida(fecha) || fecha > hoyISO()) return res.status(400).json({ message: 'La fecha no es válida o es futura.' });
     const turnos = Object.keys(TURNOS).map(t => ({ turno: t, cantidad: cantidadOpcional(b[t]) }));
     const salidas = ['animales', 'casa', 'perdida'].map(d => ({ destino: d, cantidad: cantidadOpcional(b[d]) }));
-    if ([...turnos, ...salidas].some(x => Number.isNaN(x.cantidad))) return res.status(400).json({ message: 'Alguna cantidad no es válida.' });
+    const entrega = { cantidad: cantidadOpcional(b.entrega), comprador: textoCorto(b.comprador, 160) };
+    if ([...turnos, ...salidas, entrega].some(x => Number.isNaN(x.cantidad))) return res.status(400).json({ message: 'Alguna cantidad no es válida.' });
     const ordenos = turnos.filter(t => t.cantidad > 0);
     const usos = salidas.filter(s => s.cantidad > 0);
     const total = r2(ordenos.reduce((s, t) => s + t.cantidad, 0));
     if (!ordenos.length) return res.status(400).json({ message: 'Indique cuánto ordeñó en la mañana o en la tarde.' });
+    if (entrega.cantidad > 0 && !entrega.comprador) return res.status(400).json({ message: 'Indique a quién le entregó la leche.' });
     if (await cicloCerradoEn(p.id_finca_producto, fecha)) return res.status(409).json({ message: MSG_CERRADO });
     const notas = textoCorto(b.notas, 500);
     await withTransaction(async (tx) => {
@@ -207,6 +244,7 @@ export const registrarOrdeno = async (req, res, next) => {
       }
       await tx('UPDATE public.finca_productos SET stock = stock + $2, actualizado_en = now() WHERE id = $1', [p.id_finca_producto, total]);
       for (const s of usos) await registrarSalidaTx(tx, p, { fecha, ...s, notas }, req.userId);
+      if (entrega.cantidad > 0) await registrarEntregaTx(tx, p, { fecha, ...entrega, notas }, req.userId);
     });
     auditar(req, 'PRODUCCION_REGISTRADA', `Ordeño de ${p.producto}: +${total} ${p.unidad || ''} (${fecha})`);
     return res.status(201).json({ message: `Ordeño anotado: ${total} ${p.unidad || ''}.` });

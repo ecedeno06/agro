@@ -245,6 +245,7 @@
                   <span>Total: <strong>B/. {{ dinero(v.total_bruto) }}</strong></span>
                   <span>Gastos de venta: <strong>B/. {{ dinero(v.total_gastos) }}</strong></span>
                   <span>Neto: <strong>B/. {{ dinero(v.total_neto) }}</strong></span>
+                  <span *ngIf="v.liquidacion as l">🚚 {{ l.entregas }} entrega(s) del {{ l.desde }} al {{ l.hasta }}: entregó <strong>{{ l.entregado | number:'1.0-2' }}</strong>, le pagaron <strong>{{ l.pagado | number:'1.0-2' }}</strong></span>
                   <span *ngIf="v.saldo > 0 && v.estado === 'activa'">Saldo: <strong class="mv-neg">B/. {{ dinero(v.saldo) }}</strong> (vence {{ v.fecha_vencimiento }})</span>
                 </div>
                 <table class="mv-items">

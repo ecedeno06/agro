@@ -275,7 +275,7 @@ const SELECT_VENTA = `
          v.total_reses, v.total_kg::float AS total_kg, v.total_bruto::float AS total_bruto, v.gastos,
          v.total_gastos::float AS total_gastos, v.total_neto::float AS total_neto, v.forma_pago,
          to_char(v.fecha_vencimiento, 'YYYY-MM-DD') AS fecha_vencimiento, v.saldo::float AS saldo,
-         v.guia_movilizacion, v.notas, v.estado, v.motivo_anulacion, v.creado_en, v.tipo, v.id_finca,
+         v.guia_movilizacion, v.notas, v.estado, v.motivo_anulacion, v.creado_en, v.tipo, v.id_finca, v.liquidacion,
          fv.nombre_finca AS nombre_finca_venta,
          TRIM(CONCAT(uv.nombre, ' ', COALESCE(uv.apellidos, ''))) AS nombre_vendedor
   FROM public.ventas v
@@ -371,6 +371,7 @@ export const anularVenta = async (req, res, next) => {
     }
 
     const motivo = textoCorto(req.body?.motivo, 300);
+    let entregas = 0;
     await withTransaction(async (tx) => {
       for (const d of detalle.rows) {
         await tx(
@@ -386,8 +387,10 @@ export const anularVenta = async (req, res, next) => {
           );
         }
       }
+      // Pago de entregas a una planta: la leche ya se entregó, así que vuelve a quedar por cobrar (no a la existencia)
+      entregas = (await tx('UPDATE public.produccion_entregas SET id_venta = NULL WHERE id_venta = $1', [id])).rowCount;
       // Venta de productos: la cantidad vuelve a la existencia
-      await tx(
+      if (!entregas) await tx(
         `UPDATE public.finca_productos fp SET stock = fp.stock + vp.cantidad, actualizado_en = now()
          FROM public.venta_productos vp WHERE vp.id_venta = $1 AND vp.id_finca_producto = fp.id`,
         [id]
@@ -401,7 +404,9 @@ export const anularVenta = async (req, res, next) => {
     auditar(req, 'VENTA_ANULADA', `Venta #${id} anulada${motivo ? ': ' + motivo : ''}`);
     return res.status(200).json({ message: detalle.rowCount
       ? `Venta #${id} anulada: ${detalle.rowCount} res(es) volvieron a su dueño como activas.`
-      : `Venta #${id} anulada: los productos volvieron a la existencia.` });
+      : entregas
+        ? `Venta #${id} anulada: ${entregas} entrega(s) volvieron a quedar por cobrar.`
+        : `Venta #${id} anulada: los productos volvieron a la existencia.` });
   } catch (error) {
     next(error);
   }

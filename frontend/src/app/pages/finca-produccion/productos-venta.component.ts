@@ -5,6 +5,7 @@ import { environment } from '../../../environments/environment';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { DatosVenta, adjuntarComprobanteVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { EntregasLecheComponent, Entrega } from './entregas-leche.component';
 
 export interface ProductoFinca { id_finca_producto: number; producto: string; categoria: string | null; icono: string | null; unidad: string | null; precio: number; stock: number; activo: boolean; }
 interface Linea { id_finca_producto: number | null; cantidad: number | null; precio: number | null; }
@@ -13,12 +14,12 @@ interface Registro { id: number; fecha: string; cantidad: number; notas: string 
 interface Salida { id: number; fecha: string; destino: Destino; cantidad: number; notas: string | null; }
 type Destino = 'animales' | 'casa' | 'perdida' | 'otro';
 /** Lo que entra (producción u ordeño) y lo que sale sin venderse, en una sola lista. */
-interface Movimiento { id: number; salida: boolean; clase: string; texto: string; fecha: string; cantidad: number; notas: string | null; }
-interface MesProducto extends Record<Destino, number> { dias: number; vendido: number; }
+interface Movimiento { id: number; tipo: 'registro' | 'salida' | 'entrega'; salida: boolean; fijo?: boolean; clase: string; texto: string; fecha: string; cantidad: number; notas: string | null; }
+interface MesProducto extends Record<Destino, number> { dias: number; vendido: number; entregado: number; }
 interface FilaCalc { id_finca_producto: number; producto: string; unidad: string | null; existencia: number; cantidad: number; precio_unitario: number; total: number; gasto: number; neto: number; sin_existencia: boolean;
   /** Solo llegan para el dueño de la finca. costo null = lo vendido no tiene gastos registrados. */
   costo?: number | null; ganancia?: number | null; con_costo?: number; provisional?: boolean; }
-interface VentaLista { id_venta: number; fecha: string; comprador_nombre: string; total_neto: number; forma_pago: string; saldo: number; fecha_vencimiento: string | null; estado: string; soy_comprador: boolean; }
+interface VentaLista { id_venta: number; fecha: string; comprador_nombre: string; total_neto: number; forma_pago: string; saldo: number; fecha_vencimiento: string | null; estado: string; soy_comprador: boolean; liquidacion?: object | null; }
 
 /**
  * Producción y venta de productos de una finca (huevos, leche, cosechas...).
@@ -29,7 +30,7 @@ interface VentaLista { id_venta: number; fecha: string; comprador_nombre: string
 @Component({
   selector: 'app-productos-venta',
   standalone: true,
-  imports: [CommonModule, FormsModule, MontoDirective],
+  imports: [CommonModule, FormsModule, MontoDirective, EntregasLecheComponent],
   templateUrl: './productos-venta.component.html',
   styleUrls: ['./productos-venta.component.scss']
 })
@@ -60,7 +61,12 @@ export class ProductosVentaComponent implements OnChanges {
   guardandoReg = signal(false);
   /** La leche se anota por ordeño: mañana y tarde. */
   esLeche = signal(false);
-  modoReg = signal<'entra' | 'sale'>('entra');
+  modoReg = signal<'entra' | 'entrega' | 'sale'>('entra');
+  entregas = signal<Entrega[]>([]);
+  precioEntrega = signal<number | null>(null);
+  ordEntrega = signal<number | null>(null);
+  ordComprador = signal('');
+  compradoresLeche = computed(() => [...new Set(this.entregas().map(e => e.comprador))]);
   salidas = signal<Salida[]>([]);
   mes = signal<MesProducto | null>(null);
   ordManana = signal<number | null>(null);
@@ -83,7 +89,9 @@ export class ProductosVentaComponent implements OnChanges {
     const n = (v: number | null) => Math.max(0, Number(v) || 0);
     const total = this.r2(n(this.ordManana()) + n(this.ordTarde()));
     const usos = this.r2(n(this.ordAnimales()) + n(this.ordCasa()) + n(this.ordPerdida()));
-    return { total, usos, queda: this.r2(total - usos) };
+    const queda = this.r2(total - usos - n(this.ordEntrega()));
+    // Puede entregar también la leche que tenía guardada
+    return { total, usa: queda !== total, queda, falta: queda < 0 && this.r2(queda + (this.prodActual()?.stock || 0)) < 0 };
   });
 
   usosMes = computed(() => {
@@ -92,9 +100,11 @@ export class ProductosVentaComponent implements OnChanges {
   });
 
   movimientos = computed<Movimiento[]>(() => [
-    ...this.registros().map(r => ({ id: r.id, salida: false, fecha: r.fecha, cantidad: r.cantidad, notas: r.notas, clase: r.turno || 'produccion',
+    ...this.registros().map(r => ({ id: r.id, tipo: 'registro' as const, salida: false, fecha: r.fecha, cantidad: r.cantidad, notas: r.notas, clase: r.turno || 'produccion',
       texto: r.turno === 'manana' ? '🌅 Ordeño de la mañana' : r.turno === 'tarde' ? '🌇 Ordeño de la tarde' : '📥 Producción' })),
-    ...this.salidas().map(s => { const d = this.destinos.find(x => x.id === s.destino); return { id: s.id, salida: true, fecha: s.fecha, cantidad: s.cantidad, notas: s.notas, clase: s.destino as string, texto: `${d?.icono} ${d?.nombre}` }; })
+    ...this.salidas().map(s => { const d = this.destinos.find(x => x.id === s.destino); return { id: s.id, tipo: 'salida' as const, salida: true, fecha: s.fecha, cantidad: s.cantidad, notas: s.notas, clase: s.destino as string, texto: `${d?.icono} ${d?.nombre}` }; }),
+    ...this.entregas().map(e => ({ id: e.id, tipo: 'entrega' as const, salida: true, fijo: !!e.id_venta, fecha: e.fecha, cantidad: e.cantidad, clase: e.id_venta ? 'cobrada' : 'entrega',
+      texto: e.id_venta ? '✅ Entrega cobrada' : '🚚 Entrega por cobrar', notas: [e.comprador, e.id_venta ? numeroVenta(e.id_venta) : '', e.notas].filter(Boolean).join(' · ') }))
   ].sort((a, b) => b.fecha.localeCompare(a.fecha) || Number(a.salida) - Number(b.salida) || b.id - a.id));
 
   clasesMov = computed(() => [...new Map(this.movimientos().map(m => [m.clase, m.texto])).entries()].map(([id, texto]) => ({ id, texto })));
@@ -104,7 +114,7 @@ export class ProductosVentaComponent implements OnChanges {
     return this.movimientos().filter(m => (!f || this.fechaCorta(m.fecha).includes(f)) && (!c || m.clase === c) && (!n || (m.notas || '').toLowerCase().includes(n)));
   });
   limpiarFiltrosMov(): void { this.fMovFecha.set(''); this.fMovClase.set(''); this.fMovNotas.set(''); }
-  readonly porMov = (_: number, m: Movimiento) => (m.salida ? 's' : 'r') + m.id;
+  readonly porMov = (_: number, m: Movimiento) => m.tipo + m.id;
   fechaCorta(f: string): string { return f.split('-').reverse().join('/'); }
 
   // Venta
@@ -212,6 +222,8 @@ export class ProductosVentaComponent implements OnChanges {
     this.esLeche.set(false);
     this.registros.set([]);
     this.salidas.set([]);
+    this.entregas.set([]);
+    this.ordComprador.set('');
     this.mes.set(null);
     this.totalMes.set(0);
     this.salDestino.set('');
@@ -231,6 +243,9 @@ export class ProductosVentaComponent implements OnChanges {
       if (!res.ok) throw new Error(data?.message || 'No se pudo cargar la producción.');
       this.registros.set(data.registros || []);
       this.salidas.set(data.salidas || []);
+      this.entregas.set(data.entregas || []);
+      this.precioEntrega.set(data.precio_entrega ?? null);
+      if (!this.ordComprador() && data.entregas?.length) this.ordComprador.set(data.entregas[0].comprador);
       this.mes.set(data.mes || null);
       this.esLeche.set(!!data.es_leche);
       this.totalMes.set(Number(data.total_mes || 0));
@@ -241,10 +256,10 @@ export class ProductosVentaComponent implements OnChanges {
   }
 
   private limpiarOrdeno(): void {
-    for (const s of [this.ordManana, this.ordTarde, this.ordAnimales, this.ordCasa, this.ordPerdida]) s.set(null);
+    for (const s of [this.ordManana, this.ordTarde, this.ordAnimales, this.ordCasa, this.ordPerdida, this.ordEntrega]) s.set(null);
   }
 
-  cambiarModo(m: 'entra' | 'sale'): void {
+  cambiarModo(m: 'entra' | 'entrega' | 'sale'): void {
     this.modoReg.set(m);
     this.error.set('');
   }
@@ -256,9 +271,10 @@ export class ProductosVentaComponent implements OnChanges {
 
   registrarOrdeno(): Promise<void> {
     if (!(this.ordeno().total > 0)) { this.error.set('Indique cuánto ordeñó en la mañana o en la tarde.'); return Promise.resolve(); }
+    if (Number(this.ordEntrega()) > 0 && !this.ordComprador().trim()) { this.error.set('Indique a quién le entregó la leche.'); return Promise.resolve(); }
     return this.anotar('ordeno', {
       fecha: this.regFecha(), manana: this.ordManana(), tarde: this.ordTarde(), animales: this.ordAnimales(), casa: this.ordCasa(),
-      perdida: this.ordPerdida(), notas: this.regNotas()
+      perdida: this.ordPerdida(), entrega: this.ordEntrega(), comprador: this.ordComprador(), notas: this.regNotas()
     });
   }
 
@@ -266,6 +282,17 @@ export class ProductosVentaComponent implements OnChanges {
     if (!this.salDestino()) { this.error.set('Indique en qué se fue el producto.'); return Promise.resolve(); }
     if (!(Number(this.regCantidad()) > 0)) { this.error.set('Indique la cantidad.'); return Promise.resolve(); }
     return this.anotar('salidas', { fecha: this.regFecha(), destino: this.salDestino(), cantidad: this.regCantidad(), notas: this.regNotas() });
+  }
+
+  /** Cambió una entrega: se actualizan la lista y la existencia. */
+  async recargarProducto(): Promise<void> {
+    await Promise.all([this.cargarRegistros(), this.cargarProductos()]);
+    this.cambio.emit();
+  }
+
+  async pagoRegistrado(p: { id: number; mensaje: string }): Promise<void> {
+    await Promise.all([this.recargarProducto(), this.cargarVentas()]);
+    if (await confirmar(`${p.mensaje}\n¿Ver el comprobante?`, { titulo: 'Pago registrado', aceptar: 'Ver comprobante' })) await this.descargarComprobante(p.id);
   }
 
   private async anotar(ruta: 'produccion' | 'ordeno' | 'salidas', cuerpo: object): Promise<void> {
@@ -295,7 +322,7 @@ export class ProductosVentaComponent implements OnChanges {
   async quitarMovimiento(m: Movimiento): Promise<void> {
     if (!(await confirmar(`¿Quitar «${m.texto}» del ${this.fechaCorta(m.fecha)} (${m.cantidad})? ${m.salida ? 'La cantidad vuelve a la existencia.' : 'Se resta de la existencia.'}`, { titulo: 'Quitar registro', aceptar: 'Quitar' }))) return;
     try {
-      const res = await fetch(`${environment.apiUrl}/ventas-productos/${m.salida ? 'salidas' : 'produccion/registro'}/${m.id}`, { method: 'DELETE', headers: this.headers() });
+      const res = await fetch(`${environment.apiUrl}/ventas-productos/${{ salida: 'salidas', entrega: 'entregas', registro: 'produccion/registro' }[m.tipo]}/${m.id}`, { method: 'DELETE', headers: this.headers() });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo quitar.');
       avisar(data.message, 'exito');
@@ -443,13 +470,13 @@ export class ProductosVentaComponent implements OnChanges {
   }
 
   async anularVenta(v: VentaLista): Promise<void> {
-    if (!(await confirmar(`¿Anular la venta ${numeroVenta(v.id_venta)} a ${v.comprador_nombre}? Los productos vuelven a la existencia.`, { titulo: 'Anular venta', aceptar: 'Anular venta', peligro: true }))) return;
+    if (!(await confirmar(`¿Anular la venta ${numeroVenta(v.id_venta)} a ${v.comprador_nombre}? ${v.liquidacion ? 'Las entregas vuelven a quedar por cobrar.' : 'Los productos vuelven a la existencia.'}`, { titulo: 'Anular venta', aceptar: 'Anular venta', peligro: true }))) return;
     try {
       const res = await fetch(`${environment.apiUrl}/ventas/${v.id_venta}/anular`, { method: 'POST', headers: this.headers(), body: JSON.stringify({}) });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo anular.');
       avisar(data.message, 'exito');
-      await Promise.all([this.cargarProductos(), this.cargarVentas()]);
+      await Promise.all([this.cargarProductos(), this.cargarVentas(), this.panel() === 'produccion' ? this.cargarRegistros() : null]);
       this.cambio.emit();
     } catch (e: any) {
       avisar(e.message || 'Error de conexión.', 'error');

@@ -111,6 +111,8 @@
         <small class="gp-det" *ngIf="c.costo_unidad == null && c.costo > 0">Aún sin cosecha</small></div>
       <div><span>Vendido</span><strong>{{ c.vendido | number:'1.0-2' }} {{ p.unidad || '' }}</strong>
         <small class="gp-det">recibió B/. {{ c.ingresos | number:'1.2-2' }}</small></div>
+      <div *ngIf="c.entregado > 0"><span>Por cobrar</span><strong>{{ c.entregado | number:'1.0-2' }} {{ p.unidad || '' }}</strong>
+        <small class="gp-det">entregado, aún sin pago</small></div>
       <div *ngIf="c.usado + c.perdido > 0"><span>Sin vender</span><strong>{{ c.usado + c.perdido | number:'1.0-2' }} {{ p.unidad || '' }}</strong>
         <small class="gp-det">{{ c.usado > 0 ? 'usado ' + (c.usado | number:'1.0-2') : '' }}{{ c.usado > 0 && c.perdido > 0 ? ' · ' : '' }}{{ c.perdido > 0 ? 'pérdida ' + (c.perdido | number:'1.0-2') : '' }}{{ c.costo_unidad != null ? ' · costó B/. ' + ((c.usado + c.perdido) * c.costo_unidad | number:'1.2-2') : '' }}</small></div>
       <div class="gp-resultado" [class.gp-mal]="c.costo > 0 && c.resultado < 0" [class.gp-bien]="c.costo > 0 && c.resultado >= 0">
@@ -118,7 +120,7 @@
         <strong>{{ c.costo > 0 ? (c.resultado < 0 ? '− ' : '') + 'B/. ' + ((c.resultado < 0 ? -c.resultado : c.resultado) | number:'1.2-2') : '—' }}</strong>
         <small class="gp-det">{{ c.costo > 0 ? (c.resultado >= 0 ? 'ganancia: recibido − costo' : c.estado === 'cerrado' ? 'pérdida: recibido − costo' : 'por recuperar: recibido − costo') : 'sin gastos registrados' }}</small></div>
     </div>
-    <p class="pv-nota gp-aire" *ngIf="c.costo > 0 && c.cosechado > c.vendido + c.usado + c.perdido + 0.005">Quedan {{ c.cosechado - c.vendido - c.usado - c.perdido | number:'1.0-2' }} {{ p.unidad || '' }} de este ciclo por vender.</p>
+    <p class="pv-nota gp-aire" *ngIf="c.costo > 0 && c.cosechado > c.vendido + c.usado + c.perdido + c.entregado + 0.005">Quedan {{ c.cosechado - c.vendido - c.usado - c.perdido - c.entregado | number:'1.0-2' }} {{ p.unidad || '' }} de este ciclo por vender.</p>
     <p class="pv-nota gp-aire" *ngIf="c.estado === 'abierto' && antes() > 0">Hay {{ antes() | number:'1.0-2' }} {{ p.unidad || '' }} producidos antes del primer ciclo, sin costo. Si son de esta siembra, corrija la fecha «Desde» en «✏️ Datos del ciclo».</p>
   </ng-container>
 

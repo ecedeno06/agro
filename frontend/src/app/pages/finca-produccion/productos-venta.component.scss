@@ -47,6 +47,7 @@
 .pv-subtotal { font-size: 0.85rem; font-weight: 700; color: var(--text-main); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pv-total { margin-top: 0.6rem; padding: 0.6rem 0.8rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: var(--surface-raised);
   div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem; font-size: 0.82rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  strong { white-space: nowrap; }
   .pv-total-final { font-size: 0.95rem; font-weight: 700; color: var(--text-main); strong { font-size: 1.35rem; color: var(--brand-600); } }
   .pv-ganancia { font-weight: 700; color: #10b981; strong { font-size: 1.05rem; } }
   .pv-ganancia.pv-perdida { color: #f43f5e; }

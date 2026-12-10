@@ -34,7 +34,7 @@ export const getReporteVentas = async (req, res, next) => {
       `SELECT v.id_venta, v.tipo, to_char(v.fecha, 'YYYY-MM-DD') AS fecha, v.estado, v.comprador_tipo, v.comprador_nombre,
               v.modalidad, v.precio_kg::float AS precio_kg, v.total_reses, v.total_kg::float AS total_kg,
               v.total_bruto::float AS total_bruto, v.total_gastos::float AS total_gastos, v.total_neto::float AS total_neto,
-              v.forma_pago, to_char(v.fecha_vencimiento, 'YYYY-MM-DD') AS fecha_vencimiento, v.saldo::float AS saldo,
+              v.forma_pago, to_char(v.fecha_vencimiento, 'YYYY-MM-DD') AS fecha_vencimiento, v.saldo::float AS saldo, v.liquidacion,
               f.id_finca, f.nombre_finca, COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS region,
               f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng, f.ubicacion_mapa AS poligono_finca,
               TRIM(CONCAT(uv.nombre, ' ', COALESCE(uv.apellidos, ''))) AS nombre_vendedor

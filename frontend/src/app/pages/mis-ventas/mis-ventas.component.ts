@@ -21,6 +21,8 @@ interface Venta {
   forma_pago: 'contado' | 'credito'; fecha_vencimiento: string | null; saldo: number;
   id_finca: number | null; nombre_finca: string | null; region: string; nombre_vendedor: string; items: Item[];
   lat: number | null; lng: number | null; poligono_finca: any;
+  /** Pago de entregas a una planta: período y lo entregado frente a lo pagado. */
+  liquidacion?: { desde: string; hasta: string; entregas: number; entregado: number; pagado: number } | null;
 }
 interface ProdFinca { producto: string; unidad: string | null; cantidad: number; neto: number; kg: number; }
 interface PuntoFinca { id_finca: number; finca: string; region: string; lat: number; lng: number; valor: number; ventas: number; neto: number; kg: number; productos: ProdFinca[]; }

@@ -77,6 +77,8 @@ export class MontoDirective implements ControlValueAccessor {
   /** El cursor siempre al final: los dígitos entran por la derecha. */
   private alFinal(): void {
     const n = this.el.value.length;
-    if (document.activeElement === this.el) setTimeout(() => this.el.setSelectionRange(n, n));
+    if (document.activeElement !== this.el) return;
+    this.el.setSelectionRange(n, n);
+    setTimeout(() => { const f = this.el.value.length; this.el.setSelectionRange(f, f); });
   }
 }
