@@ -12,6 +12,8 @@ import { repartirExacto } from './reparto.helper.js';
  *    indicó cuánto espera cosechar, se divide entre lo esperado mientras no lo supere.
  *  - Se vende primero lo más antiguo (como sale de la existencia), así cada venta toma el
  *    costo de la cosecha de la que salió, aunque ya haya empezado otro ciclo.
+ *  - Lo que sale sin venderse (animales, casa, pérdidas) también sale de lo más antiguo. Su
+ *    costo no se le carga a las ventas: baja el resultado del ciclo.
  *  - Lo vendido de existencia sin ciclo o de un ciclo sin gastos queda "sin costo": no se
  *    informa como ganancia total.
  * Todo se calcula al consultar; no se guarda.
@@ -36,12 +38,13 @@ export function cicloDeFecha(ciclos, fecha) {
  *  gastos    [{ id_ciclo, monto, anios }]
  *  registros [{ id, fecha, cantidad, id_ciclo? }]  lo producido
  *  ventas    [{ clave, fecha, cantidad, neto, nueva? }]  "nueva": aún sin registrar (vista previa); va al final
+ *  salidas   [{ clave, fecha, cantidad, destino }]  lo que salió sin venderse
  *  existencia número actual en existencia
  */
-export function calcularCostos({ ciclos, gastos, registros, ventas, existencia }) {
+export function calcularCostos({ ciclos, gastos, registros, ventas, salidas = [], existencia }) {
   const orden = [...ciclos]
     .sort((a, b) => (a.desde < b.desde ? -1 : a.desde > b.desde ? 1 : Number(a.id_ciclo) - Number(b.id_ciclo)))
-    .map(c => ({ ...c, costo: 0, cosechado: 0, vendido: 0, ingresos: 0 }));
+    .map(c => ({ ...c, costo: 0, cosechado: 0, vendido: 0, ingresos: 0, usado: 0, perdido: 0 }));
   const posicion = new Map(orden.map((c, i) => [String(c.id_ciclo), i]));
 
   for (const g of gastos) {
@@ -63,7 +66,8 @@ export function calcularCostos({ ciclos, gastos, registros, ventas, existencia }
   // Existencia que no viene de un registro de producción (anterior a llevarlos): es lo más antiguo
   const vendidoTotal = ventas.filter(v => !v.nueva).reduce((s, v) => s + Number(v.cantidad), 0);
   const producido = regs.reduce((s, r) => s + Number(r.cantidad), 0);
-  const sinRegistro = Number(existencia || 0) + vendidoTotal - producido;
+  const salidasTotal = salidas.reduce((s, x) => s + Number(x.cantidad), 0);
+  const sinRegistro = Number(existencia || 0) + vendidoTotal + salidasTotal - producido;
   if (sinRegistro > CERO) lotes.unshift({ ciclo: null, queda: sinRegistro });
 
   for (const c of orden) {
@@ -73,8 +77,10 @@ export function calcularCostos({ ciclos, gastos, registros, ventas, existencia }
   }
 
   const resultadoVentas = new Map();
-  const enOrden = [...ventas].sort((a, b) =>
-    (a.nueva ? 1 : 0) - (b.nueva ? 1 : 0) || (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : Number(a.clave) - Number(b.clave)));
+  // El mismo día, lo que no se vendió sale antes que las ventas
+  const enOrden = [...ventas, ...salidas.map(x => ({ ...x, salida: true }))].sort((a, b) =>
+    (a.nueva ? 1 : 0) - (b.nueva ? 1 : 0) || (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 :
+      (a.salida ? 0 : 1) - (b.salida ? 0 : 1) || Number(a.clave) - Number(b.clave)));
   let pos = 0;
   for (const v of enOrden) {
     const cantidad = Number(v.cantidad);
@@ -85,7 +91,8 @@ export function calcularCostos({ ciclos, gastos, registros, ventas, existencia }
       l.queda -= toma;
       falta -= toma;
       if (l.ciclo && toma > 0) {
-        if (!v.nueva) { l.ciclo.vendido += toma; l.ciclo.ingresos += Number(v.neto) * toma / cantidad; }
+        if (v.salida) l.ciclo[v.destino === 'perdida' ? 'perdido' : 'usado'] += toma;
+        else if (!v.nueva) { l.ciclo.vendido += toma; l.ciclo.ingresos += Number(v.neto) * toma / cantidad; }
         if (l.ciclo.costo_unidad != null) {
           costo += toma * l.ciclo.costo_unidad;
           conCosto += toma;
@@ -94,6 +101,7 @@ export function calcularCostos({ ciclos, gastos, registros, ventas, existencia }
       }
       if (l.queda <= CERO) pos++;
     }
+    if (v.salida) continue;
     const hay = conCosto > CERO;
     resultadoVentas.set(v.clave, {
       costo: hay ? r2(costo) : null,
@@ -113,6 +121,8 @@ export function calcularCostos({ ciclos, gastos, registros, ventas, existencia }
       costo_unidad: c.costo_unidad != null ? r4(c.costo_unidad) : null,
       vendido: r2(c.vendido),
       ingresos: r2(c.ingresos),
+      usado: r2(c.usado),
+      perdido: r2(c.perdido),
       resultado: r2(c.ingresos - c.costo)
     }]))
   };
@@ -122,7 +132,7 @@ export function calcularCostos({ ciclos, gastos, registros, ventas, existencia }
 export async function datosDeCosto(ids) {
   const datos = new Map();
   if (!ids.length) return datos;
-  const [productos, ciclos, gastos, registros, ventas] = await Promise.all([
+  const [productos, ciclos, gastos, registros, ventas, salidas] = await Promise.all([
     query('SELECT id, stock::float AS stock FROM public.finca_productos WHERE id = ANY($1::int[])', [ids]),
     query(
       `SELECT id_finca_producto, id_ciclo, estado, to_char(desde, 'YYYY-MM-DD') AS desde, to_char(hasta, 'YYYY-MM-DD') AS hasta,
@@ -138,10 +148,13 @@ export async function datosDeCosto(ids) {
     query(
       `SELECT vp.id_finca_producto, v.id_venta AS clave, to_char(v.fecha, 'YYYY-MM-DD') AS fecha, vp.cantidad::float AS cantidad, vp.neto::float AS neto
        FROM public.venta_productos vp JOIN public.ventas v ON v.id_venta = vp.id_venta
-       WHERE vp.id_finca_producto = ANY($1::int[]) AND v.estado = 'activa'`, [ids])
+       WHERE vp.id_finca_producto = ANY($1::int[]) AND v.estado = 'activa'`, [ids]),
+    query(
+      `SELECT id_finca_producto, id AS clave, to_char(fecha, 'YYYY-MM-DD') AS fecha, cantidad::float AS cantidad, destino
+       FROM public.produccion_salidas WHERE id_finca_producto = ANY($1::int[])`, [ids])
   ]);
-  for (const p of productos.rows) datos.set(Number(p.id), { existencia: p.stock, ciclos: [], gastos: [], registros: [], ventas: [] });
-  for (const [campo, r] of [['ciclos', ciclos], ['gastos', gastos], ['registros', registros], ['ventas', ventas]]) {
+  for (const p of productos.rows) datos.set(Number(p.id), { existencia: p.stock, ciclos: [], gastos: [], registros: [], ventas: [], salidas: [] });
+  for (const [campo, r] of [['ciclos', ciclos], ['gastos', gastos], ['registros', registros], ['ventas', ventas], ['salidas', salidas]]) {
     for (const fila of r.rows) datos.get(Number(fila.id_finca_producto))?.[campo].push(campo === 'ventas' ? { ...fila, clave: Number(fila.clave) } : fila);
   }
   return datos;

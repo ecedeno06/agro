@@ -840,6 +840,30 @@ export const ensureVentaProductos = async () => {
 };
 
 /**
+ * Ordeño por turno y salidas sin venta de lo producido (terneros o animales, casa,
+ * pérdida). Las salidas descuentan la existencia igual que una venta.
+ */
+export const ensureProduccionSalidas = async () => {
+  try {
+    await query("ALTER TABLE public.produccion_registros ADD COLUMN IF NOT EXISTS turno varchar(6) CHECK (turno IN ('manana', 'tarde'))");
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.produccion_salidas (
+        id bigserial PRIMARY KEY,
+        id_finca_producto integer NOT NULL REFERENCES public.finca_productos(id) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        destino varchar(10) NOT NULL CHECK (destino IN ('animales', 'casa', 'perdida', 'otro')),
+        cantidad numeric(12,2) NOT NULL CHECK (cantidad > 0),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS produccion_salidas_fp_idx ON public.produccion_salidas (id_finca_producto, fecha DESC)');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar las salidas de producción:', error.message);
+  }
+};
+
+/**
  * Gastos de producción por ciclo (siembra o período) de cada producto de la finca.
  *  - produccion_ciclos: un solo ciclo abierto por producto.
  *  - produccion_gastos: los gastos del ciclo; "grupo" une las partes de un gasto

@@ -11,6 +11,8 @@ import { calcularCostos, cicloCerradoEn, datosDeCosto } from '../helpers/costo-p
 /**
  * Producción y venta de productos de una finca (huevos, leche, cosechas…).
  *  - Registrar producción suma a la existencia (finca_productos.stock).
+ *  - La leche se anota por ordeño (mañana y tarde).
+ *  - Lo que no se vende (animales, casa, pérdida) descuenta la existencia como salida.
  *  - Vender descuenta de la existencia (avisa si no alcanza); anular la devuelve.
  * Solo el dueño de la finca (o su propietario legal, o el superadmin).
  */
@@ -64,6 +66,33 @@ async function productoPropio(req, idFP) {
 // Producción
 // ---------------------------------------------------------------------------
 
+const DESTINOS = { animales: 'para los animales', casa: 'para la casa', perdida: 'por pérdida', otro: 'por otro uso' };
+const TURNOS = { manana: 'mañana', tarde: 'tarde' };
+const CANTIDAD_MAX = 99999999;
+
+/** ¿Es leche recién ordeñada? Se reconoce por el nombre del catálogo («Leche», «Leche cruda», «Leche de cabra»…). */
+const esLeche = (nombre) => {
+  const n = String(nombre || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+  return /^leche\b/.test(n) && !/polvo|condensada|evaporada/.test(n);
+};
+const fallo = (status, message) => Object.assign(new Error(message), { status });
+/** Cantidad opcional del formulario: 0 si viene vacía, NaN si no es válida. */
+const cantidadOpcional = (v) => {
+  if (v === undefined || v === null || v === '') return 0;
+  const n = r2(Number(v));
+  return n >= 0 && n <= CANTIDAD_MAX ? n : NaN;
+};
+
+/** Quita de la existencia lo que salió sin venderse (dentro de una transacción). */
+async function registrarSalidaTx(tx, p, { fecha, destino, cantidad, notas }, idUsuario) {
+  const r = await tx('UPDATE public.finca_productos SET stock = stock - $2, actualizado_en = now() WHERE id = $1 AND stock >= $2', [p.id_finca_producto, cantidad]);
+  if (!r.rowCount) throw fallo(409, `No alcanza la existencia de ${p.producto} para descontar ${cantidad} ${p.unidad || ''} ${DESTINOS[destino]}.`.replace(/\s+/g, ' '));
+  await tx(
+    'INSERT INTO public.produccion_salidas (id_finca_producto, fecha, destino, cantidad, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6)',
+    [p.id_finca_producto, fecha, destino, cantidad, notas, idUsuario]
+  );
+}
+
 /** GET /api/ventas-productos/productos?finca_id= — productos con existencia y precio */
 export const getProductosFinca = async (req, res, next) => {
   try {
@@ -76,22 +105,38 @@ export const getProductosFinca = async (req, res, next) => {
   }
 };
 
-/** GET /api/ventas-productos/produccion/:id — últimos 100 registros de producción */
+/** GET /api/ventas-productos/produccion/:id — últimos 100 registros y 100 salidas, y en qué se fue lo del mes */
 export const getRegistrosProduccion = async (req, res, next) => {
   try {
     const p = await productoPropio(req, entero(req.params.id));
     if (!p) return res.status(404).json({ message: 'Producto no encontrado.' });
     const r = await query(
-      `SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, cantidad::float AS cantidad, notas
+      `SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, cantidad::float AS cantidad, notas, turno
        FROM public.produccion_registros WHERE id_finca_producto = $1 ORDER BY fecha DESC, id DESC LIMIT 100`,
       [p.id_finca_producto]
     );
-    const mes = await query(
-      `SELECT COALESCE(SUM(cantidad), 0)::float AS total FROM public.produccion_registros
-       WHERE id_finca_producto = $1 AND date_trunc('month', fecha) = date_trunc('month', CURRENT_DATE)`,
-      [p.id_finca_producto]
-    );
-    return res.status(200).json({ producto: p, registros: r.rows, total_mes: mes.rows[0].total });
+    const inicioMes = `${hoyISO().slice(0, 7)}-01`;
+    const [salidas, mes, salidasMes, vendidoMes] = await Promise.all([
+      query(
+        `SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, destino, cantidad::float AS cantidad, notas
+         FROM public.produccion_salidas WHERE id_finca_producto = $1 ORDER BY fecha DESC, id DESC LIMIT 100`, [p.id_finca_producto]),
+      query(
+        `SELECT COALESCE(SUM(cantidad), 0)::float AS total, COUNT(DISTINCT fecha)::int AS dias FROM public.produccion_registros
+         WHERE id_finca_producto = $1 AND fecha >= $2`, [p.id_finca_producto, inicioMes]),
+      query(
+        `SELECT destino, SUM(cantidad)::float AS total FROM public.produccion_salidas
+         WHERE id_finca_producto = $1 AND fecha >= $2 GROUP BY destino`, [p.id_finca_producto, inicioMes]),
+      query(
+        `SELECT COALESCE(SUM(vp.cantidad), 0)::float AS total FROM public.venta_productos vp JOIN public.ventas v ON v.id_venta = vp.id_venta
+         WHERE vp.id_finca_producto = $1 AND v.estado = 'activa' AND v.fecha >= $2`, [p.id_finca_producto, inicioMes])
+    ]);
+    return res.status(200).json({
+      producto: p, es_leche: esLeche(p.producto), registros: r.rows, salidas: salidas.rows, total_mes: mes.rows[0].total,
+      mes: {
+        dias: mes.rows[0].dias, vendido: vendidoMes.rows[0].total,
+        ...Object.fromEntries(Object.keys(DESTINOS).map(d => [d, salidasMes.rows.find(x => x.destino === d)?.total || 0]))
+      }
+    });
   } catch (error) {
     next(error);
   }
@@ -123,6 +168,93 @@ export const registrarProduccion = async (req, res, next) => {
   }
 };
 
+/**
+ * POST /api/ventas-productos/ordeno/:id { fecha, manana, tarde, animales, casa, perdida, notas }
+ * Ordeño del día: una cantidad por turno y, si quiere, lo que no se va a vender. Todo o nada.
+ */
+export const registrarOrdeno = async (req, res, next) => {
+  try {
+    const p = await productoPropio(req, entero(req.params.id));
+    if (!p) return res.status(404).json({ message: 'Producto no encontrado.' });
+    if (!esLeche(p.producto)) return res.status(400).json({ message: 'El ordeño solo se anota en la leche.' });
+    const b = req.body || {};
+    const fecha = b.fecha ? String(b.fecha).slice(0, 10) : hoyISO();
+    if (!fechaValida(fecha) || fecha > hoyISO()) return res.status(400).json({ message: 'La fecha no es válida o es futura.' });
+    const turnos = Object.keys(TURNOS).map(t => ({ turno: t, cantidad: cantidadOpcional(b[t]) }));
+    const salidas = ['animales', 'casa', 'perdida'].map(d => ({ destino: d, cantidad: cantidadOpcional(b[d]) }));
+    if ([...turnos, ...salidas].some(x => Number.isNaN(x.cantidad))) return res.status(400).json({ message: 'Alguna cantidad no es válida.' });
+    const ordenos = turnos.filter(t => t.cantidad > 0);
+    const usos = salidas.filter(s => s.cantidad > 0);
+    const total = r2(ordenos.reduce((s, t) => s + t.cantidad, 0));
+    if (!ordenos.length) return res.status(400).json({ message: 'Indique cuánto ordeñó en la mañana o en la tarde.' });
+    if (await cicloCerradoEn(p.id_finca_producto, fecha)) return res.status(409).json({ message: MSG_CERRADO });
+    const notas = textoCorto(b.notas, 500);
+    await withTransaction(async (tx) => {
+      // Bloquea el producto: dos toques seguidos no anotan el mismo ordeño dos veces
+      await tx('SELECT id FROM public.finca_productos WHERE id = $1 FOR UPDATE', [p.id_finca_producto]);
+      const ya = await tx(
+        `SELECT turno, cantidad::float AS cantidad FROM public.produccion_registros
+         WHERE id_finca_producto = $1 AND fecha = $2 AND turno = ANY($3::text[]) AND NOT demo`,
+        [p.id_finca_producto, fecha, ordenos.map(o => o.turno)]);
+      if (ya.rows.length) {
+        const y = ya.rows[0];
+        throw fallo(409, `El ordeño de la ${TURNOS[y.turno]} de esa fecha ya está anotado (${y.cantidad} ${p.unidad || ''}). Para corregirlo, quítelo de la lista y anótelo de nuevo.`.replace(' )', ')'));
+      }
+      for (const o of ordenos) {
+        await tx(
+          'INSERT INTO public.produccion_registros (id_finca_producto, fecha, cantidad, notas, turno, creado_por) VALUES ($1, $2, $3, $4, $5, $6)',
+          [p.id_finca_producto, fecha, o.cantidad, notas, o.turno, req.userId]);
+      }
+      await tx('UPDATE public.finca_productos SET stock = stock + $2, actualizado_en = now() WHERE id = $1', [p.id_finca_producto, total]);
+      for (const s of usos) await registrarSalidaTx(tx, p, { fecha, ...s, notas }, req.userId);
+    });
+    auditar(req, 'PRODUCCION_REGISTRADA', `Ordeño de ${p.producto}: +${total} ${p.unidad || ''} (${fecha})`);
+    return res.status(201).json({ message: `Ordeño anotado: ${total} ${p.unidad || ''}.` });
+  } catch (error) {
+    if (error?.status) return res.status(error.status).json({ message: error.message });
+    next(error);
+  }
+};
+
+/** POST /api/ventas-productos/salidas/:id { fecha, destino, cantidad, notas } — lo que salió sin venderse */
+export const registrarSalida = async (req, res, next) => {
+  try {
+    const p = await productoPropio(req, entero(req.params.id));
+    if (!p) return res.status(404).json({ message: 'Producto no encontrado.' });
+    const b = req.body || {};
+    const fecha = b.fecha ? String(b.fecha).slice(0, 10) : hoyISO();
+    if (!fechaValida(fecha) || fecha > hoyISO()) return res.status(400).json({ message: 'La fecha no es válida o es futura.' });
+    const destino = String(b.destino || '');
+    if (!Object.hasOwn(DESTINOS, destino)) return res.status(400).json({ message: 'Indique en qué se fue el producto.' });
+    const cantidad = cantidadOpcional(b.cantidad);
+    if (!(cantidad > 0)) return res.status(400).json({ message: 'Indique una cantidad mayor que 0.' });
+    await withTransaction(tx => registrarSalidaTx(tx, p, { fecha, destino, cantidad, notas: textoCorto(b.notas, 500) }, req.userId));
+    auditar(req, 'PRODUCCION_SALIDA', `${p.producto}: -${cantidad} ${p.unidad || ''} ${DESTINOS[destino]} (${fecha})`);
+    return res.status(201).json({ message: `Se descontaron ${cantidad} ${p.unidad || ''} de ${p.producto} ${DESTINOS[destino]}.`.replace(/\s+/g, ' ') });
+  } catch (error) {
+    if (error?.status) return res.status(error.status).json({ message: error.message });
+    next(error);
+  }
+};
+
+/** DELETE /api/ventas-productos/salidas/:id — quita una salida (la cantidad vuelve a la existencia) */
+export const eliminarSalida = async (req, res, next) => {
+  try {
+    const id = entero(req.params.id);
+    const r = id ? await query('SELECT id, id_finca_producto FROM public.produccion_salidas WHERE id = $1', [id]) : { rows: [] };
+    const p = r.rows[0] ? await productoPropio(req, r.rows[0].id_finca_producto) : null;
+    if (!p) return res.status(404).json({ message: 'Registro no encontrado.' });
+    await withTransaction(async (tx) => {
+      const del = await tx('DELETE FROM public.produccion_salidas WHERE id = $1 RETURNING cantidad', [id]);
+      if (del.rowCount) await tx('UPDATE public.finca_productos SET stock = stock + $2, actualizado_en = now() WHERE id = $1', [p.id_finca_producto, del.rows[0].cantidad]);
+    });
+    auditar(req, 'PRODUCCION_SALIDA_ELIMINADA', `${p.producto}: salida #${id}`);
+    return res.status(200).json({ message: 'Registro quitado: la cantidad volvió a la existencia.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /** DELETE /api/ventas-productos/produccion/registro/:id — quita un registro (resta de la existencia) */
 export const eliminarRegistroProduccion = async (req, res, next) => {
   try {
@@ -138,7 +270,7 @@ export const eliminarRegistroProduccion = async (req, res, next) => {
     }
     if (reg.id_ciclo || await cicloCerradoEn(p.id_finca_producto, reg.fecha)) return res.status(409).json({ message: MSG_CERRADO });
     if (p.stock < reg.cantidad) {
-      return res.status(409).json({ message: `No se puede quitar: la existencia (${p.stock}) es menor que lo registrado (${reg.cantidad}); ya se vendió.` });
+      return res.status(409).json({ message: `No se puede quitar: la existencia (${p.stock}) es menor que lo registrado (${reg.cantidad}); ya se vendió o se usó.` });
     }
     await withTransaction(async (tx) => {
       await tx('DELETE FROM public.produccion_registros WHERE id = $1', [id]);

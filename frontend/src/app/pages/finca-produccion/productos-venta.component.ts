@@ -9,7 +9,12 @@ import { DatosVenta, adjuntarComprobanteVenta, verComprobanteVenta, numeroVenta 
 export interface ProductoFinca { id_finca_producto: number; producto: string; categoria: string | null; icono: string | null; unidad: string | null; precio: number; stock: number; activo: boolean; }
 interface Linea { id_finca_producto: number | null; cantidad: number | null; precio: number | null; }
 interface Gasto { concepto: string; monto: number | null; }
-interface Registro { id: number; fecha: string; cantidad: number; notas: string | null; }
+interface Registro { id: number; fecha: string; cantidad: number; notas: string | null; turno: 'manana' | 'tarde' | null; }
+interface Salida { id: number; fecha: string; destino: Destino; cantidad: number; notas: string | null; }
+type Destino = 'animales' | 'casa' | 'perdida' | 'otro';
+/** Lo que entra (producción u ordeño) y lo que sale sin venderse, en una sola lista. */
+interface Movimiento { id: number; salida: boolean; clase: string; texto: string; fecha: string; cantidad: number; notas: string | null; }
+interface MesProducto extends Record<Destino, number> { dias: number; vendido: number; }
 interface FilaCalc { id_finca_producto: number; producto: string; unidad: string | null; existencia: number; cantidad: number; precio_unitario: number; total: number; gasto: number; neto: number; sin_existencia: boolean;
   /** Solo llegan para el dueño de la finca. costo null = lo vendido no tiene gastos registrados. */
   costo?: number | null; ganancia?: number | null; con_costo?: number; provisional?: boolean; }
@@ -53,6 +58,54 @@ export class ProductosVentaComponent implements OnChanges {
   regCantidad = signal<number | null>(null);
   regNotas = signal('');
   guardandoReg = signal(false);
+  /** La leche se anota por ordeño: mañana y tarde. */
+  esLeche = signal(false);
+  modoReg = signal<'entra' | 'sale'>('entra');
+  salidas = signal<Salida[]>([]);
+  mes = signal<MesProducto | null>(null);
+  ordManana = signal<number | null>(null);
+  ordTarde = signal<number | null>(null);
+  ordAnimales = signal<number | null>(null);
+  ordCasa = signal<number | null>(null);
+  ordPerdida = signal<number | null>(null);
+  salDestino = signal<Destino | ''>('');
+  fMovFecha = signal('');
+  fMovClase = signal('');
+  fMovNotas = signal('');
+
+  readonly destinos: { id: Destino; nombre: string; icono: string }[] = [
+    { id: 'animales', nombre: 'Terneros o animales', icono: '🐄' }, { id: 'casa', nombre: 'Casa', icono: '🏠' },
+    { id: 'perdida', nombre: 'Pérdida o dañado', icono: '⚠️' }, { id: 'otro', nombre: 'Regalo u otro uso', icono: '📌' }
+  ];
+
+  /** Ordeño que se está escribiendo: total del día y lo que queda para vender. */
+  ordeno = computed(() => {
+    const n = (v: number | null) => Math.max(0, Number(v) || 0);
+    const total = this.r2(n(this.ordManana()) + n(this.ordTarde()));
+    const usos = this.r2(n(this.ordAnimales()) + n(this.ordCasa()) + n(this.ordPerdida()));
+    return { total, usos, queda: this.r2(total - usos) };
+  });
+
+  usosMes = computed(() => {
+    const m = this.mes();
+    return m ? this.destinos.filter(d => m[d.id] > 0).map(d => ({ ...d, total: m[d.id] })) : [];
+  });
+
+  movimientos = computed<Movimiento[]>(() => [
+    ...this.registros().map(r => ({ id: r.id, salida: false, fecha: r.fecha, cantidad: r.cantidad, notas: r.notas, clase: r.turno || 'produccion',
+      texto: r.turno === 'manana' ? '🌅 Ordeño de la mañana' : r.turno === 'tarde' ? '🌇 Ordeño de la tarde' : '📥 Producción' })),
+    ...this.salidas().map(s => { const d = this.destinos.find(x => x.id === s.destino); return { id: s.id, salida: true, fecha: s.fecha, cantidad: s.cantidad, notas: s.notas, clase: s.destino as string, texto: `${d?.icono} ${d?.nombre}` }; })
+  ].sort((a, b) => b.fecha.localeCompare(a.fecha) || Number(a.salida) - Number(b.salida) || b.id - a.id));
+
+  clasesMov = computed(() => [...new Map(this.movimientos().map(m => [m.clase, m.texto])).entries()].map(([id, texto]) => ({ id, texto })));
+  hayFiltrosMov = computed(() => !!(this.fMovFecha() || this.fMovClase() || this.fMovNotas()));
+  movFiltrados = computed(() => {
+    const f = this.fMovFecha().trim(), c = this.fMovClase(), n = this.fMovNotas().trim().toLowerCase();
+    return this.movimientos().filter(m => (!f || this.fechaCorta(m.fecha).includes(f)) && (!c || m.clase === c) && (!n || (m.notas || '').toLowerCase().includes(n)));
+  });
+  limpiarFiltrosMov(): void { this.fMovFecha.set(''); this.fMovClase.set(''); this.fMovNotas.set(''); }
+  readonly porMov = (_: number, m: Movimiento) => (m.salida ? 's' : 'r') + m.id;
+  fechaCorta(f: string): string { return f.split('-').reverse().join('/'); }
 
   // Venta
   compradorTipo = signal<'externo' | 'asociado'>('externo');
@@ -155,6 +208,15 @@ export class ProductosVentaComponent implements OnChanges {
     this.regFecha.set(this.hoy);
     this.regCantidad.set(null);
     this.regNotas.set('');
+    this.modoReg.set('entra');
+    this.esLeche.set(false);
+    this.registros.set([]);
+    this.salidas.set([]);
+    this.mes.set(null);
+    this.totalMes.set(0);
+    this.salDestino.set('');
+    this.limpiarOrdeno();
+    this.limpiarFiltrosMov();
     this.error.set('');
     this.panel.set('produccion');
     await this.cargarRegistros();
@@ -168,6 +230,9 @@ export class ProductosVentaComponent implements OnChanges {
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo cargar la producción.');
       this.registros.set(data.registros || []);
+      this.salidas.set(data.salidas || []);
+      this.mes.set(data.mes || null);
+      this.esLeche.set(!!data.es_leche);
       this.totalMes.set(Number(data.total_mes || 0));
       this.prodActual.set(data.producto);
     } catch (e: any) {
@@ -175,21 +240,49 @@ export class ProductosVentaComponent implements OnChanges {
     }
   }
 
-  async registrarProduccion(): Promise<void> {
+  private limpiarOrdeno(): void {
+    for (const s of [this.ordManana, this.ordTarde, this.ordAnimales, this.ordCasa, this.ordPerdida]) s.set(null);
+  }
+
+  cambiarModo(m: 'entra' | 'sale'): void {
+    this.modoReg.set(m);
+    this.error.set('');
+  }
+
+  registrarProduccion(): Promise<void> {
+    if (!(Number(this.regCantidad()) > 0)) { this.error.set('Indique la cantidad producida.'); return Promise.resolve(); }
+    return this.anotar('produccion', { fecha: this.regFecha(), cantidad: this.regCantidad(), notas: this.regNotas() });
+  }
+
+  registrarOrdeno(): Promise<void> {
+    if (!(this.ordeno().total > 0)) { this.error.set('Indique cuánto ordeñó en la mañana o en la tarde.'); return Promise.resolve(); }
+    return this.anotar('ordeno', {
+      fecha: this.regFecha(), manana: this.ordManana(), tarde: this.ordTarde(), animales: this.ordAnimales(), casa: this.ordCasa(),
+      perdida: this.ordPerdida(), notas: this.regNotas()
+    });
+  }
+
+  registrarSalida(): Promise<void> {
+    if (!this.salDestino()) { this.error.set('Indique en qué se fue el producto.'); return Promise.resolve(); }
+    if (!(Number(this.regCantidad()) > 0)) { this.error.set('Indique la cantidad.'); return Promise.resolve(); }
+    return this.anotar('salidas', { fecha: this.regFecha(), destino: this.salDestino(), cantidad: this.regCantidad(), notas: this.regNotas() });
+  }
+
+  private async anotar(ruta: 'produccion' | 'ordeno' | 'salidas', cuerpo: object): Promise<void> {
     const p = this.prodActual();
-    if (!p || !(Number(this.regCantidad()) > 0)) { this.error.set('Indique la cantidad producida.'); return; }
+    if (!p || this.guardandoReg()) return;
     this.guardandoReg.set(true);
     this.error.set('');
     try {
-      const res = await fetch(`${environment.apiUrl}/ventas-productos/produccion/${p.id_finca_producto}`, {
-        method: 'POST', headers: this.headers(),
-        body: JSON.stringify({ fecha: this.regFecha(), cantidad: this.regCantidad(), notas: this.regNotas() })
+      const res = await fetch(`${environment.apiUrl}/ventas-productos/${ruta}/${p.id_finca_producto}`, {
+        method: 'POST', headers: this.headers(), body: JSON.stringify(cuerpo)
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo registrar.');
       avisar(data.message, 'exito');
       this.regCantidad.set(null);
       this.regNotas.set('');
+      this.limpiarOrdeno();
       await Promise.all([this.cargarRegistros(), this.cargarProductos()]);
       this.cambio.emit();
     } catch (e: any) {
@@ -199,10 +292,10 @@ export class ProductosVentaComponent implements OnChanges {
     }
   }
 
-  async quitarRegistro(r: Registro): Promise<void> {
-    if (!(await confirmar(`¿Quitar el registro del ${r.fecha} (${r.cantidad})? Se resta de la existencia.`, { titulo: 'Quitar registro', aceptar: 'Quitar' }))) return;
+  async quitarMovimiento(m: Movimiento): Promise<void> {
+    if (!(await confirmar(`¿Quitar «${m.texto}» del ${this.fechaCorta(m.fecha)} (${m.cantidad})? ${m.salida ? 'La cantidad vuelve a la existencia.' : 'Se resta de la existencia.'}`, { titulo: 'Quitar registro', aceptar: 'Quitar' }))) return;
     try {
-      const res = await fetch(`${environment.apiUrl}/ventas-productos/produccion/registro/${r.id}`, { method: 'DELETE', headers: this.headers() });
+      const res = await fetch(`${environment.apiUrl}/ventas-productos/${m.salida ? 'salidas' : 'produccion/registro'}/${m.id}`, { method: 'DELETE', headers: this.headers() });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo quitar.');
       avisar(data.message, 'exito');

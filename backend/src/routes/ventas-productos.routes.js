@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   getProductosFinca, getRegistrosProduccion, registrarProduccion, eliminarRegistroProduccion,
+  registrarOrdeno, registrarSalida, eliminarSalida,
   previsualizarVentaProductos, crearVentaProductos
 } from '../controllers/productos-venta.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
@@ -14,6 +15,9 @@ router.get('/productos', getProductosFinca);
 router.get('/produccion/:id', getRegistrosProduccion);
 router.post('/produccion/:id', registrarProduccion);
 router.delete('/produccion/registro/:id', eliminarRegistroProduccion);
+router.post('/ordeno/:id', registrarOrdeno);
+router.post('/salidas/:id', registrarSalida);
+router.delete('/salidas/:id', eliminarSalida);
 router.post('/previsualizar', previsualizarVentaProductos);
 router.post('/', crearVentaProductos);
 

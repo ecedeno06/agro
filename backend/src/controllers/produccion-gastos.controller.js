@@ -18,7 +18,7 @@ import { cicloDeFecha, costosDeProductos } from '../helpers/costo-produccion.hel
 const auditar = (req, evento, descripcion) =>
   registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
 
-const TIPOS = ['terreno', 'semilla', 'siembra', 'abono', 'fumigacion', 'riego', 'maleza', 'cultivo', 'cosecha', 'mano_obra', 'maquinaria', 'alquiler', 'otro'];
+const TIPOS = ['terreno', 'semilla', 'siembra', 'abono', 'fumigacion', 'riego', 'maleza', 'cultivo', 'cosecha', 'mano_obra', 'maquinaria', 'alquiler', 'alimento', 'medicina', 'ordeno', 'otro'];
 
 const entero = (v) => {
   const n = Number(v);
