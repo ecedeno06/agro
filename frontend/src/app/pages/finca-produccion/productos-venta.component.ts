@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -67,11 +67,20 @@ export class ProductosVentaComponent implements OnChanges {
   notas = signal('');
   calculo = signal<{ filas: FilaCalc[]; bruto: number; totalGastos: number; neto: number } | null>(null);
   errorCalculo = signal('');
+  /** Total de la venta al momento, mientras se escribe (mismo redondeo que el servidor). */
+  totales = computed(() => {
+    const bruto = this.r2(this.lineas().reduce((s, l) => s + this.totalLinea(l), 0));
+    const gastos = this.r2(this.gastos().reduce((s, g) => s + Math.max(0, Number(g.monto) || 0), 0));
+    return { bruto, gastos, neto: this.r2(bruto - gastos) };
+  });
   guardando = signal(false);
   private temporizador: ReturnType<typeof setTimeout> | null = null;
 
   // Ventas de la finca
   ventas = signal<VentaLista[]>([]);
+
+  private r2(n: number): number { return Math.round(n * 100) / 100; }
+  totalLinea(l: Linea): number { return this.r2(Math.max(0, Number(l.cantidad) || 0) * Math.max(0, Number(l.precio) || 0)); }
 
   readonly porPosicion = (i: number): number => i;
 

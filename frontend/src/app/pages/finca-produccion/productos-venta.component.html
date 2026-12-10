@@ -89,6 +89,7 @@
       <span class="pv-unidad">{{ infoProducto(l.id_finca_producto)?.unidad || '' }}</span>
       <div class="pv-monto"><em>B/.</em>
         <input type="text" appMonto placeholder="precio unit." [ngModel]="l.precio" (ngModelChange)="editarLinea(i, 'precio', $event)" [ngModelOptions]="so" /></div>
+      <span class="pv-subtotal" *ngIf="totalLinea(l) > 0">= B/. {{ totalLinea(l) | number:'1.2-2' }}</span>
       <button type="button" class="pv-x" (click)="quitarLinea(i)" title="Quitar" *ngIf="lineas().length > 1">✕</button>
     </div>
     <button type="button" class="pv-chip" (click)="agregarLinea()">+ Otro producto</button>
@@ -136,13 +137,15 @@
           </tbody>
         </table>
       </div>
-      <div class="pv-kpis">
-        <div><span>Total vendido</span><strong>B/. {{ c.bruto | number:'1.2-2' }}</strong></div>
-        <div><span>Gastos</span><strong>− B/. {{ c.totalGastos | number:'1.2-2' }}</strong></div>
-        <div class="pv-neto"><span>Neto a recibir</span><strong>B/. {{ c.neto | number:'1.2-2' }}</strong></div>
-      </div>
       <p class="pv-aviso" *ngIf="faltaExistencia()">⚠️ No alcanza la existencia: registre la producción antes de vender.</p>
     </ng-container>
+
+    <div class="pv-total" aria-live="polite">
+      <div *ngIf="totales().gastos > 0"><span>Total vendido</span><strong>B/. {{ totales().bruto | number:'1.2-2' }}</strong></div>
+      <div *ngIf="totales().gastos > 0"><span>Gastos</span><strong>− B/. {{ totales().gastos | number:'1.2-2' }}</strong></div>
+      <div class="pv-total-final"><span>{{ totales().gastos > 0 ? 'Neto a recibir' : 'Total de la venta' }}</span><strong>B/. {{ totales().neto | number:'1.2-2' }}</strong></div>
+      <small *ngIf="!totales().bruto">Escriba la cantidad y el precio para ver el total.</small>
+    </div>
 
     <div class="pv-acciones">
       <button type="button" class="ui-btn-brand" (click)="guardarVenta()" [disabled]="guardando() || !calculo() || faltaExistencia()">
