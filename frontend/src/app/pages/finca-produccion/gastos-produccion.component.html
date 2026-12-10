@@ -11,7 +11,7 @@
         <option *ngFor="let c of ciclos()" [ngValue]="c.id_ciclo">{{ nombreCiclo(c) }}{{ c.estado === 'cerrado' ? ' · cerrado' : '' }}</option>
       </select></label>
     <ng-container *ngIf="ciclo() as c">
-      <button type="button" class="pv-chip" (click)="editarCiclo(c)" [disabled]="ocupado()">✏️ Nombre y fechas</button>
+      <button type="button" class="pv-chip" (click)="editarCiclo(c)" [disabled]="ocupado()">✏️ {{ c.estado === 'abierto' ? 'Datos del ciclo' : 'Nombre' }}</button>
       <button type="button" class="pv-chip" *ngIf="c.estado === 'abierto' && delCiclo().length" (click)="cerrarCiclo(c)" [disabled]="ocupado()">🔒 Cerrar ciclo</button>
       <button type="button" class="pv-chip" *ngIf="c.estado === 'cerrado' && !hayAbierto()" (click)="reabrirCiclo(c)" [disabled]="ocupado()">🔓 Reabrir</button>
       <button type="button" class="pv-chip pv-chip-rojo" *ngIf="!delCiclo().length" (click)="eliminarCiclo(c)" [disabled]="ocupado()">Eliminar ciclo</button>
@@ -24,13 +24,18 @@
     <div class="pv-fila">
       <label class="pv-campo pv-ancho"><span>Nombre (opcional)</span>
         <input type="text" maxlength="80" placeholder="Ej. Siembra de verano" [ngModel]="cNombre()" (ngModelChange)="cNombre.set($event)" [ngModelOptions]="so" /></label>
+      <ng-container *ngIf="modo === 'nuevo' || ciclo()?.estado === 'abierto'">
       <label class="pv-campo"><span>Desde *</span>
         <input type="date" [ngModel]="cDesde()" (ngModelChange)="cDesde.set($event)" [ngModelOptions]="so" /></label>
       <label class="pv-campo"><span>Hasta (cosecha)</span>
         <input type="date" [min]="cDesde()" [ngModel]="cHasta()" (ngModelChange)="cHasta.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo gp-corto"><span>Espera cosechar{{ p.unidad ? ' (' + p.unidad + ')' : '' }}</span>
+        <input type="number" min="0" step="0.01" placeholder="Opcional" [ngModel]="cEsperada()" (ngModelChange)="cEsperada.set($event)" [ngModelOptions]="so" /></label>
+      </ng-container>
       <button type="button" class="ui-btn-brand" (click)="guardarCiclo()" [disabled]="ocupado() || !cDesde()">{{ modo === 'nuevo' ? 'Abrir ciclo' : 'Guardar ciclo' }}</button>
       <button type="button" class="pv-chip" (click)="formCiclo.set(null)">Cancelar</button>
     </div>
+    <p class="pv-nota" *ngIf="modo === 'nuevo' || ciclo()?.estado === 'abierto'">Si indica cuánto espera cosechar, el costo por {{ p.unidad || 'unidad' }} sale más real desde el principio.</p>
   </div>
 
   <div class="alert danger" role="alert" *ngIf="error()">{{ error() }}</div>
@@ -76,9 +81,9 @@
     </div>
 
     <details class="gp-mas">
-      <summary>Más opciones{{ (anios() || 1) > 1 ? ' · se reparte en ' + anios() + ' años' : '' }}{{ repartir().length ? ' · repartido entre ' + (repartir().length + 1) + ' productos' : '' }}</summary>
-      <label class="gp-linea">Cultivo de varios años (naranja, café…): este gasto se reparte en
-        <input type="number" min="1" max="30" step="1" [ngModel]="anios()" (ngModelChange)="anios.set($event)" [ngModelOptions]="so" aria-label="Años en que se reparte el gasto" /> año(s)</label>
+      <summary>Más opciones{{ (anios() || 1) > 1 ? ' · entre ' + anios() + ' cosechas' : '' }}{{ repartir().length ? ' · repartido entre ' + (repartir().length + 1) + ' productos' : '' }}</summary>
+      <label class="gp-linea">Cultivo de varios años (naranja, café…): repartir este gasto entre
+        <input type="number" min="1" max="30" step="1" [ngModel]="anios()" (ngModelChange)="anios.set($event)" [ngModelOptions]="so" aria-label="Entre cuántas cosechas se reparte el gasto" /> cosecha(s), una parte en cada ciclo</label>
       <ng-container *ngIf="!editando() && otros().length">
         <span class="gp-sub">Repartir este gasto también con:</span>
         <label class="gp-check" *ngFor="let o of otros()">
@@ -96,6 +101,25 @@
     </div>
   </div>
 
+  <!-- Cómo va el ciclo -->
+  <ng-container *ngIf="ciclo() as c">
+    <div class="pv-kpis" *ngIf="c.costo > 0 || c.vendido > 0">
+      <div><span>Cosechado</span><strong>{{ c.cosechado | number:'1.0-2' }} {{ p.unidad || '' }}</strong>
+        <small class="gp-det" *ngIf="c.estado === 'abierto' && c.cosecha_esperada">de {{ c.cosecha_esperada | number:'1.0-2' }} esperados</small></div>
+      <div><span>Costo por {{ p.unidad || 'unidad' }}{{ c.estado === 'abierto' ? ' (estimado)' : '' }}</span>
+        <strong>{{ c.costo_unidad != null ? 'B/. ' + (c.costo_unidad | number:'1.2-4') : '—' }}</strong>
+        <small class="gp-det" *ngIf="c.costo_unidad == null && c.costo > 0">Aún sin cosecha</small></div>
+      <div><span>Vendido</span><strong>{{ c.vendido | number:'1.0-2' }} {{ p.unidad || '' }}</strong>
+        <small class="gp-det">recibió B/. {{ c.ingresos | number:'1.2-2' }}</small></div>
+      <div class="gp-resultado" [class.gp-mal]="c.costo > 0 && c.resultado < 0" [class.gp-bien]="c.costo > 0 && c.resultado >= 0">
+        <span>{{ c.estado === 'cerrado' ? 'Resultado' : 'Hasta hoy' }}</span>
+        <strong>{{ c.costo > 0 ? (c.resultado < 0 ? '− ' : '') + 'B/. ' + ((c.resultado < 0 ? -c.resultado : c.resultado) | number:'1.2-2') : '—' }}</strong>
+        <small class="gp-det">{{ c.costo > 0 ? (c.resultado >= 0 ? 'ganancia: recibido − costo' : c.estado === 'cerrado' ? 'pérdida: recibido − costo' : 'por recuperar: recibido − costo') : 'sin gastos registrados' }}</small></div>
+    </div>
+    <p class="pv-nota gp-aire" *ngIf="c.costo > 0 && c.cosechado > c.vendido + 0.005">Quedan {{ c.cosechado - c.vendido | number:'1.0-2' }} {{ p.unidad || '' }} de este ciclo por vender.</p>
+    <p class="pv-nota gp-aire" *ngIf="c.estado === 'abierto' && antes() > 0">Hay {{ antes() | number:'1.0-2' }} {{ p.unidad || '' }} producidos antes del primer ciclo, sin costo. Si son de esta siembra, corrija la fecha «Desde» en «✏️ Datos del ciclo».</p>
+  </ng-container>
+
   <!-- Resumen del ciclo -->
   <ng-container *ngIf="delCiclo().length">
     <div class="pv-total">
@@ -103,6 +127,7 @@
       <div *ngIf="totales().propio > 0"><span>Trabajo propio o de la familia</span><strong>B/. {{ totales().propio | number:'1.2-2' }}</strong></div>
       <div class="pv-total-final"><span>Total gastado en el ciclo</span><strong>B/. {{ totales().total | number:'1.2-2' }}</strong></div>
     </div>
+    <p class="pv-nota" *ngIf="ciclo()!.costo !== totales().total">De gastos repartidos entre varias cosechas solo cuenta la parte de este ciclo. Costo de este ciclo: B/. {{ ciclo()!.costo | number:'1.2-2' }}.</p>
     <div class="gp-tipos">
       <div *ngFor="let t of totales().porTipo">
         <span>{{ t.icono }} {{ t.nombre }}</span>
@@ -132,7 +157,7 @@
               <small class="gp-det" *ngIf="g.cantidad">{{ g.cantidad | number:'1.0-2' }} {{ g.unidad || '' }}</small>
               <small class="gp-det" *ngIf="g.trabajo_propio">Trabajo propio</small>
               <small class="gp-det" *ngIf="g.grupo">Parte de B/. {{ g.monto_total | number:'1.2-2' }} repartidos</small>
-              <small class="gp-det" *ngIf="g.anios > 1">Se reparte en {{ g.anios }} años</small></td>
+              <small class="gp-det" *ngIf="g.anios > 1">Se reparte entre {{ g.anios }} cosechas</small></td>
             <td class="num"><strong>{{ g.monto | number:'1.2-2' }}</strong></td>
             <td class="col-actions"><ng-container *ngIf="ciclo()?.estado === 'abierto'">
               <button type="button" class="gp-ico" *ngIf="!g.grupo" (click)="editar(g)" [disabled]="ocupado()" title="Corregir" aria-label="Corregir gasto">✏️</button>

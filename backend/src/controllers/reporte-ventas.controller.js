@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { tienePermiso, esAsociado } from './reses.controller.js';
+import { costosDeProductos } from '../helpers/costo-produccion.helper.js';
 
 /**
  * Reporte "Mis Ventas": las ventas propias del asociado de la sesión (nunca las
@@ -75,10 +76,13 @@ export const getReporteVentas = async (req, res, next) => {
         costo: r.costo, ganancia: Math.round((r.neto - r.costo) * 100) / 100
       });
     }
+    // Las anuladas no tienen costo: lo vendido volvió a la existencia
+    const costos = await costosDeProductos([...new Set(productos.rows.map(p => Number(p.id_finca_producto)))]);
     for (const p of productos.rows) {
       porVenta.get(Number(p.id_venta))?.items.push({
         tipo: 'producto', producto: p.producto, descripcion: p.producto, cantidad: p.cantidad, unidad: p.unidad,
-        precio_unitario: p.precio_unitario, total: p.total, gasto: p.gasto, neto: p.neto
+        precio_unitario: p.precio_unitario, total: p.total, gasto: p.gasto, neto: p.neto,
+        ...costos.get(Number(p.id_finca_producto))?.ventas.get(Number(p.id_venta))
       });
     }
     return res.status(200).json({ desde, hasta, ventas: [...porVenta.values()] });

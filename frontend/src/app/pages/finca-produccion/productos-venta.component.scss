@@ -48,7 +48,9 @@
 .pv-total { margin-top: 0.6rem; padding: 0.6rem 0.8rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: var(--surface-raised);
   div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem; font-size: 0.82rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .pv-total-final { font-size: 0.95rem; font-weight: 700; color: var(--text-main); strong { font-size: 1.35rem; color: var(--brand-600); } }
-  small { color: var(--text-muted); font-size: 0.74rem; } }
+  .pv-ganancia { font-weight: 700; color: #10b981; strong { font-size: 1.05rem; } }
+  .pv-ganancia.pv-perdida { color: #f43f5e; }
+  small { display: block; color: var(--text-muted); font-size: 0.74rem; } }
 .pv-x { border: none; background: none; color: #e11d48; cursor: pointer; font-size: 0.9rem; }
 
 .pv-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.4rem; }

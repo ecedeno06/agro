@@ -10,7 +10,9 @@ import { leerPoligono } from '../../core/geo/potreros-geo';
 
 interface Item {
   tipo: 'res' | 'producto'; producto: string; descripcion: string; cantidad: number; unidad: string | null;
-  peso?: number | null; precio_unitario?: number; total: number; gasto: number; neto: number; costo?: number; ganancia?: number;
+  peso?: number | null; precio_unitario?: number; total: number; gasto: number; neto: number; costo?: number | null; ganancia?: number | null;
+  /** Productos: cantidad con gastos registrados, y si el costo aún puede cambiar (ciclo abierto). */
+  con_costo?: number; provisional?: boolean;
 }
 interface Venta {
   id_venta: number; tipo: 'reses' | 'productos'; fecha: string; estado: 'activa' | 'anulada';
@@ -273,7 +275,9 @@ export class MisVentasComponent implements OnInit, OnDestroy {
     const pendiente = vs.filter(v => v.saldo > 0).reduce((s, v) => s + v.saldo, 0);
     const vencido = vs.filter(v => this.vencida(v)).reduce((s, v) => s + v.saldo, 0);
     const conCosto = resesItems.filter(i => i.ganancia != null);
+    const prodItems = vs.flatMap(v => v.items.filter(i => i.tipo === 'producto' && i.ganancia != null && (!this.fProducto() || i.producto === this.fProducto())));
     return {
+      gananciaProd: prodItems.reduce((s, i) => s + (i.ganancia || 0), 0), hayGananciaProd: prodItems.length > 0, estimadaProd: prodItems.some(i => i.provisional),
       neto, ventas: vs.length, promedio: vs.length ? neto / vs.length : 0,
       reses: resesItems.length, kg, precioKg: kg ? totalReses / kg : 0,
       productos: vs.filter(v => v.tipo === 'productos').length,

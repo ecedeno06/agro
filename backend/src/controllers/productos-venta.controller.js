@@ -5,6 +5,8 @@ import { repartirExacto } from '../helpers/reparto.helper.js';
 import { asociadosDelCapitulo } from './ventas.controller.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarVenta } from '../notificaciones/eventos.js';
+import { esDuenoDeFinca } from '../helpers/acceso-finca.helper.js';
+import { calcularCostos, cicloCerradoEn, datosDeCosto } from '../helpers/costo-produccion.helper.js';
 
 /**
  * Producción y venta de productos de una finca (huevos, leche, cosechas…).
@@ -95,6 +97,8 @@ export const getRegistrosProduccion = async (req, res, next) => {
   }
 };
 
+const MSG_CERRADO = 'Esa fecha es de un ciclo cerrado. En «💵 Gastos» reabra el ciclo o abra uno nuevo.';
+
 /** POST /api/ventas-productos/produccion/:id { fecha, cantidad, notas } — suma a la existencia */
 export const registrarProduccion = async (req, res, next) => {
   try {
@@ -104,6 +108,7 @@ export const registrarProduccion = async (req, res, next) => {
     if (!fechaValida(fecha) || fecha > hoyISO()) return res.status(400).json({ message: 'La fecha no es válida o es futura.' });
     const cantidad = r2(Number(req.body?.cantidad));
     if (!(cantidad > 0) || cantidad > 99999999) return res.status(400).json({ message: 'Indique una cantidad mayor que 0.' });
+    if (await cicloCerradoEn(p.id_finca_producto, fecha)) return res.status(409).json({ message: MSG_CERRADO });
     await withTransaction(async (tx) => {
       await tx(
         'INSERT INTO public.produccion_registros (id_finca_producto, fecha, cantidad, notas, creado_por) VALUES ($1, $2, $3, $4, $5)',
@@ -122,7 +127,7 @@ export const registrarProduccion = async (req, res, next) => {
 export const eliminarRegistroProduccion = async (req, res, next) => {
   try {
     const id = entero(req.params.id);
-    const r = id ? await query('SELECT id, id_finca_producto, cantidad::float AS cantidad, demo FROM public.produccion_registros WHERE id = $1', [id]) : { rows: [] };
+    const r = id ? await query("SELECT id, id_finca_producto, to_char(fecha, 'YYYY-MM-DD') AS fecha, cantidad::float AS cantidad, demo, id_ciclo FROM public.produccion_registros WHERE id = $1", [id]) : { rows: [] };
     const reg = r.rows[0];
     const p = reg ? await productoPropio(req, reg.id_finca_producto) : null;
     if (!reg || !p) return res.status(404).json({ message: 'Registro no encontrado.' });
@@ -131,6 +136,7 @@ export const eliminarRegistroProduccion = async (req, res, next) => {
       await query('DELETE FROM public.produccion_registros WHERE id = $1', [id]);
       return res.status(200).json({ message: 'Registro de prueba quitado.' });
     }
+    if (reg.id_ciclo || await cicloCerradoEn(p.id_finca_producto, reg.fecha)) return res.status(409).json({ message: MSG_CERRADO });
     if (p.stock < reg.cantidad) {
       return res.status(409).json({ message: `No se puede quitar: la existencia (${p.stock}) es menor que lo registrado (${reg.cantidad}); ya se vendió.` });
     }
@@ -185,11 +191,27 @@ async function calcularVentaProductos(req, body) {
   return { finca, filas, gastos, totalGastos, bruto, neto: r2(bruto - totalGastos) };
 }
 
+/**
+ * Agrega a cada línea cuánto costó producirla y su ganancia. Son datos privados:
+ * solo para el dueño de la finca (no para el superadmin).
+ */
+async function agregarCostos(req, c, fecha) {
+  if (!(await esDuenoDeFinca(req, c.finca.id_finca))) return;
+  const datos = await datosDeCosto(c.filas.map(f => f.id_finca_producto));
+  for (const f of c.filas) {
+    const d = datos.get(f.id_finca_producto);
+    if (!d || f.sin_existencia) continue;
+    const r = calcularCostos({ ...d, ventas: [...d.ventas, { clave: 'nueva', fecha, cantidad: f.cantidad, neto: f.neto, nueva: true }] });
+    Object.assign(f, r.ventas.get('nueva'));
+  }
+}
+
 /** POST /api/ventas-productos/previsualizar */
 export const previsualizarVentaProductos = async (req, res, next) => {
   try {
     const c = await calcularVentaProductos(req, req.body || {});
     if (c.error) return res.status(400).json({ message: c.error });
+    await agregarCostos(req, c, hoyISO());
     return res.status(200).json({ filas: c.filas, bruto: c.bruto, totalGastos: c.totalGastos, neto: c.neto });
   } catch (error) {
     next(error);

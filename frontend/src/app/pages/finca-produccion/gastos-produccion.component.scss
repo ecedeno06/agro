@@ -18,6 +18,8 @@
   small { color: var(--text-muted); } }
 .gp-tabla td { vertical-align: top; }
 .gp-det { display: block; color: var(--text-muted); font-size: 0.72rem; }
+.gp-bien strong { color: #10b981; }
+.gp-mal strong { color: #f43f5e; }
 .gp-ico { border: none; background: none; cursor: pointer; padding: 0.2rem 0.3rem; font-size: 0.9rem; &:disabled { opacity: 0.5; } }
 
 @media (max-width: 600px) {

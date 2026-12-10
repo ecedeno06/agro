@@ -144,6 +144,16 @@
       <div *ngIf="totales().gastos > 0"><span>Total vendido</span><strong>B/. {{ totales().bruto | number:'1.2-2' }}</strong></div>
       <div *ngIf="totales().gastos > 0"><span>Gastos</span><strong>− B/. {{ totales().gastos | number:'1.2-2' }}</strong></div>
       <div class="pv-total-final"><span>{{ totales().gastos > 0 ? 'Neto a recibir' : 'Total de la venta' }}</span><strong>B/. {{ totales().neto | number:'1.2-2' }}</strong></div>
+      <ng-container *ngIf="rentabilidad() as r">
+        <ng-container *ngIf="r.hay">
+          <div><span>Costo de producirlo{{ r.provisional ? ' (estimado)' : '' }}</span><strong>− B/. {{ r.costo | number:'1.2-2' }}</strong></div>
+          <div class="pv-ganancia" [class.pv-perdida]="r.ganancia < 0"><span>{{ r.ganancia < 0 ? 'Pérdida' : 'Ganancia' }}{{ r.provisional ? ' estimada' : '' }}</span><strong>B/. {{ (r.ganancia < 0 ? -r.ganancia : r.ganancia) | number:'1.2-2' }}</strong></div>
+        </ng-container>
+        <p class="pv-aviso" *ngFor="let t of r.perdidas">⚠️ Vende por debajo del costo. {{ t }}.</p>
+        <small *ngIf="r.provisional">Es un estimado porque el ciclo sigue abierto: cambia con nuevos gastos o más cosecha.</small>
+        <small *ngIf="r.parciales.length">La ganancia es solo de la parte que tiene gastos registrados: {{ r.parciales.join(', ') }}.</small>
+        <small *ngIf="r.sinGastos.length">Sin gastos registrados en {{ r.sinGastos.join(', ') }}: anótelos en «💵 Gastos» para saber la ganancia.</small>
+      </ng-container>
       <small *ngIf="!totales().bruto">Escriba la cantidad y el precio para ver el total.</small>
     </div>
 

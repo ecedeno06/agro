@@ -73,6 +73,11 @@
       <strong [class.mv-pos]="kpis().ganancia >= 0" [class.mv-neg]="kpis().ganancia < 0">B/. {{ dinero(kpis().ganancia) }}</strong>
       <small>neto − (compra + gastos)</small>
     </div>
+    <div class="mv-kpi" *ngIf="kpis().hayGananciaProd">
+      <span>Ganancia en productos</span>
+      <strong [class.mv-pos]="kpis().gananciaProd >= 0" [class.mv-neg]="kpis().gananciaProd < 0">B/. {{ dinero(kpis().gananciaProd) }}</strong>
+      <small>neto − costo de producir{{ kpis().estimadaProd ? ' · estimada' : '' }}</small>
+    </div>
   </div>
 
   <!-- Pastillas: filtros rápidos (estilo ISE) -->
@@ -245,7 +250,7 @@
                       <th>{{ v.tipo === 'reses' ? 'Res' : 'Producto' }}</th>
                       <th class="num">{{ v.tipo === 'reses' ? 'Peso' : 'Cantidad' }}</th>
                       <th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th>
-                      <ng-container *ngIf="v.tipo === 'reses'"><th class="num">Costo</th><th class="num">Ganancia</th></ng-container>
+                      <ng-container *ngIf="v.tipo === 'reses' || v.estado === 'activa'"><th class="num">Costo</th><th class="num">Ganancia</th></ng-container>
                     </tr>
                   </thead>
                   <tbody>
@@ -258,6 +263,15 @@
                       <ng-container *ngIf="v.tipo === 'reses'">
                         <td class="num">{{ dinero(i.costo || 0) }}</td>
                         <td class="num" [class.mv-pos]="(i.ganancia || 0) >= 0" [class.mv-neg]="(i.ganancia || 0) < 0">{{ dinero(i.ganancia || 0) }}</td>
+                      </ng-container>
+                      <ng-container *ngIf="v.tipo !== 'reses' && v.estado === 'activa'">
+                        <td class="num" *ngIf="i.ganancia == null" colspan="2"><small class="mv-sub-linea">sin gastos registrados</small></td>
+                        <ng-container *ngIf="i.ganancia != null">
+                          <td class="num">{{ dinero(i.costo || 0) }}</td>
+                          <td class="num" [class.mv-pos]="i.ganancia >= 0" [class.mv-neg]="i.ganancia < 0">{{ dinero(i.ganancia) }}
+                            <small class="mv-sub-linea" *ngIf="i.provisional">estimada</small>
+                            <small class="mv-sub-linea" *ngIf="(i.con_costo || 0) < i.cantidad - 0.005">de {{ i.con_costo | number:'1.0-2' }} {{ i.unidad || '' }} con gastos</small></td>
+                        </ng-container>
                       </ng-container>
                     </tr>
                   </tbody>

@@ -843,7 +843,8 @@ export const ensureVentaProductos = async () => {
  * Gastos de producción por ciclo (siembra o período) de cada producto de la finca.
  *  - produccion_ciclos: un solo ciclo abierto por producto.
  *  - produccion_gastos: los gastos del ciclo; "grupo" une las partes de un gasto
- *    repartido entre varios productos; "anios" reparte la siembra de cultivos de varios años.
+ *    repartido entre varios productos; "anios" es entre cuántas cosechas (ciclos) se
+ *    reparte el costo, para la siembra de cultivos de varios años.
  */
 export const ensureProduccionGastos = async () => {
   try {
@@ -860,6 +861,10 @@ export const ensureProduccionGastos = async () => {
         creado_en timestamptz NOT NULL DEFAULT now(),
         CHECK (hasta IS NULL OR hasta >= desde)
       )`);
+    // Cuánto espera cosechar: evita un costo por unidad exagerado al empezar la cosecha
+    await query('ALTER TABLE public.produccion_ciclos ADD COLUMN IF NOT EXISTS cosecha_esperada numeric(12,2) CHECK (cosecha_esperada IS NULL OR cosecha_esperada > 0)');
+    // Al cerrar un ciclo, su cosecha queda marcada: otro ciclo abierto el mismo día no se la lleva
+    await query('ALTER TABLE public.produccion_registros ADD COLUMN IF NOT EXISTS id_ciclo bigint REFERENCES public.produccion_ciclos(id_ciclo) ON DELETE SET NULL');
     await query('CREATE INDEX IF NOT EXISTS produccion_ciclos_fp_idx ON public.produccion_ciclos (id_finca_producto)');
     await query("CREATE UNIQUE INDEX IF NOT EXISTS produccion_ciclos_abierto_idx ON public.produccion_ciclos (id_finca_producto) WHERE estado = 'abierto'");
     await query(`

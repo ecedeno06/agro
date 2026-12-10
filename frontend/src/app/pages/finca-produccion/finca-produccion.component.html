@@ -174,7 +174,7 @@
       </div>
 
       <div class="pr-periodo">
-        📅 {{ item.desde ? (item.desde | date:'dd/MM/yyyy') : 'Sin inicio' }} → {{ item.hasta ? (item.hasta | date:'dd/MM/yyyy') : 'Presente' }}
+        📅 {{ item.desde ? (item.desde | date:'dd/MM/yyyy':'UTC') : 'Sin inicio' }} → {{ item.hasta ? (item.hasta | date:'dd/MM/yyyy':'UTC') : 'Presente' }}
         <span *ngIf="item.ver_mapa" title="Visible en el Mapa de Fincas"> · 🗺️ en el mapa</span>
       </div>
 

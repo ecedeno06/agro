@@ -5,7 +5,8 @@ import { environment } from '../../../environments/environment';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 
-interface Ciclo { id_ciclo: number; nombre: string | null; estado: 'abierto' | 'cerrado'; desde: string; hasta: string | null; }
+interface Ciclo { id_ciclo: number; nombre: string | null; estado: 'abierto' | 'cerrado'; desde: string; hasta: string | null;
+  cosecha_esperada: number | null; costo: number; cosechado: number; costo_unidad: number | null; vendido: number; ingresos: number; resultado: number; }
 interface GastoProd {
   id_gasto: number; id_ciclo: number; fecha: string; tipo: string; descripcion: string | null; cantidad: number | null; unidad: string | null;
   monto: number; proveedor: string | null; notas: string | null; trabajo_propio: boolean; anios: number; grupo: string | null; monto_total: number | null;
@@ -34,7 +35,8 @@ const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 /**
  * Gastos de producción de un producto de la finca, por ciclo (siembra o período).
- * Solo los ve el dueño de la finca; servirán para calcular la ganancia de cada cosecha.
+ * Muestra cuánto cuesta producir cada unidad y si el ciclo va ganando o perdiendo.
+ * Solo los ve el dueño de la finca.
  * Está dentro del <form> de la finca → ngModel standalone y Enter bloqueado.
  */
 @Component({
@@ -62,6 +64,8 @@ export class GastosProduccionComponent implements OnChanges {
   ciclos = signal<Ciclo[]>([]);
   gastos = signal<GastoProd[]>([]);
   otros = signal<ProductoGasto[]>([]);
+  /** Producido antes del primer ciclo: no tiene costo. */
+  antes = signal(0);
   idCiclo = signal<number | null>(null);
   error = signal('');
   ocupado = signal(false);
@@ -87,6 +91,7 @@ export class GastosProduccionComponent implements OnChanges {
   cNombre = signal('');
   cDesde = signal('');
   cHasta = signal('');
+  cEsperada = signal<number | null>(null);
 
   // Filtros por columna
   fFecha = signal('');
@@ -195,6 +200,7 @@ export class GastosProduccionComponent implements OnChanges {
     this.ciclos.set(ciclos);
     this.gastos.set((d.gastos || []).map((g: any) => ({ ...g, id_gasto: Number(g.id_gasto), id_ciclo: Number(g.id_ciclo) })));
     this.otros.set(d.otros || []);
+    this.antes.set(Number(d.antes_de_ciclos) || 0);
     if (!ciclos.some(c => c.id_ciclo === this.idCiclo())) this.idCiclo.set(ciclos[0]?.id_ciclo ?? null);
     this.producto.set(d.producto);
   }
@@ -307,26 +313,26 @@ export class GastosProduccionComponent implements OnChanges {
   // --- Ciclos --------------------------------------------------------------
 
   nuevoCiclo(): void {
-    this.cNombre.set(''); this.cDesde.set(this.hoy); this.cHasta.set('');
+    this.cNombre.set(''); this.cDesde.set(this.hoy); this.cHasta.set(''); this.cEsperada.set(null);
     this.formCiclo.set('nuevo');
   }
 
   editarCiclo(c: Ciclo): void {
-    this.cNombre.set(c.nombre || ''); this.cDesde.set(c.desde); this.cHasta.set(c.hasta || '');
+    this.cNombre.set(c.nombre || ''); this.cDesde.set(c.desde); this.cHasta.set(c.hasta || ''); this.cEsperada.set(c.cosecha_esperada);
     this.formCiclo.set('editar');
   }
 
   async guardarCiclo(): Promise<void> {
     const p = this.producto();
     if (!p) return;
-    const cuerpo = { nombre: this.cNombre(), desde: this.cDesde(), hasta: this.cHasta() || null };
+    const cuerpo = { nombre: this.cNombre(), desde: this.cDesde(), hasta: this.cHasta() || null, cosecha_esperada: this.cEsperada() };
     const nuevo = this.formCiclo() === 'nuevo';
     const ok = await this.cambiar(nuevo ? `/producto/${p.id}/ciclos` : `/ciclos/${this.idCiclo()}`, nuevo ? 'POST' : 'PUT', cuerpo);
     if (ok) this.formCiclo.set(null);
   }
 
   async cerrarCiclo(c: Ciclo): Promise<void> {
-    if (!(await confirmar(`¿Cerrar el ciclo «${this.nombreCiclo(c)}»? Ya no recibirá gastos, pero podrá consultarlo y reabrirlo.`, { titulo: 'Cerrar ciclo', aceptar: 'Cerrar ciclo', peligro: false }))) return;
+    if (!(await confirmar(`¿Cerrar el ciclo «${this.nombreCiclo(c)}»? Su costo queda fijo y ya no recibirá gastos ni cosecha. Podrá consultarlo y reabrirlo.`, { titulo: 'Cerrar ciclo', aceptar: 'Cerrar ciclo', peligro: false }))) return;
     if (await this.cambiar(`/ciclos/${c.id_ciclo}/cerrar`, 'POST')) this.limpiarForm();
   }
 

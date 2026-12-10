@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { query, withTransaction } from '../db.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { repartirExacto } from '../helpers/reparto.helper.js';
+import { cicloDeFecha, costosDeProductos } from '../helpers/costo-produccion.helper.js';
 
 /**
  * Gastos de producción (cultivos, leche, huevos…) por ciclo o siembra.
@@ -110,7 +111,7 @@ function normalizarGasto(body) {
   if (!TIPOS.includes(d.tipo)) return { error: 'Seleccione el tipo de gasto.' };
   if (!(d.monto > 0) || d.monto > 999999999) return { error: 'Indique un monto mayor que 0.' };
   if (d.cantidad !== null && (!Number.isFinite(d.cantidad) || d.cantidad < 0 || d.cantidad > 99999999)) return { error: 'La cantidad no es válida.' };
-  if (!Number.isInteger(d.anios) || d.anios < 1 || d.anios > 30) return { error: 'Los años para repartir deben estar entre 1 y 30.' };
+  if (!Number.isInteger(d.anios) || d.anios < 1 || d.anios > 30) return { error: 'El gasto se puede repartir entre 1 y 30 cosechas.' };
   return { datos: d };
 }
 
@@ -161,9 +162,10 @@ export const getGastosProducto = async (req, res, next) => {
   try {
     const p = await productoMio(req, entero(req.params.id));
     if (!p) return res.status(404).json({ message: 'Producto no encontrado o no es suyo.' });
-    const [ciclos, gastos, otros] = await Promise.all([
+    const [ciclos, gastos, otros, costos] = await Promise.all([
       query(
-        `SELECT id_ciclo, nombre, estado, to_char(desde, 'YYYY-MM-DD') AS desde, to_char(hasta, 'YYYY-MM-DD') AS hasta
+        `SELECT id_ciclo, nombre, estado, to_char(desde, 'YYYY-MM-DD') AS desde, to_char(hasta, 'YYYY-MM-DD') AS hasta,
+                cosecha_esperada::float AS cosecha_esperada
          FROM public.produccion_ciclos WHERE id_finca_producto = $1
          ORDER BY (estado = 'abierto') DESC, desde DESC, id_ciclo DESC`,
         [p.id]
@@ -176,9 +178,14 @@ export const getGastosProducto = async (req, res, next) => {
          ORDER BY g.fecha DESC, g.id_gasto DESC`,
         [p.id]
       ),
-      query(`${SELECT_PRODUCTO} WHERE fp.finca_id = $1 AND fp.id <> $2 AND fp.activo = true ORDER BY producto`, [p.finca_id, p.id])
+      query(`${SELECT_PRODUCTO} WHERE fp.finca_id = $1 AND fp.id <> $2 AND fp.activo = true ORDER BY producto`, [p.finca_id, p.id]),
+      costosDeProductos([p.id])
     ]);
-    return res.status(200).json({ producto: p, ciclos: ciclos.rows, gastos: gastos.rows, otros: otros.rows });
+    const costo = costos.get(Number(p.id));
+    return res.status(200).json({
+      producto: p, antes_de_ciclos: costo?.antes_de_ciclos || 0,
+      ciclos: ciclos.rows.map(c => ({ ...c, ...costo?.ciclos.get(String(c.id_ciclo)) })), gastos: gastos.rows, otros: otros.rows
+    });
   } catch (error) {
     next(error);
   }
@@ -277,15 +284,28 @@ function normalizarCiclo(body) {
   const d = {
     nombre: textoCorto(body.nombre, 80),
     desde: String(body.desde || '').slice(0, 10),
-    hasta: body.hasta ? String(body.hasta).slice(0, 10) : null
+    hasta: body.hasta ? String(body.hasta).slice(0, 10) : null,
+    esperada: body.cosecha_esperada === '' || body.cosecha_esperada == null ? null : r2(body.cosecha_esperada)
   };
   if (!fechaValida(d.desde)) return { error: 'Indique la fecha de inicio del ciclo.' };
   if (d.hasta && !fechaValida(d.hasta)) return { error: 'La fecha final no es válida.' };
   if (d.hasta && d.hasta < d.desde) return { error: 'La fecha final no puede ser antes del inicio.' };
+  if (d.esperada !== null && (!(d.esperada > 0) || d.esperada > 99999999)) return { error: 'La cosecha esperada debe ser mayor que 0.' };
   return { datos: d };
 }
 
-/** POST /api/produccion-gastos/producto/:id/ciclos { nombre, desde, hasta } */
+/** Ciclo cerrado del mismo producto dentro del cual caería la fecha de inicio (su cosecha ya está contada). */
+async function chocaConCerrado(idFP, desde, idCiclo = null) {
+  const r = await query(
+    `SELECT to_char(hasta, 'DD/MM/YYYY') AS hasta FROM public.produccion_ciclos
+     WHERE id_finca_producto = $1 AND estado = 'cerrado' AND desde <= $2::date AND hasta > $2::date
+       AND ($3::bigint IS NULL OR id_ciclo <> $3) LIMIT 1`,
+    [idFP, desde, idCiclo]
+  );
+  return r.rows[0] ? `Hay un ciclo cerrado que llega hasta el ${r.rows[0].hasta}. El nuevo debe empezar ese día o después.` : null;
+}
+
+/** POST /api/produccion-gastos/producto/:id/ciclos { nombre, desde, hasta, cosecha_esperada } */
 export const crearCiclo = async (req, res, next) => {
   try {
     const p = await productoMio(req, entero(req.params.id));
@@ -294,9 +314,11 @@ export const crearCiclo = async (req, res, next) => {
     if (error) return res.status(400).json({ message: error });
     const abierto = await query("SELECT 1 FROM public.produccion_ciclos WHERE id_finca_producto = $1 AND estado = 'abierto'", [p.id]);
     if (abierto.rowCount) return res.status(409).json({ message: 'Cierre el ciclo actual antes de abrir otro.' });
+    const choque = await chocaConCerrado(p.id, d.desde);
+    if (choque) return res.status(409).json({ message: choque });
     const ins = await query(
-      'INSERT INTO public.produccion_ciclos (id_finca_producto, nombre, desde, hasta, creado_por) VALUES ($1, $2, $3, $4, $5) RETURNING id_ciclo',
-      [p.id, d.nombre, d.desde, d.hasta, req.userId]
+      'INSERT INTO public.produccion_ciclos (id_finca_producto, nombre, desde, hasta, cosecha_esperada, creado_por) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id_ciclo',
+      [p.id, d.nombre, d.desde, d.hasta, d.esperada, req.userId]
     );
     auditar(req, 'PRODUCCION_CICLO', `${p.producto}: ciclo #${ins.rows[0].id_ciclo} abierto`);
     return res.status(201).json({ message: 'Ciclo abierto.', id_ciclo: ins.rows[0].id_ciclo });
@@ -305,14 +327,21 @@ export const crearCiclo = async (req, res, next) => {
   }
 };
 
-/** PUT /api/produccion-gastos/ciclos/:id { nombre, desde, hasta } */
+/** PUT /api/produccion-gastos/ciclos/:id { nombre, desde, hasta, cosecha_esperada } — cerrado: solo el nombre */
 export const editarCiclo = async (req, res, next) => {
   try {
     const c = await cicloMio(req, entero(req.params.id));
     if (!c) return res.status(404).json({ message: 'Ciclo no encontrado.' });
     const { datos: d, error } = normalizarCiclo(req.body || {});
     if (error) return res.status(400).json({ message: error });
-    await query('UPDATE public.produccion_ciclos SET nombre = $2, desde = $3, hasta = $4 WHERE id_ciclo = $1', [c.id_ciclo, d.nombre, d.desde, d.hasta]);
+    if (c.estado !== 'abierto') {
+      if (d.desde !== c.desde || d.hasta !== c.hasta) return res.status(409).json({ message: 'El ciclo está cerrado. Reábralo para cambiar sus fechas.' });
+      await query('UPDATE public.produccion_ciclos SET nombre = $2 WHERE id_ciclo = $1', [c.id_ciclo, d.nombre]);
+      return res.status(200).json({ message: 'Ciclo actualizado.' });
+    }
+    const choque = await chocaConCerrado(c.id_finca_producto, d.desde, c.id_ciclo);
+    if (choque) return res.status(409).json({ message: choque });
+    await query('UPDATE public.produccion_ciclos SET nombre = $2, desde = $3, hasta = $4, cosecha_esperada = $5 WHERE id_ciclo = $1', [c.id_ciclo, d.nombre, d.desde, d.hasta, d.esperada]);
     return res.status(200).json({ message: 'Ciclo actualizado.' });
   } catch (error) {
     return responderError(error, res, next);
@@ -327,8 +356,22 @@ export const cerrarCiclo = async (req, res, next) => {
     if (c.estado !== 'abierto') return res.status(409).json({ message: 'El ciclo ya está cerrado.' });
     const hoy = hoyISO();
     if (c.desde > hoy) return res.status(400).json({ message: 'El ciclo aún no comienza. Corrija su fecha de inicio o elimínelo.' });
-    const hasta = c.hasta && c.hasta < hoy ? c.hasta : hoy;
-    await query("UPDATE public.produccion_ciclos SET estado = 'cerrado', hasta = $2, cerrado_en = now() WHERE id_ciclo = $1", [c.id_ciclo, hasta]);
+    // Termina en la fecha prevista, o en la de su última cosecha si fue después
+    await withTransaction(async (tx) => {
+      await tx('SELECT id FROM public.finca_productos WHERE id = $1 FOR UPDATE', [c.id_finca_producto]);
+      const ciclos = await tx(
+        `SELECT id_ciclo, estado, to_char(desde, 'YYYY-MM-DD') AS desde, to_char(hasta, 'YYYY-MM-DD') AS hasta
+         FROM public.produccion_ciclos WHERE id_finca_producto = $1 ORDER BY desde, id_ciclo`, [c.id_finca_producto]);
+      const regs = await tx(
+        `SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha FROM public.produccion_registros
+         WHERE id_finca_producto = $1 AND NOT demo AND id_ciclo IS NULL ORDER BY fecha`, [c.id_finca_producto]);
+      const suyos = regs.rows.filter(r => String(cicloDeFecha(ciclos.rows, r.fecha)?.id_ciclo) === String(c.id_ciclo));
+      let hasta = c.hasta && c.hasta < hoy ? c.hasta : hoy;
+      const ultima = suyos.at(-1)?.fecha;
+      if (ultima > hasta) hasta = ultima;
+      if (suyos.length) await tx('UPDATE public.produccion_registros SET id_ciclo = $1 WHERE id = ANY($2::bigint[])', [c.id_ciclo, suyos.map(r => r.id)]);
+      await tx("UPDATE public.produccion_ciclos SET estado = 'cerrado', hasta = $2, cerrado_en = now() WHERE id_ciclo = $1", [c.id_ciclo, hasta]);
+    });
     auditar(req, 'PRODUCCION_CICLO', `Ciclo #${c.id_ciclo} cerrado`);
     return res.status(200).json({ message: 'Ciclo cerrado.' });
   } catch (error) {
@@ -342,7 +385,10 @@ export const reabrirCiclo = async (req, res, next) => {
     const c = await cicloMio(req, entero(req.params.id));
     if (!c) return res.status(404).json({ message: 'Ciclo no encontrado.' });
     if (c.estado === 'abierto') return res.status(409).json({ message: 'El ciclo ya está abierto.' });
-    await query("UPDATE public.produccion_ciclos SET estado = 'abierto', cerrado_en = NULL WHERE id_ciclo = $1", [c.id_ciclo]);
+    await withTransaction(async (tx) => {
+      await tx("UPDATE public.produccion_ciclos SET estado = 'abierto', cerrado_en = NULL WHERE id_ciclo = $1", [c.id_ciclo]);
+      await tx('UPDATE public.produccion_registros SET id_ciclo = NULL WHERE id_ciclo = $1', [c.id_ciclo]);
+    });
     auditar(req, 'PRODUCCION_CICLO', `Ciclo #${c.id_ciclo} reabierto`);
     return res.status(200).json({ message: 'Ciclo reabierto.' });
   } catch (error) {

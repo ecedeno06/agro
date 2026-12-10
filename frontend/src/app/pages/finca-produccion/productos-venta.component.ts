@@ -10,7 +10,9 @@ export interface ProductoFinca { id_finca_producto: number; producto: string; ca
 interface Linea { id_finca_producto: number | null; cantidad: number | null; precio: number | null; }
 interface Gasto { concepto: string; monto: number | null; }
 interface Registro { id: number; fecha: string; cantidad: number; notas: string | null; }
-interface FilaCalc { id_finca_producto: number; producto: string; unidad: string | null; existencia: number; cantidad: number; precio_unitario: number; total: number; gasto: number; neto: number; sin_existencia: boolean; }
+interface FilaCalc { id_finca_producto: number; producto: string; unidad: string | null; existencia: number; cantidad: number; precio_unitario: number; total: number; gasto: number; neto: number; sin_existencia: boolean;
+  /** Solo llegan para el dueño de la finca. costo null = lo vendido no tiene gastos registrados. */
+  costo?: number | null; ganancia?: number | null; con_costo?: number; provisional?: boolean; }
 interface VentaLista { id_venta: number; fecha: string; comprador_nombre: string; total_neto: number; forma_pago: string; saldo: number; fecha_vencimiento: string | null; estado: string; soy_comprador: boolean; }
 
 /**
@@ -78,6 +80,23 @@ export class ProductosVentaComponent implements OnChanges {
 
   // Ventas de la finca
   ventas = signal<VentaLista[]>([]);
+
+  /** Costo de producir y ganancia de la venta (según los gastos anotados en «💵 Gastos»). */
+  rentabilidad = computed(() => {
+    const filas = (this.calculo()?.filas || []).filter(f => f.con_costo !== undefined);
+    if (!filas.length) return null;
+    const con = filas.filter(f => f.costo != null);
+    const u = (f: FilaCalc) => f.unidad || 'unidad';
+    return {
+      hay: con.length > 0,
+      costo: this.r2(con.reduce((s, f) => s + f.costo!, 0)),
+      ganancia: this.r2(con.reduce((s, f) => s + f.ganancia!, 0)),
+      provisional: con.some(f => f.provisional),
+      perdidas: con.filter(f => f.ganancia! < 0).map(f => `${f.producto}: producir cada ${u(f)} le cuesta B/. ${(f.costo! / f.con_costo!).toFixed(2)} y recibe B/. ${(f.neto / f.cantidad).toFixed(2)}`),
+      sinGastos: filas.filter(f => f.costo == null).map(f => f.producto),
+      parciales: con.filter(f => f.con_costo! < f.cantidad - 0.005).map(f => `${f.producto} (${f.con_costo} de ${f.cantidad} ${u(f)})`)
+    };
+  });
 
   private r2(n: number): number { return Math.round(n * 100) / 100; }
   totalLinea(l: Linea): number { return this.r2(Math.max(0, Number(l.cantidad) || 0) * Math.max(0, Number(l.precio) || 0)); }
@@ -290,7 +309,8 @@ export class ProductosVentaComponent implements OnChanges {
     if (this.compradorTipo() === 'externo' && !this.compradorNombre().trim()) { this.error.set('Indique el nombre del comprador.'); return; }
     if (this.formaPago() === 'credito' && !this.vence()) { this.error.set('Indique la fecha en que vence el crédito.'); return; }
     const detalle = c.filas.map(f => `${f.cantidad} ${f.unidad || ''} de ${f.producto}`).join(', ');
-    if (!(await confirmar(`Vender ${detalle} por B/. ${c.neto.toFixed(2)} neto (${this.formaPago() === 'credito' ? 'a crédito' : 'de contado'}). Se descuenta de la existencia.`, { titulo: 'Confirmar venta', aceptar: 'Registrar venta' }))) return;
+    const perdida = this.rentabilidad()?.perdidas.length ? ' ⚠️ Está vendiendo por debajo del costo de producción.' : '';
+    if (!(await confirmar(`Vender ${detalle} por B/. ${c.neto.toFixed(2)} neto (${this.formaPago() === 'credito' ? 'a crédito' : 'de contado'}). Se descuenta de la existencia.${perdida}`, { titulo: 'Confirmar venta', aceptar: 'Registrar venta' }))) return;
     this.guardando.set(true);
     this.error.set('');
     try {
