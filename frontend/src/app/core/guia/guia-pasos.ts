@@ -115,7 +115,7 @@ export const GUIA: SeccionGuia[] = [
           'Si no sabe dónde queda en el mapa, escriba el nombre de un lugar cercano en «Buscar lugar» (por ejemplo, Cerro Quema Los Santos) y toque «Buscar». Elija el lugar en la lista: el mapa se mueve ahí. Luego toque el mapa donde está la finca.',
           'Si la finca es suya, toque un potrero para cambiar su estado o su foto, o «Editar y redibujar» (marque o arrastre los puntos tocando el mapa o caminando el lindero con «Mi posición»). Con «Nuevo potrero» dibuja uno nuevo.',
           'En «Reses» use los filtros (mías en mis fincas, mías en fincas ajenas, ajenas en mi terreno) y en la ficha de cada res tome su foto con la cámara.',
-          'Toque un anuncio de la cinta de arriba para verlo completo y llamar o escribirle por WhatsApp a quien lo publicó. Si es una votación (🗳️ «Votar»), toque su opción para votar: su respuesta queda con fondo verde.',
+          'Toque un anuncio de la cinta de arriba (o el aviso «👆 Toque aquí para ver el anuncio», que aparece debajo mientras hay anuncios) para verlo completo y llamar o escribirle por WhatsApp a quien lo publicó. Si es una votación (🗳️ «Votar»), toque su opción para votar: su respuesta queda con fondo verde.',
           'En «Inicio», arriba a la derecha junto a la campana, toque su foto (o sus iniciales): ahí tiene «Foto de perfil», «Cambiar contraseña», «Mi cuenta» y «Cerrar sesión».',
           'En «Foto de perfil» (o tocando su foto en «Cuenta») puede tomar una foto, elegirla de la galería, verla o quitarla. Es la misma foto de perfil de la web.',
           'En «Inicio» (o en «Cuenta») toque «✨ Pregúntele a la guía» y escriba su duda: la IA le responde con los pasos de esta guía y un botón para ir a la pantalla.',
