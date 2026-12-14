@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 
 /**
  * Vaquitas que caminan y pastan sobre el potrero de la imagen del login.
@@ -9,7 +9,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
   selector: 'app-vacas-pasto',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { 'aria-hidden': 'true' },
+  host: { 'aria-hidden': 'true', '[class.rio]': "lugar === 'rio'" },
   template: `
     @for (v of vacas; track v) {
       <div class="vaca {{ v }}">
@@ -37,6 +37,8 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
   `,
   styles: [`
     :host { position: absolute; left: 17%; top: 69%; width: 16%; height: 13%; pointer-events: none; z-index: 1; }
+    /* Potrero junto al río, a la derecha: más lejos, así que las vacas se ven más pequeñas. */
+    :host(.rio) { left: 69.5%; top: 57.5%; width: 8%; height: 5.5%; }
 
     .vaca { position: absolute; width: 15%; min-width: 14px; }
     .vaca svg { display: block; width: 100%; height: auto; overflow: visible;
@@ -45,6 +47,9 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
     .v1 { top: 8%;  --w: 15s; --d: 0s;    }
     .v2 { top: 34%; --w: 19s; --d: -7s;   width: 17%; }
     .v3 { top: 60%; --w: 17s; --d: -12s;  width: 19%; }
+    .v4 { top: 8%;  --w: 16s; --d: -3s;   width: 26%; min-width: 11px; }
+    .v5 { top: 35%; --w: 21s; --d: -10s;  width: 28%; min-width: 11px; }
+    .v6 { top: 64%; --w: 18s; --d: -15s;  width: 30%; min-width: 12px; }
 
     .cuerpo { fill: #f1f5f9; }
     .mancha { fill: #1e293b; }
@@ -88,11 +93,15 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 
     @media (prefers-reduced-motion: reduce) {
       .vaca, .giro, .cabeza, .pata, .cola { animation: none; }
-      .v1 { left: 10%; } .v2 { left: 45%; } .v3 { left: 70%; }
+      .v1, .v4 { left: 10%; } .v2, .v5 { left: 45%; } .v3, .v6 { left: 70%; }
     }
   `]
 })
 export class VacasPastoComponent {
-  /** Clase de cada vaca: posición, ritmo y color (la segunda es café). */
-  readonly vacas = ['v1', 'v2 cafe', 'v3'];
+  /** Qué potrero de la imagen: el de abajo a la izquierda o el que está junto al río. */
+  @Input() lugar: 'potrero' | 'rio' = 'potrero';
+
+  get vacas(): string[] {
+    return this.lugar === 'rio' ? ['v4 cafe', 'v5', 'v6'] : ['v1', 'v2 cafe', 'v3'];
+  }
 }
