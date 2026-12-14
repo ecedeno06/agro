@@ -4,11 +4,12 @@ import { ThemeService } from '../../core/services/theme.service';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
+import { NubeLluviaComponent } from './nube-lluvia.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, NubeLluviaComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })
