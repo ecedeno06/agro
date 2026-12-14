@@ -15,6 +15,7 @@ import { AnunciosService } from '../../core/anuncios/anuncios.service';
 import { CintaAnunciosComponent } from '../../core/anuncios/cinta-anuncios.component';
 import { FormAnuncioComponent } from '../../core/anuncios/form-anuncio.component';
 import { CampanaComponent } from '../../core/notificaciones/campana.component';
+import { CobroClaudeComponent } from '../../core/components/cobro-claude/cobro-claude.component';
 
 /**
  * Shell del dashboard: sidebar + topbar + <router-outlet>.
@@ -24,7 +25,7 @@ import { CampanaComponent } from '../../core/notificaciones/campana.component';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, SidebarComponent, InactividadComponent, SelectorFotoComponent, ConsentimientoPrivacidadComponent, CintaAnunciosComponent, FormAnuncioComponent, CampanaComponent],
+  imports: [CommonModule, RouterOutlet, SidebarComponent, InactividadComponent, SelectorFotoComponent, ConsentimientoPrivacidadComponent, CintaAnunciosComponent, FormAnuncioComponent, CampanaComponent, CobroClaudeComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss',
 })

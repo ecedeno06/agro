@@ -38,6 +38,10 @@
           </div>
         }
 
+        @if (sessionService.isSuperadmin()) {
+          <app-cobro-claude />
+        }
+
         @if (puedeAnunciar()) {
           <button class="topbar-anunciar" type="button" (click)="anuncios.formularioAbierto.set(true)" title="Publicar un anuncio en la cinta de su capítulo">＋ Anunciar</button>
         }
