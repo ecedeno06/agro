@@ -17,10 +17,15 @@ export interface Capitulo {
   aviso_opracion?: string | null;
   fecha_aviso_operacion?: string | null;
   notas?: string | null;
+  id_pais?: number | null;
+  pais_nombre?: string | null;
+  pais_iso2?: string | null;
   total_usuarios?: number;
 }
 
-type FormCapitulo = Omit<Capitulo, 'id_capitulo' | 'total_usuarios' | 'fecha_registro'>;
+interface Pais { id: number; nombre: string; codigo_iso2: string; activo?: boolean; }
+
+type FormCapitulo = Omit<Capitulo, 'id_capitulo' | 'total_usuarios' | 'fecha_registro' | 'pais_nombre' | 'pais_iso2'>;
 
 /**
  * CRUD de Capítulos (Configuración). Exclusivo de SUPERADMIN: la ruta usa
@@ -48,6 +53,13 @@ export class CapitulosComponent implements OnInit {
   panelAbierto = signal(false);
   editandoId = signal<number | null>(null);
   form = signal<FormCapitulo>(this.formVacio());
+  paises = signal<Pais[]>([]);
+
+  /** Países activos, más el del capítulo en edición aunque se haya desactivado. */
+  paisesOpciones = computed(() => {
+    const actual = this.form().id_pais;
+    return this.paises().filter(p => p.activo !== false || p.id === actual);
+  });
 
   kpiTotal = computed(() => this.capitulos().length);
   kpiActivos = computed(() => this.capitulos().filter(c => c.activo).length);
@@ -61,7 +73,7 @@ export class CapitulosComponent implements OnInit {
       if (est === 'activo' && !c.activo) return false;
       if (est === 'inactivo' && c.activo) return false;
       if (!t) return true;
-      return [c.nombre_capitulo, c.direccion, c.dominio, c.telefono_oficina, c.pagina_web, c.aviso_opracion, String(c.id_capitulo)]
+      return [c.nombre_capitulo, c.pais_nombre, c.direccion, c.dominio, c.telefono_oficina, c.pagina_web, c.aviso_opracion, String(c.id_capitulo)]
         .some(v => (v || '').toLowerCase().includes(t));
     });
   });
@@ -73,6 +85,23 @@ export class CapitulosComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargar();
+    this.cargarPaises();
+  }
+
+  async cargarPaises(): Promise<void> {
+    try {
+      const res = await fetch(`${environment.apiUrl}/paises`, { headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data)) {
+        this.paises.set(data.map((p: any) => ({ ...p, id: Number(p.id) })));
+      }
+    } catch { /* el formulario avisa si no hay países */ }
+  }
+
+  /** Panamá por defecto en un capítulo nuevo, si está en el catálogo. */
+  private paisPorDefecto(): number | null {
+    const pa = this.paises().find(p => p.activo !== false && (p.codigo_iso2 || '').toUpperCase() === 'PA');
+    return pa ? pa.id : null;
   }
 
   private headers(): Record<string, string> {
@@ -93,7 +122,8 @@ export class CapitulosComponent implements OnInit {
       telefono_oficina: '',
       aviso_opracion: '',
       fecha_aviso_operacion: '',
-      notas: ''
+      notas: '',
+      id_pais: null
     };
   }
 
@@ -108,6 +138,7 @@ export class CapitulosComponent implements OnInit {
         ...c,
         id_capitulo: Number(c.id_capitulo),
         total_usuarios: Number(c.total_usuarios || 0),
+        id_pais: c.id_pais == null ? null : Number(c.id_pais),
         activo: c.activo !== false
       })));
     } catch (e: any) {
@@ -119,7 +150,7 @@ export class CapitulosComponent implements OnInit {
 
   abrirNuevo(): void {
     this.editandoId.set(null);
-    this.form.set(this.formVacio());
+    this.form.set({ ...this.formVacio(), id_pais: this.paisPorDefecto() });
     this.errorMsg.set('');
     this.successMsg.set('');
     this.panelAbierto.set(true);
@@ -136,7 +167,8 @@ export class CapitulosComponent implements OnInit {
       telefono_oficina: c.telefono_oficina || '',
       aviso_opracion: c.aviso_opracion || '',
       fecha_aviso_operacion: c.fecha_aviso_operacion ? String(c.fecha_aviso_operacion).slice(0, 10) : '',
-      notas: c.notas || ''
+      notas: c.notas || '',
+      id_pais: c.id_pais ?? null
     });
     this.errorMsg.set('');
     this.successMsg.set('');
@@ -162,6 +194,10 @@ export class CapitulosComponent implements OnInit {
     const f = this.form();
     if (!f.nombre_capitulo.trim()) {
       this.errorMsg.set('El nombre del capítulo es obligatorio.');
+      return;
+    }
+    if (!f.id_pais) {
+      this.errorMsg.set('Seleccione el país del capítulo.');
       return;
     }
     this.guardando.set(true);

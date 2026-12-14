@@ -63,7 +63,7 @@
     <div class="ui-toolbar">
       <div class="ui-search">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-        <input type="text" [ngModel]="filtroTexto()" (ngModelChange)="filtroTexto.set($event)" placeholder="Buscar por nombre, dirección, dominio, teléfono..." />
+        <input type="text" [ngModel]="filtroTexto()" (ngModelChange)="filtroTexto.set($event)" placeholder="Buscar por nombre, país, dirección, dominio, teléfono..." />
       </div>
       <div class="ui-pills">
         <button type="button" class="ui-pill" [class.active]="filtroEstado() === ''" (click)="filtroEstado.set('')">Todos</button>
@@ -78,6 +78,7 @@
           <tr>
             <th>#</th>
             <th>Capítulo</th>
+            <th>País</th>
             <th>Teléfono</th>
             <th>Dominio / Web</th>
             <th>Usuarios</th>
@@ -86,9 +87,9 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngIf="loading() && capitulos().length === 0"><td colspan="7" class="empty">Cargando capítulos...</td></tr>
+          <tr *ngIf="loading() && capitulos().length === 0"><td colspan="8" class="empty">Cargando capítulos...</td></tr>
           <tr *ngIf="!loading() && capitulosFiltrados().length === 0">
-            <td colspan="7" class="empty">{{ capitulos().length === 0 ? 'No hay capítulos registrados.' : 'Ningún capítulo coincide con la búsqueda.' }}</td>
+            <td colspan="8" class="empty">{{ capitulos().length === 0 ? 'No hay capítulos registrados.' : 'Ningún capítulo coincide con la búsqueda.' }}</td>
           </tr>
 
           <tr *ngFor="let c of capitulosFiltrados()" class="clickable" [class.selected]="editandoId() === c.id_capitulo" (click)="abrirEditar(c)">
@@ -96,6 +97,10 @@
             <td>
               <div class="cell-strong">{{ c.nombre_capitulo }}</div>
               <div class="cap-sub" *ngIf="c.direccion">{{ c.direccion }}</div>
+            </td>
+            <td>
+              <span *ngIf="c.pais_nombre; else sinPais">{{ c.pais_nombre }} <span class="cap-sub">{{ c.pais_iso2 }}</span></span>
+              <ng-template #sinPais><span class="cap-sub">Sin país</span></ng-template>
             </td>
             <td class="cell-num">{{ c.telefono_oficina || '—' }}</td>
             <td>
@@ -150,6 +155,15 @@
           <span>Nombre del capítulo *</span>
           <input type="text" name="nombre" maxlength="150" required placeholder="Ej. Capítulo de Herrera"
                  [ngModel]="form().nombre_capitulo" (ngModelChange)="actualizarCampo('nombre_capitulo', $event)" [disabled]="guardando()" />
+        </label>
+
+        <label class="cap-field full">
+          <span>País *</span>
+          <select name="pais" required [ngModel]="form().id_pais" (ngModelChange)="actualizarCampo('id_pais', $event)" [disabled]="guardando()">
+            <option [ngValue]="null" disabled>Seleccione el país</option>
+            <option *ngFor="let p of paisesOpciones()" [ngValue]="p.id">{{ p.nombre }}</option>
+          </select>
+          <small class="cap-sub" *ngIf="paises().length === 0">No hay países en el catálogo. Agréguelos en Configuración › Países.</small>
         </label>
 
         <label class="cap-field">

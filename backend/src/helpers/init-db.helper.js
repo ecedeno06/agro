@@ -59,6 +59,25 @@ export const ensureSuperadminExists = async () => {
  * para el rol superadmin (con permisos ver/crear/editar/eliminar).
  * Idempotente: si ya existe no duplica nada. No toca otros roles.
  */
+/**
+ * País de cada capítulo (catalogo_paises). Los capítulos que aún no tienen país
+ * quedan en Panamá, si Panamá está en el catálogo. Idempotente.
+ */
+export const ensureCapituloPais = async () => {
+  try {
+    await query(`ALTER TABLE public.capitulo ADD COLUMN IF NOT EXISTS id_pais integer REFERENCES public.catalogo_paises(id)`);
+    await query(
+      `UPDATE public.capitulo SET id_pais = (
+         SELECT id FROM public.catalogo_paises
+          WHERE UPPER(codigo_iso2) = 'PA' OR LOWER(nombre) IN ('panamá', 'panama')
+          ORDER BY id LIMIT 1)
+        WHERE id_pais IS NULL`
+    );
+  } catch (error) {
+    console.error('[DB Init] ❌ No se pudo agregar el país a los capítulos:', error.message);
+  }
+};
+
 export const ensureMenuCapitulos = async () => {
   try {
     const padre = await query(

@@ -30,6 +30,18 @@ const LIMITES = {
   notas: 1000
 };
 
+/** El país debe existir en el catálogo. Un capítulo que ya lo tenía puede conservarlo aunque se haya desactivado. */
+const validarPais = async (run, idPais, idCapitulo = null) => {
+  const r = await run(
+    `SELECT 1 FROM public.catalogo_paises p
+      WHERE p.id = $1
+        AND (p.activo IS NOT FALSE
+             OR EXISTS (SELECT 1 FROM public.capitulo c WHERE c.id_capitulo = $2 AND c.id_pais = p.id))`,
+    [idPais, idCapitulo]
+  );
+  return r.rowCount > 0;
+};
+
 /** Limpia y valida el body. Devuelve { datos } o { error }. */
 const leerDatos = (body = {}) => {
   const datos = {};
@@ -53,6 +65,12 @@ const leerDatos = (body = {}) => {
     datos.fecha_aviso_operacion = String(fecha).slice(0, 10);
   }
 
+  const idPais = Number(body.id_pais);
+  if (!Number.isSafeInteger(idPais) || idPais <= 0) {
+    return { error: 'Seleccione el país del capítulo.' };
+  }
+  datos.id_pais = idPais;
+
   datos.activo = body.activo === undefined ? true : body.activo === true || body.activo === 'true';
   return { datos };
 };
@@ -61,9 +79,11 @@ const SELECT_CAPITULOS = `
   SELECT c.id_capitulo, c.nombre_capitulo, c.fecha_registro, c.activo,
          c.direccion, c.pagina_web, c.dominio, c.telefono_oficina,
          c.aviso_opracion, c.fecha_aviso_operacion, c.notas,
+         c.id_pais, p.nombre AS pais_nombre, p.codigo_iso2 AS pais_iso2,
          (SELECT COUNT(DISTINCT ur.id_usuario) FROM public.usuario_rol ur
            WHERE ur.id_capitulo = c.id_capitulo AND ur.activo = true)::int AS total_usuarios
-  FROM public.capitulo c`;
+  FROM public.capitulo c
+  LEFT JOIN public.catalogo_paises p ON p.id = c.id_pais`;
 
 const auditar = (req, evento, descripcion) =>
   registrarAuditoria({
@@ -98,6 +118,11 @@ export const crearCapitulo = async (req, res, next) => {
         e.status = 409;
         throw e;
       }
+      if (!await validarPais(tx, datos.id_pais)) {
+        const e = new Error('El país seleccionado no existe o está inactivo.');
+        e.status = 400;
+        throw e;
+      }
 
       // Sin secuencia en id_capitulo: bloquear y tomar el siguiente id.
       await tx('LOCK TABLE public.capitulo IN SHARE ROW EXCLUSIVE MODE');
@@ -107,12 +132,12 @@ export const crearCapitulo = async (req, res, next) => {
       await tx(
         `INSERT INTO public.capitulo
            (id_capitulo, nombre_capitulo, fecha_registro, activo, direccion, pagina_web,
-            dominio, telefono_oficina, aviso_opracion, fecha_aviso_operacion, notas)
-         VALUES ($1, $2, to_char(CURRENT_DATE, 'YYYY-MM-DD'), $3, $4, $5, $6, $7, $8, $9, $10)`,
+            dominio, telefono_oficina, aviso_opracion, fecha_aviso_operacion, notas, id_pais)
+         VALUES ($1, $2, to_char(CURRENT_DATE, 'YYYY-MM-DD'), $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           id, datos.nombre_capitulo, datos.activo, datos.direccion, datos.pagina_web,
           datos.dominio, datos.telefono_oficina, datos.aviso_opracion,
-          datos.fecha_aviso_operacion, datos.notas
+          datos.fecha_aviso_operacion, datos.notas, datos.id_pais
         ]
       );
       return id;
@@ -143,15 +168,19 @@ export const actualizarCapitulo = async (req, res, next) => {
     if (dup.rowCount > 0) {
       return res.status(409).json({ message: 'Ya existe otro capítulo con ese nombre.' });
     }
+    if (!await validarPais(query, datos.id_pais, id)) {
+      return res.status(400).json({ message: 'El país seleccionado no existe o está inactivo.' });
+    }
 
     const upd = await query(
       `UPDATE public.capitulo SET
          nombre_capitulo = $1, activo = $2, direccion = $3, pagina_web = $4, dominio = $5,
-         telefono_oficina = $6, aviso_opracion = $7, fecha_aviso_operacion = $8, notas = $9
+         telefono_oficina = $6, aviso_opracion = $7, fecha_aviso_operacion = $8, notas = $9,
+         id_pais = $11
        WHERE id_capitulo = $10`,
       [
         datos.nombre_capitulo, datos.activo, datos.direccion, datos.pagina_web, datos.dominio,
-        datos.telefono_oficina, datos.aviso_opracion, datos.fecha_aviso_operacion, datos.notas, id
+        datos.telefono_oficina, datos.aviso_opracion, datos.fecha_aviso_operacion, datos.notas, id, datos.id_pais
       ]
     );
     if (upd.rowCount === 0) return res.status(404).json({ message: 'Capítulo no encontrado.' });
