@@ -6,11 +6,12 @@ import { Router, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { NubeLluviaComponent } from './nube-lluvia.component';
 import { VacasPastoComponent } from './vacas-pasto.component';
+import { TractorCosechaComponent } from './tractor-cosecha.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, NubeLluviaComponent, VacasPastoComponent],
+  imports: [CommonModule, FormsModule, RouterLink, NubeLluviaComponent, VacasPastoComponent, TractorCosechaComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })

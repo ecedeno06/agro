@@ -765,3 +765,14 @@
   &:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 .nota-recuperar { margin: 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; }
+
+/* Capa con la misma medida y recorte que la imagen (object-fit: cover, 1376×768):
+   lo que va dentro se ubica en coordenadas de la imagen y no se corre
+   cuando cambia el tamaño de la pantalla. */
+.auth-showcase { container-type: size; }
+.auth-escena {
+  position: absolute; left: 50%; top: 50%; pointer-events: none; z-index: 1;
+  width: max(100cqw, 100cqh * 1.7917);
+  height: max(100cqh, 100cqw / 1.7917);
+  transform: translate(-50%, -50%);
+}
