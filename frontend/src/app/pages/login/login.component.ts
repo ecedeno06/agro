@@ -5,11 +5,12 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { NubeLluviaComponent } from './nube-lluvia.component';
+import { VacasPastoComponent } from './vacas-pasto.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, NubeLluviaComponent],
+  imports: [CommonModule, FormsModule, RouterLink, NubeLluviaComponent, VacasPastoComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })
