@@ -46,16 +46,16 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
   `,
   styles: [`
     /* Campo de surcos verde azulado bajo el río (coordenadas de la imagen); inclinado como sus surcos. */
-    :host { position: absolute; left: 55.3%; top: 74.5%; width: 14%; height: 7%;
+    :host { position: absolute; left: 55.6%; top: 71.5%; width: 11.8%; height: 7%;
             transform: rotate(9deg); pointer-events: none; z-index: 1; }
 
-    .franja { position: absolute; left: 4%; width: 82%; height: 16%; border-radius: 3px;
+    .franja { position: absolute; left: 2%; width: 84%; height: 16%; border-radius: 3px;
               background: repeating-linear-gradient(90deg, rgba(4, 47, 46, .78) 0 3px, rgba(19, 78, 74, .7) 3px 5px);
               box-shadow: 0 0 4px rgba(94, 234, 212, .35); transform: scaleX(0); }
-    .fa { top: 30%; transform-origin: left center;  animation: cortarA 20s linear infinite; }
-    .fb { top: 66%; transform-origin: right center; animation: cortarB 20s linear infinite; }
+    .fa { top: 20%; transform-origin: left center;  animation: cortarA 20s linear infinite; }
+    .fb { top: 54%; transform-origin: right center; animation: cortarB 20s linear infinite; }
 
-    .tractor { position: absolute; width: 34%; min-width: 22px; animation: recorrer 20s linear infinite; }
+    .tractor { position: absolute; width: 30%; min-width: 22px; animation: recorrer 20s linear infinite; }
     .giro { position: relative; animation: voltear 20s step-end infinite; }
     svg { display: block; width: 100%; height: auto; overflow: visible;
           filter: drop-shadow(0 0 2.5px rgba(94, 234, 212, .55)); }
@@ -86,11 +86,11 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 
     /* Ida por el surco de arriba, vuelta, regreso por el de abajo y vuelta. */
     @keyframes recorrer {
-      0%   { left: 0%;  top: 12%; }
-      42%  { left: 66%; top: 12%; }
-      50%  { left: 66%; top: 48%; }
-      92%  { left: 0%;  top: 48%; }
-      100% { left: 0%;  top: 12%; }
+      0%   { left: 0%;  top: 0%; }
+      42%  { left: 70%; top: 0%; }
+      50%  { left: 70%; top: 34%; }
+      92%  { left: 0%;  top: 34%; }
+      100% { left: 0%;  top: 0%; }
     }
     @keyframes voltear {
       0%  { transform: scaleX(1); }
@@ -119,7 +119,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 
     @media (prefers-reduced-motion: reduce) {
       .tractor, .giro, .franja, .molinete, .rueda, .baliza, .paja { animation: none; }
-      .tractor { left: 40%; top: 12%; }
+      .tractor { left: 40%; top: 0%; }
       .fa { transform: scaleX(.5); }
       .paja { display: none; }
     }

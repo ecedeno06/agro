@@ -769,7 +769,9 @@
 /* Capa con la misma medida y recorte que la imagen (object-fit: cover, 1376×768):
    lo que va dentro se ubica en coordenadas de la imagen y no se corre
    cuando cambia el tamaño de la pantalla. */
-.auth-showcase { container-type: size; }
+/* El marco interno (absoluto, medida fija) es el contenedor: el alto del showcase lo reparte
+   la columna y como contenedor daba 0. */
+.auth-escena-marco { position: absolute; inset: 0; container-type: size; pointer-events: none; z-index: 1; overflow: hidden; }
 .auth-escena {
   position: absolute; left: 50%; top: 50%; pointer-events: none; z-index: 1;
   width: max(100cqw, 100cqh * 1.7917);
