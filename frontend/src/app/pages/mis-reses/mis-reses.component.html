@@ -89,6 +89,27 @@
     </div>
   </section>
 
+  <!-- Desde la pirámide de edades de Monitoreo: qué se filtró y dónde están esas reses -->
+  <section class="ui-card res-dist" *ngIf="filtroMonitoreo()">
+    <div class="res-dist-cab">
+      <div>
+        <strong>{{ filtroMonitoreo() }}</strong>
+        <span class="res-dist-total">{{ resesFiltradas().length }} res(es)</span>
+      </div>
+      <button type="button" class="ui-filter-clear" (click)="limpiarFiltros(); filtroEstado.set('activa')">Quitar este filtro</button>
+    </div>
+    <p class="res-dist-titulo">Dónde están</p>
+    <div class="res-dist-lista" *ngIf="distribucion().length; else sinDist">
+      <button type="button" class="res-dist-item" *ngFor="let d of distribucion()"
+              [class.activa]="filtroFinca() === d.finca && fPotrero() === d.potrero"
+              (click)="verDistribucion(d)" [title]="'Ver solo las de ' + d.texto + ' · ' + d.sub">
+        <span class="res-dist-n">{{ d.n }}</span>
+        <span>{{ d.texto }} <small>{{ d.sub }}</small></span>
+      </button>
+    </div>
+    <ng-template #sinDist><p class="res-dist-vacio">Ninguna res coincide con los filtros.</p></ng-template>
+  </section>
+
   <!-- TABLA -->
   <section class="ui-card">
     <div class="ui-toolbar">

@@ -142,6 +142,12 @@ export class MonitoreoComponent implements OnInit {
     const max = Math.max(1, ...visibles.map(x => Math.max(x.M, x.H)));
     return visibles.map(x => ({ ...x, pctM: (x.M / max) * 100, pctH: (x.H / max) * 100 }));
   });
+  /** Enlace a Mis Reses con el sexo, el rango de edad y la región elegida. */
+  paramsEdad(sexo: 'M' | 'H', edad: string): Record<string, string> {
+    const p: Record<string, string> = { sexo, edad };
+    if (this.fRegionGanado()) p['region'] = this.fRegionGanado();
+    return p;
+  }
   totalesPiramide = computed(() => this.piramide().reduce((a, x) => ({ M: a.M + x.M, H: a.H + x.H }), { M: 0, H: 0 }));
 
   // ---------------- Cuotas (las propias, si es asociado) ----------------

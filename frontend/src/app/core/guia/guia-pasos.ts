@@ -55,6 +55,7 @@ export const GUIA: SeccionGuia[] = [
           'A la izquierda está el menú con todas las opciones; con «‹» lo puede contraer.',
           'Arriba corre la cinta de anuncios de su capítulo. Toque un anuncio para verlo completo, con el teléfono de quien lo publicó y los botones «Llamar» y «WhatsApp».',
           'Las tarjetas muestran sus fincas, hectáreas, producción por región y producto, sus cuotas y la pirámide de edades de su ganado.',
+          'Toque una barra de «Edades del ganado» y lo lleva a «Mis Reses» con esos animales filtrados (por ejemplo, hembras de 2 a 3 años). Arriba verá «Dónde están»: en qué finca y potrero se encuentran; toque uno para ver solo esas.',
           'Arriba a la derecha puede cambiar a tema oscuro y, tocando su nombre, cambiar su foto o cerrar sesión.',
           'La campana 🔔 muestra sus avisos (anuncios, cuotas, ventas, movimientos de ganado, cobros de alquiler). Con ✓ marca uno como leído sin abrirlo y con «Limpiar leídas» borra los ya leídos; se sincroniza con su teléfono.',
         ],
@@ -263,6 +264,7 @@ export const GUIA: SeccionGuia[] = [
         ],
         consejos: [
           'Use el buscador y los filtros de cada columna para encontrar animales. Marque varias reses para las acciones de grupo.',
+          'Si llegó desde la pirámide de edades de Monitoreo, pulse «Quitar este filtro» para volver a ver todas sus reses.',
           'Una res en naranja «Pastando en finca de …» está en terreno ajeno: es de un asociado y pasta en la finca de otro (alquiler de pasto).',
         ],
         imagenes: [

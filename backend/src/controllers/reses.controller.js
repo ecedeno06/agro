@@ -35,6 +35,7 @@ export const SELECT_RESES = `
          to_char(r.fecha_baja, 'YYYY-MM-DD') AS fecha_baja,
          r.motivo_baja, r.foto_url, r.foto_mini, (r.foto IS NOT NULL) AS tiene_foto, r.notas, r.creado_por, r.creado_en, r.actualizado_en,
          f.nombre_finca,
+         COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS region,
          r.id_potrero, po.nombre AS nombre_potrero,
          f.id_propietario,
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_propietario,

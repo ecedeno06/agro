@@ -1,6 +1,7 @@
 import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
 import { FotoCampoComponent } from '../../core/fotos/foto-campo.component';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { MoverHatoComponent } from '../mover-hato/mover-hato.component';
@@ -53,7 +54,19 @@ export interface Res {
   nombre_dueno?: string | null;
   en_finca_ajena?: boolean;
   monto_gastos?: number;
+  /** Provincia de la finca donde está (la misma "región" de Monitoreo). */
+  region?: string | null;
 }
+
+/** Rangos de edad de la pirámide de Monitoreo (misma regla que el servidor). */
+const RANGOS_EDAD: Record<string, { texto: string; desde: number; hasta: number | null }> = {
+  '0-1': { texto: 'Menos de 1 año', desde: 0, hasta: 1 },
+  '1-2': { texto: '1 a 2 años', desde: 1, hasta: 2 },
+  '2-3': { texto: '2 a 3 años', desde: 2, hasta: 3 },
+  '3-5': { texto: '3 a 5 años', desde: 3, hasta: 5 },
+  '5+': { texto: 'Más de 5 años', desde: 5, hasta: null },
+  'sin_fecha': { texto: 'Sin fecha de nacimiento', desde: 0, hasta: null }
+};
 
 interface Cria { id_res: number; arete?: string | null; nombre?: string | null; sexo: 'M' | 'H'; fecha_nacimiento?: string | null; estado: string; }
 export interface Gasto {
@@ -190,10 +203,16 @@ export class MisResesComponent implements OnInit {
   fCategoria = signal('');
   fPeso = signal('');
   fGastos = signal<'' | 'con' | 'sin'>('');
+  /** Filtros que llegan desde la pirámide de edades de Monitoreo. */
+  fRangoEdad = signal('');
+  fRegion = signal('');
+  /** Desde Monitoreo solo cuentan las reses propias (no las ajenas que pastan en mi finca). */
+  fSoloPropias = signal(false);
 
   filtrosActivos = computed(() =>
     [this.fRes(), this.filtroFinca() != null, this.fPotrero() != null, this.filtroSexo(), this.fRaza() != null, this.fEdad(),
-     this.fCategoria(), this.fPeso(), this.fGastos(), this.filtroEstado(), this.filtroTexto()]
+     this.fCategoria(), this.fPeso(), this.fGastos(), this.filtroEstado(), this.filtroTexto(),
+     this.fRangoEdad(), this.fRegion(), this.fSoloPropias()]
       .filter(Boolean).length
   );
 
@@ -291,7 +310,13 @@ export class MisResesComponent implements OnInit {
     const cat = this.fCategoria();
     const peso = this.rangoNumerico(this.fPeso());
     const gastos = this.fGastos();
+    const rango = this.fRangoEdad();
+    const region = this.fRegion();
+    const soloPropias = this.fSoloPropias();
     return this.reses().filter(r => {
+      if (rango && this.rangoEdad(r.fecha_nacimiento) !== rango) return false;
+      if (region && (r.region || 'Sin provincia') !== region) return false;
+      if (soloPropias && r.ajena_en_mi_finca) return false;
       if (est && r.estado !== est) return false;
       if (finca != null && Number(r.id_finca) !== finca) return false;
       if (potrero != null && Number(r.id_potrero || 0) !== potrero) return false;
@@ -516,6 +541,58 @@ export class MisResesComponent implements OnInit {
     this.fCategoria.set('');
     this.fPeso.set('');
     this.fGastos.set('');
+    this.quitarFiltroMonitoreo();
+  }
+
+  /** Texto del filtro que llegó desde Monitoreo: "Hembras · 2 a 3 años · Los Santos". */
+  filtroMonitoreo = computed(() => {
+    const rango = RANGOS_EDAD[this.fRangoEdad()];
+    if (!rango) return '';
+    const sexo = this.filtroSexo() === 'M' ? 'Machos' : this.filtroSexo() === 'H' ? 'Hembras' : 'Reses';
+    return [sexo, rango.texto.toLowerCase(), this.fRegion()].filter(Boolean).join(' · ');
+  });
+
+  quitarFiltroMonitoreo(): void {
+    this.fRangoEdad.set('');
+    this.fRegion.set('');
+    this.fSoloPropias.set(false);
+  }
+
+  /** Dónde están las reses filtradas: por finca y potrero, de más a menos. */
+  distribucion = computed(() => {
+    const m = new Map<string, { finca: number; potrero: number; texto: string; sub: string; n: number }>();
+    for (const r of this.resesFiltradas()) {
+      const potrero = Number(r.id_potrero || 0);
+      const clave = r.id_finca + ':' + potrero;
+      const d = m.get(clave) || {
+        finca: Number(r.id_finca), potrero, n: 0,
+        texto: r.nombre_finca || 'Finca', sub: potrero ? (r.nombre_potrero || 'Potrero') : 'sin potrero'
+      };
+      d.n++;
+      m.set(clave, d);
+    }
+    return [...m.values()].sort((a, b) => b.n - a.n || a.texto.localeCompare(b.texto));
+  });
+
+  verDistribucion(d: { finca: number; potrero: number }): void {
+    this.filtroFinca.set(d.finca);
+    this.fPotrero.set(d.potrero);
+  }
+
+  /** Rango de edad de la pirámide de Monitoreo ('0-1', '1-2', '2-3', '3-5', '5+' o 'sin_fecha'). */
+  rangoEdad(fecha?: string | null): string {
+    if (!fecha) return 'sin_fecha';
+    const hoy = new Date();
+    const hace = (anios: number) => {
+      const d = new Date(hoy.getFullYear() - anios, hoy.getMonth(), hoy.getDate());
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const f = String(fecha).slice(0, 10);
+    if (f > hace(1)) return '0-1';
+    if (f > hace(2)) return '1-2';
+    if (f > hace(3)) return '2-3';
+    if (f > hace(5)) return '3-5';
+    return '5+';
   }
 
   resEditando = computed(() => {
@@ -527,10 +604,27 @@ export class MisResesComponent implements OnInit {
   madresPosibles = computed(() => this.reses().filter(r => r.sexo === 'H' && r.id_res !== this.editandoId()));
   padresPosibles = computed(() => this.reses().filter(r => r.sexo === 'M' && r.id_res !== this.editandoId()));
 
+  constructor(private readonly ruta: ActivatedRoute) {}
+
   ngOnInit(): void {
+    this.aplicarFiltroMonitoreo();
     this.cargar();
     this.cargarFincas();
     this.cargarRazas();
+  }
+
+  /** Llegó desde la pirámide de edades de Monitoreo: ?sexo=H&edad=2-3&region=... */
+  private aplicarFiltroMonitoreo(): void {
+    const q = this.ruta.snapshot.queryParamMap;
+    const edad = q.get('edad') || '';
+    if (!RANGOS_EDAD[edad]) return;
+    const sexo = q.get('sexo');
+    this.limpiarFiltros();
+    this.filtroEstado.set('activa');
+    if (sexo === 'M' || sexo === 'H') this.filtroSexo.set(sexo);
+    this.fRangoEdad.set(edad);
+    this.fRegion.set((q.get('region') || '').slice(0, 120));
+    this.fSoloPropias.set(true);
   }
 
   private headers(): Record<string, string> {

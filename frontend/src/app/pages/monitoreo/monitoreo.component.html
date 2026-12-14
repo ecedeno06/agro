@@ -169,15 +169,21 @@
         <div class="mo-pir-cab"><span>Machos · {{ totalesPiramide().M }}</span><span></span><span>Hembras · {{ totalesPiramide().H }}</span></div>
         @for (e of piramide(); track e.clave) {
           <div class="mo-pir-fila" [title]="e.texto + ': ' + e.M + ' machos, ' + e.H + ' hembras'">
-            <div class="mo-pir-lado izq">
-              <span class="mo-pir-num">{{ e.M || '' }}</span>
-              <i class="m" [style.width.%]="e.pctM"></i>
-            </div>
+            @if (e.M) {
+              <a class="mo-pir-lado izq clic" routerLink="/dashboard/mis-reses" [queryParams]="paramsEdad('M', e.clave)"
+                 [title]="'Ver los ' + e.M + ' machos de ' + e.texto.toLowerCase() + ' en Mis Reses'">
+                <span class="mo-pir-num">{{ e.M }}</span>
+                <i class="m" [style.width.%]="e.pctM"></i>
+              </a>
+            } @else { <div class="mo-pir-lado izq"></div> }
             <span class="mo-pir-edad">{{ e.texto }}</span>
-            <div class="mo-pir-lado der">
-              <i class="h" [style.width.%]="e.pctH"></i>
-              <span class="mo-pir-num">{{ e.H || '' }}</span>
-            </div>
+            @if (e.H) {
+              <a class="mo-pir-lado der clic" routerLink="/dashboard/mis-reses" [queryParams]="paramsEdad('H', e.clave)"
+                 [title]="'Ver las ' + e.H + ' hembras de ' + e.texto.toLowerCase() + ' en Mis Reses'">
+                <i class="h" [style.width.%]="e.pctH"></i>
+                <span class="mo-pir-num">{{ e.H }}</span>
+              </a>
+            } @else { <div class="mo-pir-lado der"></div> }
           </div>
         }
       </div>
