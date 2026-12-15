@@ -383,6 +383,20 @@ export const eliminarRes = async (req, res, next) => {
         message: `No se puede eliminar: tiene ${actual.total_crias} cría(s) registradas. Márquela como vendida, muerta, etc.`
       });
     }
+    // Pasto en finca ajena: borrar la res borraría sus días de pasto (lo que el dueño
+    // de la finca aún no cobra) y el detalle de los cobros de alquiler ya hechos.
+    const pasto = await query(
+      `SELECT EXISTS (SELECT 1 FROM public.res_estadias e JOIN public.fincas f ON f.id_finca = e.id_finca
+                      WHERE e.id_res = $1 AND e.id_propietario IS NOT NULL AND f.id_propietario IS DISTINCT FROM e.id_propietario) AS ajena,
+              EXISTS (SELECT 1 FROM public.res_gastos g WHERE g.id_res = $1 AND g.tipo = 'alquiler') AS cobrada`,
+      [id]
+    );
+    if (pasto.rows[0]?.ajena || pasto.rows[0]?.cobrada) {
+      return res.status(409).json({
+        message: 'No se puede eliminar: esta res estuvo pastando en una finca ajena y su alquiler de pasto se perdería. ' +
+          'Si la vendió, murió o la entregó, márquela como vendida, muerta, etc.: desde esa fecha deja de contar para el alquiler.'
+      });
+    }
     await query('DELETE FROM public.reses WHERE id_res = $1', [id]);
     auditar(req, 'RES_ELIMINADA', `Res #${id} (${actual.arete || actual.nombre || 'sin arete'}) eliminada`);
     return res.status(200).json({ message: 'Res eliminada.' });

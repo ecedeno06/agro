@@ -327,7 +327,11 @@ export const GUIA: SeccionGuia[] = [
           'Si se equivocó, «Anular» quita el gasto de las reses y esos días se pueden volver a cobrar. Solo se puede anular el último cobro de cada asociado.',
           'Si sus reses pastan en finca ajena, en «🧾 Cobros y pagos» ve lo que debe. Arriba de cada columna puede filtrar por número, tipo, finca, asociado, fecha del período o estado; «✕ Limpiar» quita los filtros.',
         ],
-        consejos: ['Un mes se cuenta como 30 días. Cada cobro empieza el día siguiente al último, así ningún día se cobra dos veces: puede cobrar cada fin de mes.'],
+        consejos: [
+          'Un mes se cuenta como 30 días. Cada cobro empieza el día siguiente al último, así ningún día se cobra dos veces: puede cobrar cada fin de mes.',
+          'Si una res que pasta en finca ajena se vende, muere o se entrega, deja de contar para el alquiler desde la fecha de la baja.',
+          'Una res que pastó en finca ajena no se puede eliminar, porque se perdería el alquiler. Cambie su estado (vendida, muerta…) en lugar de eliminarla.',
+        ],
         imagenes: [img('18-alquiler-pasto', 'Tarifas de mis fincas: forma de cobro, precio de la finca y precio por potrero.')],
         ruta: '/dashboard/alquiler-pasto', opcional: true,
       },
