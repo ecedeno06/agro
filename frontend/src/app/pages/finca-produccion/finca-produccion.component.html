@@ -8,34 +8,115 @@
     {{ errorMsg() }}
   </div>
 
-  <!-- ENCABEZADO (estilo ISE): título, descripción y acción principal -->
-  <div class="pr-head">
-    <div>
-      <h4>🚜 Producción de la finca</h4>
-      <p class="pr-desc">Lo que produce la finca. Registre lo producido para llevar la existencia y venda desde cada tarjeta.</p>
-    </div>
-    <button type="button" class="ui-btn-brand pr-agregar" *ngIf="!readOnly" (click)="showForm() ? cerrarForm() : abrirNuevoForm()">
-      {{ showForm() ? '✕ Cerrar formulario' : '+ Agregar producción' }}
-    </button>
+  <!-- KPIs -->
+  <div class="fp-kpis">
+    <article class="fp-kpi">
+      <div class="fp-kpi-top"><span>Superficie total</span><i aria-hidden="true">📐</i></div>
+      <div class="fp-kpi-val"><strong>{{ tamanoFinca() ? (tamanoFinca() | number:'1.2-2') : '—' }}</strong><small>ha</small></div>
+    </article>
+    <article class="fp-kpi">
+      <div class="fp-kpi-top"><span>En producción</span><i aria-hidden="true">🚜</i></div>
+      <div class="fp-kpi-val">
+        <strong>{{ areaUsadaTotal() | number:'1.2-2' }}</strong><small>ha</small>
+        <em *ngIf="tamanoFinca() > 0">{{ porcentajeUso() }}% uso</em>
+      </div>
+    </article>
+    <article class="fp-kpi">
+      <div class="fp-kpi-top"><span>Área disponible</span><i aria-hidden="true">🟢</i></div>
+      <div class="fp-kpi-val fp-verde">
+        <strong>{{ tamanoFinca() ? (areaDisponible() | number:'1.2-2') : '—' }}</strong><small>ha</small>
+        <em *ngIf="tamanoFinca() > 0">Libre</em>
+      </div>
+    </article>
+    <article class="fp-kpi">
+      <div class="fp-kpi-top"><span>Productos activos</span><i aria-hidden="true">📦</i></div>
+      <div class="fp-kpi-val"><strong>{{ activas() }}</strong><em>de {{ producciones().length }} registrados</em></div>
+    </article>
   </div>
 
-  <!-- Pastillas de resumen -->
-  <div class="pr-pastillas">
-    <span class="pr-pastilla pr-p-teal" *ngIf="tamanoFinca() > 0">📐 Finca: <strong>{{ tamanoFinca() }} ha</strong></span>
-    <span class="pr-pastilla pr-p-ambar">🚜 En producción: <strong>{{ areaUsadaTotal() }} ha</strong></span>
-    <span class="pr-pastilla pr-p-verde" *ngIf="tamanoFinca() > 0">🟢 Disponible: <strong>{{ areaDisponible() }} ha</strong></span>
-    <span class="pr-pastilla">📦 Productos: <strong>{{ producciones().length }}</strong></span>
-  </div>
+  <div class="fp-split" [class.fp-solo]="readOnly">
 
-  <!-- FORMULARIO DE ALTA / EDICIÓN -->
-  <div class="form-card animate-in" *ngIf="showForm()">
-    <h5>{{ editingId() ? '✏️ Editar Producción de Finca' : '➕ Registrar Producción en Finca' }}</h5>
+    <!-- Lista de producciones -->
+    <article class="fp-card fp-izq">
+      <header class="fp-head">
+        <div>
+          <h3>Producción de la finca</h3>
+          <p>Registre lo producido para llevar la existencia y venda desde cada tarjeta.</p>
+        </div>
+        <span class="fp-badge" *ngIf="tamanoFinca() > 0">{{ areaUsadaTotal() | number:'1.2-2' }} / {{ tamanoFinca() | number:'1.2-2' }} ha</span>
+      </header>
 
-    <form (submit)="$event.preventDefault(); guardarProduccion()" class="produccion-form">
-      <div class="form-grid-3col">
+      <div class="fp-barra" *ngIf="tamanoFinca() > 0" aria-hidden="true">
+        <div [style.width.%]="porcentajeUso()"></div>
+      </div>
 
+      <div *ngIf="loading() && producciones().length === 0" class="fp-vacio">Cargando producciones de la finca…</div>
+      <div *ngIf="!loading() && producciones().length === 0" class="fp-vacio">
+        <span class="fp-vacio-ico">🚜</span>
+        <strong>Aún no hay producciones registradas</strong>
+        <p>{{ readOnly ? '' : 'Use «Agregar producción» para indicar qué produce la finca y en cuántas hectáreas.' }}</p>
+      </div>
+
+      <div class="pr-lista" *ngIf="producciones().length > 0">
+          <div class="pr-card" *ngFor="let item of producciones()" [class.inactiva]="!item.activo">
+            <div class="pr-card-top">
+              <span class="pr-icono">{{ item.icono_categoria || '🌾' }}</span>
+              <div class="pr-titulo">
+                <strong>{{ item.nombre_subproducto || item.nombre_categoria || 'Sin especificar' }}</strong>
+                <span class="pr-cat">{{ item.nombre_categoria || 'Sin categoría' }} · #{{ item.id }}</span>
+              </div>
+              <span class="pr-estado" [class.activa]="item.activo">{{ item.activo ? 'En producción' : 'Inactiva' }}</span>
+            </div>
+      
+            <div class="pr-stats">
+              <div class="pr-stat pr-stat-principal">
+                <span>Existencia</span>
+                <strong>{{ (item.stock || 0) | number:'1.0-2' }} <small>{{ item.unidad || 'unid.' }}</small></strong>
+              </div>
+              <div class="pr-stat">
+                <span>Último precio</span>
+                <strong>{{ item.precio ? 'B/. ' + (item.precio | number:'1.2-2') : '—' }}</strong>
+              </div>
+              <div class="pr-stat">
+                <span>Área</span>
+                <strong>{{ item.area_produccion != null ? item.area_produccion + ' ha' : '—' }}</strong>
+              </div>
+            </div>
+      
+            <div class="pr-periodo">
+              📅 {{ item.desde ? (item.desde | date:'dd/MM/yyyy':'UTC') : 'Sin inicio' }} → {{ item.hasta ? (item.hasta | date:'dd/MM/yyyy':'UTC') : 'Presente' }}
+              <span *ngIf="item.ver_mapa" title="Visible en el Mapa de Fincas"> · 🗺️ en el mapa</span>
+            </div>
+      
+            <div class="pr-gastado" *ngIf="gp.resumenDe(item.id) as g">💵 Gastado: <strong>B/. {{ g.total | number:'1.2-2' }}</strong> · {{ gp.nombreCiclo(g) }}</div>
+      
+            <div class="pr-acciones" *ngIf="!readOnly">
+              <button type="button" class="pr-btn pr-btn-sec" (click)="gp.cerrar(); pv.abrirProduccion(item.id)" title="Registrar lo producido (suma a la existencia)">📥 Producción</button>
+              <button type="button" class="pr-btn pr-btn-sec" *ngIf="gp.propia()" (click)="gp.abrir(item.id)" title="Anotar y ver los gastos de esta producción">💵 Gastos</button>
+              <button type="button" class="pr-btn pr-btn-pri" (click)="gp.cerrar(); pv.abrirVenta(item.id)" [disabled]="!item.stock"
+                      [title]="item.stock ? 'Vender este producto' : 'Sin existencia: registre la producción primero'">💰 Vender</button>
+              <span class="pr-sep"></span>
+              <button type="button" class="pr-ico" title="Editar producción" (click)="abrirEditarForm(item)">✏️</button>
+              <button type="button" class="pr-ico" [title]="item.activo ? 'Desactivar producción' : 'Activar producción'" (click)="alternarEstado(item)">{{ item.activo ? '🔒' : '🔓' }}</button>
+              <button type="button" class="pr-ico pr-ico-rojo" title="Eliminar producción" (click)="eliminarProduccion(item)">🗑️</button>
+            </div>
+          </div>
+            </div>
+    </article>
+
+    <!-- Formulario de alta / edición -->
+    <article class="fp-card fp-der" *ngIf="!readOnly">
+      <header class="fp-head">
+        <div>
+          <h3>{{ editingId() ? 'Editar producción' : 'Agregar producción' }}</h3>
+          <p>{{ editingId() ? 'Cambie los datos y presione «Actualizar».' : 'Qué produce la finca y en cuántas hectáreas.' }}</p>
+        </div>
+        <span class="fp-ico" aria-hidden="true">{{ editingId() ? '✏️' : '➕' }}</span>
+      </header>
+
+      <form (submit)="$event.preventDefault(); guardarProduccion()" class="fp-form">
         <div class="form-field">
-          <label>Tipo de Producción (Categoría) *</label>
+          <label>Tipo de producción (categoría) *</label>
           <select 
             [ngModel]="formCategoriaId()" 
             (ngModelChange)="onCategoriaChange($event)"
@@ -51,7 +132,7 @@
         </div>
 
         <div class="form-field">
-          <label>Sub Categoría (Producto) *</label>
+          <label>Producto (subcategoría) *</label>
           <select 
             [ngModel]="formSubproductoId()" 
             (ngModelChange)="formSubproductoId.set($event)"
@@ -68,129 +149,50 @@
         </div>
 
         <div class="form-field">
-          <label>Área Destinada (Hectáreas)</label>
-          <input 
-            type="number" 
-            step="0.01" 
-            [ngModel]="formAreaProduccion()" 
-            (ngModelChange)="formAreaProduccion.set($event)" 
-            name="area_produccion" 
-            placeholder="Ej. 12.5" 
-            [disabled]="loading()"
-          />
-        </div>
-
-        <div class="form-field">
-          <label>Fecha Inicio (Desde)</label>
-          <input 
-            type="date" 
-            [ngModel]="formDesde()" 
-            (ngModelChange)="formDesde.set($event)" 
-            name="desde" 
-            [disabled]="loading()"
-          />
-        </div>
-
-        <div class="form-field">
-          <label>Fecha Fin / Cosecha (Hasta)</label>
-          <input 
-            type="date" 
-            [ngModel]="formHasta()" 
-            (ngModelChange)="formHasta.set($event)" 
-            name="hasta" 
-            [disabled]="loading()"
-          />
-        </div>
-
-        <div class="form-field checkbox-field" style="align-self: flex-end; padding-bottom: 0.5rem;">
-          <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--primary-color); font-weight: 600;">
-            <input
-              type="checkbox"
-              [ngModel]="formActivo()"
-              (ngModelChange)="formActivo.set($event)"
-              name="activo"
+          <label>Área destinada</label>
+          <div class="fp-sufijo">
+            <input 
+              type="number" 
+              step="0.01" 
+              [ngModel]="formAreaProduccion()" 
+              (ngModelChange)="formAreaProduccion.set($event)" 
+              name="area_produccion" 
+              placeholder="Ej. 2.5" 
               [disabled]="loading()"
             />
-            Producción Activa u Operativa
-          </label>
+            <span aria-hidden="true">ha</span>
+          </div>
+          <small class="fp-ayuda" *ngIf="tamanoFinca() > 0">Disponible: {{ areaDisponible() | number:'1.2-2' }} ha.</small>
         </div>
 
-        <div class="form-field checkbox-field" style="align-self: flex-end; padding-bottom: 0.5rem;">
-          <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--primary-color); font-weight: 600;">
-            <input
-              type="checkbox"
-              [ngModel]="formVerMapa()"
-              (ngModelChange)="formVerMapa.set($event)"
-              name="ver_mapa"
-              [disabled]="loading()"
-            />
-            🗺️ Mostrar esta finca en el Mapa
-          </label>
+        <div class="fp-dos">
+          <div class="form-field">
+            <label>Desde</label>
+            <input type="date" [ngModel]="formDesde()" (ngModelChange)="formDesde.set($event)" name="desde" [disabled]="loading()" />
+          </div>
+          <div class="form-field">
+            <label>Hasta (cosecha)</label>
+            <input type="date" [ngModel]="formHasta()" (ngModelChange)="formHasta.set($event)" name="hasta" [disabled]="loading()" />
+          </div>
         </div>
 
-      </div>
+        <label class="fp-check">
+          <input type="checkbox" [ngModel]="formActivo()" (ngModelChange)="formActivo.set($event)" name="activo" [disabled]="loading()" />
+          Producción activa u operativa
+        </label>
+        <label class="fp-check">
+          <input type="checkbox" [ngModel]="formVerMapa()" (ngModelChange)="formVerMapa.set($event)" name="ver_mapa" [disabled]="loading()" />
+          🗺️ Mostrar esta finca en el Mapa
+        </label>
 
-      <div class="form-actions-row" style="margin-top: 1rem; display: flex; gap: 0.75rem; justify-content: flex-end;">
-        <button type="submit" class="action-btn save-btn" [disabled]="loading()">
-          {{ loading() ? 'Guardando...' : (editingId() ? '💾 Actualizar Producción' : '💾 Guardar Producción') }}
-        </button>
-        <button type="button" class="action-btn cancel-btn" (click)="cerrarForm()" [disabled]="loading()">
-          ❌ Cancelar
-        </button>
-      </div>
-    </form>
-  </div>
-
-  <!-- TARJETAS DE PRODUCCIÓN -->
-  <div class="pr-lista">
-    <div *ngIf="loading() && producciones().length === 0" class="pr-vacio">Cargando producciones de la finca…</div>
-    <div *ngIf="!loading() && producciones().length === 0" class="pr-vacio">
-      🚜 Aún no hay producciones. {{ readOnly ? '' : 'Use "+ Agregar producción" para registrar lo que produce la finca.' }}
-    </div>
-
-    <div class="pr-card" *ngFor="let item of producciones()" [class.inactiva]="!item.activo">
-      <div class="pr-card-top">
-        <span class="pr-icono">{{ item.icono_categoria || '🌾' }}</span>
-        <div class="pr-titulo">
-          <strong>{{ item.nombre_subproducto || item.nombre_categoria || 'Sin especificar' }}</strong>
-          <span class="pr-cat">{{ item.nombre_categoria || 'Sin categoría' }} · #{{ item.id }}</span>
-        </div>
-        <span class="pr-estado" [class.activa]="item.activo">{{ item.activo ? 'En producción' : 'Inactiva' }}</span>
-      </div>
-
-      <div class="pr-stats">
-        <div class="pr-stat pr-stat-principal">
-          <span>Existencia</span>
-          <strong>{{ (item.stock || 0) | number:'1.0-2' }} <small>{{ item.unidad || 'unid.' }}</small></strong>
-        </div>
-        <div class="pr-stat">
-          <span>Último precio</span>
-          <strong>{{ item.precio ? 'B/. ' + (item.precio | number:'1.2-2') : '—' }}</strong>
-        </div>
-        <div class="pr-stat">
-          <span>Área</span>
-          <strong>{{ item.area_produccion != null ? item.area_produccion + ' ha' : '—' }}</strong>
-        </div>
-      </div>
-
-      <div class="pr-periodo">
-        📅 {{ item.desde ? (item.desde | date:'dd/MM/yyyy':'UTC') : 'Sin inicio' }} → {{ item.hasta ? (item.hasta | date:'dd/MM/yyyy':'UTC') : 'Presente' }}
-        <span *ngIf="item.ver_mapa" title="Visible en el Mapa de Fincas"> · 🗺️ en el mapa</span>
-      </div>
-
-      <div class="pr-gastado" *ngIf="gp.resumenDe(item.id) as g">💵 Gastado: <strong>B/. {{ g.total | number:'1.2-2' }}</strong> · {{ gp.nombreCiclo(g) }}</div>
-
-      <div class="pr-acciones" *ngIf="!readOnly">
-        <button type="button" class="pr-btn pr-btn-sec" (click)="gp.cerrar(); pv.abrirProduccion(item.id)" title="Registrar lo producido (suma a la existencia)">📥 Producción</button>
-        <button type="button" class="pr-btn pr-btn-sec" *ngIf="gp.propia()" (click)="gp.abrir(item.id)" title="Anotar y ver los gastos de esta producción">💵 Gastos</button>
-        <button type="button" class="pr-btn pr-btn-pri" (click)="gp.cerrar(); pv.abrirVenta(item.id)" [disabled]="!item.stock"
-                [title]="item.stock ? 'Vender este producto' : 'Sin existencia: registre la producción primero'">💰 Vender</button>
-        <span class="pr-sep"></span>
-        <button type="button" class="pr-ico" title="Editar producción" (click)="abrirEditarForm(item)">✏️</button>
-        <button type="button" class="pr-ico" [title]="item.activo ? 'Desactivar producción' : 'Activar producción'" (click)="alternarEstado(item)">{{ item.activo ? '🔒' : '🔓' }}</button>
-        <button type="button" class="pr-ico pr-ico-rojo" title="Eliminar producción" (click)="eliminarProduccion(item)">🗑️</button>
-      </div>
-    </div>
+        <footer class="fp-pie">
+          <button type="button" class="fp-btn-sec" *ngIf="editingId()" (click)="cerrarForm()" [disabled]="loading()">Cancelar</button>
+          <button type="submit" class="fp-btn-pri" [disabled]="loading()">
+            {{ loading() ? 'Guardando...' : (editingId() ? '💾 Actualizar' : '➕ Agregar producción') }}
+          </button>
+        </footer>
+      </form>
+    </article>
   </div>
 
   <!-- Gastos de la producción, por ciclo -->

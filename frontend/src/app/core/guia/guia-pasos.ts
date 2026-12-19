@@ -231,8 +231,8 @@ export const GUIA: SeccionGuia[] = [
         id: 'produccion', icono: '🚜', titulo: 'Registre sus productos y su producción',
         resumen: 'Aquí declara lo que produce su finca (leche, huevos, café…), anota cada cosecha y lo vende.',
         pasos: [
-          'Abra la finca con ✏️ y entre a la pestaña «🚜 Producción». Pulse «＋ Agregar producción».',
-          'Elija el tipo de producción y el producto (obligatorios), el área en hectáreas y las fechas. Pulse «💾 Guardar Producción».',
+          'Abra la finca con ✏️ y entre a la pestaña «🚜 Producción». Arriba ve la superficie de la finca, cuánto está en producción, cuánto queda libre y cuántos productos tiene activos.',
+          'En la tarjeta «Agregar producción», a la derecha, elija el tipo de producción y el producto (obligatorios), el área en hectáreas (le indica cuánto tiene disponible) y las fechas. Pulse «➕ Agregar producción». Para cambiar una, pulse ✏️ en su tarjeta: el mismo formulario pasa a «Editar producción».',
           'Cada vez que produzca, pulse «📥 Producción» en la tarjeta del producto y anote fecha y cantidad: aumenta su existencia.',
           'Si su producto es leche, el mismo botón abre el «🥛 Ordeño»: escriba los litros de la mañana y de la tarde y, si quiere, cuánto fue para los terneros, la casa o se perdió. Puede anotar la mañana ahora y la tarde después.',
           'Si entrega la leche a una planta o quesera que le paga después, anote los litros en «🚚 Entregas» (o en el mismo ordeño), sin precio. La leche sale de la existencia y queda por cobrar.',

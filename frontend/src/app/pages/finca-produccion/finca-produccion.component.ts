@@ -197,12 +197,24 @@ export class FincaProduccionComponent implements OnInit, OnChanges {
     await this.onCategoriaChange(catId);
     this.formSubproductoId.set(item.subproducto_id || item.producto_id || null);
     this.showForm.set(true);
+    setTimeout(() => document.querySelector('.fp-der')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 0);
   }
 
   cerrarForm(): void {
+    // El formulario queda siempre a la vista: se limpia para una nueva producción.
+    this.abrirNuevoForm();
     this.showForm.set(false);
-    this.editingId.set(null);
-    this.errorMsg.set('');
+  }
+
+  /** Porcentaje del tamaño de la finca que está en producción (0-100). */
+  porcentajeUso(): number {
+    const t = this.tamanoFinca();
+    return t > 0 ? Math.min(100, Math.round((this.areaUsadaTotal() / t) * 100)) : 0;
+  }
+
+  /** Cantidad de producciones activas. */
+  activas(): number {
+    return this.producciones().filter(p => p.activo).length;
   }
 
   async guardarProduccion(): Promise<void> {
