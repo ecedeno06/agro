@@ -1,7 +1,8 @@
 import { query, withTransaction } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
-import { tienePermiso, resAccesible, TIPOS_GASTO, condicionRes } from './reses.controller.js';
+import { tienePermiso, resAccesible, condicionRes } from './reses.controller.js';
+import { tipoGastoValido } from '../helpers/tipos-gasto.js';
 import { calcularReparto, METODOS_REPARTO } from '../helpers/reparto.helper.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarGastoCompartido } from '../notificaciones/eventos.js';
@@ -61,7 +62,7 @@ function normalizarCompra(body) {
   };
   if (!FECHA_RE.test(datos.fecha) || Number.isNaN(Date.parse(datos.fecha))) return { error: 'La fecha no es válida.' };
   if (datos.fecha > hoyISO()) return { error: 'La fecha no puede ser futura.' };
-  if (!TIPOS_GASTO.includes(datos.tipo)) return { error: 'Seleccione un tipo de gasto válido.' };
+  if (!datos.tipo) return { error: 'Seleccione un tipo de gasto válido.' };
   if (!Number.isFinite(datos.monto) || datos.monto <= 0 || datos.monto > 9999999999) return { error: 'Indique un costo total mayor que 0.' };
   if (datos.cantidad !== null && (!Number.isFinite(datos.cantidad) || datos.cantidad < 0 || datos.cantidad > 99999999)) {
     return { error: 'La cantidad debe ser un número mayor o igual a 0.' };
@@ -119,6 +120,7 @@ export const crearGastoCompartido = async (req, res, next) => {
     if (!(await tienePermiso(req, 'crear'))) return res.status(403).json({ message: 'Su rol no tiene permiso para registrar gastos.' });
     const { datos, error } = normalizarCompra(req.body || {});
     if (error) return res.status(400).json({ message: error });
+    if (!(await tipoGastoValido('res', datos.tipo))) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
     const carga = await cargarReses(req, req.body?.reses);
     if (carga.error) return res.status(400).json({ message: carga.error });
     const r = await withTransaction(tx => crearCompraTx(tx, { reses: carga.reses, datos, idUsuario: req.userId }));

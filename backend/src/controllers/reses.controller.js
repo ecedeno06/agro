@@ -3,6 +3,7 @@ import { leerFoto } from '../helpers/fotos.helper.js';
 import { sincronizarPotreros } from '../helpers/ocupacion-potreros.helper.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
+import { tipoGastoValido } from '../helpers/tipos-gasto.js';
 
 /**
  * CRUD de reses (ganado bovino) del asociado. Cada res pertenece a una finca,
@@ -407,10 +408,7 @@ export const eliminarRes = async (req, res, next) => {
 
 // ======================= GASTOS POR RES =======================
 
-export const TIPOS_GASTO = [
-  'vacuna', 'vitamina', 'desparasitante', 'medicamento', 'veterinario',
-  'alimento', 'suplemento', 'inseminacion', 'transporte', 'alquiler', 'otro'
-];
+// Los tipos de gasto válidos viven en public.tipos_gasto (ámbito 'res'); ver helpers/tipos-gasto.js
 
 const SELECT_GASTOS = `
   SELECT g.id_gasto, g.id_res, to_char(g.fecha, 'YYYY-MM-DD') AS fecha, g.tipo, g.descripcion,
@@ -441,7 +439,7 @@ function normalizarGasto(body) {
   };
   if (!datos.fecha) return { error: 'La fecha del gasto no es válida.' };
   if (datos.fecha > hoy) return { error: 'La fecha del gasto no puede ser futura.' };
-  if (!TIPOS_GASTO.includes(datos.tipo)) return { error: 'Seleccione un tipo de gasto válido.' };
+  if (!datos.tipo) return { error: 'Seleccione un tipo de gasto válido.' };
   if (!Number.isFinite(datos.monto) || datos.monto < 0 || datos.monto > 9999999999) {
     return { error: 'El monto debe ser un número mayor o igual a 0.' };
   }
@@ -490,6 +488,7 @@ export const crearGasto = async (req, res, next) => {
     if (!r) return;
     const { datos, error } = normalizarGasto(req.body || {});
     if (error) return res.status(400).json({ message: error });
+    if (!(await tipoGastoValido('res', datos.tipo))) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
 
     const valores = [r.id_res, ...COLUMNAS_GASTO.map(c => datos[c]), req.userId];
     const ins = await query(
@@ -512,12 +511,13 @@ export const actualizarGasto = async (req, res, next) => {
     if (!r) return;
     const idGasto = entero(req.params.idGasto);
     if (!idGasto) return res.status(404).json({ message: 'Gasto no encontrado.' });
-    const parte = await query('SELECT id_compra FROM public.res_gastos WHERE id_gasto = $1 AND id_res = $2', [idGasto, r.id_res]);
+    const parte = await query('SELECT id_compra, tipo FROM public.res_gastos WHERE id_gasto = $1 AND id_res = $2', [idGasto, r.id_res]);
     if (parte.rows[0]?.id_compra) {
       return res.status(409).json({ message: `Este gasto es parte de la compra #${parte.rows[0].id_compra}. Para corregirlo, anule la compra completa en "Gastos compartidos" y regístrela de nuevo.` });
     }
     const { datos, error } = normalizarGasto(req.body || {});
     if (error) return res.status(400).json({ message: error });
+    if (!(await tipoGastoValido('res', datos.tipo, parte.rows[0]?.tipo))) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
 
     const n = COLUMNAS_GASTO.length;
     const up = await query(

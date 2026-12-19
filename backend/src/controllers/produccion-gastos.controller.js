@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { query, withTransaction } from '../db.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
+import { tipoGastoValido } from '../helpers/tipos-gasto.js';
 import { repartirExacto } from '../helpers/reparto.helper.js';
 import { cicloDeFecha, costosDeProductos } from '../helpers/costo-produccion.helper.js';
 
@@ -18,7 +19,7 @@ import { cicloDeFecha, costosDeProductos } from '../helpers/costo-produccion.hel
 const auditar = (req, evento, descripcion) =>
   registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
 
-const TIPOS = ['terreno', 'semilla', 'siembra', 'abono', 'fumigacion', 'riego', 'maleza', 'cultivo', 'cosecha', 'mano_obra', 'maquinaria', 'alquiler', 'alimento', 'medicina', 'ordeno', 'otro'];
+// Los tipos de gasto válidos viven en public.tipos_gasto (ámbito 'produccion'); ver helpers/tipos-gasto.js
 
 const entero = (v) => {
   const n = Number(v);
@@ -109,7 +110,7 @@ function normalizarGasto(body) {
   };
   if (!fechaValida(d.fecha)) return { error: 'La fecha no es válida.' };
   if (d.fecha > hoyISO()) return { error: 'La fecha no puede ser futura.' };
-  if (!TIPOS.includes(d.tipo)) return { error: 'Seleccione el tipo de gasto.' };
+  if (!d.tipo) return { error: 'Seleccione el tipo de gasto.' };
   if (!(d.monto > 0) || d.monto > 999999999) return { error: 'Indique un monto mayor que 0.' };
   if (d.cantidad !== null && (!Number.isFinite(d.cantidad) || d.cantidad < 0 || d.cantidad > 99999999)) return { error: 'La cantidad no es válida.' };
   if (!Number.isInteger(d.anios) || d.anios < 1 || d.anios > 30) return { error: 'El gasto se puede repartir entre 1 y 30 cosechas.' };
@@ -201,6 +202,7 @@ export const crearGasto = async (req, res, next) => {
     if (!p) return res.status(404).json({ message: 'Producto no encontrado o no es suyo.' });
     const { datos: d, error } = normalizarGasto(req.body || {});
     if (error) return res.status(400).json({ message: error });
+    if (!(await tipoGastoValido('produccion', d.tipo))) return res.status(400).json({ message: 'Seleccione el tipo de gasto.' });
 
     const ids = [...new Set((Array.isArray(req.body.repartir_con) ? req.body.repartir_con : []).map(entero))].filter(i => i && i !== Number(p.id));
     if (ids.length > 50) return res.status(400).json({ message: 'Demasiados productos para repartir.' });
@@ -251,6 +253,7 @@ export const editarGasto = async (req, res, next) => {
     if (g.estado_ciclo !== 'abierto') return res.status(409).json({ message: 'El ciclo está cerrado. Reábralo para corregir sus gastos.' });
     const { datos: d, error } = normalizarGasto(req.body || {});
     if (error) return res.status(400).json({ message: error });
+    if (!(await tipoGastoValido('produccion', d.tipo, g.tipo))) return res.status(400).json({ message: 'Seleccione el tipo de gasto.' });
     await query(
       `UPDATE public.produccion_gastos
        SET fecha = $2, tipo = $3, descripcion = $4, cantidad = $5, unidad = $6, monto = $7, proveedor = $8, notas = $9,

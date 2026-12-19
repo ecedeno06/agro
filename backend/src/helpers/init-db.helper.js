@@ -1492,3 +1492,43 @@ export const ensureFincaVisibleMapa = async () => {
     console.error('[DB Init] ❌ Error al asegurar fincas.visible_mapa:', error.message);
   }
 };
+
+/** Catálogo global de tipos de gasto (reses y producción). Lo administra el superadmin. */
+export const ensureTiposGasto = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.tipos_gasto (
+        id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        ambito varchar(12) NOT NULL CHECK (ambito IN ('res', 'produccion')),
+        codigo varchar(40) NOT NULL CHECK (codigo ~ '^[a-z0-9_]+$'),
+        nombre varchar(80) NOT NULL,
+        icono varchar(16),
+        grupo varchar(20) NOT NULL DEFAULT 'otro' CHECK (grupo IN ('alimento', 'salud', 'transporte', 'labores', 'insumos', 'otro')),
+        unidad_sugerida varchar(20),
+        reparto_sugerido varchar(10) CHECK (reparto_sugerido IS NULL OR reparto_sugerido IN ('iguales', 'peso', 'ua')),
+        usa_jornales boolean NOT NULL DEFAULT false,
+        sistema boolean NOT NULL DEFAULT false,
+        orden integer NOT NULL DEFAULT 0,
+        activo boolean NOT NULL DEFAULT true,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        creado_por integer,
+        editado_en timestamptz,
+        editado_por integer,
+        UNIQUE (ambito, codigo)
+      )`);
+    // Carga inicial: los tipos que estaban escritos en el código. No pisa cambios del superadmin.
+    const { TIPOS_INICIALES } = await import('./tipos-gasto.js');
+    const porAmbito = {};
+    for (const t of TIPOS_INICIALES) {
+      porAmbito[t.ambito] = (porAmbito[t.ambito] || 0) + 10;
+      await query(
+        `INSERT INTO public.tipos_gasto (ambito, codigo, nombre, icono, grupo, unidad_sugerida, reparto_sugerido, usa_jornales, sistema, orden)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (ambito, codigo) DO NOTHING`,
+        [t.ambito, t.codigo, t.nombre, t.icono, t.grupo, t.unidad || null, t.reparto || null, !!t.jornales, !!t.sistema, porAmbito[t.ambito]]
+      );
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar public.tipos_gasto:', error.message);
+  }
+};
