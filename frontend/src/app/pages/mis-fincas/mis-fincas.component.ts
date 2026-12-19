@@ -1160,7 +1160,25 @@ export class MisFincasComponent implements OnInit {
   // POTREROS EN EL MAPA (solo lectura) Y MAPA MAXIMIZADO
   // =========================================================
   @ViewChild('cajaMapa') cajaMapaRef?: ElementRef<HTMLDivElement>;
-  potrerosMapa = signal<{ nombre: string; hectareas: number; color: string; estado: string }[]>([]);
+  potrerosMapa = signal<{ nombre: string; hectareas: number; color: string; estado: string; puntos?: [number, number][] }[]>([]);
+
+  /** Potreros dibujados dentro del contorno de la pestaña General (SVG 280x160). */
+  potrerosSilueta = computed(() => {
+    const pr = this.proyeccionSilueta(this.selectedFinca());
+    if (!pr) return [];
+    return this.potrerosMapa()
+      .filter(p => (p.puntos?.length ?? 0) >= 3)
+      .map(p => {
+        const xy = p.puntos!.map(([lat, lng]) => pr.a(lat, lng));
+        const cx = xy.reduce((s, q) => s + q[0], 0) / xy.length;
+        const cy = xy.reduce((s, q) => s + q[1], 0) / xy.length;
+        return {
+          nombre: p.nombre, hectareas: p.hectareas, color: p.color, estado: p.estado,
+          points: xy.map(q => q.map(n => n.toFixed(1)).join(',')).join(' '),
+          cx, cy,
+        };
+      });
+  });
   mapaMaximizado = signal(false);
   private capaPotreros: L.LayerGroup | null = null;
 
@@ -1174,13 +1192,13 @@ export class MisFincasComponent implements OnInit {
       if (!res.ok || !Array.isArray(data?.potreros) || this.selectedFinca()?.id_finca !== idFinca) return;
       const capa = this.capaPotreros;
       capa?.clearLayers();
-      const leyenda: { nombre: string; hectareas: number; color: string; estado: string }[] = [];
+      const leyenda: { nombre: string; hectareas: number; color: string; estado: string; puntos?: [number, number][] }[] = [];
       data.potreros.forEach((p: any, i: number) => {
         const color = colorPotrero(p.color, i);
         const hectareas = Number(p.hectareas) || 0;
         const estado = estadoPotrero(p, Number(p.dias_descanso) || 0, data.potreros.length).corto;
-        leyenda.push({ nombre: p.nombre, hectareas, color, estado });
         const puntos = leerPoligonoGeo(p.poligono);
+        leyenda.push({ nombre: p.nombre, hectareas, color, estado, puntos });
         if (capa && puntos.length >= 3) {
           // No interactivo: los clics siguen moviendo el marcador o dibujando el área
           L.polygon(puntos, { color, weight: 3, fillColor: color, fillOpacity: 0.35, interactive: false })
@@ -1290,6 +1308,7 @@ export class MisFincasComponent implements OnInit {
     this.mensajeExito.set('');
     this.mensajeError.set('');
     this.cargarSubCategorias(fincaNormalizada.id_tipo_produccion ?? null);
+    this.cargarPotrerosMapa(fincaNormalizada.id_finca);
 
     this.enfocarNombreInput();
   }

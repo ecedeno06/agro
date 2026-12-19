@@ -140,7 +140,7 @@ export const GUIA: SeccionGuia[] = [
         resumen: 'Registre cada finca que tenga. Sin finca no puede registrar reses.',
         pasos: [
           'Entre a «Mis Fincas» y pulse «＋ Registrar Finca».',
-          '«📋 General»: nombre de la finca y tamaño en hectáreas (obligatorios) y clima predominante. Al lado ve el contorno de la finca con sus hectáreas y el botón «🗺️ Ver mapa»; abajo, un resumen de terreno, producción y datos legales con enlace a cada pestaña.',
+          '«📋 General»: nombre de la finca y tamaño en hectáreas (obligatorios) y clima predominante. Al lado ve el contorno de la finca con sus hectáreas, sus potreros (si la dividió) con su color, nombre y estado, y el botón «🗺️ Ver mapa»; abajo, un resumen de terreno, producción y datos legales con enlace a cada pestaña.',
           'Si ya dibujó el área de la finca en «Mapa», el botón «📐 Según el mapa», junto al tamaño, pone las hectáreas de esa área. Luego presione «💾 Guardar Cambios de la Finca».',
           '«🌱 Terreno y Geo»: tipo de terreno, de suelo y de geografía; área del terreno en m² (le muestra cuántas hectáreas son) y porcentaje útil. La tarjeta «Comparación de superficie» le ayuda a revisar que el tamaño, el área del terreno y el área del mapa coincidan; con «📐 Usar el área del mapa» copia el área dibujada.',
           '«⚖️ Legal y Registro»: número de finca, título, tomo, folio y estado legal (si los tiene a mano).',

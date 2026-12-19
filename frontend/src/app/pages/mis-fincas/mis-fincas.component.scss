@@ -1247,3 +1247,18 @@
 .mf-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
 a.mf-btn-sec { text-decoration: none; display: inline-block; }
 .mf-card-pie .mf-ayuda { margin-top: 0; }
+
+/* Potreros dentro del contorno (General) */
+.mf-silueta polygon.mf-potrero { fill-opacity: 0.35; stroke-width: 1.5; }
+.mf-silueta .mf-potrero-txt {
+  font-size: 9px; font-weight: 700; pointer-events: none;
+  fill: #0f172a; paint-order: stroke; stroke: rgba(255,255,255,0.85); stroke-width: 3px;
+}
+.mf-potreros-lista {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem;
+  font-size: 0.8rem; color: var(--primary-text);
+  li { display: inline-flex; align-items: center; gap: 0.35rem; }
+  i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  span { color: var(--text-muted); }
+}

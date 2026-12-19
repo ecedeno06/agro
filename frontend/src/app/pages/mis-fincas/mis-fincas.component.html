@@ -369,7 +369,7 @@
               <header class="mf-card-head">
                 <div>
                   <h3>Área y ubicación</h3>
-                  <p>Contorno dibujado en la pestaña «Mapa».</p>
+                  <p>{{ potrerosSilueta().length ? potrerosSilueta().length + (potrerosSilueta().length === 1 ? ' potrero' : ' potreros') + ' dentro de la finca.' : 'Contorno dibujado en la pestaña «Mapa».' }}</p>
                 </div>
                 @if (areaMapaHa(finca)) {
                   <span class="mf-badge-ha">{{ areaMapaHa(finca) }} ha</span>
@@ -380,11 +380,27 @@
                 @if (siluetaFinca(finca); as sil) {
                   <svg viewBox="0 0 280 160" role="img" [attr.aria-label]="'Contorno de ' + finca.nombre_finca">
                     <polygon [attr.points]="sil" />
+                    @for (p of potrerosSilueta(); track $index) {
+                      <polygon class="mf-potrero" [attr.points]="p.points" [style.fill]="p.color" [style.stroke]="p.color">
+                        <title>{{ p.nombre }} · {{ p.hectareas }} ha{{ p.estado ? ' · ' + p.estado : '' }}</title>
+                      </polygon>
+                    }
+                    @for (p of potrerosSilueta(); track $index) {
+                      <text class="mf-potrero-txt" [attr.x]="p.cx" [attr.y]="p.cy" text-anchor="middle" dominant-baseline="middle">{{ p.nombre }}</text>
+                    }
                   </svg>
                 } @else {
                   <p>Aún no hay área dibujada.<br />Dibújela en la pestaña «Mapa».</p>
                 }
               </div>
+
+              @if (potrerosSilueta().length) {
+                <ul class="mf-potreros-lista">
+                  @for (p of potrerosSilueta(); track $index) {
+                    <li><i [style.background]="p.color"></i>{{ p.nombre }} · {{ p.hectareas }} ha@if (p.estado) {<span> · {{ p.estado }}</span>}</li>
+                  }
+                </ul>
+              }
 
               <footer class="mf-card-pie">
                 <span class="mf-coord">
