@@ -1095,9 +1095,118 @@
   &:hover:not(:disabled) { background: rgba(20, 184, 166, 0.3); }
   &:disabled { opacity: 0.45; cursor: not-allowed; }
 }
-.mf-tamano-nota {
+
+/* ===== Pestaña General en tarjetas ===== */
+.mf-gen {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  width: 100%;
+}
+.mf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.12));
+  background: var(--glass-bg, rgba(255,255,255,0.04));
+  min-width: 0;
+}
+.mf-gen-datos { grid-column: span 7; }
+.mf-gen-area  { grid-column: span 5; }
+.mf-mini      { grid-column: span 4; gap: 0.6rem; }
+@media (max-width: 900px) {
+  .mf-gen-datos, .mf-gen-area, .mf-mini { grid-column: 1 / -1; }
+}
+.mf-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  h3, h4 { margin: 0; color: var(--primary-text); }
+  h3 { font-size: 1.05rem; }
+  h4 { font-size: 0.95rem; }
+  p { margin: 0.2rem 0 0; font-size: 0.82rem; color: var(--text-muted); }
+}
+.mf-card-icono { font-size: 1.4rem; }
+.mf-gen-campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 1rem;
+  .form-field { margin-bottom: 0.5rem; }
+}
+.mf-gen-ancho { grid-column: 1 / -1; }
+@media (max-width: 600px) { .mf-gen-campos { grid-template-columns: 1fr; } }
+.mf-ayuda {
   display: block;
   margin-top: 0.25rem;
-  opacity: 0.75;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.mf-aviso { color: #f59e0b; }
+.mf-sufijo {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  input { padding-right: 2.2rem !important; font-variant-numeric: tabular-nums; }
+  span {
+    position: absolute; right: 0.7rem; top: 50%; transform: translateY(-50%);
+    font-size: 0.8rem; color: var(--text-muted); pointer-events: none;
+  }
+}
+.mf-dato-fijo {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+  padding: 0.6rem 0.8rem; border-radius: 10px;
+  border: 1px dashed var(--glass-border, rgba(255,255,255,0.15));
+  span { color: var(--text-muted); font-size: 0.85rem; }
+  strong { color: var(--primary-text); }
+}
+.mf-badge-ha {
+  white-space: nowrap;
+  padding: 0.2rem 0.6rem;
+  border-radius: 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #14b8a6;
+  background: rgba(20, 184, 166, 0.12);
+}
+.mf-silueta {
+  flex: 1;
+  min-height: 170px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.1));
+  background-image:
+    linear-gradient(rgba(148,163,184,0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148,163,184,0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+  svg { width: 100%; height: 170px; }
+  polygon { fill: rgba(20, 184, 166, 0.16); stroke: #14b8a6; stroke-width: 2; stroke-linejoin: round; }
+  p { margin: 0; text-align: center; font-size: 0.85rem; color: var(--text-muted); }
+}
+.mf-card-pie {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--glass-border, rgba(255,255,255,0.1));
+}
+.mf-coord { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 0.82rem; color: var(--text-muted); }
+.mf-btn-sec {
+  padding: 0.4rem 0.8rem; border-radius: 8px; cursor: pointer; font-weight: 600;
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.2));
+  background: transparent; color: var(--primary-text);
+  &:hover { background: rgba(20, 184, 166, 0.15); }
+}
+.mf-mini {
+  dl { margin: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+  dl > div { display: flex; justify-content: space-between; gap: 0.5rem; }
+  dt { color: var(--text-muted); font-size: 0.82rem; }
+  dd { margin: 0; color: var(--primary-text); font-weight: 600; font-size: 0.85rem; text-align: right; }
+}
+.mf-link {
+  align-self: flex-start; margin-top: auto;
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: #14b8a6; font-weight: 600; font-size: 0.82rem;
+  &:hover { text-decoration: underline; }
 }

@@ -472,6 +472,21 @@ export class MisFincasComponent implements OnInit {
     this.mensajeExito.set('Área quitada. Presiona "💾 Guardar Ubicación y Área" para confirmar.');
   }
 
+  /** Puntos SVG (viewBox 280x160) del contorno de la finca, o '' si no hay área. */
+  siluetaFinca(finca: any): string {
+    const pts = this.leerPoligono(finca?.ubicacion_mapa);
+    if (pts.length < 3) return '';
+    const latMedia = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const k = Math.cos(latMedia * Math.PI / 180);
+    const xy = pts.map(([lat, lng]) => [lng * k, -lat]);
+    const xs = xy.map(p => p[0]), ys = xy.map(p => p[1]);
+    const minX = Math.min(...xs), minY = Math.min(...ys);
+    const w = (Math.max(...xs) - minX) || 1e-9, h = (Math.max(...ys) - minY) || 1e-9;
+    const esc = Math.min(260 / w, 140 / h);
+    const offX = (280 - w * esc) / 2, offY = (160 - h * esc) / 2;
+    return xy.map(([x, y]) => `${(offX + (x - minX) * esc).toFixed(1)},${(offY + (y - minY) * esc).toFixed(1)}`).join(' ');
+  }
+
   /** Hectáreas del área dibujada en el mapa (0 si no hay área). */
   areaMapaHa(finca: any): number {
     let m2 = this.calcularAreaM2(this.leerPoligono(finca?.ubicacion_mapa));

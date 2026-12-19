@@ -177,7 +177,7 @@
 
   <!-- PANEL LATERAL (DRAWER): DETALLE, EDICIÓN Y CREACIÓN DE FINCA -->
   <div class="drawer-overlay" *ngIf="modoFormulario() && selectedFinca() as finca" (click)="cerrarPanel()">
-  <section id="detailSection" class="drawer-panel finca-detail-card" (click)="$event.stopPropagation()">
+  <section id="detailSection" class="drawer-panel drawer-lg finca-detail-card" (click)="$event.stopPropagation()">
     <div class="card-header flex-header drawer-header">
       <div>
         <h2>
@@ -286,55 +286,144 @@
 
         <form (ngSubmit)="guardarCambios()" class="edit-form grid-form">
 
-          <!-- 1. SUB-TAB: GENERAL -->
-          <div class="form-grid-layout" *ngIf="activeFormSubTab() === 'general'">
-            <div class="form-field">
-              <label>Nombre de la Finca *</label>
-              <input 
-                #nombreInput
-                type="text" 
-                [(ngModel)]="finca.nombre_finca" 
-                name="nombre_finca" 
-                required 
-                placeholder="Ej. Finca San Rafael"
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              />
-            </div>
+          <!-- 1. SUB-TAB: GENERAL (tarjetas) -->
+          <div class="mf-gen" *ngIf="activeFormSubTab() === 'general'">
 
-            <div class="form-field">
-              <label>Tamaño (Hectáreas) *</label>
-              <div class="mf-tamano">
-                <input 
-                  type="number" 
-                  [(ngModel)]="finca.tamano" 
-                  name="tamano" 
-                  required 
-                  step="0.1"
-                  placeholder="Ej. 45.5"
-                  [disabled]="!puedeEditarOFormulario() || loading()"
-                />
-                @if (puedeEditarOFormulario()) {
-                  <button type="button" class="mf-btn-recalcular"
-                    [disabled]="loading() || !areaMapaHa(finca)"
-                    [title]="areaMapaHa(finca) ? 'Usar el área dibujada en el mapa: ' + areaMapaHa(finca) + ' ha' : 'Dibuje el área de la finca en la pestaña Mapa'"
-                    (click)="recalcularTamanoMapa(finca)">📐 Según el mapa</button>
+            <!-- Tarjeta: identidad y datos generales -->
+            <article class="mf-card mf-gen-datos">
+              <header class="mf-card-head">
+                <div>
+                  <h3>Identidad y datos generales</h3>
+                  <p>Datos principales de la finca. Los marcados con * son obligatorios.</p>
+                </div>
+                <span class="mf-card-icono" aria-hidden="true">📋</span>
+              </header>
+
+              <div class="mf-gen-campos">
+                <div class="form-field mf-gen-ancho">
+                  <label>Nombre de la finca *</label>
+                  <input 
+                    #nombreInput
+                    type="text" 
+                    [(ngModel)]="finca.nombre_finca" 
+                    name="nombre_finca" 
+                    required 
+                    placeholder="Ej. Finca San Rafael"
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  />
+                  <small class="mf-ayuda">Así aparece en sus listas, reportes y en el mapa.</small>
+                </div>
+
+                <div class="form-field">
+                  <label>Tamaño (hectáreas) *</label>
+                  <div class="mf-tamano">
+                    <div class="mf-sufijo">
+                      <input 
+                        type="number" 
+                        [(ngModel)]="finca.tamano" 
+                        name="tamano" 
+                        required 
+                        step="0.1"
+                        placeholder="Ej. 45.5"
+                        [disabled]="!puedeEditarOFormulario() || loading()"
+                      />
+                      <span aria-hidden="true">ha</span>
+                    </div>
+                    @if (puedeEditarOFormulario()) {
+                      <button type="button" class="mf-btn-recalcular"
+                        [disabled]="loading() || !areaMapaHa(finca)"
+                        [title]="areaMapaHa(finca) ? 'Usar el área dibujada en el mapa: ' + areaMapaHa(finca) + ' ha' : 'Dibuje el área de la finca en la pestaña Mapa'"
+                        (click)="recalcularTamanoMapa(finca)">📐 Según el mapa</button>
+                    }
+                  </div>
+                  @if (areaMapaHa(finca) && areaMapaHa(finca) !== +finca.tamano) {
+                    <small class="mf-ayuda mf-aviso">El área dibujada en el mapa es de {{ areaMapaHa(finca) }} ha.</small>
+                  } @else {
+                    <small class="mf-ayuda">Superficie total de la finca.</small>
+                  }
+                </div>
+
+                <div class="form-field">
+                  <label>Clima predominante</label>
+                  <input 
+                    type="text" 
+                    [(ngModel)]="finca.clima" 
+                    name="clima" 
+                    placeholder="Ej. Tropical Seco, Húmedo"
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  />
+                  <small class="mf-ayuda">Ej. tropical seco o húmedo.</small>
+                </div>
+
+                @if (modoFormulario() === 'editar' && finca.nombre_propietario) {
+                  <div class="mf-gen-ancho mf-dato-fijo">
+                    <span>👤 Propietario</span>
+                    <strong>{{ finca.nombre_propietario }}</strong>
+                  </div>
                 }
               </div>
-              @if (areaMapaHa(finca) && areaMapaHa(finca) !== +finca.tamano) {
-                <small class="mf-tamano-nota">El área dibujada en el mapa es de {{ areaMapaHa(finca) }} ha.</small>
-              }
-            </div>
+            </article>
 
-            <div class="form-field">
-              <label>Clima Predominante</label>
-              <input 
-                type="text" 
-                [(ngModel)]="finca.clima" 
-                name="clima" 
-                placeholder="Ej. Tropical Seco, Húmedo"
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              />
-            </div>
+            <!-- Tarjeta: área y ubicación -->
+            <article class="mf-card mf-gen-area">
+              <header class="mf-card-head">
+                <div>
+                  <h3>Área y ubicación</h3>
+                  <p>Contorno dibujado en la pestaña «Mapa».</p>
+                </div>
+                @if (areaMapaHa(finca)) {
+                  <span class="mf-badge-ha">{{ areaMapaHa(finca) }} ha</span>
+                }
+              </header>
+
+              <div class="mf-silueta">
+                @if (siluetaFinca(finca); as sil) {
+                  <svg viewBox="0 0 280 160" role="img" [attr.aria-label]="'Contorno de ' + finca.nombre_finca">
+                    <polygon [attr.points]="sil" />
+                  </svg>
+                } @else {
+                  <p>Aún no hay área dibujada.<br />Dibújela en la pestaña «Mapa».</p>
+                }
+              </div>
+
+              <footer class="mf-card-pie">
+                <span class="mf-coord">
+                  @if (finca.mapa_latitud != null && finca.mapa_logitud != null) {
+                    {{ (+finca.mapa_latitud).toFixed(4) }}, {{ (+finca.mapa_logitud).toFixed(4) }}
+                  } @else { Sin ubicación }
+                </span>
+                @if (modoFormulario() === 'editar') {
+                  <button type="button" class="mf-btn-sec" (click)="cambiarTabDetalle('mapa')">🗺️ Ver mapa</button>
+                }
+              </footer>
+            </article>
+
+            @if (modoFormulario() === 'editar') {
+              <article class="mf-card mf-mini">
+                <header class="mf-card-head"><h4>Terreno</h4><span aria-hidden="true">🌱</span></header>
+                <dl>
+                  <div><dt>Tipo de terreno</dt><dd>{{ finca.nombre_tipo_terreno || 'Sin indicar' }}</dd></div>
+                  <div><dt>Tipo de suelo</dt><dd>{{ finca.nombre_tipo_suelo || 'Sin indicar' }}</dd></div>
+                </dl>
+                <button type="button" class="mf-link" (click)="activeFormSubTab.set('geografia')">Ver terreno →</button>
+              </article>
+              <article class="mf-card mf-mini">
+                <header class="mf-card-head"><h4>Producción</h4><span aria-hidden="true">🚜</span></header>
+                <dl>
+                  <div><dt>Tipo</dt><dd>{{ finca.nombre_tipo_produccion || 'Sin indicar' }}</dd></div>
+                  <div><dt>Producto</dt><dd>{{ finca.nombre_producto || 'Sin indicar' }}</dd></div>
+                </dl>
+                <button type="button" class="mf-link" (click)="activeFormSubTab.set('produccion')">Ver producción →</button>
+              </article>
+              <article class="mf-card mf-mini">
+                <header class="mf-card-head"><h4>Legal y registro</h4><span aria-hidden="true">⚖️</span></header>
+                <dl>
+                  <div><dt>Estado legal</dt><dd>{{ finca.nombre_estado_legal || 'Sin indicar' }}</dd></div>
+                  <div><dt>Folio</dt><dd>{{ finca.folio || '—' }}</dd></div>
+                </dl>
+                <button type="button" class="mf-link" (click)="activeFormSubTab.set('legal')">Ver legal →</button>
+              </article>
+            }
           </div>
 
           <!-- 2. SUB-TAB: GEOGRAFIA Y TERRENO -->

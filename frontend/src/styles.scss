@@ -345,6 +345,7 @@ select option {
   animation: drawerSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .drawer-overlay > .drawer-panel.drawer-panel.drawer-sm { width: 560px; }
+.drawer-overlay > .drawer-panel.drawer-panel.drawer-lg { width: min(1200px, 92vw); }
 .drawer-overlay > .drawer-panel.drawer-panel::before { border-radius: 0; }
 
 .drawer-panel .drawer-header {
