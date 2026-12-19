@@ -303,15 +303,26 @@
 
             <div class="form-field">
               <label>Tamaño (Hectáreas) *</label>
-              <input 
-                type="number" 
-                [(ngModel)]="finca.tamano" 
-                name="tamano" 
-                required 
-                step="0.1"
-                placeholder="Ej. 45.5"
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              />
+              <div class="mf-tamano">
+                <input 
+                  type="number" 
+                  [(ngModel)]="finca.tamano" 
+                  name="tamano" 
+                  required 
+                  step="0.1"
+                  placeholder="Ej. 45.5"
+                  [disabled]="!puedeEditarOFormulario() || loading()"
+                />
+                @if (puedeEditarOFormulario()) {
+                  <button type="button" class="mf-btn-recalcular"
+                    [disabled]="loading() || !areaMapaHa(finca)"
+                    [title]="areaMapaHa(finca) ? 'Usar el área dibujada en el mapa: ' + areaMapaHa(finca) + ' ha' : 'Dibuje el área de la finca en la pestaña Mapa'"
+                    (click)="recalcularTamanoMapa(finca)">📐 Según el mapa</button>
+                }
+              </div>
+              @if (areaMapaHa(finca) && areaMapaHa(finca) !== +finca.tamano) {
+                <small class="mf-tamano-nota">El área dibujada en el mapa es de {{ areaMapaHa(finca) }} ha.</small>
+              }
             </div>
 
             <div class="form-field">

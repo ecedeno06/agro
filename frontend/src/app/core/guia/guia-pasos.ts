@@ -141,6 +141,7 @@ export const GUIA: SeccionGuia[] = [
         pasos: [
           'Entre a «Mis Fincas» y pulse «＋ Registrar Finca».',
           '«📋 General»: nombre de la finca y tamaño en hectáreas (obligatorios) y clima predominante.',
+          'Si ya dibujó el área de la finca en «Mapa», el botón «📐 Según el mapa», junto al tamaño, pone las hectáreas de esa área. Luego presione «💾 Guardar Cambios de la Finca».',
           '«🌱 Terreno y Geo»: tipo de terreno, de suelo y de geografía.',
           '«⚖️ Legal y Registro»: número de finca, título, tomo, folio y estado legal (si los tiene a mano).',
           'Pulse «💾 Registrar Nueva Finca». Las pestañas Fenómenos, Producción y Pastos y Agua se habilitan después de guardar.',

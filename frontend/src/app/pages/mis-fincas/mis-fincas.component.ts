@@ -472,6 +472,22 @@ export class MisFincasComponent implements OnInit {
     this.mensajeExito.set('Área quitada. Presiona "💾 Guardar Ubicación y Área" para confirmar.');
   }
 
+  /** Hectáreas del área dibujada en el mapa (0 si no hay área). */
+  areaMapaHa(finca: any): number {
+    let m2 = this.calcularAreaM2(this.leerPoligono(finca?.ubicacion_mapa));
+    if (!m2 && finca?.area_terreno) m2 = Number(finca.area_terreno) || 0;
+    return Math.round(m2 / 100) / 100;
+  }
+
+  /** Pone en «Tamaño» las hectáreas del área del mapa (se guarda con «Guardar Cambios»). */
+  recalcularTamanoMapa(finca: any): void {
+    const ha = this.areaMapaHa(finca);
+    if (!finca || !ha) return;
+    finca.tamano = ha;
+    this.mensajeError.set('');
+    this.mensajeExito.set(`📐 Tamaño ajustado a ${ha} ha según el mapa. Presione "💾 Guardar Cambios de la Finca" para guardarlo.`);
+  }
+
   centrarEnPoligono(): void {
     if (this.capaPoligono && this.mapaLeaflet) {
       this.mapaLeaflet.fitBounds(this.capaPoligono.getBounds(), { padding: [30, 30] });
