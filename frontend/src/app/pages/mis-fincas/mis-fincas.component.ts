@@ -52,7 +52,7 @@ import { FincaFenomenosComponent  } from '../finca-fenomenos/finca-fenomenos.com
 import { FincaProduccionComponent } from '../finca-produccion/finca-produccion.component';
 import { FincaPastosAguaComponent } from '../finca-pastos-agua/finca-pastos-agua.component';
 import { environment } from '../../../environments/environment';
-import { confirmar } from '../../core/avisos/avisos';
+import { avisar, confirmar } from '../../core/avisos/avisos';
 import { colorPotrero, leerPoligono as leerPoligonoGeo } from '../../core/geo/potreros-geo';
 import { estadoPotrero } from '../../core/geo/potrero-estado';
 
@@ -774,6 +774,38 @@ export class MisFincasComponent implements OnInit {
   esMiFinca(f: any): boolean {
     const u = this.currentUser();
     return !!u && (this.esAdminOSuper() || Number(f.id_propietario) === Number(u.idUsuario));
+  }
+
+  /** Dueño real de la finca (solo él decide si otros asociados la ven en el mapa). */
+  esDuenoFinca(f: any): boolean {
+    const u = this.currentUser();
+    return !!u && (Number(f.id_propietario) === Number(u.idUsuario) || Number(f.id_propietario_legal) === Number(u.idUsuario));
+  }
+
+  readonly cambiandoVisible = signal<number | null>(null);
+
+  /** Casilla «Visible en el mapa para otros asociados» (apagada por defecto; al encenderla se pide confirmar). */
+  async cambiarVisibleMapa(f: any, visible: boolean, casilla: HTMLInputElement): Promise<void> {
+    casilla.checked = !!f.visible_mapa; // no cambia hasta que el servidor lo confirme
+    if (visible && !await confirmar(
+      'Los asociados de su capítulo verán esta finca en el «Mapa de fincas»: su nombre, ubicación y contorno, tamaño, estado, ' +
+      'producciones, el nombre del dueño y su WhatsApp (si lo marcó en su perfil).\n\n' +
+      'No verán sus datos legales (tomo, folio, título), sus notas, su correo ni sus reses. Puede ocultarla cuando quiera.',
+      { titulo: 'Mostrar finca en el mapa', aceptar: 'Sí, mostrarla' })) return;
+    this.cambiandoVisible.set(f.id_finca);
+    try {
+      const res = await fetch(`${this.apiBaseUrl}/fincas/${f.id_finca}/visible-mapa`, {
+        method: 'PATCH', headers: this.getAuthHeaders(), body: JSON.stringify({ visible })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.message || 'No se pudo cambiar.');
+      this.fincas.update(lista => lista.map(x => (x.id_finca === f.id_finca ? { ...x, visible_mapa: data.visible_mapa } : x)));
+      avisar(data.message, 'exito');
+    } catch (e: any) {
+      avisar(e.message || 'Error de conexión.', 'error');
+    } finally {
+      this.cambiandoVisible.set(null);
+    }
   }
 
   fotoFincaCambiada(f: any, mini: string | null): void {

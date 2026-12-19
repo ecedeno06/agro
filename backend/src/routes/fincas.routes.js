@@ -14,6 +14,7 @@ router.get('/:id', fincasController.getFincaById);
 // Rutas de escritura y modificación (restringidas a Propietarios y Admins dentro del controlador)
 router.post('/', fincasController.crearFinca);
 router.put('/:id', fincasController.actualizarFinca);
+router.patch('/:id/visible-mapa', fincasController.cambiarVisibleMapa);
 router.delete('/:id', fincasController.eliminarFinca);
 
 export default router;

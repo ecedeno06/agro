@@ -1123,8 +1123,20 @@ export const deshacerUltimoPotrero = async (req, res, next) => {
 export const getCapasMapa = async (req, res, next) => {
   try {
     const params = [];
-    const cond = condicionDestinos(req, params);
+    let cond = condicionDestinos(req, params);
     if (!cond) return res.status(200).json({ potreros: [], fuentes: [] });
+    // Asociado: sus fincas y las de su capítulo marcadas «Visible en el mapa» (no todo el capítulo)
+    const { esGlobal, idCapitulo } = resolverScope(req);
+    if (!esGlobal && esAsociado(req)) {
+      params.length = 0;
+      params.push(req.userId);
+      cond = '(f.id_propietario = $1 OR f.id_propietario_legal = $1';
+      if (idCapitulo != null) {
+        params.push(idCapitulo);
+        cond += ` OR (f.visible_mapa = true AND f.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$2))`;
+      }
+      cond += ')';
+    }
     const [potreros, fuentes] = await Promise.all([
       query(
         `${SELECT_POTRERO}

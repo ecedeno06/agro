@@ -130,7 +130,12 @@
               <div class="mf-con-foto" (click)="$event.stopPropagation()">
                 <app-foto-campo tamano="chico" [ruta]="'/manejo-hato/fincas/' + finca.id_finca + '/foto'" [mini]="$any(finca).foto_mini || null"
                                 [puedeEditar]="esMiFinca(finca)" [titulo]="finca.nombre_finca" (cambio)="fotoFincaCambiada(finca, $event)"></app-foto-campo>
-                <span>{{ finca.nombre_finca }}</span>
+                <span class="mf-nombre">{{ finca.nombre_finca }}
+                  <label class="mf-visible" *ngIf="esDuenoFinca(finca)" title="Si la marca, los asociados de su capítulo verán esta finca en el Mapa de fincas">
+                    <input #casilla type="checkbox" [checked]="$any(finca).visible_mapa" [disabled]="cambiandoVisible() === finca.id_finca"
+                           (change)="cambiarVisibleMapa(finca, casilla.checked, casilla)" /> Visible en el mapa para otros asociados
+                  </label>
+                </span>
               </div>
             </td>
             <td class="cell-brand">{{ finca.nombre_propietario || 'Sin Propietario' }}</td>

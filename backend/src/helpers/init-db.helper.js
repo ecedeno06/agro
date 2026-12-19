@@ -1483,3 +1483,12 @@ export const ensureIA = async () => {
     console.error('[DB Init] ❌ Error al asegurar la tabla de uso de IA:', error.message);
   }
 };
+
+/** Fincas: el dueño decide si otros asociados de su capítulo la ven en el Mapa de fincas (apagado por defecto). */
+export const ensureFincaVisibleMapa = async () => {
+  try {
+    await query('ALTER TABLE public.fincas ADD COLUMN IF NOT EXISTS visible_mapa boolean NOT NULL DEFAULT false');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar fincas.visible_mapa:', error.message);
+  }
+};

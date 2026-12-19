@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { normalizarEstado } from '../helpers/estados-terreno.helper.js';
+import { registrarAuditoria } from '../security/auditoria.service.js';
 
 /**
  * Subconsulta reutilizable: propietarios que pertenecen a un capítulo dado.
@@ -11,6 +12,22 @@ const SUBQUERY_PROPIETARIOS_DEL_CAPITULO = `
   SELECT ur.id_usuario
   FROM public.usuario_rol ur
   WHERE ur.activo = true AND ur.id_capitulo = `;
+
+/**
+ * Lo que otro asociado ve de una finca compartida en el mapa: nombre, ubicación,
+ * contorno, tamaño, estado, producciones, dueño y su WhatsApp (si lo marcó).
+ * Nada de datos legales (tomo, folio, título), notas ni correos.
+ */
+const CAMPOS_MAPA_COMPARTIDO = [
+  'id_finca', 'id_propietario', 'nombre_finca', 'tamano', 'estado', 'ubicacion_mapa', 'mapa_latitud', 'mapa_logitud',
+  'id_pais', 'id_privincia', 'id_distrito', 'id_corregimiento', 'clima', 'id_tipo_produccion', 'id_producto', 'foto_mini',
+  'visible_mapa', 'nombre_propietario', 'whatsapp_propietario', 'nombre_tipo_produccion', 'nombre_producto', 'nombre_pais'
+];
+function soloDatosDeMapa(f) {
+  const r = {};
+  for (const c of CAMPOS_MAPA_COMPARTIDO) r[c] = f[c] ?? null;
+  return r;
+}
 
 /**
  * Auxiliar para verificar si el usuario tiene activo el rol de Asociado ('aso' o 'asociado') en su sesión
@@ -178,7 +195,14 @@ export const getFincas = async (req, res, next) => {
     // 1) SUPERADMIN ('superadmin'): esGlobal = true -> Ve todo el ecosistema (sin filtro de capítulo/propietario).
     // 2) ASOCIADO ('aso' / 'asociado'): esAsociadoUser = true -> Ve únicamente sus propias fincas (propietario o propietario legal).
     // 3) ADMINISTRADOR DE CAPÍTULO ('adm') Y TESORERO ('tes'): esGlobal = false -> Ven las fincas del capítulo activo en su sesión.
-    if (esAsociadoUser || (!esGlobal && !esParaMapa)) {
+    if (esAsociadoUser && esParaMapa && idCapitulo != null) {
+      // Mapa del asociado: sus fincas y las que otros asociados de su capítulo marcaron «Visible en el mapa»
+      queryParams.push(userId, idCapitulo);
+      conditions.push(
+        `(f.id_propietario = $1 OR f.id_propietario_legal = $1
+          OR (f.visible_mapa = true AND f.id_propietario IN (${SUBQUERY_PROPIETARIOS_DEL_CAPITULO}$2)))`
+      );
+    } else if (esAsociadoUser || (!esGlobal && !esParaMapa)) {
       // "Mis Fincas" = solo las propias para cualquier rol; el Mapa conserva el alcance del capítulo.
       queryParams.push(userId);
       conditions.push(`(f.id_propietario = $${queryParams.length} OR f.id_propietario_legal = $${queryParams.length})`);
@@ -195,7 +219,7 @@ export const getFincas = async (req, res, next) => {
     // marcada "ver_mapa" = true (el dueño decide qué se muestra a los demás).
     if (esParaMapa && !esGlobal && !esAsociadoUser) {
       conditions.push(
-        `EXISTS (SELECT 1 FROM public.finca_productos fpm WHERE fpm.finca_id = f.id_finca AND fpm.activo = true AND fpm.ver_mapa = true)`
+        `(f.visible_mapa = true OR EXISTS (SELECT 1 FROM public.finca_productos fpm WHERE fpm.finca_id = f.id_finca AND fpm.activo = true AND fpm.ver_mapa = true))`
       );
     }
 
@@ -206,7 +230,11 @@ export const getFincas = async (req, res, next) => {
     queryStr += ` ORDER BY f.id_finca DESC`;
 
     const result = await query(queryStr, queryParams);
-    return res.status(200).json(result.rows);
+    if (!(esAsociadoUser && esParaMapa)) return res.status(200).json(result.rows);
+    // Fincas compartidas de otros asociados: solo lo que el aviso dice que se muestra
+    const yo = Number(userId);
+    return res.status(200).json(result.rows.map(f =>
+      Number(f.id_propietario) === yo || Number(f.id_propietario_legal) === yo ? f : soloDatosDeMapa(f)));
   } catch (error) {
     next(error);
   }
@@ -699,6 +727,35 @@ export const eliminarFinca = async (req, res, next) => {
     await query('DELETE FROM public.fincas WHERE id_finca = $1', [id]);
 
     return res.status(200).json({ message: 'Finca eliminada exitosamente.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PATCH /api/fincas/:id/visible-mapa { visible: boolean }
+ * El dueño decide si los demás asociados de su capítulo ven la finca en el Mapa de fincas.
+ */
+export const cambiarVisibleMapa = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ message: 'Finca inválida.' });
+    if (typeof req.body?.visible !== 'boolean') return res.status(400).json({ message: 'Indique si la finca se muestra o no.' });
+    const r = await query(
+      `UPDATE public.fincas SET visible_mapa = $3
+       WHERE id_finca = $1 AND (id_propietario = $2 OR id_propietario_legal = $2)
+       RETURNING nombre_finca, visible_mapa`,
+      [id, req.userId, req.body.visible]
+    );
+    if (!r.rowCount) return res.status(403).json({ message: 'Solo el dueño de la finca puede cambiar quién la ve en el mapa.' });
+    registrarAuditoria({
+      idUsuario: req.userId, evento: 'FINCA_VISIBLE_MAPA', ip: req.ip, userAgent: req.headers['user-agent'],
+      descripcion: `Finca #${id} «${r.rows[0].nombre_finca}»: ${req.body.visible ? 'visible' : 'oculta'} en el mapa para otros asociados`
+    }).catch(() => {});
+    return res.status(200).json({
+      message: req.body.visible ? 'Su finca ahora la ven los asociados de su capítulo en el mapa.' : 'Su finca ya no la ven otros asociados en el mapa.',
+      visible_mapa: r.rows[0].visible_mapa
+    });
   } catch (error) {
     next(error);
   }

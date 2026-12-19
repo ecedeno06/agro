@@ -145,6 +145,7 @@ export const GUIA: SeccionGuia[] = [
           '«⚖️ Legal y Registro»: número de finca, título, tomo, folio y estado legal (si los tiene a mano).',
           'Pulse «💾 Registrar Nueva Finca». Las pestañas Fenómenos, Producción y Pastos y Agua se habilitan después de guardar.',
           'En la lista de «Mis Fincas», el cuadrito 📷 junto al nombre le permite poner la foto de la finca.',
+          'Debajo del nombre está la casilla «Visible en el mapa para otros asociados». Viene apagada: si la marca, los asociados de su capítulo verán esa finca en el «Mapa de fincas» (nombre, ubicación, tamaño, estado, producciones, su nombre y su WhatsApp si lo marcó). No ven sus datos legales, notas, correo ni reses. Desmárquela cuando quiera.',
         ],
         imagenes: [
           img('04-mis-fincas', 'Mis Fincas: listado con sus totales.'),
@@ -425,7 +426,7 @@ export const GUIA: SeccionGuia[] = [
     pasos: [
       {
         id: 'mapa', icono: '🌎', titulo: 'Mapa de fincas',
-        resumen: 'Sus fincas en el mapa con sus potreros, sus fuentes de agua y el ganado.',
+        resumen: 'Sus fincas en el mapa con sus potreros, sus fuentes de agua y el ganado, y las fincas que otros asociados de su capítulo decidieron mostrar.',
         pasos: [
           'Entre a «Mapa». Filtre por producción, tipo de pasto, fuente de agua, potreros o descanso, provincia y hectáreas.',
           'Toque una finca para ver su resumen. Con 📤 comparte la ubicación.',
