@@ -1532,3 +1532,23 @@ export const ensureTiposGasto = async () => {
     console.error('[DB Init] ❌ Error al asegurar public.tipos_gasto:', error.message);
   }
 };
+
+/** Menú "Configuración › Tipos de gasto": catálogo global, solo superadmin. */
+export const ensureMenuTiposGasto = async () => {
+  try {
+    const padre = await query(`SELECT id FROM public.menus WHERE ruta = '/configuracion' AND padre_id IS NULL ORDER BY id LIMIT 1`);
+    if (padre.rowCount === 0) return;
+    const menu = await asegurarMenu({ nombre: 'Tipos de gasto', ruta: '/tipos-gasto', icono: '🧾', padreId: padre.rows[0].id });
+    if (!menu.nuevo) return;
+    await query(
+      `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+       SELECT cr.idrol, $1::bigint, p.id FROM public.catalogo_rol cr
+       JOIN public.permisos p ON LOWER(p.codigo) IN ('ver', 'editar', 'actualizar')
+       WHERE LOWER(cr.codigo) = 'superadmin'
+         AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = $1::bigint AND x.permiso_id = p.id)`,
+      [menu.id]
+    );
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el menú de tipos de gasto:', error.message);
+  }
+};

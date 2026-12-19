@@ -1,0 +1,84 @@
+:host { display: block; }
+.tg { display: flex; flex-direction: column; gap: 1rem; }
+.tg-encabezado {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem;
+  h2 { margin: 0; color: var(--text-main); }
+  p { margin: 0.25rem 0 0; color: var(--text-muted); font-size: 0.88rem; }
+}
+.tg-segmento {
+  display: inline-flex; gap: 0.25rem; padding: 0.25rem; border-radius: 10px;
+  border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color));
+  button { padding: 0.45rem 1rem; border: none; border-radius: 7px; cursor: pointer; font-weight: 700;
+    background: transparent; color: var(--text-muted);
+    &.active { background: var(--brand-600, #0d9488); color: #fff; } }
+}
+.tg-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+@media (max-width: 800px) { .tg-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tg-kpi, .tg-card { border-radius: 14px; min-width: 0; border: 1px solid var(--glass-border, var(--border-color)); background: var(--glass-bg, var(--surface-color)); }
+.tg-kpi { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.9rem 1rem;
+  strong { font-size: 1.5rem; color: var(--text-main); &.verde { color: #0d9488; } } }
+.tg-kpi-top { display: flex; justify-content: space-between; span { font-size: 0.8rem; color: var(--text-muted); } i { font-style: normal; } }
+
+.tg-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.tg-izq { grid-column: span 8; }
+.tg-der { grid-column: span 4; position: sticky; top: 1rem; }
+@media (max-width: 1000px) { .tg-izq, .tg-der { grid-column: 1 / -1; position: static; } }
+.tg-card { display: flex; flex-direction: column; gap: 0.85rem; padding: 1.25rem; }
+.tg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem;
+  h3 { margin: 0; font-size: 1.05rem; color: var(--text-main); }
+  p { margin: 0.2rem 0 0; font-size: 0.82rem; color: var(--text-muted); } }
+.tg-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.tg-buscar { flex: 1; min-width: 12rem; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-color);
+  background: var(--input-bg, var(--surface-color)); color: var(--text-main); }
+.tg-check { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--text-main); cursor: pointer;
+  input { width: auto; } }
+.tg-vacio { margin: 0; padding: 1.25rem; text-align: center; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: 12px; }
+
+.tg-tipos { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.75rem; }
+.tg-tipo {
+  display: flex; flex-direction: column; gap: 0.6rem; padding: 0.85rem; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--border-color); background: var(--surface-color);
+  &:hover { border-color: var(--brand-600, #0d9488); }
+  &.sel { border-color: var(--brand-600, #0d9488); box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.25); }
+  &.inactivo { opacity: 0.6; }
+}
+.tg-tipo-top { display: flex; align-items: flex-start; gap: 0.6rem; }
+.tg-ico { width: 2.3rem; height: 2.3rem; flex-shrink: 0; display: grid; place-items: center; font-size: 1.2rem; border-radius: 0.6rem; background: rgba(13, 148, 136, 0.12); }
+.tg-ico-grande { width: 2.8rem; height: 2.8rem; font-size: 1.5rem; }
+.tg-tipo-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column;
+  strong { color: var(--text-main); font-size: 0.92rem; }
+  code { font-size: 0.72rem; color: var(--text-muted); } }
+.tg-estado { padding: 2px 9px; border-radius: 999px; font-size: 0.68rem; font-weight: 700; white-space: nowrap;
+  background: rgba(148, 163, 184, 0.18); color: var(--text-muted);
+  &.activo { background: rgba(16, 185, 129, 0.15); color: #059669; } }
+.tg-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.tg-chip { padding: 0.12rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: 600;
+  border: 1px solid var(--border-color); color: var(--text-muted); }
+.tg-sistema { border-color: rgba(245, 158, 11, 0.45); color: #d97706; }
+.tg-tipo-pie { display: flex; align-items: center; gap: 0.35rem; padding-top: 0.5rem; border-top: 1px solid var(--border-color);
+  span { font-size: 0.74rem; color: var(--text-muted); } }
+.tg-sep { flex: 1; }
+.tg-ico-btn { width: 2rem; height: 2rem; display: grid; place-items: center; cursor: pointer; border-radius: 0.5rem;
+  border: 1px solid var(--border-color); background: var(--surface-color);
+  &.rojo:hover:not(:disabled) { border-color: #ef4444; }
+  &:disabled { opacity: 0.4; cursor: not-allowed; } }
+
+.tg-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.tg-ancho { grid-column: 1 / -1; }
+.tg-campo { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0;
+  > span { font-size: 0.78rem; font-weight: 700; color: var(--text-muted); }
+  input, select { padding: 0.5rem 0.65rem; border-radius: 0.55rem; border: 1px solid var(--border-color);
+    background: var(--input-bg, var(--surface-color)); color: var(--text-main); min-width: 0; }
+  small { font-size: 0.74rem; color: var(--text-muted); } }
+.tg-nota { margin: 0; padding: 0.6rem 0.75rem; border-radius: 10px; font-size: 0.8rem; color: var(--text-main);
+  background: rgba(245, 158, 11, 0.08); border: 1px dashed rgba(245, 158, 11, 0.45); }
+.tg-pie { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.85rem; border-top: 1px solid var(--border-color); }
+.tg-btn-pri { flex: 1; padding: 0.6rem 1rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 700; color: #fff;
+  background: var(--brand-600, #0d9488);
+  &:disabled { opacity: 0.55; cursor: not-allowed; } }
+.tg-btn-sec { padding: 0.6rem 1rem; border-radius: 8px; cursor: pointer; font-weight: 600;
+  border: 1px solid var(--border-color); background: transparent; color: var(--text-main); }
+.alert.danger { padding: 0.7rem 1rem; border-radius: 8px; font-size: 0.85rem;
+  background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #dc2626; }
+.animate-in { animation: tgEntrar 0.2s ease-out; }
+@keyframes tgEntrar { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

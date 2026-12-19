@@ -1,0 +1,126 @@
+<div class="tg animate-in">
+  <header class="tg-encabezado">
+    <div>
+      <h2>🧾 Tipos de gasto</h2>
+      <p>Catálogo para todos los capítulos. El asociado elige de esta lista al anotar un gasto.</p>
+    </div>
+    <div class="tg-segmento" role="tablist" aria-label="Catálogo">
+      <button type="button" role="tab" *ngFor="let a of ambitos" [class.active]="ambito() === a.v"
+              [attr.aria-selected]="ambito() === a.v" (click)="cambiarAmbito(a.v)">{{ a.t }}</button>
+    </div>
+  </header>
+
+  <div class="tg-kpis">
+    <article class="tg-kpi"><div class="tg-kpi-top"><span>Tipos</span><i aria-hidden="true">🧾</i></div><strong>{{ kpi().total }}</strong></article>
+    <article class="tg-kpi"><div class="tg-kpi-top"><span>Activos</span><i aria-hidden="true">✅</i></div><strong class="verde">{{ kpi().activos }}</strong></article>
+    <article class="tg-kpi"><div class="tg-kpi-top"><span>Desactivados</span><i aria-hidden="true">🔒</i></div><strong>{{ kpi().inactivos }}</strong></article>
+    <article class="tg-kpi"><div class="tg-kpi-top"><span>Del sistema</span><i aria-hidden="true">⚙️</i></div><strong>{{ kpi().sistema }}</strong></article>
+  </div>
+
+  <div class="tg-grid">
+    <!-- Lista -->
+    <section class="tg-card tg-izq">
+      <header class="tg-head">
+        <div>
+          <h3>{{ ambito() === 'res' ? 'Gastos de reses' : 'Gastos de producción' }}</h3>
+          <p>{{ ambito() === 'res' ? ambitos[0].d : ambitos[1].d }} Toque una tarjeta para editarla.</p>
+        </div>
+      </header>
+      <div class="tg-filtros">
+        <input type="search" class="tg-buscar" placeholder="🔎 Buscar por nombre, código o grupo..." [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" aria-label="Buscar tipo de gasto" />
+        <label class="tg-check"><input type="checkbox" [ngModel]="verInactivos()" (ngModelChange)="verInactivos.set($event)" /> Ver desactivados</label>
+      </div>
+
+      <p class="tg-vacio" *ngIf="cargando() && !todos().length">Cargando…</p>
+      <p class="tg-vacio" *ngIf="!cargando() && !lista().length">No hay tipos de gasto con ese filtro.</p>
+
+      <div class="tg-tipos">
+        <article *ngFor="let t of lista()" class="tg-tipo" [class.sel]="editando()?.id === t.id" [class.inactivo]="!t.activo" (click)="editar(t)">
+          <div class="tg-tipo-top">
+            <span class="tg-ico">{{ t.icono || '📦' }}</span>
+            <div class="tg-tipo-nombre">
+              <strong>{{ t.nombre }}</strong>
+              <code>{{ t.codigo }}</code>
+            </div>
+            <span class="tg-estado" [class.activo]="t.activo">{{ t.activo ? 'Activo' : 'Desactivado' }}</span>
+          </div>
+          <div class="tg-chips">
+            <span class="tg-chip">{{ grupoTexto(t.grupo) }}</span>
+            <span class="tg-chip" *ngIf="t.unidad_sugerida">📏 {{ t.unidad_sugerida }}</span>
+            <span class="tg-chip" *ngIf="t.reparto_sugerido">⚖️ {{ repartoTexto(t.reparto_sugerido) }}</span>
+            <span class="tg-chip" *ngIf="t.usa_jornales">👷 Jornales</span>
+            <span class="tg-chip tg-sistema" *ngIf="t.sistema" title="Lo usa el sistema: no se puede desactivar">⚙️ Sistema</span>
+          </div>
+          <footer class="tg-tipo-pie" (click)="$event.stopPropagation()">
+            <span>Orden {{ t.orden }}</span>
+            <span class="tg-sep"></span>
+            <button type="button" class="tg-ico-btn" title="Editar" (click)="editar(t)">✏️</button>
+            <button type="button" class="tg-ico-btn" [class.rojo]="t.activo" [disabled]="t.sistema && t.activo"
+                    [title]="t.sistema && t.activo ? 'Lo usa el sistema: no se puede desactivar' : (t.activo ? 'Desactivar' : 'Activar')"
+                    (click)="alternar(t)">{{ t.activo ? '🔒' : '🔓' }}</button>
+          </footer>
+        </article>
+      </div>
+    </section>
+
+    <!-- Formulario -->
+    <section class="tg-card tg-der tg-form">
+      <header class="tg-head">
+        <div>
+          <h3>{{ editando() ? 'Editar tipo' : 'Nuevo tipo de gasto' }}</h3>
+          <p>{{ editando() ? 'El código no cambia: los gastos guardados lo usan.' : 'Para ' + (ambito() === 'res' ? 'reses' : 'producción') + '.' }}</p>
+        </div>
+        <span class="tg-ico tg-ico-grande">{{ fIcono() || '📦' }}</span>
+      </header>
+
+      <div class="alert danger" *ngIf="error()">{{ error() }}</div>
+
+      <div class="tg-campos">
+        <label class="tg-campo tg-ancho">
+          <span>Nombre *</span>
+          <input type="text" maxlength="80" placeholder="Ej. Pasto de corte" [ngModel]="fNombre()" (ngModelChange)="fNombre.set($event)" />
+          <small>Código: <code>{{ codigoPrevio() || '—' }}</code></small>
+        </label>
+        <label class="tg-campo">
+          <span>Ícono (emoji)</span>
+          <input type="text" maxlength="16" placeholder="Ej. 🌾" [ngModel]="fIcono()" (ngModelChange)="fIcono.set($event)" />
+        </label>
+        <label class="tg-campo">
+          <span>Grupo</span>
+          <select [ngModel]="fGrupo()" (ngModelChange)="fGrupo.set($event)">
+            <option *ngFor="let g of grupos" [value]="g.v">{{ g.t }}</option>
+          </select>
+        </label>
+        <label class="tg-campo">
+          <span>Unidad sugerida</span>
+          <input type="text" maxlength="20" placeholder="Ej. kg, dosis" [ngModel]="fUnidad()" (ngModelChange)="fUnidad.set($event)" />
+        </label>
+        <label class="tg-campo">
+          <span>Orden</span>
+          <input type="number" min="0" max="9999" step="1" placeholder="Al final" [ngModel]="fOrden()" (ngModelChange)="fOrden.set($event === '' ? null : $event)" />
+        </label>
+        <label class="tg-campo tg-ancho" *ngIf="ambito() === 'res'">
+          <span>Forma de repartir sugerida (gasto compartido)</span>
+          <select [ngModel]="fReparto()" (ngModelChange)="fReparto.set($event)">
+            <option value="">Sin sugerencia</option>
+            <option *ngFor="let r of repartos" [value]="r.v">{{ r.t }}</option>
+          </select>
+        </label>
+        <label class="tg-check tg-ancho" *ngIf="ambito() === 'produccion'">
+          <input type="checkbox" [ngModel]="fJornales()" (ngModelChange)="fJornales.set($event)"
+                 [disabled]="editando()?.codigo === 'mano_obra'" />
+          👷 Se anota por jornales (jornales × pago por día)
+        </label>
+      </div>
+
+      <p class="tg-nota" *ngIf="editando()?.sistema">⚙️ Este tipo lo usa el sistema: puede cambiar su nombre e ícono, pero no desactivarlo.</p>
+
+      <footer class="tg-pie">
+        <button type="button" class="tg-btn-sec" *ngIf="editando()" (click)="nuevo()" [disabled]="guardando()">Cancelar</button>
+        <button type="button" class="tg-btn-pri" (click)="guardar()" [disabled]="guardando() || !fNombre().trim()">
+          {{ guardando() ? 'Guardando…' : (editando() ? '💾 Guardar cambios' : '➕ Crear tipo') }}
+        </button>
+      </footer>
+    </section>
+  </div>
+</div>
