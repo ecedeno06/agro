@@ -163,7 +163,7 @@ export const GUIA: SeccionGuia[] = [
           'Guarde la finca y vuelva a abrirla con el lápiz ✏️: aparece la pestaña «Mapa».',
           'Haga clic en el mapa o arrastre el marcador hasta su finca. «🎯 Usar mi GPS» toma su ubicación actual si está en la finca.',
           'Pulse «✏️ Dibujar área» y marque las esquinas del terreno (mínimo 3). Pulse «✔ Terminar»: se calcula el área.',
-          'Pulse «💾 Guardar Ubicación y Área».',
+          'Pulse «💾 Guardar Ubicación y Área», en la tarjeta «Ubicación y área» a la derecha del mapa. Ahí también está «🎯 Usar mi GPS»; en «Compartir» puede enviar la ubicación por WhatsApp o abrirla en Google Maps.',
         ],
         imagenes: [
           img('04c-ubicacion', 'Pestaña Ubicación: país, provincia, distrito y corregimiento.'),

@@ -919,124 +919,162 @@
 
       <!-- TAB: MAPA INTERACTIVO (CLIC Y ARRASTRE DE PUNTO) -->
       <div class="tab-content animate-in" *ngIf="activeDetailTab() === 'mapa'">
-        <div class="map-view-container">
-          <div class="map-header-info">
-            <div class="coords-badge">
-              📍 <strong>Punto Fijado:</strong> {{ finca.nombre_finca }} (Lat: {{ finca.mapa_latitud || 'S/N' }}, Lng: {{ finca.mapa_logitud || 'S/N' }})
-            </div>
-            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-              <button 
-                *ngIf="puedeEditarOFormulario()"
-                type="button" 
-                class="action-btn gps-header-btn" 
-                (click)="obtenerUbicacionGPS()"
-                title="Actualizar coordenadas con la ubicación GPS del navegador"
-                style="background: rgba(16, 185, 129, 0.15); color: var(--accent-color); border: 1px solid rgba(16, 185, 129, 0.3); padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem;"
-              >
-                🎯 Usar mi GPS
-              </button>
-              <button 
-                *ngIf="puedeEditarOFormulario()"
-                type="button" 
-                class="action-btn save-coords-btn" 
-                (click)="guardarCambios()"
-                [disabled]="loading()"
-                style="background: var(--primary-color); color: #020a0d; border: none; padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem;"
-              >
-                {{ loading() ? 'Guardando...' : '💾 Guardar Ubicación y Área' }}
-              </button>
-              <a 
-                [href]="whatsappShareUrl()" 
-                target="_blank" 
-                class="whatsapp-share-btn"
-                title="Compartir ubicación de la finca por WhatsApp"
-                style="background: #25D366; color: #ffffff !important; font-weight: 600; font-size: 0.85rem; padding: 0.45rem 0.85rem; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; transition: all 0.2s ease;"
-              >
-                💬 WhatsApp
-              </a>
-              <a 
-                [href]="googleMapsExternalUrl()" 
-                target="_blank" 
-                class="external-map-link"
-                title="Abrir en pestaña nueva de Google Maps"
-              >
-                🗺️ Google Maps ↗
-              </a>
-            </div>
+        <div class="map-view-container mf-mapa-tab">
+
+          <!-- Indicadores -->
+          <div class="mf-kpis">
+            <article class="mf-kpi">
+              <div class="mf-kpi-top"><span>Área dibujada</span><i aria-hidden="true">📐</i></div>
+              <div class="mf-kpi-val"><strong>{{ tienePoligono() ? areaPoligonoHa() : '—' }}</strong><small *ngIf="tienePoligono()">ha</small></div>
+            </article>
+            <article class="mf-kpi">
+              <div class="mf-kpi-top"><span>Tamaño de la finca</span><i aria-hidden="true">🏡</i></div>
+              <div class="mf-kpi-val"><strong>{{ +finca.tamano > 0 ? finca.tamano : '—' }}</strong><small *ngIf="+finca.tamano > 0">ha</small>
+                <em *ngIf="tienePoligono() && +finca.tamano > 0 && areaPoligonoHa() !== +finca.tamano" class="mf-aviso">difiere</em>
+              </div>
+            </article>
+            <article class="mf-kpi">
+              <div class="mf-kpi-top"><span>Potreros</span><i aria-hidden="true">🌿</i></div>
+              <div class="mf-kpi-val"><strong>{{ potrerosMapa().length }}</strong><em>{{ potrerosMapa().length ? 'dibujados en el mapa' : 'sin dividir' }}</em></div>
+            </article>
+            <article class="mf-kpi">
+              <div class="mf-kpi-top"><span>Coordenadas</span><i aria-hidden="true">📍</i></div>
+              <div class="mf-kpi-val mf-kpi-coord">
+                @if (finca.mapa_latitud != null && finca.mapa_logitud != null) {
+                  {{ (+finca.mapa_latitud).toFixed(5) }}, {{ (+finca.mapa_logitud).toFixed(5) }}
+                } @else { Sin punto }
+              </div>
+            </article>
           </div>
 
-          <!-- BUSCADOR GEOGRÁFICO DE LUGARES -->
-          <div class="map-search-bar" style="display: flex; gap: 0.5rem; align-items: center; width: 100%;">
-            <input 
-              type="text" 
-              [(ngModel)]="busquedaLugar" 
-              (keyup.enter)="buscarLugarEnMapa()"
-              placeholder="🔍 Buscar lugar o dirección (ej. Alto de piedra Santa Fe)..."
-              style="flex: 1; padding: 0.6rem 0.85rem; border-radius: 8px; border: 1px solid var(--glass-border); background: var(--input-bg); color: var(--text-main); font-size: 0.9rem;"
-              [disabled]="loading()"
-            />
-            <button 
-              type="button" 
-              class="action-btn search-btn" 
-              (click)="buscarLugarEnMapa()"
-              [disabled]="loading()"
-              style="background: var(--primary-color); color: #020a0d; border: none; padding: 0.6rem 1.1rem; border-radius: 8px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.4rem; white-space: nowrap;"
-            >
-              {{ loading() ? 'Buscando...' : '🔍 Buscar Lugar' }}
-            </button>
-          </div>
+          <div class="mf-mapa-grid">
 
-          <div class="interactive-map-hint" *ngIf="puedeEditarOFormulario()" style="background: rgba(6, 182, 212, 0.06); border: 1px solid var(--glass-border); padding: 0.6rem 1rem; border-radius: 8px; font-size: 0.85rem; color: var(--text-muted);">
-            💡 <strong>Instrucción:</strong> Haz clic en el mapa o arrastra el marcador para mover la finca. Con <strong>"Dibujar área"</strong> marcas el contorno (polígono) del terreno. Luego haz clic en <strong>"💾 Guardar Ubicación y Área"</strong>.
-          </div>
+            <!-- Mapa -->
+            <article class="mf-card mf-mapa-principal">
+              <header class="mf-card-head">
+                <div>
+                  <h3>Mapa de la finca</h3>
+                  <p>{{ finca.nombre_finca }} · punto, área y potreros.</p>
+                </div>
+                <span class="mf-card-icono" aria-hidden="true">🗺️</span>
+              </header>
 
-          <!-- HERRAMIENTAS DE ÁREA (POLÍGONO) -->
-          <div class="poly-toolbar">
-            <div class="poly-area">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l6-4 10 5-3 12-11-3z"></path></svg>
-              <span *ngIf="tienePoligono(); else sinArea">
-                Área: <strong>{{ areaPoligonoHa() }} ha</strong>
-                <small>({{ areaPoligonoM2() | number:'1.0-0' }} m²)</small>
-              </span>
-              <ng-template #sinArea>
-                <span *ngIf="modoDibujo() === 'dibujando'">Dibujando… {{ puntosPoligono().length }} punto(s)<small *ngIf="puntosPoligono().length >= 3"> · {{ areaPoligonoHa() }} ha</small></span>
-                <span *ngIf="modoDibujo() !== 'dibujando'" class="muted">Sin área dibujada</span>
-              </ng-template>
-            </div>
+              <div class="mf-buscar">
+                <input 
+                  type="text" 
+                  [(ngModel)]="busquedaLugar" 
+                  (keyup.enter)="buscarLugarEnMapa()"
+                  placeholder="🔍 Buscar lugar o dirección (ej. Las Tablas, Los Santos)..."
+                  [disabled]="loading()"
+                />
+                <button type="button" class="mf-btn-sec" (click)="buscarLugarEnMapa()" [disabled]="loading()">
+                  {{ loading() ? 'Buscando...' : '🔍 Buscar' }}
+                </button>
+              </div>
 
-            <div class="poly-actions" *ngIf="puedeEditarOFormulario()">
-              <ng-container [ngSwitch]="modoDibujo()">
-                <ng-container *ngSwitchCase="'dibujando'">
-                  <button type="button" class="poly-btn" (click)="deshacerPunto()" [disabled]="puntosPoligono().length === 0">↶ Deshacer punto</button>
-                  <button type="button" class="poly-btn primary" (click)="terminarDibujo()" [disabled]="puntosPoligono().length < 3">✔ Terminar</button>
-                  <button type="button" class="poly-btn" (click)="cancelarDibujo()">Cancelar</button>
-                </ng-container>
-                <ng-container *ngSwitchCase="'editando'">
-                  <button type="button" class="poly-btn primary" (click)="finalizarEdicion()">✔ Listo</button>
-                  <button type="button" class="poly-btn" (click)="cancelarDibujo()">Cancelar</button>
-                </ng-container>
-                <ng-container *ngSwitchDefault>
-                  <button type="button" class="poly-btn primary" (click)="iniciarDibujo()">
-                    ✏️ {{ tienePoligono() ? 'Redibujar área' : 'Dibujar área' }}
-                  </button>
-                  <button type="button" class="poly-btn" *ngIf="tienePoligono()" (click)="editarPoligono()">Editar puntos</button>
-                  <button type="button" class="poly-btn" *ngIf="tienePoligono()" (click)="centrarEnPoligono()">Centrar</button>
-                  <button type="button" class="poly-btn danger" *ngIf="tienePoligono()" (click)="borrarPoligono()">Quitar área</button>
-                </ng-container>
-              </ng-container>
-            </div>
-          </div>
+              <!-- HERRAMIENTAS DE ÁREA (POLÍGONO) -->
+              <div class="poly-toolbar">
+                <div class="poly-area">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l6-4 10 5-3 12-11-3z"></path></svg>
+                  <span *ngIf="tienePoligono(); else sinArea">
+                    Área: <strong>{{ areaPoligonoHa() }} ha</strong>
+                    <small>({{ areaPoligonoM2() | number:'1.0-0' }} m²)</small>
+                  </span>
+                  <ng-template #sinArea>
+                    <span *ngIf="modoDibujo() === 'dibujando'">Dibujando… {{ puntosPoligono().length }} punto(s)<small *ngIf="puntosPoligono().length >= 3"> · {{ areaPoligonoHa() }} ha</small></span>
+                    <span *ngIf="modoDibujo() !== 'dibujando'" class="muted">Sin área dibujada</span>
+                  </ng-template>
+                </div>
 
-          <div class="map-iframe-wrapper mf-mapa-caja" #cajaMapa [class.mf-max]="mapaMaximizado()">
-            <div id="finca-interactive-map" class="mf-mapa"></div>
-            <button type="button" class="mf-max-btn" (click)="alternarMapaMaximizado()"
-                    [title]="mapaMaximizado() ? 'Minimizar mapa (Esc)' : 'Maximizar mapa'"
-                    [attr.aria-label]="mapaMaximizado() ? 'Minimizar mapa' : 'Maximizar mapa'">{{ mapaMaximizado() ? '🗗' : '⛶' }}</button>
-            <div class="mf-leyenda" *ngIf="potrerosMapa().length">
-              <span class="mf-leyenda-titulo">Potreros</span>
-              <span *ngFor="let p of potrerosMapa()" class="mf-leyenda-item">
-                <i [style.background]="p.color"></i>{{ p.nombre }} · {{ p.hectareas }} ha<ng-container *ngIf="p.estado"> · {{ p.estado }}</ng-container>
-              </span>
+                <div class="poly-actions" *ngIf="puedeEditarOFormulario()">
+                  <ng-container [ngSwitch]="modoDibujo()">
+                    <ng-container *ngSwitchCase="'dibujando'">
+                      <button type="button" class="poly-btn" (click)="deshacerPunto()" [disabled]="puntosPoligono().length === 0">↶ Deshacer punto</button>
+                      <button type="button" class="poly-btn primary" (click)="terminarDibujo()" [disabled]="puntosPoligono().length < 3">✔ Terminar</button>
+                      <button type="button" class="poly-btn" (click)="cancelarDibujo()">Cancelar</button>
+                    </ng-container>
+                    <ng-container *ngSwitchCase="'editando'">
+                      <button type="button" class="poly-btn primary" (click)="finalizarEdicion()">✔ Listo</button>
+                      <button type="button" class="poly-btn" (click)="cancelarDibujo()">Cancelar</button>
+                    </ng-container>
+                    <ng-container *ngSwitchDefault>
+                      <button type="button" class="poly-btn primary" (click)="iniciarDibujo()">
+                        ✏️ {{ tienePoligono() ? 'Redibujar área' : 'Dibujar área' }}
+                      </button>
+                      <button type="button" class="poly-btn" *ngIf="tienePoligono()" (click)="editarPoligono()">Editar puntos</button>
+                      <button type="button" class="poly-btn" *ngIf="tienePoligono()" (click)="centrarEnPoligono()">Centrar</button>
+                      <button type="button" class="poly-btn danger" *ngIf="tienePoligono()" (click)="borrarPoligono()">Quitar área</button>
+                    </ng-container>
+                  </ng-container>
+                </div>
+              </div>
+
+              <div class="map-iframe-wrapper mf-mapa-caja" #cajaMapa [class.mf-max]="mapaMaximizado()">
+                <div id="finca-interactive-map" class="mf-mapa"></div>
+                <button type="button" class="mf-max-btn" (click)="alternarMapaMaximizado()"
+                        [title]="mapaMaximizado() ? 'Minimizar mapa (Esc)' : 'Maximizar mapa'"
+                        [attr.aria-label]="mapaMaximizado() ? 'Minimizar mapa' : 'Maximizar mapa'">{{ mapaMaximizado() ? '🗗' : '⛶' }}</button>
+                <div class="mf-leyenda" *ngIf="potrerosMapa().length">
+                  <span class="mf-leyenda-titulo">Potreros</span>
+                  <span *ngFor="let p of potrerosMapa()" class="mf-leyenda-item">
+                    <i [style.background]="p.color"></i>{{ p.nombre }} · {{ p.hectareas }} ha<ng-container *ngIf="p.estado"> · {{ p.estado }}</ng-container>
+                  </span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Panel lateral -->
+            <div class="mf-mapa-lado">
+              <article class="mf-card">
+                <header class="mf-card-head">
+                  <div>
+                    <h3>Ubicación y área</h3>
+                    <p>Punto de la finca y contorno dibujado.</p>
+                  </div>
+                  <span class="mf-card-icono" aria-hidden="true">📍</span>
+                </header>
+                <dl class="mf-datos">
+                  <div><dt>Latitud</dt><dd>{{ finca.mapa_latitud != null ? (+finca.mapa_latitud).toFixed(6) : '—' }}</dd></div>
+                  <div><dt>Longitud</dt><dd>{{ finca.mapa_logitud != null ? (+finca.mapa_logitud).toFixed(6) : '—' }}</dd></div>
+                  <div><dt>Área</dt><dd>{{ tienePoligono() ? areaPoligonoHa() + ' ha (' + (areaPoligonoM2() | number:'1.0-0') + ' m²)' : 'Sin dibujar' }}</dd></div>
+                </dl>
+                @if (puedeEditarOFormulario()) {
+                  <div class="mf-col-btns">
+                    <button type="button" class="mf-btn-sec" (click)="obtenerUbicacionGPS()" title="Actualizar coordenadas con la ubicación GPS del navegador">🎯 Usar mi GPS</button>
+                    <button type="button" class="mf-btn-pri" (click)="guardarCambios()" [disabled]="loading()">
+                      {{ loading() ? 'Guardando...' : '💾 Guardar Ubicación y Área' }}
+                    </button>
+                  </div>
+                }
+              </article>
+
+              <article class="mf-card">
+                <header class="mf-card-head">
+                  <div>
+                    <h3>Compartir</h3>
+                    <p>Envíe la ubicación o ábrala en otra app.</p>
+                  </div>
+                  <span class="mf-card-icono" aria-hidden="true">📤</span>
+                </header>
+                <div class="mf-col-btns">
+                  <a [href]="whatsappShareUrl()" target="_blank" rel="noopener" class="mf-btn-wa" title="Compartir ubicación de la finca por WhatsApp">💬 WhatsApp</a>
+                  <a [href]="googleMapsExternalUrl()" target="_blank" rel="noopener" class="mf-btn-sec" title="Abrir en pestaña nueva de Google Maps">🌐 Google Maps ↗</a>
+                </div>
+              </article>
+
+              @if (puedeEditarOFormulario()) {
+                <article class="mf-card mf-ayuda-card">
+                  <header class="mf-card-head">
+                    <div><h3>Cómo usar el mapa</h3></div>
+                    <span class="mf-card-icono" aria-hidden="true">💡</span>
+                  </header>
+                  <ol>
+                    <li>Toque el mapa o arrastre el marcador para mover el punto de la finca.</li>
+                    <li>Con «✏️ Dibujar área» marque las esquinas del terreno y pulse «✔ Terminar».</li>
+                    <li>Pulse «💾 Guardar Ubicación y Área».</li>
+                  </ol>
+                </article>
+              }
             </div>
           </div>
         </div>
