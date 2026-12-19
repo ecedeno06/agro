@@ -48,6 +48,13 @@ export class FincaFenomenosComponent implements OnInit, OnChanges {
   readonly errorMsg = signal('');
   readonly successMsg = signal('');
 
+  readonly activos = computed(() => this.fenomenosAsignados().filter(f => f.asignacionActiva));
+  readonly mermaMaxima = computed(() => Math.max(0, ...this.activos().map(f => Number(f.porcentajeMerma) || 0)));
+  readonly seleccionado = computed(() => {
+    const id = this.selectedFenomenoId();
+    return id ? this.catalogoFenomenos().find(f => Number(f.idFenomeno) === id) ?? null : null;
+  });
+
   // Fenómenos disponibles del catálogo no asignados aún a la finca
   readonly fenomenosDisponibles = computed(() => {
     const asignadosIds = new Set(this.fenomenosAsignados().map(item => Number(item.idFenomeno)));

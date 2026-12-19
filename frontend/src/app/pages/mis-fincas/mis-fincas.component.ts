@@ -513,6 +513,13 @@ export class MisFincasComponent implements OnInit {
       .map(v => (v ?? '').toString().trim()).filter(Boolean).join(', ');
   }
 
+  /** Cuántos de los 5 datos legales tiene la finca (número, título, tomo, folio, estado). */
+  datosLegalesCompletos(finca: any): number {
+    const t = (v: any) => (v ?? '').toString().trim() !== '';
+    return [t(finca?.no_finca), t(finca?.titulo_finca), t(finca?.tomo), t(finca?.folio), finca?.estado_legal != null]
+      .filter(Boolean).length;
+  }
+
   /** Porcentaje útil (0-100) para la barra de Terreno y Geo. */
   porcentajeUtil(finca: any): number {
     const v = Number(finca?.distribcion_geografia);

@@ -743,82 +743,131 @@
               [readOnly]="!puedeEditarOFormulario()"
             ></app-finca-fenomenos>
 
-            <div *ngIf="!selectedFinca()?.id_finca" class="empty-state" style="padding: 2rem; text-align: center; color: var(--text-muted);">
-              🌤️ Debe guardar la finca primero antes de asignarle fenómenos atmosféricos.
+            <div *ngIf="!selectedFinca()?.id_finca" class="mf-card mf-vacio">
+              🌤️ Guarde la finca primero para poder asociarle fenómenos atmosféricos.
             </div>
           </div>
 
-          <!-- 5. SUB-TAB: LEGAL -->
-          <div class="form-grid-layout" *ngIf="activeFormSubTab() === 'legal'">
-            <div class="form-field">
-              <label>Número de Finca</label>
-              <input 
-                type="text" 
-                [(ngModel)]="finca.no_finca" 
-                name="no_finca" 
-                placeholder="Ej. F-10293"
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              />
-            </div>
+          <!-- 5. SUB-TAB: LEGAL (tarjetas) -->
+          <div class="mf-gen" *ngIf="activeFormSubTab() === 'legal'">
 
-            <div class="form-field">
-              <label>Título de la Finca</label>
-              <input 
-                type="text" 
-                [(ngModel)]="finca.titulo_finca" 
-                name="titulo_finca" 
-                placeholder="Ej. Título No. 40192"
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              />
-            </div>
+            <article class="mf-card mf-gen-datos">
+              <header class="mf-card-head">
+                <div>
+                  <h3>Datos del Registro Público</h3>
+                  <p>Cópielos tal como aparecen en el título o en el certificado de la finca.</p>
+                </div>
+                <span class="mf-card-icono" aria-hidden="true">📜</span>
+              </header>
 
-            <div class="form-field">
-              <label>Tomo</label>
-              <input 
-                type="text" 
-                [(ngModel)]="finca.tomo" 
-                name="tomo" 
-                placeholder="Ej. 102"
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              />
-            </div>
+              <div class="mf-gen-campos">
+                <div class="form-field">
+                  <label>Número de finca</label>
+                  <input 
+                    type="text" 
+                    [(ngModel)]="finca.no_finca" 
+                    name="no_finca" 
+                    placeholder="Ej. F-10293"
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  />
+                  <small class="mf-ayuda">Número de la finca en el Registro.</small>
+                </div>
+                <div class="form-field">
+                  <label>Título de la finca</label>
+                  <input 
+                    type="text" 
+                    [(ngModel)]="finca.titulo_finca" 
+                    name="titulo_finca" 
+                    placeholder="Ej. Título No. 40192"
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  />
+                  <small class="mf-ayuda">Número del título de propiedad.</small>
+                </div>
+                <div class="form-field">
+                  <label>Tomo</label>
+                  <input 
+                    type="text" 
+                    [(ngModel)]="finca.tomo" 
+                    name="tomo" 
+                    placeholder="Ej. 102"
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  />
+                  <small class="mf-ayuda">Tomo donde está inscrita.</small>
+                </div>
+                <div class="form-field">
+                  <label>Folio</label>
+                  <input 
+                    type="text" 
+                    [(ngModel)]="finca.folio" 
+                    name="folio" 
+                    placeholder="Ej. 45"
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  />
+                  <small class="mf-ayuda">Folio dentro del tomo.</small>
+                </div>
+              </div>
+            </article>
 
-            <div class="form-field">
-              <label>Folio</label>
-              <input 
-                type="text" 
-                [(ngModel)]="finca.folio" 
-                name="folio" 
-                placeholder="Ej. 45"
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              />
-            </div>
+            <article class="mf-card mf-gen-area">
+              <header class="mf-card-head">
+                <div>
+                  <h3>Estado legal</h3>
+                  <p>Situación de la finca ante la ley.</p>
+                </div>
+                <span class="mf-card-icono" aria-hidden="true">⚖️</span>
+              </header>
 
-            <div class="form-field half-width-field">
-              <label>Estado Legal</label>
-              <select 
-                [(ngModel)]="finca.estado_legal" 
-                name="estado_legal" 
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              >
-                <option [ngValue]="null">-- Seleccionar Estado Legal --</option>
-                <option *ngFor="let el of tiposEstadoLegal()" [ngValue]="+el.id">
-                  {{ el.nombre }}
-                </option>
-              </select>
-            </div>
+              <div class="form-field">
+                <label>Estado legal</label>
+                <select 
+                  [(ngModel)]="finca.estado_legal" 
+                  name="estado_legal" 
+                  [disabled]="!puedeEditarOFormulario() || loading()"
+                >
+                  <option [ngValue]="null">-- Seleccionar Estado Legal --</option>
+                  <option *ngFor="let el of tiposEstadoLegal()" [ngValue]="+el.id">
+                    {{ el.nombre }}
+                  </option>
+                </select>
+              </div>
 
-            <div class="form-field half-width-field">
-              <label>Notas / Observaciones</label>
+              <div class="form-field">
+                <label>Datos completos</label>
+                <div class="mf-barra" aria-hidden="true">
+                  <div [style.width.%]="datosLegalesCompletos(finca) * 20"></div>
+                </div>
+                <div class="mf-barra-leyenda">
+                  <span>{{ datosLegalesCompletos(finca) }} de 5 datos</span>
+                  <span>{{ datosLegalesCompletos(finca) === 5 ? '✅ Completo' : 'Faltan ' + (5 - datosLegalesCompletos(finca)) }}</span>
+                </div>
+              </div>
+
+              <ul class="mf-checklist">
+                <li [class.ok]="!!finca.no_finca?.trim()">Número de finca</li>
+                <li [class.ok]="!!finca.titulo_finca?.trim()">Título</li>
+                <li [class.ok]="!!finca.tomo?.trim()">Tomo</li>
+                <li [class.ok]="!!finca.folio?.trim()">Folio</li>
+                <li [class.ok]="finca.estado_legal != null">Estado legal</li>
+              </ul>
+            </article>
+
+            <article class="mf-card mf-gen-total">
+              <header class="mf-card-head">
+                <div>
+                  <h3>Notas y observaciones</h3>
+                  <p>Cualquier detalle que quiera recordar de esta finca. Los otros asociados no las ven.</p>
+                </div>
+                <span class="mf-card-icono" aria-hidden="true">📝</span>
+              </header>
               <textarea 
+                class="mf-notas"
                 [(ngModel)]="finca.notas" 
                 name="notas" 
                 [disabled]="!puedeEditarOFormulario() || loading()"
                 placeholder="Observaciones adicionales sobre la finca..."
-                rows="3"
-                style="resize: vertical; min-height: 38px;"
+                rows="4"
               ></textarea>
-            </div>
+            </article>
           </div>
 
           <!-- 6. SUB-TAB: PRODUCCION -->
