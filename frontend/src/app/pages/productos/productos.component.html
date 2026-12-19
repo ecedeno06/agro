@@ -1,108 +1,127 @@
-<div class="mantenimiento-productos-container animate-in">
+<div class="mantenimiento-productos-container pc animate-in">
 
-  <!-- TABS: Categorías / Productos -->
-  <nav class="geo-tabs-nav">
-    <button type="button" class="geo-tab-btn" [class.active]="activeTab() === 'categorias'" (click)="activeTab.set('categorias')">
-      🗂️ Categorías
-    </button>
-    <button type="button" class="geo-tab-btn" [class.active]="activeTab() === 'productos'" (click)="activeTab.set('productos')">
-      🛒 Catálogo de Productos
-    </button>
-  </nav>
+  <!-- Indicadores -->
+  <div class="pc-kpis">
+    <article class="pc-kpi">
+      <div class="pc-kpi-top"><span>Categorías</span><i aria-hidden="true">🗂️</i></div>
+      <div class="pc-kpi-val"><strong>{{ categoriasHijas().length }}</strong><em>{{ categoriasActivas() }} activas</em></div>
+    </article>
+    <article class="pc-kpi">
+      <div class="pc-kpi-top"><span>Categoría elegida</span><i aria-hidden="true">📌</i></div>
+      <div class="pc-kpi-val pc-kpi-texto">{{ categoriaActual() ? (categoriaActual()!.icono || '') + ' ' + categoriaActual()!.nombre : '—' }}</div>
+    </article>
+    <article class="pc-kpi">
+      <div class="pc-kpi-top"><span>Productos en la categoría</span><i aria-hidden="true">🛒</i></div>
+      <div class="pc-kpi-val"><strong>{{ categoriaSeleccionadaId() ? productos().length : '—' }}</strong></div>
+    </article>
+    <article class="pc-kpi">
+      <div class="pc-kpi-top"><span>Productos activos</span><i aria-hidden="true">✅</i></div>
+      <div class="pc-kpi-val pc-verde"><strong>{{ categoriaSeleccionadaId() ? productosActivos() : '—' }}</strong>
+        <em *ngIf="categoriaSeleccionadaId() && productos().length">de {{ productos().length }}</em></div>
+    </article>
+  </div>
 
-  @if (activeTab() === 'categorias') {
+  <div class="pc-grid">
 
-  <!-- CARD: CATEGORÍAS -->
-  <section class="suelos-list-card">
-    <div class="card-header flex-header">
-      <div>
-        <h2>Categorías de Productos</h2>
-        <p class="subtitle">Subcategorías del catálogo (Carnes, Granos, Lácteos, etc.). Haz clic en una fila para administrar sus productos.</p>
-      </div>
-      <button *ngIf="puedeCrear()" type="button" class="action-btn register-suelo-btn" (click)="abrirNuevaCategoriaForm()">
-        ➕ Registrar Categoría
-      </button>
-    </div>
+    <!-- CATEGORÍAS -->
+    <section class="pc-card pc-izq">
+      <header class="pc-head">
+        <div>
+          <h3>Categorías</h3>
+          <p>Carnes, granos, lácteos… Elija una para ver sus productos.</p>
+        </div>
+        <button *ngIf="puedeCrear()" type="button" class="pc-btn-pri" (click)="abrirNuevaCategoriaForm()">➕ Categoría</button>
+      </header>
 
-    <div *ngIf="successCategoriaMsg()" class="alert success animate-in" style="margin-top: 1.25rem;">
-      {{ successCategoriaMsg() }}
-    </div>
-    <div *ngIf="errorCategoriaMsg() && !showCategoriaForm()" class="alert danger animate-in" style="margin-top: 1.25rem;">
-      {{ errorCategoriaMsg() }}
-    </div>
+      <div *ngIf="successCategoriaMsg()" class="alert success animate-in">{{ successCategoriaMsg() }}</div>
+      <div *ngIf="errorCategoriaMsg() && !showCategoriaForm()" class="alert danger animate-in">{{ errorCategoriaMsg() }}</div>
 
-    <!-- BÚSQUEDA GLOBAL DE CATEGORÍAS -->
-    <div class="search-container" *ngIf="categoriasHijas().length > 0">
-      <div class="search-field">
-        <label for="searchCategorias">🔎 Buscar Categoría</label>
-        <input 
-          id="searchCategorias"
-          type="text" 
-          [ngModel]="filterCategorias()" 
-          (ngModelChange)="filterCategorias.set($event)" 
-          placeholder="Buscar por nombre de categoría, ID, ícono o estado..." 
-        />
-      </div>
-    </div>
+      <input *ngIf="categoriasHijas().length > 0" class="pc-buscar" type="text"
+             [ngModel]="filterCategorias()" (ngModelChange)="filterCategorias.set($event)"
+             placeholder="🔎 Buscar categoría..." aria-label="Buscar categoría" />
 
-    <div class="list-section">
-      <div *ngIf="loadingCategorias() && categoriasHijas().length === 0" class="loading-state" style="text-align: center; padding: 2rem; color: var(--text-muted);">
-        Cargando categorías...
-      </div>
-      <div *ngIf="!loadingCategorias() && categoriasHijas().length === 0" class="empty-state">
-        No hay categorías registradas todavía.
-      </div>
-      <div *ngIf="!loadingCategorias() && categoriasHijas().length > 0 && categoriasHijasFiltradas().length === 0" class="empty-state">
-        No se encontraron categorías con ese criterio de búsqueda.
+      <div *ngIf="loadingCategorias() && categoriasHijas().length === 0" class="pc-vacio">Cargando categorías...</div>
+      <div *ngIf="!loadingCategorias() && categoriasHijas().length === 0" class="pc-vacio">No hay categorías registradas todavía.</div>
+      <div *ngIf="!loadingCategorias() && categoriasHijas().length > 0 && categoriasHijasFiltradas().length === 0" class="pc-vacio">
+        No se encontraron categorías con ese criterio.
       </div>
 
-      <div class="table-scroll-container" *ngIf="categoriasHijasFiltradas().length > 0">
-        <table class="usuarios-table">
-          <thead>
-            <tr>
-              <th style="width: 55px;">ID</th>
-              <th style="width: 60px;">Ícono</th>
-              <th>Nombre</th>
-              <th style="width: 70px;">Orden</th>
-              <th style="width: 75px;">Estado</th>
-              <th style="width: 90px; text-align: right;">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let item of categoriasHijasFiltradas()" [class.row-selected]="categoriaSeleccionadaId() === item.id" (click)="seleccionarCategoria(item)">
-              <td><strong>#{{ item.id }}</strong></td>
-              <td style="font-size: 1.2rem;">{{ item.icono || '—' }}</td>
-              <td>{{ item.nombre }}</td>
-              <td>{{ item.orden }}</td>
-              <td>
-                <span class="status-badge" [class.active]="item.activo">
-                  {{ item.activo ? 'Activo' : 'Inactivo' }}
+      <ul class="pc-cats">
+        <li *ngFor="let item of categoriasHijasFiltradas()" [class.sel]="categoriaSeleccionadaId() === item.id" [class.inactiva]="!item.activo">
+          <button type="button" class="pc-cat" (click)="seleccionarCategoria(item)">
+            <span class="pc-cat-ico">{{ item.icono || '🏷️' }}</span>
+            <span class="pc-cat-nombre">{{ item.nombre }}<small>#{{ item.id }} · orden {{ item.orden }}</small></span>
+            <span class="pc-estado" [class.activo]="item.activo">{{ item.activo ? 'Activa' : 'Inactiva' }}</span>
+          </button>
+          <div class="pc-cat-acc">
+            <button *ngIf="puedeEditar()" type="button" class="pc-ico" title="Editar" (click)="abrirEditarCategoriaForm(item)">✏️</button>
+            <button *ngIf="puedeEliminar()" type="button" class="pc-ico" [class.rojo]="item.activo"
+                    [title]="item.activo ? 'Desactivar' : 'Activar'" (click)="toggleEstadoCategoria(item)">{{ item.activo ? '🔒' : '🔓' }}</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- PRODUCTOS -->
+    <section class="pc-card pc-der">
+      <header class="pc-head">
+        <div>
+          <h3>{{ categoriaActual() ? 'Productos de ' + categoriaActual()!.nombre : 'Catálogo de productos' }}</h3>
+          <p>{{ categoriaActual() ? 'Toque un producto para editarlo.' : 'Elija una categoría a la izquierda.' }}</p>
+        </div>
+        @if (categoriaSeleccionadaId() && puedeCrear()) {
+          <button type="button" class="pc-btn-pri" (click)="abrirNuevoProductoForm()">➕ Producto</button>
+        }
+      </header>
+
+      <div *ngIf="successProductoMsg()" class="alert success animate-in">{{ successProductoMsg() }}</div>
+      <div *ngIf="errorProductoMsg() && !showProductoForm()" class="alert danger animate-in">{{ errorProductoMsg() }}</div>
+
+      <input *ngIf="categoriaSeleccionadaId()" class="pc-buscar" type="text"
+             [ngModel]="filterProductos()" (ngModelChange)="filterProductos.set($event)"
+             placeholder="🔎 Buscar por nombre, código o descripción..." aria-label="Buscar producto" />
+
+      <div class="pc-vacio pc-vacio-grande" *ngIf="!categoriaSeleccionadaId()">
+        <span class="pc-vacio-ico">🛒</span>
+        <strong>Ninguna categoría elegida</strong>
+        <p>Elija una categoría para ver y administrar sus productos.</p>
+      </div>
+
+      <ng-container *ngIf="categoriaSeleccionadaId()">
+        <div *ngIf="loadingProductos() && productos().length === 0" class="pc-vacio">Cargando productos...</div>
+        <div *ngIf="!loadingProductos() && productosFiltrados().length === 0" class="pc-vacio">
+          {{ productos().length ? 'No se encontraron productos con ese criterio.' : 'No hay productos en esta categoría todavía.' }}
+        </div>
+
+        <div class="pc-prods">
+          <article *ngFor="let item of productosFiltrados()" class="pc-prod" [class.sel]="editingProductoId() === item.id"
+                   [class.inactiva]="!item.activo" [class.clic]="puedeEditar()" (click)="puedeEditar() && abrirEditarProductoForm(item)">
+            <div class="pc-prod-foto">
+              <img *ngIf="item.imagen_url; else sinFoto" [src]="item.imagen_url" [alt]="item.nombre" loading="lazy" />
+              <ng-template #sinFoto><span>{{ categoriaActual()?.icono || '📦' }}</span></ng-template>
+            </div>
+            <div class="pc-prod-cuerpo">
+              <div class="pc-prod-top">
+                <strong [title]="item.descripcion || ''">{{ item.nombre }}</strong>
+                <span class="pc-estado" [class.activo]="item.activo">{{ item.activo ? 'Activo' : 'Inactivo' }}</span>
+              </div>
+              <p class="pc-prod-desc" *ngIf="item.descripcion">{{ item.descripcion }}</p>
+              <div class="pc-prod-pie">
+                <code>{{ item.codigo || 'Sin código' }}</code>
+                <span>{{ item.unidad_abrev || '—' }}</span>
+                <span class="pc-sep"></span>
+                <span (click)="$event.stopPropagation()" class="pc-prod-acc">
+                  <button *ngIf="puedeEditar()" type="button" class="pc-ico" title="Editar" (click)="abrirEditarProductoForm(item)">✏️</button>
+                  <button *ngIf="puedeEliminar()" type="button" class="pc-ico" [class.rojo]="item.activo"
+                          [title]="item.activo ? 'Desactivar' : 'Activar'" (click)="toggleEstadoProducto(item)">{{ item.activo ? '🔒' : '🔓' }}</button>
                 </span>
-              </td>
-              <td class="acciones-cell" (click)="$event.stopPropagation()">
-                <div class="icon-actions">
-                  <button *ngIf="puedeEditar()" type="button" class="icon-btn" title="Editar" (click)="abrirEditarCategoriaForm(item)">
-                    ✏️
-                  </button>
-                  <button
-                    *ngIf="puedeEliminar()"
-                    type="button"
-                    class="icon-btn"
-                    [class.icon-btn-danger]="item.activo"
-                    [title]="item.activo ? 'Desactivar' : 'Activar'"
-                    (click)="toggleEstadoCategoria(item)"
-                  >
-                    {{ item.activo ? '🔒' : '🔓' }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-  </section>
+              </div>
+            </div>
+          </article>
+        </div>
+      </ng-container>
+    </section>
+  </div>
 
     <!-- DRAWER: FORMULARIO CATEGORÍA -->
     <div class="drawer-overlay" *ngIf="showCategoriaForm()" (click)="cerrarCategoriaForm()">
@@ -141,108 +160,6 @@
       </form>
     </section>
     </div>
-
-  }
-
-  @if (activeTab() === 'productos') {
-
-  <!-- CARD: CATÁLOGO DE PRODUCTOS -->
-  <section class="suelos-list-card">
-    <div class="card-header flex-header">
-      <div>
-        <h2>Catálogo de Productos</h2>
-        <p class="subtitle" *ngIf="categoriaActual() as cat">
-          Productos de la categoría: <strong>{{ cat.icono }} {{ cat.nombre }}</strong>
-          <button type="button" class="link-btn" (click)="activeTab.set('categorias')">🔄 Cambiar categoría</button>
-        </p>
-        <p class="subtitle" *ngIf="!categoriaActual()">Selecciona una categoría en el tab "🗂️ Categorías" para administrar sus productos.</p>
-      </div>
-      @if (categoriaSeleccionadaId() && puedeCrear()) {
-        <button type="button" class="action-btn register-suelo-btn" (click)="abrirNuevoProductoForm()">
-          ➕ Registrar Producto
-        </button>
-      }
-    </div>
-
-    <div class="search-container" *ngIf="categoriaSeleccionadaId()">
-      <div class="search-field">
-        <label for="filterProductos">🔎 Buscar en el catálogo</label>
-        <input
-          id="filterProductos"
-          type="text"
-          [ngModel]="filterProductos()"
-          (ngModelChange)="filterProductos.set($event)"
-          placeholder="Buscar por nombre, código o descripción..."
-        />
-      </div>
-    </div>
-
-    <div *ngIf="successProductoMsg()" class="alert success animate-in" style="margin-top: 1.25rem;">
-      {{ successProductoMsg() }}
-    </div>
-    <div *ngIf="errorProductoMsg() && !showProductoForm()" class="alert danger animate-in" style="margin-top: 1.25rem;">
-      {{ errorProductoMsg() }}
-    </div>
-
-    <div class="empty-state" *ngIf="!categoriaSeleccionadaId()">
-      Selecciona una categoría en el tab "🗂️ Categorías" para ver y administrar sus productos.
-    </div>
-
-    <div class="list-section" *ngIf="categoriaSeleccionadaId()">
-      <div *ngIf="loadingProductos() && productos().length === 0" class="loading-state" style="text-align: center; padding: 2rem; color: var(--text-muted);">
-        Cargando productos...
-      </div>
-      <div *ngIf="!loadingProductos() && productosFiltrados().length === 0" class="empty-state">
-        No hay productos en esta categoría todavía.
-      </div>
-
-      <div class="table-scroll-container" *ngIf="productosFiltrados().length > 0">
-        <table class="usuarios-table">
-          <thead>
-            <tr>
-              <th style="width: 55px;">ID</th>
-              <th style="width: 100px;">Código</th>
-              <th>Nombre</th>
-              <th style="width: 90px;">Unidad</th>
-              <th style="width: 90px;">Estado</th>
-              <th style="width: 90px; text-align: right;">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let item of productosFiltrados()" [class.row-selected]="editingProductoId() === item.id" (click)="puedeEditar() && abrirEditarProductoForm(item)">
-              <td><strong>#{{ item.id }}</strong></td>
-              <td><code>{{ item.codigo || '—' }}</code></td>
-              <td [title]="item.descripcion || ''">{{ item.nombre }}</td>
-              <td>{{ item.unidad_abrev || '—' }}</td>
-              <td>
-                <span class="status-badge" [class.active]="item.activo">
-                  {{ item.activo ? 'Activo' : 'Inactivo' }}
-                </span>
-              </td>
-              <td class="acciones-cell" (click)="$event.stopPropagation()">
-                <div class="icon-actions">
-                  <button *ngIf="puedeEditar()" type="button" class="icon-btn" title="Editar" (click)="abrirEditarProductoForm(item)">
-                    ✏️
-                  </button>
-                  <button
-                    *ngIf="puedeEliminar()"
-                    type="button"
-                    class="icon-btn"
-                    [class.icon-btn-danger]="item.activo"
-                    [title]="item.activo ? 'Desactivar' : 'Activar'"
-                    (click)="toggleEstadoProducto(item)"
-                  >
-                    {{ item.activo ? '🔒' : '🔓' }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-  </section>
 
     <!-- DRAWER: FORMULARIO PRODUCTO -->
     <div class="drawer-overlay" *ngIf="showProductoForm()" (click)="cerrarProductoForm()">
@@ -303,7 +220,5 @@
       </form>
     </section>
     </div>
-
-  }
 
 </div>

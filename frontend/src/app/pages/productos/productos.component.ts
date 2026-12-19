@@ -101,6 +101,9 @@ export class ProductosComponent implements OnInit {
   });
 
   /** Categoría actualmente activa para el tab "Catálogo de Productos" (seleccionada en el tab "Categorías"). */
+  readonly categoriasActivas = computed(() => this.categoriasHijas().filter(c => c.activo).length);
+  readonly productosActivos = computed(() => this.productos().filter(p => p.activo).length);
+
   readonly categoriaActual = computed(() => {
     const id = this.categoriaSeleccionadaId();
     if (!id) return null;
@@ -127,6 +130,11 @@ export class ProductosComponent implements OnInit {
       this.categoriasTodas.set(data);
       const raiz = data.find(c => c.categoria_padre_id === null);
       this.categoriaRaizId.set(raiz ? raiz.id : null);
+      // Con las dos tarjetas lado a lado, se abre la primera categoría para no dejar la derecha vacía
+      if (!this.categoriaSeleccionadaId()) {
+        const primera = this.categoriasHijas()[0];
+        if (primera) void this.seleccionarCategoria(primera);
+      }
     } catch (e: any) {
       this.errorCategoriaMsg.set(e.message || 'Error de conexión.');
     } finally {
