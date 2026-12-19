@@ -158,7 +158,7 @@ export const GUIA: SeccionGuia[] = [
         id: 'ubicacion', icono: '🗺️', titulo: 'Ubique la finca y dibuje su área',
         resumen: 'Con la ubicación, su finca aparece en el mapa y el sistema calcula distancias para mover ganado.',
         pasos: [
-          'En la pestaña «📍 Ubicación» elija país, provincia, distrito y corregimiento. Si ya tiene latitud y longitud, «🌎 Detectar» los llena solo.',
+          'En la pestaña «📍 Ubicación» elija país, provincia, distrito y corregimiento. Si ya tiene latitud y longitud, «🌎 Detectar» los llena solo. Abajo ve la dirección completa y puede abrirla con «🌐 Abrir en Google Maps».',
           'Guarde la finca y vuelva a abrirla con el lápiz ✏️: aparece la pestaña «Mapa».',
           'Haga clic en el mapa o arrastre el marcador hasta su finca. «🎯 Usar mi GPS» toma su ubicación actual si está en la finca.',
           'Pulse «✏️ Dibujar área» y marque las esquinas del terreno (mínimo 3). Pulse «✔ Terminar»: se calcula el área.',

@@ -1240,3 +1240,10 @@
   strong { color: var(--primary-text); font-variant-numeric: tabular-nums; }
 }
 @media (max-width: 600px) { .mf-comparar { grid-template-columns: 1fr; } }
+
+/* ===== Ubicación ===== */
+.mf-silueta-baja { min-height: 140px; svg { height: 140px; } }
+.mf-silueta .mf-punto { fill: #f59e0b; stroke: #fff; stroke-width: 2; }
+.mf-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
+a.mf-btn-sec { text-decoration: none; display: inline-block; }
+.mf-card-pie .mf-ayuda { margin-top: 0; }

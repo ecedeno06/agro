@@ -472,10 +472,10 @@ export class MisFincasComponent implements OnInit {
     this.mensajeExito.set('Área quitada. Presiona "💾 Guardar Ubicación y Área" para confirmar.');
   }
 
-  /** Puntos SVG (viewBox 280x160) del contorno de la finca, o '' si no hay área. */
-  siluetaFinca(finca: any): string {
+  /** Proyección del contorno de la finca a un SVG de 280x160; null si no hay área. */
+  private proyeccionSilueta(finca: any): { pts: [number, number][]; a: (lat: number, lng: number) => [number, number] } | null {
     const pts = this.leerPoligono(finca?.ubicacion_mapa);
-    if (pts.length < 3) return '';
+    if (pts.length < 3) return null;
     const latMedia = pts.reduce((s, p) => s + p[0], 0) / pts.length;
     const k = Math.cos(latMedia * Math.PI / 180);
     const xy = pts.map(([lat, lng]) => [lng * k, -lat]);
@@ -484,7 +484,33 @@ export class MisFincasComponent implements OnInit {
     const w = (Math.max(...xs) - minX) || 1e-9, h = (Math.max(...ys) - minY) || 1e-9;
     const esc = Math.min(260 / w, 140 / h);
     const offX = (280 - w * esc) / 2, offY = (160 - h * esc) / 2;
-    return xy.map(([x, y]) => `${(offX + (x - minX) * esc).toFixed(1)},${(offY + (y - minY) * esc).toFixed(1)}`).join(' ');
+    const a = (lat: number, lng: number): [number, number] =>
+      [offX + (lng * k - minX) * esc, offY + (-lat - minY) * esc];
+    return { pts, a };
+  }
+
+  /** Puntos SVG (viewBox 280x160) del contorno de la finca, o '' si no hay área. */
+  siluetaFinca(finca: any): string {
+    const pr = this.proyeccionSilueta(finca);
+    if (!pr) return '';
+    return pr.pts.map(([lat, lng]) => pr.a(lat, lng).map(n => n.toFixed(1)).join(',')).join(' ');
+  }
+
+  /** Posición del punto de la finca dentro del SVG del contorno (si cae en el dibujo). */
+  puntoEnSilueta(finca: any): [number, number] | null {
+    const lat = Number(finca?.mapa_latitud), lng = Number(finca?.mapa_logitud);
+    if (finca?.mapa_latitud == null || finca?.mapa_logitud == null || !isFinite(lat) || !isFinite(lng)) return null;
+    const pr = this.proyeccionSilueta(finca);
+    if (!pr) return null;
+    const [x, y] = pr.a(lat, lng);
+    return x >= 0 && x <= 280 && y >= 0 && y <= 160 ? [x, y] : null;
+  }
+
+  /** Corregimiento, distrito, provincia y país en una línea. */
+  direccionFinca(finca: any): string {
+    const pais = this.paises().find((p: any) => p.codigo_iso2 === finca?.id_pais)?.nombre;
+    return [finca?.id_corregimiento, finca?.id_distrito, finca?.id_privincia, pais]
+      .map(v => (v ?? '').toString().trim()).filter(Boolean).join(', ');
   }
 
   /** Porcentaje útil (0-100) para la barra de Terreno y Geo. */
