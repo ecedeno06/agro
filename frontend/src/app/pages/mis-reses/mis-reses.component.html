@@ -538,7 +538,7 @@
         <div *ngIf="!gastoFormAbierto()" class="gasto-rapido">
           <span class="res-gen-label">Registrar gasto</span>
           <div class="gasto-tipos">
-            <button type="button" *ngFor="let t of tiposGasto" class="gasto-tipo" (click)="nuevoGasto(t.v)">
+            <button type="button" *ngFor="let t of tiposGasto()" class="gasto-tipo" (click)="nuevoGasto(t.v)">
               <span class="gasto-tipo-icono">{{ t.i }}</span>{{ t.t }}
             </button>
           </div>
@@ -551,7 +551,7 @@
             <span>Tipo *</span>
             <select name="g_tipo" [ngModel]="formGasto().tipo" (ngModelChange)="actualizarGasto('tipo', $event)" [disabled]="guardandoGasto()">
               <option value="" disabled>Seleccione...</option>
-              <option *ngFor="let t of tiposGasto" [value]="t.v">{{ t.i }} {{ t.t }}</option>
+              <option *ngFor="let t of tiposGastoForm()" [value]="t.v">{{ t.i }} {{ t.t }}</option>
             </select>
           </label>
 

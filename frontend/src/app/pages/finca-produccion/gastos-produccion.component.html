@@ -49,7 +49,7 @@
       <label class="pv-campo"><span>Tipo de gasto *</span>
         <select [ngModel]="tipo()" (ngModelChange)="elegirTipo($event)" [ngModelOptions]="so">
           <option value="" disabled>Seleccione…</option>
-          <option *ngFor="let t of tipos" [value]="t.id">{{ t.icono }} {{ t.nombre }}</option>
+          <option *ngFor="let t of tipos()" [value]="t.id">{{ t.icono }} {{ t.nombre }}</option>
         </select></label>
       <label class="pv-campo pv-ancho"><span>Descripción</span>
         <input type="text" maxlength="200" placeholder="Ej. urea, bomba de riego, limpieza" [ngModel]="descripcion()" (ngModelChange)="descripcion.set($event)" [ngModelOptions]="so" /></label>

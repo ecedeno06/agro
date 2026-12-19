@@ -48,9 +48,11 @@ export async function tipoGastoValido(ambito, codigo, tipoActual = null) {
   return lista.some(t => t.ambito === ambito && t.codigo === codigo && t.activo);
 }
 
-/** { codigo: nombre } de un ámbito, para reportes y avisos. */
+/** { codigo: nombre } de un ámbito, para reportes y avisos (activos e inactivos; respaldo: la lista de siempre). */
 export async function nombresTiposGasto(ambito) {
-  const lista = await tiposGasto();
+  let lista = [];
+  try { lista = await tiposGasto(); } catch (e) { console.error('[tipos-gasto] No se pudo leer el catálogo:', e.message); }
+  if (!lista.length) lista = TIPOS_INICIALES;
   return Object.fromEntries(lista.filter(t => t.ambito === ambito).map(t => [t.codigo, t.nombre]));
 }
 

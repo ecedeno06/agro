@@ -1,4 +1,5 @@
-import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 import { FotoCampoComponent } from '../../core/fotos/foto-campo.component';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
@@ -168,19 +169,12 @@ export class MisResesComponent implements OnInit {
     { v: 'robada', t: 'Robada' }, { v: 'trasladada', t: 'Trasladada' }
   ];
 
-  readonly tiposGasto = [
-    { v: 'vacuna', t: 'Vacuna', i: '💉' },
-    { v: 'vitamina', t: 'Vitamina', i: '🧪' },
-    { v: 'desparasitante', t: 'Desparasitante', i: '🪱' },
-    { v: 'medicamento', t: 'Medicamento', i: '💊' },
-    { v: 'veterinario', t: 'Veterinario', i: '🩺' },
-    { v: 'alimento', t: 'Alimento', i: '🌾' },
-    { v: 'suplemento', t: 'Suplemento / Sal', i: '🧂' },
-    { v: 'inseminacion', t: 'Inseminación', i: '🧬' },
-    { v: 'transporte', t: 'Transporte', i: '🚚' },
-    { v: 'alquiler', t: 'Alquiler de pasto', i: '🏷️' },
-    { v: 'otro', t: 'Otro', i: '📦' }
-  ];
+  /** Tipos de gasto del catálogo (Configuración › Tipos de gasto). */
+  private readonly catalogoGastos = inject(TiposGastoService);
+  /** Activos, para registrar un gasto nuevo. */
+  readonly tiposGasto = computed(() => this.catalogoGastos.activos('res').map(t => ({ v: t.codigo, t: t.nombre, i: t.icono || '📦' })));
+  /** En el formulario: los activos y, al corregir, el tipo que ya tenía aunque se haya desactivado. */
+  readonly tiposGastoForm = computed(() => this.catalogoGastos.activos('res', this.formGasto().tipo).map(t => ({ v: t.codigo, t: t.nombre, i: t.icono || '📦' })));
 
   reses = signal<Res[]>([]);
   fincas = signal<FincaOpcion[]>([]);
@@ -604,7 +598,9 @@ export class MisResesComponent implements OnInit {
   madresPosibles = computed(() => this.reses().filter(r => r.sexo === 'H' && r.id_res !== this.editandoId()));
   padresPosibles = computed(() => this.reses().filter(r => r.sexo === 'M' && r.id_res !== this.editandoId()));
 
-  constructor(private readonly ruta: ActivatedRoute) {}
+  constructor(private readonly ruta: ActivatedRoute) {
+    this.catalogoGastos.cargar();
+  }
 
   ngOnInit(): void {
     this.aplicarFiltroMonitoreo();
@@ -945,7 +941,8 @@ export class MisResesComponent implements OnInit {
   }
 
   tipoGasto(v: string): { v: string; t: string; i: string } {
-    return this.tiposGasto.find(x => x.v === v) || { v, t: v, i: '📦' };
+    const t = this.catalogoGastos.tipo('res', v);
+    return { v, t: t.nombre, i: t.icono || '📦' };
   }
 
   private async cargarGastos(id: number): Promise<void> {
@@ -971,7 +968,7 @@ export class MisResesComponent implements OnInit {
 
   nuevoGasto(tipo = ''): void {
     this.editandoGastoId.set(null);
-    this.formGasto.set({ ...this.formGastoVacio(), tipo });
+    this.formGasto.set({ ...this.formGastoVacio(), tipo, unidad: tipo ? this.catalogoGastos.tipo('res', tipo).unidad_sugerida || '' : '' });
     this.gastoError.set('');
     this.gastoFormAbierto.set(true);
   }

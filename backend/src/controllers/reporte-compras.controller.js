@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { tienePermiso, esAsociado } from './reses.controller.js';
+import { nombresTiposGasto } from '../helpers/tipos-gasto.js';
 
 /**
  * Reporte "Mis Compras": todo lo que el asociado pagó en el período.
@@ -12,10 +13,6 @@ import { tienePermiso, esAsociado } from './reses.controller.js';
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CATEGORIAS = { ternero: 'Ternero', ternera: 'Ternera', novillo: 'Novillo', novilla: 'Novilla', vaca: 'Vaca', toro: 'Toro', buey: 'Buey' };
-const TIPOS_GASTO = {
-  vacuna: 'Vacunas', vitamina: 'Vitaminas', desparasitante: 'Desparasitantes', medicamento: 'Medicamentos', veterinario: 'Veterinario',
-  alimento: 'Alimento', suplemento: 'Suplementos', inseminacion: 'Inseminación', transporte: 'Transporte', alquiler: 'Alquiler de pasto', otro: 'Otros gastos'
-};
 const categoriaRes = (r) => `Ganado · ${CATEGORIAS[r.categoria] || (r.sexo === 'H' ? 'Hembra' : 'Macho')}`;
 
 /** Condición SQL de alcance sobre una columna de usuario (comprador / dueño). */
@@ -37,6 +34,8 @@ export const getReporteCompras = async (req, res, next) => {
       return res.status(403).json({ message: 'Mis Compras es solo para asociados: muestra únicamente sus propias compras. Ingrese con su perfil de asociado.' });
     }
     const hoy = new Date().toISOString().slice(0, 10);
+    // Nombres de los tipos de gasto según el catálogo (Configuración › Tipos de gasto)
+    const tiposGasto = await nombresTiposGasto('res');
     const desde = FECHA_RE.test(String(req.query.desde || '')) ? String(req.query.desde) : `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4)}`;
     const hasta = FECHA_RE.test(String(req.query.hasta || '')) ? String(req.query.hasta) : hoy;
     const compras = [];
@@ -139,7 +138,7 @@ export const getReporteCompras = async (req, res, next) => {
             fecha: x.fecha, estado: x.estado, proveedor: x.proveedor || (x.origen === 'traslado' ? 'Transporte de traslado' : 'Sin proveedor'),
             forma_pago: 'contado', saldo: 0, fecha_vencimiento: null, total: x.total, kg: 0, reses: x.total_reses,
             id_finca: f.id_finca || null, nombre_finca: f.nombre_finca || null, region: f.region || 'Sin provincia', lat: f.lat ?? null, lng: f.lng ?? null, poligono_finca: f.poligono_finca || null,
-            items: [{ concepto: TIPOS_GASTO[x.tipo] || x.tipo, descripcion: x.descripcion || TIPOS_GASTO[x.tipo] || x.tipo, cantidad: x.cantidad ?? 1, unidad: x.unidad, total: x.total }]
+            items: [{ concepto: tiposGasto[x.tipo] || x.tipo, descripcion: x.descripcion || tiposGasto[x.tipo] || x.tipo, cantidad: x.cantidad ?? 1, unidad: x.unidad, total: x.total }]
           });
         }
       }
@@ -163,7 +162,7 @@ export const getReporteCompras = async (req, res, next) => {
             id: `g${x.id_gasto}`, origen: 'insumo', fuente: 'individual', fecha: x.fecha, estado: 'activa', proveedor: x.proveedor || 'Sin proveedor',
             forma_pago: 'contado', saldo: 0, fecha_vencimiento: null, total: x.total, kg: 0, reses: 1,
             id_finca: x.id_finca, nombre_finca: x.nombre_finca, region: x.region, lat: x.lat, lng: x.lng, poligono_finca: x.poligono_finca,
-            items: [{ concepto: TIPOS_GASTO[x.tipo] || x.tipo, descripcion: `${x.descripcion || TIPOS_GASTO[x.tipo] || x.tipo} · res ${x.arete || x.nombre || '#' + x.id_res}`, cantidad: x.cantidad ?? 1, unidad: x.unidad, total: x.total }]
+            items: [{ concepto: tiposGasto[x.tipo] || x.tipo, descripcion: `${x.descripcion || tiposGasto[x.tipo] || x.tipo} · res ${x.arete || x.nombre || '#' + x.id_res}`, cantidad: x.cantidad ?? 1, unidad: x.unidad, total: x.total }]
           });
         }
       }

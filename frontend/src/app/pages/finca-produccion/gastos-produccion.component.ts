@@ -1,6 +1,7 @@
 import { Component, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 import { environment } from '../../../environments/environment';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
@@ -14,24 +15,6 @@ interface GastoProd {
 interface ProductoGasto { id: number; producto: string; unidad: string | null; area: number | null; activo: boolean; desde: string | null; hasta: string | null; }
 export interface ResumenGasto { id_finca_producto: number; id_ciclo: number; nombre: string | null; desde: string; hasta: string | null; total: number; cantidad: number; }
 
-const TIPOS = [
-  { id: 'terreno', nombre: 'Preparación del terreno', icono: '🚜' },
-  { id: 'semilla', nombre: 'Semilla o plantones', icono: '🌱' },
-  { id: 'siembra', nombre: 'Siembra', icono: '🌾' },
-  { id: 'abono', nombre: 'Abono o fertilizante', icono: '🧪' },
-  { id: 'fumigacion', nombre: 'Fumigación', icono: '💨' },
-  { id: 'riego', nombre: 'Riego', icono: '💧' },
-  { id: 'maleza', nombre: 'Control de maleza', icono: '🌿' },
-  { id: 'cultivo', nombre: 'Labores de cultivo', icono: '🧤' },
-  { id: 'cosecha', nombre: 'Cosecha', icono: '🧺' },
-  { id: 'mano_obra', nombre: 'Mano de obra (general)', icono: '👷' },
-  { id: 'maquinaria', nombre: 'Maquinaria y combustible', icono: '⛽' },
-  { id: 'alquiler', nombre: 'Alquiler de tierra', icono: '🏷️' },
-  { id: 'alimento', nombre: 'Alimento, sal y melaza', icono: '🌽' },
-  { id: 'medicina', nombre: 'Medicinas y veterinario', icono: '💉' },
-  { id: 'ordeno', nombre: 'Ordeño', icono: '🥛' },
-  { id: 'otro', nombre: 'Otro', icono: '📌' }
-];
 const JORNAL = 'jornales';
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const r2 = (n: number): number => Math.round(n * 100) / 100;
@@ -55,7 +38,15 @@ export class GastosProduccionComponent implements OnChanges {
   @Output() abierto = new EventEmitter<void>();
 
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
-  readonly tipos = TIPOS;
+  /** Tipos de gasto del catálogo (Configuración › Tipos de gasto). */
+  private readonly catalogoGastos = inject(TiposGastoService);
+  /** Activos y, al corregir, el tipo que ya tenía aunque se haya desactivado. */
+  readonly tipos = computed(() => this.catalogoGastos.activos('produccion', this.tipo())
+    .map(t => ({ id: t.codigo, nombre: t.nombre, icono: t.icono || '📌' })));
+
+  constructor() {
+    this.catalogoGastos.cargar();
+  }
   readonly so = { standalone: true };
   readonly hoy = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -116,7 +107,9 @@ export class GastosProduccionComponent implements OnChanges {
     const l = this.delCiclo();
     const total = r2(l.reduce((s, g) => s + g.monto, 0));
     const propio = r2(l.filter(g => g.trabajo_propio).reduce((s, g) => s + g.monto, 0));
-    const porTipo = TIPOS.map(t => ({ ...t, total: r2(l.filter(g => g.tipo === t.id).reduce((s, g) => s + g.monto, 0)) }))
+    const porTipo = [...new Set(l.map(g => g.tipo))]
+      .map(c => { const t = this.catalogoGastos.tipo('produccion', c); return { id: c, nombre: t.nombre, icono: t.icono || '📌' }; })
+      .map(t => ({ ...t, total: r2(l.filter(g => g.tipo === t.id).reduce((s, g) => s + g.monto, 0)) }))
       .filter(t => t.total > 0).sort((a, b) => b.total - a.total)
       .map(t => ({ ...t, parte: Math.round((t.total / total) * 100) }));
     return { total, propio, pagado: r2(total - propio), porTipo };
@@ -151,7 +144,7 @@ export class GastosProduccionComponent implements OnChanges {
   }
 
   resumenDe(idFP: number): ResumenGasto | undefined { return this.resumen().get(idFP); }
-  nombreTipo(id: string): string { const t = TIPOS.find(x => x.id === id); return t ? `${t.icono} ${t.nombre}` : id; }
+  nombreTipo(id: string): string { const t = this.catalogoGastos.tipo('produccion', id); return `${t.icono || '📌'} ${t.nombre}`; }
   fechaCorta(iso: string): string { const [a, m, d] = iso.split('-'); return `${d}/${m}/${a}`; }
   /** «Siembra de verano» o, sin nombre, «dic 2026 – mar 2027». */
   nombreCiclo(c: { nombre: string | null; desde: string; hasta: string | null }): string {
@@ -235,7 +228,9 @@ export class GastosProduccionComponent implements OnChanges {
 
   elegirTipo(t: string): void {
     this.tipo.set(t);
-    if (t === 'mano_obra') this.cambiarJornales(true);
+    const info = this.catalogoGastos.tipo('produccion', t);
+    if (info.usa_jornales) this.cambiarJornales(true);
+    else if (!this.porJornales() && !this.unidad() && info.unidad_sugerida) this.unidad.set(info.unidad_sugerida);
   }
 
   cambiarJornales(si: boolean): void {

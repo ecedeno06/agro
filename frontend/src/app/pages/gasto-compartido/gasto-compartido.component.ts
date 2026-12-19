@@ -1,4 +1,5 @@
-import { Component, EventEmitter, HostListener, Input, OnInit, Output, computed, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, OnInit, Output, computed, inject, signal } from '@angular/core';
+import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -42,13 +43,11 @@ export class GastoCompartidoComponent implements OnInit {
   /** Se registró o anuló una compra (recargar la tabla de reses). */
   @Output() actualizado = new EventEmitter<void>();
 
-  readonly tipos = [
-    { v: 'alimento', t: 'Alimento', i: '🌾' }, { v: 'suplemento', t: 'Suplemento / sal', i: '🧂' },
-    { v: 'vacuna', t: 'Vacuna', i: '💉' }, { v: 'desparasitante', t: 'Desparasitante', i: '🪱' },
-    { v: 'vitamina', t: 'Vitamina', i: '💊' }, { v: 'medicamento', t: 'Medicamento', i: '🩺' },
-    { v: 'veterinario', t: 'Veterinario', i: '👨‍⚕️' }, { v: 'transporte', t: 'Transporte', i: '🚚' },
-    { v: 'inseminacion', t: 'Inseminación', i: '🧬' }, { v: 'otro', t: 'Otro', i: '📦' }
-  ];
+  /** Tipos de gasto del catálogo (Configuración › Tipos de gasto). El alquiler de pasto lo anota su propia pantalla. */
+  private readonly catalogoGastos = inject(TiposGastoService);
+  readonly tipos = computed(() => this.catalogoGastos.activos('res')
+    .filter(t => t.codigo !== 'alquiler')
+    .map(t => ({ v: t.codigo, t: t.nombre, i: t.icono || '📦' })));
   readonly metodos: { v: Metodo; t: string; d: string }[] = [
     { v: 'iguales', t: 'Partes iguales', d: 'Misma parte por cabeza (vacunas, transporte).' },
     { v: 'peso', t: 'Por peso', d: 'Según el peso registrado: el animal grande paga más. Todas deben tener peso.' },
@@ -62,15 +61,13 @@ export class GastoCompartidoComponent implements OnInit {
     { v: 'todos', t: 'Todos' }, { v: 'alimento', t: '🌾 Alimento' }, { v: 'salud', t: '💉 Salud' },
     { v: 'transporte', t: '🚚 Transporte' }, { v: 'otro', t: '📦 Otro' }
   ];
-  private readonly SALUD = ['vacuna', 'desparasitante', 'vitamina', 'medicamento', 'veterinario', 'inseminacion'];
   grupo = signal('todos');
   busqueda = signal('');
 
   private grupoDe(c: { tipo: string; origen: string }): string {
     if (c.tipo === 'transporte' || c.origen === 'traslado') return 'transporte';
-    if (['alimento', 'suplemento'].includes(c.tipo)) return 'alimento';
-    if (this.SALUD.includes(c.tipo)) return 'salud';
-    return 'otro';
+    const g = this.catalogoGastos.tipo('res', c.tipo).grupo;
+    return g === 'alimento' || g === 'salud' || g === 'transporte' ? g : 'otro';
   }
   hoy = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -127,6 +124,11 @@ export class GastoCompartidoComponent implements OnInit {
     this.ajustarMetodoPorTipo();
     if (this.vista() === 'lista') this.cargarLista();
     else this.recalcular();
+    // Si el tipo de arranque se desactivó en el catálogo, se elige el primero activo
+    this.catalogoGastos.cargar().then(() => {
+      const lista = this.tipos();
+      if (lista.length && !lista.some(t => t.v === this.tipo())) this.cambiarTipo(lista[0].v);
+    });
   }
 
   @HostListener('document:keydown.escape')
@@ -150,7 +152,8 @@ export class GastoCompartidoComponent implements OnInit {
   }
 
   tipoInfo(v: string) {
-    return this.tipos.find(t => t.v === v) || { v, t: v, i: '📦' };
+    const t = this.catalogoGastos.tipo('res', v);
+    return { v, t: t.nombre, i: t.icono || '📦' };
   }
 
   metodoTexto(v: string): string {
@@ -158,13 +161,14 @@ export class GastoCompartidoComponent implements OnInit {
   }
 
   private ajustarMetodoPorTipo(): void {
-    const porPeso = ['alimento', 'suplemento'].includes(this.tipo());
-    this.metodo.set(porPeso ? (this.sinPeso() ? 'ua' : 'peso') : 'iguales');
+    // Sugerencia del catálogo: por peso (o por unidad animal si hay reses sin peso), o partes iguales
+    const sug = this.catalogoGastos.tipo('res', this.tipo()).reparto_sugerido;
+    this.metodo.set(sug === 'peso' || sug === 'ua' ? (sug === 'ua' || this.sinPeso() ? 'ua' : 'peso') : 'iguales');
   }
 
   cambiarTipo(v: string): void {
     this.tipo.set(v);
-    this.unidad.set(v === 'alimento' || v === 'suplemento' ? 'kg' : ['vacuna', 'desparasitante', 'vitamina', 'medicamento'].includes(v) ? 'dosis' : '');
+    this.unidad.set(this.catalogoGastos.tipo('res', v).unidad_sugerida || '');
     this.ajustarMetodoPorTipo();
     this.recalcular();
   }

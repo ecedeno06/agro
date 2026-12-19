@@ -27,7 +27,7 @@
             <span aria-hidden="true">🧾</span>
           </header>
           <div class="gc-tipos">
-            <button type="button" *ngFor="let t of tipos" class="gc-tipo" [class.active]="tipo() === t.v" (click)="cambiarTipo(t.v)">
+            <button type="button" *ngFor="let t of tipos()" class="gc-tipo" [class.active]="tipo() === t.v" (click)="cambiarTipo(t.v)">
               <span>{{ t.i }}</span>{{ t.t }}
             </button>
           </div>

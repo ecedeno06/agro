@@ -247,7 +247,7 @@ export const GUIA: SeccionGuia[] = [
           'En la venta anote los gastos (transporte, empaque, comisión): se descuentan y verá el «Neto a recibir».',
           'Si anotó sus gastos, la venta también muestra el costo de producirlo y la ganancia o pérdida, y le avisa si vende por debajo del costo. Con el ciclo abierto es un estimado; queda fijo al cerrarlo.',
         ],
-        consejos: ['Si se equivocó en un pago de leche, anule esa venta: las entregas vuelven a quedar por cobrar.', 'Para la leche, cierre el ciclo al terminar cada mes y abra uno nuevo: así sabe cuánto le costó el litro ese mes.', 'Lo que se usa o se pierde no baja la ganancia de cada venta, pero sí el resultado del ciclo.', 'Se vende primero lo más antiguo: cada venta usa el costo de la cosecha de la que salió.', 'En cultivos de varios años, como naranja o café, use «Más opciones» para repartir la siembra entre varias cosechas.', 'Si un gasto sirve para varios cultivos, en «Más opciones» elija con cuáles repartirlo: se divide según las hectáreas de cada uno.', 'Solo usted ve los gastos de su producción.', 'El catálogo de productos lo administra el capítulo. Si su producto no aparece, pida que lo agreguen.'],
+        consejos: ['Si se equivocó en un pago de leche, anule esa venta: las entregas vuelven a quedar por cobrar.', 'Para la leche, cierre el ciclo al terminar cada mes y abra uno nuevo: así sabe cuánto le costó el litro ese mes.', 'Lo que se usa o se pierde no baja la ganancia de cada venta, pero sí el resultado del ciclo.', 'Se vende primero lo más antiguo: cada venta usa el costo de la cosecha de la que salió.', 'En cultivos de varios años, como naranja o café, use «Más opciones» para repartir la siembra entre varias cosechas.', 'Si un gasto sirve para varios cultivos, en «Más opciones» elija con cuáles repartirlo: se divide según las hectáreas de cada uno.', 'Solo usted ve los gastos de su producción.', 'Si no encuentra el tipo de gasto que necesita, use «Otro» y descríbalo, o pida que lo agreguen a la lista.', 'El catálogo de productos lo administra el capítulo. Si su producto no aparece, pida que lo agreguen.'],
         imagenes: [img('06-produccion', 'Producción de la finca: existencia, último precio y botones Producción y Vender.')],
         ruta: '/dashboard/mis-fincas', hecho: 'produccion',
       },
@@ -283,7 +283,7 @@ export const GUIA: SeccionGuia[] = [
         resumen: 'Vacunas, vitaminas, veterinario, alimento, transporte… Todo suma al costo del animal.',
         pasos: [
           'En «Mis Reses», abra la res con ✏️ y entre a la pestaña «Gastos» (o use la pastilla 💲 de la fila).',
-          'Elija el tipo con los botones rápidos: 💉 Vacuna, 🧪 Vitamina, 🪱 Desparasitante, 💊 Medicamento, 🩺 Veterinario, 🌾 Alimento, 🧂 Sal, 🧬 Inseminación, 🚚 Transporte u 📦 Otro.',
+          'Elija el tipo con los botones rápidos, por ejemplo 💉 Vacuna, 🌾 Alimento, 🚚 Transporte u 📦 Otro. Si el tipo tiene una unidad habitual (dosis, kg), se escribe sola; puede cambiarla.',
           'Anote fecha y monto (obligatorios), producto, dosis, proveedor y notas. Pulse «Registrar Gasto».',
           'La pestaña muestra el costo total: precio de compra más todos los gastos.',
         ],
@@ -296,7 +296,7 @@ export const GUIA: SeccionGuia[] = [
         pasos: [
           'En «Mis Reses» marque las reses del lote y pulse «💵 Gasto compartido».',
           'Elija el tipo, la descripción, la cantidad y la unidad, el costo total (obligatorio), la fecha y el proveedor.',
-          'Elija cómo repartir: partes iguales, por peso o por unidad animal.',
+          'Elija cómo repartir: partes iguales, por peso o por unidad animal. Al elegir el tipo, el sistema le sugiere la unidad y la forma de repartir; puede cambiarlas.',
           'A la derecha, en «Reses incluidas», revise la vista previa (lo que le toca a cada res) y pulse «Registrar y repartir».',
           'En «🧾 Gastos compartidos» ve arriba el total, lo gastado en transporte y en salud, y la fecha del último registro. Filtre por tipo o busque una compra: al elegirla, a la derecha ve cómo se repartió entre las reses y puede «Anular compra completa».',
         ],

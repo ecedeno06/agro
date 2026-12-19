@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { crearNotificaciones } from './notificaciones.service.js';
+import { nombresTiposGasto } from '../helpers/tipos-gasto.js';
 
 /**
  * Avisos de ventas, transferencias, movimientos de ganado y gastos compartidos (fase 6).
@@ -7,10 +8,6 @@ import { crearNotificaciones } from './notificaciones.service.js';
  * Nunca avisan a quien hizo la acción. Sin montos: el detalle se ve en la app.
  */
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-const ETIQUETA_GASTO = {
-  vacuna: 'Vacunas', vitamina: 'Vitaminas', desparasitante: 'Desparasitante', medicamento: 'Medicamentos', veterinario: 'Veterinario',
-  alimento: 'Alimento', suplemento: 'Suplementos', inseminacion: 'Inseminación', transporte: 'Transporte', alquiler: 'Alquiler de pasto', otro: 'Gasto',
-};
 
 async function datosVenta(idVenta) {
   const r = await query(
@@ -121,7 +118,8 @@ export async function avisarGastoCompartido(idCompra, idActor) {
      WHERE g.id_compra = $1 AND r.id_propietario IS NOT NULL GROUP BY r.id_propietario`,
     [idCompra]
   );
-  const etiqueta = ETIQUETA_GASTO[c.tipo] || 'Gasto';
+  // Nombre del tipo según el catálogo (Configuración › Tipos de gasto); «Otro» se dice «Gasto»
+  const etiqueta = (c.tipo !== 'otro' && (await nombresTiposGasto('res'))[c.tipo]) || 'Gasto';
   const detalle = c.descripcion ? ` (${String(c.descripcion).slice(0, 60)})` : '';
   await crearNotificaciones(duenos.rows
     .filter(d => Number(d.id) !== Number(idActor))
