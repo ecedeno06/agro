@@ -160,3 +160,46 @@
 :host ::ng-deep .pa-vertice {
   background: #fff; border: 3px solid #1d4ed8; border-radius: 50%; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); cursor: move;
 }
+
+/* ===== Diseño en tarjetas ===== */
+.pa-resumen { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+@media (max-width: 900px) { .pa-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pa-kpi {
+  gap: 0.35rem; padding: 0.9rem 1rem; border-radius: 14px;
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.12));
+  background: var(--glass-bg, rgba(255,255,255,0.04));
+  .pa-label {
+    display: flex; justify-content: space-between; align-items: center;
+    text-transform: none; letter-spacing: 0; font-size: 0.8rem; font-weight: 500;
+    i { font-style: normal; }
+  }
+  .pa-valor { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+}
+.pa-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1rem;
+}
+.pa-card {
+  display: flex; flex-direction: column; gap: 0.75rem;
+  padding: 1.25rem; border-radius: 14px; min-width: 0;
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.12));
+  background: var(--glass-bg, rgba(255,255,255,0.04));
+}
+.pa-c-izq { grid-column: span 5; }
+.pa-c-der { grid-column: span 7; }
+.pa-c-ancho { grid-column: 1 / -1; }
+@media (max-width: 900px) { .pa-c-izq, .pa-c-der { grid-column: 1 / -1; } }
+.pa-card-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem;
+  h3 { margin: 0; font-size: 1.05rem; color: var(--primary-text, var(--text-main)); }
+  p { margin: 0.2rem 0 0; font-size: 0.82rem; color: var(--text-muted); }
+}
+.pa-card-ico { font-size: 1.4rem; }
+.pa-card .pa-finca-estado { margin-bottom: 0; }
+.pa-card .pa-estado-campo { max-width: none; select { max-width: none; } }
+.pa-acciones {
+  justify-content: flex-end;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--glass-border, rgba(255,255,255,0.1));
+}

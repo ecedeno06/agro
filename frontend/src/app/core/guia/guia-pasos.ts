@@ -175,7 +175,7 @@ export const GUIA: SeccionGuia[] = [
         id: 'potreros', icono: '🌿', titulo: 'Divida la finca en potreros',
         resumen: 'Los potreros dicen dónde está su ganado, qué pasto come y cuánto descanso lleva cada área.',
         pasos: [
-          'Abra la finca con ✏️ y entre a la pestaña «💧 Pastos y Agua».',
+          'Abra la finca con ✏️ y entre a la pestaña «💧 Pastos y Agua». Arriba ve las hectáreas de pasto, la capacidad, la ocupación y el descanso; debajo, las tarjetas «Estado de la finca», «Descanso de la finca», «🌿 Potreros» y «💧 Fuentes de agua».',
           'En «🌿 Potreros» pulse «＋ Agregar potrero»: nombre, tipo de pasto y hectáreas (los tres obligatorios).',
           'Con «✏️ Dibujar» marque el potrero en el mapa: las hectáreas se calculan solas. Puede arrastrar cada punto mientras dibuja.',
           'Para corregir un potrero ya dibujado use «✋ Editar puntos»: arrastre los puntos, haga clic en el mapa para agregar uno en el lado más cercano o doble clic sobre un punto para quitarlo. «Redibujar» empieza de cero.',
@@ -194,7 +194,7 @@ export const GUIA: SeccionGuia[] = [
         id: 'estados', icono: '🚦', titulo: 'Marque el estado de la finca y de cada potrero',
         resumen: 'El estado le dice al sistema y a los demás asociados para qué está disponible cada terreno.',
         pasos: [
-          'En «Pastos y Agua» elija el estado de la finca (arriba, junto a su foto) y el de cada potrero: En producción, En alquiler, En descanso, En venta o Inutilizada.',
+          'En «Pastos y Agua» elija el estado de la finca (en la tarjeta «Estado de la finca», junto a su foto) y el de cada potrero: En producción, En alquiler, En descanso, En venta o Inutilizada.',
           '«En alquiler» ofrece el terreno para ganado de otros asociados y activa el cobro de su tarifa (vea «Alquiler de pasto»).',
           '«En venta» e «Inutilizada» sacan la finca o el potrero de las recomendaciones de «Mover hato».',
           '«En descanso» solo se puede marcar si no tiene reses dentro.',
@@ -221,7 +221,7 @@ export const GUIA: SeccionGuia[] = [
           'En la misma pestaña «Pastos y Agua», baje hasta «💧 Fuentes de agua» y pulse «＋ Agregar fuente».',
           'Elija el tipo (río, quebrada, pozo, ojo de agua, reservorio, acueducto u otro), un nombre opcional y si es permanente o solo de invierno.',
           'Con «📍 Ubicar en el mapa» marque dónde está.',
-          'En «⏳ Descanso de la finca» puede dejar el cálculo automático o indicar «Sin ganado desde».',
+          'En la tarjeta «Descanso de la finca» puede dejar el cálculo automático o indicar «Sin ganado desde».',
           'Pulse «Guardar potreros y agua».',
         ],
         imagenes: [img('05b-fuentes-agua', 'Fuentes de agua y descanso de la finca.')],

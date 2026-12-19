@@ -3,7 +3,41 @@
   <div *ngIf="exito()" class="alert success">{{ exito() }}</div>
   <p *ngIf="cargando()" class="pa-muted">Cargando...</p>
 
+  <!-- Resumen -->
+  <div class="pa-resumen">
+    <div class="pa-kpi">
+      <span class="pa-label">{{ potreros().length ? 'Hectáreas en potreros' : 'Hectáreas de pasto' }} <i aria-hidden="true">🌿</i></span>
+      <span class="pa-valor">{{ haPasto() | number:'1.0-2' }}<small *ngIf="hectareasFinca()"> / {{ hectareasFinca() }} ha</small></span>
+    </div>
+    <div class="pa-kpi">
+      <span class="pa-label">Capacidad (UA) <i aria-hidden="true">📊</i></span>
+      <span class="pa-valor">{{ capacidad() | number:'1.0-1' }}</span>
+      <span class="pa-muted">verano ≈ {{ capacidad() * 0.7 | number:'1.0-1' }}</span>
+    </div>
+    <div class="pa-kpi">
+      <span class="pa-label">Ocupación actual <i aria-hidden="true">🐄</i></span>
+      <span class="pa-valor">{{ uaActuales() | number:'1.0-1' }} UA</span>
+      <span class="pa-muted">{{ resesActuales() }} res(es)</span>
+    </div>
+    <div class="pa-kpi">
+      <span class="pa-label">Descanso <i aria-hidden="true">⏳</i></span>
+      <span class="pa-valor" *ngIf="resesActuales() > 0">Ocupada</span>
+      <span class="pa-valor" *ngIf="resesActuales() === 0 && diasDescanso() != null"
+            [class.pa-ok]="diasDescanso()! >= diasRequeridos()" [class.pa-warn]="diasDescanso()! < diasRequeridos()">
+        {{ diasDescanso() }} d
+      </span>
+      <span class="pa-valor" *ngIf="resesActuales() === 0 && diasDescanso() == null">—</span>
+      <span class="pa-muted" *ngIf="diasRequeridos()">requiere {{ diasRequeridos() }} d</span>
+    </div>
+  </div>
+
+  <div class="pa-grid">
   <!-- Estado y foto de la finca -->
+  <article class="pa-card pa-c-izq">
+    <header class="pa-card-head">
+      <div><h3>Estado de la finca</h3><p>Su foto y cómo está hoy la finca.</p></div>
+      <span class="pa-card-ico" aria-hidden="true">🏡</span>
+    </header>
   <div class="pa-finca-estado">
     <app-foto-campo [ruta]="'/manejo-hato/fincas/' + idFinca + '/foto'" [mini]="fotoFinca()" [puedeEditar]="!bloqueado()"
                     titulo="Foto de la finca" (cambio)="fotoFinca.set($event)"></app-foto-campo>
@@ -19,39 +53,35 @@
       <span class="pa-muted" *ngIf="resesActuales() > 0">Con {{ resesActuales() }} reses dentro no se puede poner En descanso: muévalas primero.</span>
     </label>
   </div>
+  </article>
 
-  <!-- Resumen -->
-  <div class="pa-resumen">
-    <div class="pa-kpi">
-      <span class="pa-label">{{ potreros().length ? 'Hectáreas en potreros' : 'Hectáreas de pasto' }}</span>
-      <span class="pa-valor">{{ haPasto() | number:'1.0-2' }}<small *ngIf="hectareasFinca()"> / {{ hectareasFinca() }} ha</small></span>
+  <!-- Descanso -->
+  <section class="pa-bloque pa-card pa-c-der">
+    <header class="pa-card-head">
+      <div><h3>Descanso de la finca</h3><p>Desde cuándo la finca no tiene ganado.</p></div>
+      <span class="pa-card-ico" aria-hidden="true">⏳</span>
+    </header>
+    <div class="pa-fila" *ngIf="descansoAutomatico() as auto">
+      <ng-container *ngIf="auto.activo">
+        <span class="pa-muted">Calculado de los potreros:</span>
+        <strong *ngIf="auto.ocupados">{{ auto.ocupados }} potrero{{ auto.ocupados === 1 ? '' : 's' }} con ganado — la finca no está en descanso.</strong>
+        <strong *ngIf="!auto.ocupados && auto.desde">Sin ganado desde el {{ fechaCorta(auto.desde) }}.</strong>
+      </ng-container>
+      <ng-container *ngIf="!auto.activo">
+        <label class="pa-muted" for="pa-descanso">Sin ganado desde</label>
+        <input id="pa-descanso" class="pa-input" type="date" [max]="hoy" [ngModel]="descansoDesde()"
+               (ngModelChange)="cambiarDescanso($event)" [ngModelOptions]="{ standalone: true }"
+               [disabled]="bloqueado() || resesActuales() > 0" />
+        <span class="pa-muted" *ngIf="resesActuales() > 0">La finca tiene reses: no está en descanso.</span>
+        <span class="pa-muted" *ngIf="resesActuales() === 0">Se actualiza solo al mover un hato o al registrar entradas y salidas en los potreros.</span>
+      </ng-container>
     </div>
-    <div class="pa-kpi">
-      <span class="pa-label">Capacidad (UA)</span>
-      <span class="pa-valor">{{ capacidad() | number:'1.0-1' }}</span>
-      <span class="pa-muted">verano ≈ {{ capacidad() * 0.7 | number:'1.0-1' }}</span>
-    </div>
-    <div class="pa-kpi">
-      <span class="pa-label">Ocupación actual</span>
-      <span class="pa-valor">{{ uaActuales() | number:'1.0-1' }} UA</span>
-      <span class="pa-muted">{{ resesActuales() }} res(es)</span>
-    </div>
-    <div class="pa-kpi">
-      <span class="pa-label">Descanso</span>
-      <span class="pa-valor" *ngIf="resesActuales() > 0">Ocupada</span>
-      <span class="pa-valor" *ngIf="resesActuales() === 0 && diasDescanso() != null"
-            [class.pa-ok]="diasDescanso()! >= diasRequeridos()" [class.pa-warn]="diasDescanso()! < diasRequeridos()">
-        {{ diasDescanso() }} d
-      </span>
-      <span class="pa-valor" *ngIf="resesActuales() === 0 && diasDescanso() == null">—</span>
-      <span class="pa-muted" *ngIf="diasRequeridos()">requiere {{ diasRequeridos() }} d</span>
-    </div>
-  </div>
+  </section>
 
   <!-- Potreros -->
-  <section class="pa-bloque">
-    <div class="pa-head">
-      <h4>🌿 Potreros</h4>
+  <section class="pa-bloque pa-card pa-c-ancho">
+    <div class="pa-head pa-card-head">
+      <div><h3>🌿 Potreros</h3><p>Divida la finca, dibuje cada potrero y lleve su rotación y descanso.</p></div>
       <button type="button" class="pa-add" *ngIf="!bloqueado()" (click)="agregarPotrero()">+ Agregar potrero</button>
     </div>
 
@@ -227,9 +257,9 @@
   </section>
 
   <!-- Fuentes hídricas -->
-  <section class="pa-bloque">
-    <div class="pa-head">
-      <h4>💧 Fuentes de agua</h4>
+  <section class="pa-bloque pa-card pa-c-ancho">
+    <div class="pa-head pa-card-head">
+      <div><h3>💧 Fuentes de agua</h3><p>Ríos, quebradas, pozos y ojos de agua de la finca, y si duran todo el año.</p></div>
       <button type="button" class="pa-add" *ngIf="!bloqueado()" (click)="agregarFuente()">+ Agregar fuente</button>
     </div>
     <p class="pa-muted" *ngIf="fuentes().length === 0">Sin fuentes de agua registradas.</p>
@@ -255,25 +285,7 @@
     </div>
   </section>
 
-  <!-- Descanso -->
-  <section class="pa-bloque">
-    <div class="pa-head"><h4>⏳ Descanso de la finca</h4></div>
-    <div class="pa-fila" *ngIf="descansoAutomatico() as auto">
-      <ng-container *ngIf="auto.activo">
-        <span class="pa-muted">Calculado de los potreros:</span>
-        <strong *ngIf="auto.ocupados">{{ auto.ocupados }} potrero{{ auto.ocupados === 1 ? '' : 's' }} con ganado — la finca no está en descanso.</strong>
-        <strong *ngIf="!auto.ocupados && auto.desde">Sin ganado desde el {{ fechaCorta(auto.desde) }}.</strong>
-      </ng-container>
-      <ng-container *ngIf="!auto.activo">
-        <label class="pa-muted" for="pa-descanso">Sin ganado desde</label>
-        <input id="pa-descanso" class="pa-input" type="date" [max]="hoy" [ngModel]="descansoDesde()"
-               (ngModelChange)="cambiarDescanso($event)" [ngModelOptions]="{ standalone: true }"
-               [disabled]="bloqueado() || resesActuales() > 0" />
-        <span class="pa-muted" *ngIf="resesActuales() > 0">La finca tiene reses: no está en descanso.</span>
-        <span class="pa-muted" *ngIf="resesActuales() === 0">Se actualiza solo al mover un hato o al registrar entradas y salidas en los potreros.</span>
-      </ng-container>
-    </div>
-  </section>
+  </div>
 
   <div class="pa-acciones" *ngIf="!bloqueado() || guardando()">
     <button type="button" class="ui-btn-brand" (click)="guardar()" [disabled]="guardando() || !cambios()">
