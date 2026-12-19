@@ -209,7 +209,8 @@ export class FormAnuncioComponent implements OnInit {
 
   ngOnInit(): void {
     this.inicio.set(this.fechaHoraLocal(0)); // por defecto, el momento actual
-    if (this.svc.puedeVotacion() === null) this.svc.lista().catch(() => this.svc.puedeVotacion.set(false));
+    // Siempre se consulta: el permiso cambia si se entra con otro rol sin recargar la página
+    this.svc.lista().catch(() => this.svc.puedeVotacion.set(false));
     const b = this.usarBorrador ? this.svc.borrador() : null;
     if (b) { this.mensaje.set(b.mensaje); this.tipo.set(b.tipo); this.enlace.set(b.enlace); this.svc.borrador.set(null); }
   }
