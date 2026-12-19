@@ -960,6 +960,8 @@ export const ensureProduccionGastos = async () => {
       )`);
     await query('CREATE INDEX IF NOT EXISTS produccion_gastos_ciclo_idx ON public.produccion_gastos (id_ciclo, fecha DESC)');
     await query('CREATE INDEX IF NOT EXISTS produccion_gastos_grupo_idx ON public.produccion_gastos (grupo) WHERE grupo IS NOT NULL');
+    // Hectáreas a las que se aplicó el gasto (opcional)
+    await query('ALTER TABLE public.produccion_gastos ADD COLUMN IF NOT EXISTS hectareas numeric(10,2) CHECK (hectareas IS NULL OR hectareas > 0)');
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar los gastos de producción:', error.message);
   }

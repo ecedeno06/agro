@@ -237,6 +237,7 @@ export const GUIA: SeccionGuia[] = [
           'Si algo se dañó, se usó en la finca o se regaló, entre a «📥 Producción», elija «📤 Uso o pérdida» e indique en qué se fue: se descuenta de la existencia sin contarlo como venta.',
           'Anote lo que gasta en «💵 Gastos»: semilla, siembra, abono, fumigación, riego, mano de obra… Los gastos se guardan por ciclo o siembra; el primer ciclo se abre solo con su primer gasto.',
           'Si el gasto es por jornales, marque «👷 Es mano de obra» y escriba los jornales y el pago por día: el monto se calcula solo. Si trabajó usted o su familia, márquelo como trabajo propio y se muestra aparte.',
+          'Si el gasto se aplicó solo a una parte del cultivo, escriba en «Hectáreas» cuántas hectáreas cubrió: en la lista verá cuánto le costó por hectárea.',
           'Al terminar la cosecha pulse «🔒 Cerrar ciclo». Para la próxima siembra abra otro con «+ Nuevo ciclo».',
           'En «💵 Gastos» verá lo cosechado, cuánto le cuesta producir cada kilo o unidad y si el ciclo va ganando o perdiendo. En «✏️ Datos del ciclo» puede anotar cuánto espera cosechar: el costo sale más real desde el principio.',
           'Para vender, pulse «💰 Vender»: elija comprador (externo o asociado del capítulo), cantidades y precio. El «Total de la venta» aparece abajo mientras escribe.',

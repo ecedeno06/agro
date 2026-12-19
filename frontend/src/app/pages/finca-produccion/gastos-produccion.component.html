@@ -53,6 +53,8 @@
         </select></label>
       <label class="pv-campo pv-ancho"><span>Descripción</span>
         <input type="text" maxlength="200" placeholder="Ej. urea, bomba de riego, limpieza" [ngModel]="descripcion()" (ngModelChange)="descripcion.set($event)" [ngModelOptions]="so" /></label>
+      <label class="pv-campo gp-corto"><span>Hectáreas</span>
+        <input type="number" min="0" step="0.01" [placeholder]="producto()?.area ? 'de ' + producto()?.area + ' ha' : 'Ej. 2.5'" [ngModel]="hectareas()" (ngModelChange)="hectareas.set($event)" [ngModelOptions]="so" aria-label="Hectáreas a las que se aplica el gasto" /></label>
     </div>
 
     <label class="gp-check"><input type="checkbox" [ngModel]="porJornales()" (ngModelChange)="cambiarJornales($event)" [ngModelOptions]="so" /> 👷 Es mano de obra (jornales × pago por día)</label>
@@ -159,6 +161,7 @@
             <td>{{ nombreTipo(g.tipo) }}</td>
             <td>{{ g.descripcion || g.proveedor || g.notas || '—' }}
               <small class="gp-det" *ngIf="g.cantidad">{{ g.cantidad | number:'1.0-2' }} {{ g.unidad || '' }}</small>
+              <small class="gp-det" *ngIf="g.hectareas">{{ g.hectareas | number:'1.0-2' }} ha · B/. {{ g.monto / g.hectareas | number:'1.2-2' }} por ha</small>
               <small class="gp-det" *ngIf="g.trabajo_propio">Trabajo propio</small>
               <small class="gp-det" *ngIf="g.grupo">Parte de B/. {{ g.monto_total | number:'1.2-2' }} repartidos</small>
               <small class="gp-det" *ngIf="g.anios > 1">Se reparte entre {{ g.anios }} cosechas</small></td>

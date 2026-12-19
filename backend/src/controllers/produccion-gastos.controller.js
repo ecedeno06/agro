@@ -104,7 +104,8 @@ function normalizarGasto(body) {
     proveedor: textoCorto(body.proveedor, 120),
     notas: textoCorto(body.notas, 1000),
     trabajo_propio: body.trabajo_propio === true,
-    anios: body.anios === '' || body.anios == null ? 1 : Number(body.anios)
+    anios: body.anios === '' || body.anios == null ? 1 : Number(body.anios),
+    hectareas: body.hectareas === '' || body.hectareas == null ? null : r2(body.hectareas)
   };
   if (!fechaValida(d.fecha)) return { error: 'La fecha no es válida.' };
   if (d.fecha > hoyISO()) return { error: 'La fecha no puede ser futura.' };
@@ -112,6 +113,7 @@ function normalizarGasto(body) {
   if (!(d.monto > 0) || d.monto > 999999999) return { error: 'Indique un monto mayor que 0.' };
   if (d.cantidad !== null && (!Number.isFinite(d.cantidad) || d.cantidad < 0 || d.cantidad > 99999999)) return { error: 'La cantidad no es válida.' };
   if (!Number.isInteger(d.anios) || d.anios < 1 || d.anios > 30) return { error: 'El gasto se puede repartir entre 1 y 30 cosechas.' };
+  if (d.hectareas !== null && (!Number.isFinite(d.hectareas) || d.hectareas <= 0 || d.hectareas > 100000)) return { error: 'Las hectáreas no son válidas.' };
   return { datos: d };
 }
 
@@ -172,7 +174,8 @@ export const getGastosProducto = async (req, res, next) => {
       ),
       query(
         `SELECT g.id_gasto, g.id_ciclo, to_char(g.fecha, 'YYYY-MM-DD') AS fecha, g.tipo, g.descripcion, g.cantidad::float AS cantidad,
-                g.unidad, g.monto::float AS monto, g.proveedor, g.notas, g.trabajo_propio, g.anios, g.grupo, g.monto_total::float AS monto_total
+                g.unidad, g.monto::float AS monto, g.proveedor, g.notas, g.trabajo_propio, g.anios, g.grupo, g.monto_total::float AS monto_total,
+                g.hectareas::float AS hectareas
          FROM public.produccion_gastos g JOIN public.produccion_ciclos pc ON pc.id_ciclo = g.id_ciclo
          WHERE pc.id_finca_producto = $1
          ORDER BY g.fecha DESC, g.id_gasto DESC`,
@@ -212,6 +215,10 @@ export const crearGasto = async (req, res, next) => {
     const montos = repartirExacto(d.monto, pesos);
     if (montos.some(m => !(m > 0))) return res.status(400).json({ message: 'El monto es muy pequeño para repartirlo entre esos productos.' });
     const cantidades = d.cantidad != null ? repartirExacto(d.cantidad, pesos) : null;
+    const hectareas = d.hectareas != null ? repartirExacto(d.hectareas, pesos) : null;
+    if (productos.length === 1 && d.hectareas != null && p.area > 0 && d.hectareas > Number(p.area)) {
+      return res.status(400).json({ message: `Este cultivo tiene ${Number(p.area)} ha: el gasto no puede aplicarse a más hectáreas.` });
+    }
     const grupo = productos.length > 1 ? randomUUID() : null;
 
     await withTransaction(async (tx) => {
@@ -221,10 +228,10 @@ export const crearGasto = async (req, res, next) => {
         const idCiclo = await cicloAbiertoTx(tx, productos[i], d.fecha, req.userId);
         await tx(
           `INSERT INTO public.produccion_gastos
-             (id_ciclo, fecha, tipo, descripcion, cantidad, unidad, monto, proveedor, notas, trabajo_propio, anios, grupo, monto_total, creado_por)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+             (id_ciclo, fecha, tipo, descripcion, cantidad, unidad, monto, proveedor, notas, trabajo_propio, anios, grupo, monto_total, creado_por, hectareas)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
           [idCiclo, d.fecha, d.tipo, d.descripcion, cantidades ? cantidades[i] : null, d.unidad, montos[i], d.proveedor, d.notas,
-           d.trabajo_propio, d.anios, grupo, grupo ? d.monto : null, req.userId]
+           d.trabajo_propio, d.anios, grupo, grupo ? d.monto : null, req.userId, hectareas ? hectareas[i] : null]
         );
       }
     });
@@ -247,9 +254,9 @@ export const editarGasto = async (req, res, next) => {
     await query(
       `UPDATE public.produccion_gastos
        SET fecha = $2, tipo = $3, descripcion = $4, cantidad = $5, unidad = $6, monto = $7, proveedor = $8, notas = $9,
-           trabajo_propio = $10, anios = $11, actualizado_en = now()
+           trabajo_propio = $10, anios = $11, hectareas = $12, actualizado_en = now()
        WHERE id_gasto = $1`,
-      [g.id_gasto, d.fecha, d.tipo, d.descripcion, d.cantidad, d.unidad, d.monto, d.proveedor, d.notas, d.trabajo_propio, d.anios]
+      [g.id_gasto, d.fecha, d.tipo, d.descripcion, d.cantidad, d.unidad, d.monto, d.proveedor, d.notas, d.trabajo_propio, d.anios, d.hectareas]
     );
     auditar(req, 'PRODUCCION_GASTO_EDITADO', `Gasto #${g.id_gasto}`);
     return res.status(200).json({ message: 'Gasto corregido.' });

@@ -9,7 +9,7 @@ interface Ciclo { id_ciclo: number; nombre: string | null; estado: 'abierto' | '
   cosecha_esperada: number | null; costo: number; cosechado: number; costo_unidad: number | null; vendido: number; ingresos: number; usado: number; perdido: number; entregado: number; resultado: number; }
 interface GastoProd {
   id_gasto: number; id_ciclo: number; fecha: string; tipo: string; descripcion: string | null; cantidad: number | null; unidad: string | null;
-  monto: number; proveedor: string | null; notas: string | null; trabajo_propio: boolean; anios: number; grupo: string | null; monto_total: number | null;
+  monto: number; proveedor: string | null; notas: string | null; trabajo_propio: boolean; anios: number; grupo: string | null; monto_total: number | null; hectareas: number | null;
 }
 interface ProductoGasto { id: number; producto: string; unidad: string | null; area: number | null; activo: boolean; desde: string | null; hasta: string | null; }
 export interface ResumenGasto { id_finca_producto: number; id_ciclo: number; nombre: string | null; desde: string; hasta: string | null; total: number; cantidad: number; }
@@ -84,6 +84,8 @@ export class GastosProduccionComponent implements OnChanges {
   pagoDia = signal<number | null>(null);
   montoFijo = signal<number | null>(null);
   proveedor = signal('');
+  /** Hectáreas a las que se aplicó el gasto (opcional). */
+  hectareas = signal<number | null>(null);
   notas = signal('');
   propio = signal(false);
   anios = signal<number | null>(1);
@@ -258,6 +260,7 @@ export class GastosProduccionComponent implements OnChanges {
     this.pagoDia.set(null);
     this.montoFijo.set(null);
     this.proveedor.set('');
+    this.hectareas.set(null);
     this.notas.set('');
     this.propio.set(false);
     this.anios.set(1);
@@ -272,6 +275,7 @@ export class GastosProduccionComponent implements OnChanges {
     this.descripcion.set(g.descripcion || '');
     this.cantidad.set(g.cantidad);
     this.proveedor.set(g.proveedor || '');
+    this.hectareas.set(g.hectareas);
     this.notas.set(g.notas || '');
     this.anios.set(g.anios);
     this.montoFijo.set(g.monto);
@@ -294,7 +298,7 @@ export class GastosProduccionComponent implements OnChanges {
       fecha, tipo: this.tipo(), descripcion: this.descripcion(), cantidad: this.cantidad(),
       unidad: this.porJornales() ? JORNAL : this.unidad(), monto: this.monto(),
       proveedor: this.porJornales() ? null : this.proveedor(), notas: this.notas(),
-      trabajo_propio: this.porJornales() && this.propio(), anios: this.anios() || 1, ...(id ? {} : { repartir_con: this.repartir() })
+      trabajo_propio: this.porJornales() && this.propio(), anios: this.anios() || 1, hectareas: this.hectareas() || null, ...(id ? {} : { repartir_con: this.repartir() })
     };
     if (await this.cambiar(id ? `/${id}` : `/producto/${p.id}`, id ? 'PUT' : 'POST', cuerpo)) {
       this.limpiarForm();
