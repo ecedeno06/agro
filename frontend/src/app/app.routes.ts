@@ -43,6 +43,7 @@ export const routes: Routes = [
       { path: 'usuarios', loadComponent: () => import('./pages/usuarios/usuarios.component').then(m => m.UsuariosComponent), canActivate: [adminGuard] },
       { path: 'roles-permisos', loadComponent: () => import('./pages/mantenimiento/mantenimiento.component').then(m => m.MantenimientoComponent), canActivate: [adminGuard] },
       { path: 'auditoria-sesiones', loadComponent: () => import('./pages/auditoria-sesiones/auditoria-sesiones.component').then(m => m.AuditoriaSesionesComponent), canActivate: [adminGuard] },
+      { path: 'terminos-aceptaciones', loadComponent: () => import('./pages/terminos-aceptaciones/terminos-aceptaciones.component').then(m => m.TerminosAceptacionesComponent), canActivate: [adminGuard] },
       { path: 'capitulos', loadComponent: () => import('./pages/capitulos/capitulos.component').then(m => m.CapitulosComponent), canActivate: [superadminGuard] },
       { path: 'razas', loadComponent: () => import('./pages/razas/razas.component').then(m => m.RazasComponent), canActivate: [superadminGuard] },
       { path: 'politica-password', loadComponent: () => import('./pages/politica-password/politica-password.component').then(m => m.PoliticaPasswordComponent), canActivate: [superadminGuard] },

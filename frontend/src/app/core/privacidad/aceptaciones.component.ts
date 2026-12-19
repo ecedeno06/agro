@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, computed, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../avisos/avisos';
@@ -45,14 +45,14 @@ export function equipoDe(ua: string | null): string {
   standalone: true,
   imports: [FormsModule],
   template: `
-    <div class="ac-fondo" (click)="cerrar.emit()">
-      <section class="ac-modal" role="dialog" aria-modal="true" aria-label="Aceptaciones" (click)="$event.stopPropagation()">
+    <div class="ac-fondo" [class.en-pagina]="enPagina" (click)="!enPagina && cerrar.emit()">
+      <section class="ac-modal" [class.en-pagina]="enPagina" [attr.role]="enPagina ? null : 'dialog'" [attr.aria-modal]="enPagina ? null : true" aria-label="Aceptaciones" (click)="$event.stopPropagation()">
         <header class="ac-cab">
           <div>
             <h2>✅ Aceptaciones de privacidad y términos</h2>
             @if (datos(); as d) { <small>Versión vigente: {{ d.version }} (aviso de privacidad + términos {{ d.terminos }})</small> }
           </div>
-          <button type="button" class="ac-x" (click)="cerrar.emit()" aria-label="Cerrar">&times;</button>
+          @if (!enPagina) { <button type="button" class="ac-x" (click)="cerrar.emit()" aria-label="Cerrar">&times;</button> }
         </header>
 
         @if (datos(); as d) {
@@ -184,9 +184,15 @@ export function equipoDe(ua: string | null): string {
     .ac-campo { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--text-muted); font-weight: 600;
       input { padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color)); color: var(--text-main); font: inherit; } }
     .ac-pie { display: flex; justify-content: flex-end; gap: 8px; }
+    .ac-fondo.en-pagina { position: static; display: block; padding: 0; background: none; backdrop-filter: none; z-index: auto; }
+    .ac-modal.en-pagina { width: 100%; max-height: none; overflow: visible; }
   `]
 })
 export class AceptacionesComponent implements OnInit {
+  /** true = dentro de la pantalla «Términos y aceptaciones» (sin ventana ni botón de cerrar). */
+  @Input() enPagina = false;
+  /** Filtro con que abre (p. ej. «pendiente» en la pestaña Pendientes). */
+  @Input() estadoInicial: '' | Estado = '';
   @Output() cerrar = new EventEmitter<void>();
   private readonly api = `${environment.apiUrl}/aceptaciones`;
   readonly estados = ESTADOS;
@@ -215,7 +221,7 @@ export class AceptacionesComponent implements OnInit {
     return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   }
 
-  ngOnInit(): void { void this.cargar(); }
+  ngOnInit(): void { this.fEstado.set(this.estadoInicial); void this.cargar(); }
 
   async cargar(): Promise<void> {
     this.error.set('');

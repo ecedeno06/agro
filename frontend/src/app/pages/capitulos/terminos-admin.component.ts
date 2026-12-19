@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, computed, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
@@ -23,14 +23,14 @@ interface SeccionEd { titulo: string; parrafos: string; lista: string }
   standalone: true,
   imports: [FormsModule, AceptacionesComponent],
   template: `
-    <div class="ta-fondo" (click)="cerrar.emit()">
-      <section class="ta-modal" role="dialog" aria-modal="true" aria-label="Términos y condiciones de uso" (click)="$event.stopPropagation()">
+    <div class="ta-fondo" [class.en-pagina]="enPagina" (click)="!enPagina && cerrar.emit()">
+      <section class="ta-modal" [class.en-pagina]="enPagina" [attr.role]="enPagina ? null : 'dialog'" [attr.aria-modal]="enPagina ? null : true" aria-label="Términos y condiciones de uso" (click)="$event.stopPropagation()">
         <header class="ta-cab">
           <div>
             <h2>📜 Términos y condiciones de uso</h2>
             <small>Un solo texto para toda la asociación. Se exige en los capítulos con el parámetro encendido (⚙️).</small>
           </div>
-          <button type="button" class="ta-x" (click)="cerrar.emit()" aria-label="Cerrar">&times;</button>
+          @if (!enPagina) { <button type="button" class="ta-x" (click)="cerrar.emit()" aria-label="Cerrar">&times;</button> }
         </header>
 
         @if (!editando()) {
@@ -39,7 +39,7 @@ interface SeccionEd { titulo: string; parrafos: string; lista: string }
             <button type="button" class="ta-btn ta-pri" (click)="nuevoBorrador()" [disabled]="hayBorrador() || ocupado()">＋ Nuevo borrador (copia de la vigente)</button>
             @if (hayBorrador()) { <small>Ya hay un borrador: edítelo, publíquelo o bórrelo.</small> }
             <span class="ta-esp"></span>
-            <button type="button" class="ta-btn" (click)="verAceptaciones.set(true)">✅ Aceptaciones (quién aceptó)</button>
+            @if (!enPagina) { <button type="button" class="ta-btn" (click)="verAceptaciones.set(true)">✅ Aceptaciones (quién aceptó)</button> }
           </div>
           <table class="ta-tabla">
             <thead><tr><th>Versión</th><th>Estado</th><th>Creado</th><th>Publicado</th><th>Aceptaciones</th><th></th></tr></thead>
@@ -176,9 +176,13 @@ interface SeccionEd { titulo: string; parrafos: string; lista: string }
       h3 { margin: 0 0 6px; } h4 { margin: 14px 0 4px; color: var(--brand-600); } p { margin: 4px 0; } ul { margin: 4px 0 0 18px; } }
     .ta-pie { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color); }
     .ta-esp { flex: 1; }
+    .ta-fondo.en-pagina { position: static; display: block; padding: 0; background: none; backdrop-filter: none; z-index: auto; }
+    .ta-modal.en-pagina { width: 100%; max-height: none; overflow: visible; }
   `]
 })
 export class TerminosAdminComponent implements OnInit {
+  /** true = dentro de la pantalla «Términos y aceptaciones» (sin ventana ni botón de cerrar). */
+  @Input() enPagina = false;
   @Output() cerrar = new EventEmitter<void>();
   private readonly api = `${environment.apiUrl}/terminos`;
 
