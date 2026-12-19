@@ -199,7 +199,7 @@ export const ensureTablasReses = async () => {
         id_gasto bigserial PRIMARY KEY,
         id_res bigint NOT NULL REFERENCES public.reses(id_res) ON DELETE CASCADE,
         fecha date NOT NULL DEFAULT CURRENT_DATE,
-        tipo varchar(30) NOT NULL,
+        tipo varchar(40) NOT NULL,
         descripcion varchar(200),
         cantidad numeric(10,2),
         unidad varchar(20),
@@ -694,7 +694,7 @@ export const ensureGastosCompartidos = async () => {
       CREATE TABLE IF NOT EXISTS public.gastos_compartidos (
         id_compra bigserial PRIMARY KEY,
         fecha date NOT NULL,
-        tipo varchar(30) NOT NULL,
+        tipo varchar(40) NOT NULL,
         descripcion varchar(200),
         cantidad numeric(12,2),
         unidad varchar(20),
@@ -943,7 +943,7 @@ export const ensureProduccionGastos = async () => {
         id_gasto bigserial PRIMARY KEY,
         id_ciclo bigint NOT NULL REFERENCES public.produccion_ciclos(id_ciclo) ON DELETE CASCADE,
         fecha date NOT NULL,
-        tipo varchar(20) NOT NULL,
+        tipo varchar(40) NOT NULL,
         descripcion varchar(200),
         cantidad numeric(12,2),
         unidad varchar(20),
@@ -1527,6 +1527,18 @@ export const ensureTiposGasto = async () => {
          ON CONFLICT (ambito, codigo) DO NOTHING`,
         [t.ambito, t.codigo, t.nombre, t.icono, t.grupo, t.unidad || null, t.reparto || null, !!t.jornales, !!t.sistema, porAmbito[t.ambito]]
       );
+    }
+    // Los gastos guardan el código del tipo (hasta 40 letras): las columnas eran de 30 y 20.
+    // Solo se cambia si hace falta (ampliar un varchar no reescribe la tabla).
+    const cortas = await query(
+      `SELECT table_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND column_name = 'tipo'
+         AND table_name IN ('res_gastos', 'gastos_compartidos', 'produccion_gastos')
+         AND character_maximum_length < 40`
+    );
+    for (const { table_name } of cortas.rows) {
+      await query(`ALTER TABLE public.${table_name} ALTER COLUMN tipo TYPE varchar(40)`);
+      console.log(`[DB Init] public.${table_name}.tipo ampliada a 40`);
     }
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar public.tipos_gasto:', error.message);
