@@ -89,6 +89,20 @@ export class TesoreriaComponent implements OnInit {
     );
   });
   totalPorVerificar = computed(() => this.pagos().filter(p => p.estado === 'por_verificar').length);
+  /** Cola de verificación: los más antiguos primero. */
+  colaPorVerificar = computed(() => this.pagos().filter(p => p.estado === 'por_verificar')
+    .sort((a, b) => (a.fecha_pago < b.fecha_pago ? -1 : a.fecha_pago > b.fecha_pago ? 1 : a.id_pago - b.id_pago)));
+  montoPorVerificar = computed(() => this.colaPorVerificar().reduce((s, p) => s + p.monto, 0));
+  /** Pagos aprobados con fecha de este mes, por método. */
+  cobradoMes = computed(() => {
+    const mes = this.hoy.slice(0, 7);
+    const l = this.pagos().filter(p => p.estado === 'aprobado' && String(p.fecha_pago).startsWith(mes));
+    const total = l.reduce((s, p) => s + p.monto, 0);
+    const porMetodo = [...new Set(l.map(p => p.metodo))]
+      .map(m => { const t = l.filter(p => p.metodo === m).reduce((s, p) => s + p.monto, 0); return { metodo: m, total: t, pct: total ? Math.round((t / total) * 100) : 0 }; })
+      .sort((a, b) => b.total - a.total);
+    return { total, cantidad: l.length, porMetodo };
+  });
 
   pagoRevision = signal<PagoCuota | null>(null);
   comprobanteRevision = signal<string | null>(null);
@@ -120,6 +134,12 @@ export class TesoreriaComponent implements OnInit {
   kpiMorosos = computed(() => this.asociados().filter(a => a.deuda_vencida > 0).length);
   kpiDeuda = computed(() => this.asociados().reduce((s, a) => s + a.deuda_vencida, 0));
   kpiAlDia = computed(() => this.asociados().filter(a => a.al_dia).length);
+  kpiSinCuota = computed(() => this.asociados().filter(a => !a.al_dia && a.deuda_vencida === 0).length);
+  kpiSaldoFavor = computed(() => this.asociados().reduce((s, a) => s + (a.saldo_favor || 0), 0));
+  /** Porcentaje de un número sobre el total de asociados (para la barra de situación). */
+  pctAsociados(n: number): number { const t = this.asociados().length; return t ? Math.round((n / t) * 100) : 0; }
+  mayoresDeudas = computed(() => this.asociados().filter(a => a.deuda_vencida > 0)
+    .sort((a, b) => b.deuda_vencida - a.deuda_vencida).slice(0, 5));
 
   asociadoSel = signal<AsociadoResumen | null>(null);
   estadoSel = signal<EstadoCuenta | null>(null);
@@ -153,6 +173,9 @@ export class TesoreriaComponent implements OnInit {
   cfGracia = signal(5);
   cfAnios = signal(1);
   guardandoCfg = signal(false);
+  /** La próxima configuración que entra en vigor (si hay). */
+  configProgramada = computed(() => this.configs().filter(c => c.vigente_desde.slice(0, 7) > this.hoy.slice(0, 7))
+    .sort((a, b) => (a.vigente_desde < b.vigente_desde ? -1 : 1))[0] || null);
   configVigente = computed(() => {
     const mes = new Date().toISOString().slice(0, 7);
     return [...this.configs()].reverse().find(c => c.vigente_desde.slice(0, 7) <= mes) || null;

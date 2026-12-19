@@ -1,178 +1,279 @@
-<div class="ui-page">
+<div class="ui-page tb">
 
-  <section class="ui-page-head">
+  <header class="tb-head">
     <div>
-      <h1>Tesorería</h1>
+      <h1>💰 Tesorería</h1>
       <p>Verifica los pagos de cuotas reportados, revisa el estado de cuenta de cada asociado y configura la cuota del capítulo.</p>
     </div>
-    <select *ngIf="capitulos().length > 1" class="mc-select" [ngModel]="idCapitulo()" (ngModelChange)="cambiarCapitulo($event)">
-      <option *ngFor="let c of capitulos()" [ngValue]="c.id_capitulo">{{ c.nombre_capitulo }}</option>
-    </select>
-  </section>
+    <label class="tb-capitulo" *ngIf="capitulos().length > 1">
+      <span>Capítulo</span>
+      <select class="mc-select" [ngModel]="idCapitulo()" (ngModelChange)="cambiarCapitulo($event)">
+        <option *ngFor="let c of capitulos()" [ngValue]="c.id_capitulo">{{ c.nombre_capitulo }}</option>
+      </select>
+    </label>
+  </header>
 
   <div *ngIf="error()" class="alert danger">{{ error() }}</div>
   <div *ngIf="exito()" class="alert success">{{ exito() }}</div>
   <div *ngIf="sinConfig()" class="alert danger">
-    El capítulo aún no tiene configurado el monto de la cuota. Defínalo en la pestaña <strong>Configuración</strong>.
+    El capítulo aún no tiene configurado el monto de la cuota. Defínalo en <strong>Configuración de la cuota</strong>.
   </div>
 
-  <!-- KPIs -->
-  <section class="ui-kpi-grid">
-    <div class="ui-kpi">
-      <div><p class="ui-kpi-label">Pagos por verificar</p><p class="ui-kpi-value text-amber">{{ totalPorVerificar() }}</p></div>
-      <div class="ui-kpi-icon tone-amber"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg></div>
-    </div>
-    <div class="ui-kpi">
-      <div><p class="ui-kpi-label">Asociados al día</p><p class="ui-kpi-value text-emerald">{{ kpiAlDia() }} <span class="ts-de">/ {{ asociados().length }}</span></p></div>
-      <div class="ui-kpi-icon tone-emerald"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg></div>
-    </div>
-    <div class="ui-kpi">
-      <div><p class="ui-kpi-label">Asociados morosos</p><p class="ui-kpi-value" [class.text-rose]="kpiMorosos() > 0">{{ kpiMorosos() }}</p></div>
-      <div class="ui-kpi-icon tone-sky"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" stroke-linecap="round" stroke-linejoin="round"></path></svg></div>
-    </div>
-    <div class="ui-kpi">
-      <div><p class="ui-kpi-label">Deuda vencida total</p><p class="ui-kpi-value">{{ kpiDeuda() | number:'1.2-2' }}</p></div>
-      <div class="ui-kpi-icon tone-brand"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round"></path></svg></div>
+  <!-- Indicadores -->
+  <section class="tb-kpis">
+    <button type="button" class="tb-kpi tb-kpi-btn" (click)="cambiarPestana('verificar'); fpEstado.set('por_verificar')" title="Ver los pagos por verificar">
+      <div class="tb-kpi-top"><span>Pagos por verificar</span><i class="tone-amber">⏳</i></div>
+      <strong class="text-amber">{{ totalPorVerificar() }}</strong>
+      <small>{{ montoPorVerificar() | number:'1.2-2' }} reportados</small>
+    </button>
+    <button type="button" class="tb-kpi tb-kpi-btn" (click)="cambiarPestana('asociados'); faSituacion.set('al_dia')" title="Ver los asociados al día">
+      <div class="tb-kpi-top"><span>Asociados al día</span><i class="tone-emerald">✅</i></div>
+      <strong class="text-emerald">{{ kpiAlDia() }} <span class="tb-de">/ {{ asociados().length }}</span></strong>
+      <small>{{ pctAsociados(kpiAlDia()) }}% del capítulo</small>
+    </button>
+    <button type="button" class="tb-kpi tb-kpi-btn" (click)="cambiarPestana('asociados'); faSituacion.set('moroso')" title="Ver los asociados morosos">
+      <div class="tb-kpi-top"><span>Asociados morosos</span><i class="tone-rose">⚠️</i></div>
+      <strong [class.text-rose]="kpiMorosos() > 0">{{ kpiMorosos() }}</strong>
+      <small>{{ pctAsociados(kpiMorosos()) }}% del capítulo</small>
+    </button>
+    <div class="tb-kpi">
+      <div class="tb-kpi-top"><span>Deuda vencida total</span><i class="tone-brand">💵</i></div>
+      <strong>{{ kpiDeuda() | number:'1.2-2' }}</strong>
+      <small>Cobrado este mes: {{ cobradoMes().total | number:'1.2-2' }}</small>
     </div>
   </section>
 
-  <div class="ts-tabs">
-    <button type="button" [class.active]="pestana() === 'verificar'" (click)="cambiarPestana('verificar')">
-      Pagos <span class="ts-count" *ngIf="totalPorVerificar()">{{ totalPorVerificar() }}</span>
+  <div class="tb-segmento" role="tablist" aria-label="Secciones de tesorería">
+    <button type="button" role="tab" [class.active]="pestana() === 'verificar'" [attr.aria-selected]="pestana() === 'verificar'" (click)="cambiarPestana('verificar')">
+      🧾 Pagos <span class="ts-count" *ngIf="totalPorVerificar()">{{ totalPorVerificar() }}</span>
     </button>
-    <button type="button" [class.active]="pestana() === 'asociados'" (click)="cambiarPestana('asociados')">Asociados</button>
-    <button type="button" [class.active]="pestana() === 'config'" (click)="cambiarPestana('config')">Configuración de la cuota</button>
+    <button type="button" role="tab" [class.active]="pestana() === 'asociados'" [attr.aria-selected]="pestana() === 'asociados'" (click)="cambiarPestana('asociados')">👥 Asociados</button>
+    <button type="button" role="tab" [class.active]="pestana() === 'config'" [attr.aria-selected]="pestana() === 'config'" (click)="cambiarPestana('config')">⚙️ Configuración de la cuota</button>
   </div>
 
   <!-- ===================== PAGOS ===================== -->
-  <section class="ui-card" *ngIf="pestana() === 'verificar'">
-    <div class="ui-table-wrap">
-      <table class="ui-table">
-        <thead>
-          <tr>
-            <th>Fecha</th>
-            <th>Asociado</th>
-            <th>Monto</th>
-            <th>Método</th>
-            <th>Referencia</th>
-            <th>Estado</th>
-            <th class="col-actions">Acciones</th>
-          </tr>
-          <tr class="ui-filter-row">
-            <th><input class="ui-col-filter" type="text" placeholder="2026-12" [ngModel]="fpFecha()" (ngModelChange)="fpFecha.set($event)" /></th>
-            <th><input class="ui-col-filter" type="text" placeholder="Nombre o correo" [ngModel]="fpAsociado()" (ngModelChange)="fpAsociado.set($event)" /></th>
-            <th></th>
-            <th>
-              <select class="ui-col-filter" [ngModel]="fpMetodo()" (ngModelChange)="fpMetodo.set($event)">
-                <option value="">Todos</option>
-                <option *ngFor="let m of metodos" [value]="m.v">{{ m.t }}</option>
-              </select>
-            </th>
-            <th><input class="ui-col-filter" type="text" placeholder="Referencia" [ngModel]="fpReferencia()" (ngModelChange)="fpReferencia.set($event)" /></th>
-            <th>
-              <select class="ui-col-filter" [ngModel]="fpEstado()" (ngModelChange)="fpEstado.set($event)">
-                <option value="">Todos</option>
-                <option value="por_verificar">Por verificar</option>
-                <option value="aprobado">Aprobado</option>
-                <option value="rechazado">Rechazado</option>
-                <option value="anulado">Anulado</option>
-              </select>
-            </th>
-            <th class="col-actions">
-              <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltrosPagos()">
-                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-              </button>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngIf="cargandoPagos() && pagos().length === 0"><td colspan="7" class="empty">Cargando...</td></tr>
-          <tr *ngIf="!cargandoPagos() && pagosFiltrados().length === 0">
-            <td colspan="7" class="empty">{{ fpEstado() === 'por_verificar' ? 'No hay pagos pendientes de verificar. 🎉' : 'No hay pagos que coincidan.' }}</td>
-          </tr>
-          <tr *ngFor="let p of pagosFiltrados()" class="clickable" [class.selected]="pagoRevision()?.id_pago === p.id_pago" (click)="revisar(p)">
-            <td class="cell-num">{{ p.fecha_pago }}</td>
-            <td><div class="cell-strong">{{ p.nombre_asociado }}</div><div class="mc-muted">{{ p.email_asociado }}</div></td>
-            <td class="cell-num cell-strong">{{ p.monto | number:'1.2-2' }}</td>
-            <td>{{ metodoTexto(p.metodo) }}<span *ngIf="p.tiene_comprobante" title="Con comprobante"> 📎</span></td>
-            <td>{{ p.referencia || '—' }}</td>
-            <td>
-              <span class="ui-badge" [ngClass]="estadoPago[p.estado].b"><span class="dot"></span>{{ estadoPago[p.estado].t }}</span>
-              <div class="mc-muted" *ngIf="p.nombre_revisor && p.estado !== 'por_verificar'">por {{ p.nombre_revisor }}</div>
-            </td>
-            <td class="col-actions" (click)="$event.stopPropagation()">
-              <button type="button" class="ts-btn-revisar" (click)="revisar(p)">{{ p.estado === 'por_verificar' ? 'Verificar' : 'Ver' }}</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <div class="tb-grid" *ngIf="pestana() === 'verificar'">
+    <section class="tb-card tb-span8">
+      <header class="tb-card-head">
+        <div><h3>Pagos de cuotas</h3><p>Toque un pago para verificarlo o ver su detalle. Filtre en cada columna.</p></div>
+        <span class="tb-pill">{{ pagosFiltrados().length }} de {{ pagos().length }}</span>
+      </header>
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Asociado</th>
+              <th>Monto</th>
+              <th>Método</th>
+              <th>Referencia</th>
+              <th>Estado</th>
+              <th class="col-actions">Acciones</th>
+            </tr>
+            <tr class="ui-filter-row">
+              <th><input class="ui-col-filter" type="text" placeholder="2026-12" [ngModel]="fpFecha()" (ngModelChange)="fpFecha.set($event)" /></th>
+              <th><input class="ui-col-filter" type="text" placeholder="Nombre o correo" [ngModel]="fpAsociado()" (ngModelChange)="fpAsociado.set($event)" /></th>
+              <th></th>
+              <th>
+                <select class="ui-col-filter" [ngModel]="fpMetodo()" (ngModelChange)="fpMetodo.set($event)">
+                  <option value="">Todos</option>
+                  <option *ngFor="let m of metodos" [value]="m.v">{{ m.t }}</option>
+                </select>
+              </th>
+              <th><input class="ui-col-filter" type="text" placeholder="Referencia" [ngModel]="fpReferencia()" (ngModelChange)="fpReferencia.set($event)" /></th>
+              <th>
+                <select class="ui-col-filter" [ngModel]="fpEstado()" (ngModelChange)="fpEstado.set($event)">
+                  <option value="">Todos</option>
+                  <option value="por_verificar">Por verificar</option>
+                  <option value="aprobado">Aprobado</option>
+                  <option value="rechazado">Rechazado</option>
+                  <option value="anulado">Anulado</option>
+                </select>
+              </th>
+              <th class="col-actions">
+                <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltrosPagos()">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="cargandoPagos() && pagos().length === 0"><td colspan="7" class="empty">Cargando...</td></tr>
+            <tr *ngIf="!cargandoPagos() && pagosFiltrados().length === 0">
+              <td colspan="7" class="empty">{{ fpEstado() === 'por_verificar' ? 'No hay pagos pendientes de verificar. 🎉' : 'No hay pagos que coincidan.' }}</td>
+            </tr>
+            <tr *ngFor="let p of pagosFiltrados()" class="clickable" [class.selected]="pagoRevision()?.id_pago === p.id_pago" (click)="revisar(p)">
+              <td class="cell-num">{{ p.fecha_pago }}</td>
+              <td><div class="cell-strong">{{ p.nombre_asociado }}</div><div class="mc-muted">{{ p.email_asociado }}</div></td>
+              <td class="cell-num cell-strong">{{ p.monto | number:'1.2-2' }}</td>
+              <td>{{ metodoTexto(p.metodo) }}<span *ngIf="p.tiene_comprobante" title="Con comprobante"> 📎</span></td>
+              <td>{{ p.referencia || '—' }}</td>
+              <td>
+                <span class="ui-badge" [ngClass]="estadoPago[p.estado].b"><span class="dot"></span>{{ estadoPago[p.estado].t }}</span>
+                <div class="mc-muted" *ngIf="p.nombre_revisor && p.estado !== 'por_verificar'">por {{ p.nombre_revisor }}</div>
+              </td>
+              <td class="col-actions" (click)="$event.stopPropagation()">
+                <button type="button" class="ts-btn-revisar" (click)="revisar(p)">{{ p.estado === 'por_verificar' ? 'Verificar' : 'Ver' }}</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <aside class="tb-span4 tb-pila">
+      <section class="tb-card">
+        <header class="tb-card-head">
+          <div><h3>Cola por verificar</h3><p>Los más antiguos primero.</p></div>
+          <span class="tb-pill tb-pill-amber">{{ totalPorVerificar() }}</span>
+        </header>
+        <p class="tb-vacio" *ngIf="!colaPorVerificar().length">Todo al día. No hay pagos por verificar. 🎉</p>
+        <ul class="tb-lista" *ngIf="colaPorVerificar().length">
+          <li *ngFor="let p of colaPorVerificar().slice(0, 6)" (click)="revisar(p)" [class.sel]="pagoRevision()?.id_pago === p.id_pago">
+            <div class="tb-lista-txt">
+              <strong>{{ p.nombre_asociado }}</strong>
+              <small>{{ p.fecha_pago }} · {{ metodoTexto(p.metodo) }}<span *ngIf="p.tiene_comprobante"> · 📎</span></small>
+            </div>
+            <span class="tb-monto">{{ p.monto | number:'1.2-2' }}</span>
+          </li>
+        </ul>
+        <footer class="tb-card-pie" *ngIf="colaPorVerificar().length">
+          <span>Total reportado</span><strong>{{ montoPorVerificar() | number:'1.2-2' }}</strong>
+        </footer>
+        <button type="button" class="tb-link" *ngIf="colaPorVerificar().length > 6" (click)="fpEstado.set('por_verificar')">Ver los {{ colaPorVerificar().length }} en la tabla</button>
+      </section>
+
+      <section class="tb-card">
+        <header class="tb-card-head">
+          <div><h3>Cobrado este mes</h3><p>Pagos aprobados con fecha de {{ mesesLargo[+hoy.slice(5, 7) - 1] }}.</p></div>
+          <span class="tb-ico">📈</span>
+        </header>
+        <div class="tb-grande">
+          <strong>{{ cobradoMes().total | number:'1.2-2' }}</strong>
+          <small>{{ cobradoMes().cantidad }} pago(s)</small>
+        </div>
+        <div class="tb-barras" *ngIf="cobradoMes().porMetodo.length">
+          <div *ngFor="let m of cobradoMes().porMetodo">
+            <div class="tb-barra-txt"><span>{{ metodoTexto(m.metodo) }}</span><span>{{ m.total | number:'1.2-2' }} · {{ m.pct }}%</span></div>
+            <div class="tb-barra"><span [style.width.%]="m.pct"></span></div>
+          </div>
+        </div>
+        <p class="tb-vacio" *ngIf="!cobradoMes().porMetodo.length">Aún no hay pagos aprobados este mes.</p>
+      </section>
+    </aside>
+  </div>
 
   <!-- ===================== ASOCIADOS ===================== -->
-  <section class="ui-card" *ngIf="pestana() === 'asociados'">
-    <div class="ui-table-wrap">
-      <table class="ui-table">
-        <thead>
-          <tr>
-            <th>Asociado</th>
-            <th>Desde</th>
-            <th>Situación</th>
-            <th>Meses vencidos</th>
-            <th>Deuda vencida</th>
-            <th>Saldo a favor</th>
-            <th>Por verificar</th>
-            <th>Último pago</th>
-          </tr>
-          <tr class="ui-filter-row">
-            <th><input class="ui-col-filter" type="text" placeholder="Nombre o correo" [ngModel]="faNombre()" (ngModelChange)="faNombre.set($event)" /></th>
-            <th></th>
-            <th>
-              <select class="ui-col-filter" [ngModel]="faSituacion()" (ngModelChange)="faSituacion.set($event)">
-                <option value="">Todas</option>
-                <option value="al_dia">Al día</option>
-                <option value="moroso">Morosos</option>
-                <option value="favor">Con saldo a favor</option>
-                <option value="verificar">Con pagos por verificar</option>
-              </select>
-            </th>
-            <th><input class="ui-col-filter" type="text" placeholder=">2, 0" [ngModel]="faMeses()" (ngModelChange)="faMeses.set($event)" /></th>
-            <th></th><th></th><th></th>
-            <th>
-              <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltrosAsociados()">
-                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-              </button>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngIf="cargandoAsociados() && asociados().length === 0"><td colspan="8" class="empty">Cargando...</td></tr>
-          <tr *ngIf="!cargandoAsociados() && asociadosFiltrados().length === 0"><td colspan="8" class="empty">No hay asociados que coincidan.</td></tr>
-          <tr *ngFor="let a of asociadosFiltrados()" class="clickable" [class.selected]="asociadoSel()?.id_usuario === a.id_usuario" (click)="abrirAsociado(a)">
-            <td><div class="cell-strong">{{ a.nombre }}</div><div class="mc-muted">{{ a.email }}</div>
-              <div class="ts-roles" *ngIf="a.roles?.length"><span class="ts-rol" *ngFor="let r of a.roles">{{ r }}</span></div></td>
-            <td class="cell-num">{{ a.inicio }}</td>
-            <td>
-              <span class="ui-badge b-emerald" *ngIf="a.al_dia"><span class="dot"></span>Al día</span>
-              <span class="ui-badge b-amber" *ngIf="!a.al_dia && a.deuda_vencida > 0"><span class="dot"></span>Moroso</span>
-              <span class="ui-badge b-slate" *ngIf="!a.al_dia && a.deuda_vencida === 0"><span class="dot"></span>Sin cuota</span>
-            </td>
-            <td class="cell-num">{{ a.meses_vencidos }}</td>
-            <td class="cell-num" [class.text-rose]="a.deuda_vencida > 0">{{ a.deuda_vencida | number:'1.2-2' }}</td>
-            <td class="cell-num">{{ a.saldo_favor ? (a.saldo_favor | number:'1.2-2') : '—' }}</td>
-            <td class="cell-num">{{ a.por_verificar ? (a.por_verificar | number:'1.2-2') : '—' }}</td>
-            <td class="cell-num">{{ a.ultimo_pago || '—' }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <div class="tb-grid" *ngIf="pestana() === 'asociados'">
+    <section class="tb-card tb-span8">
+      <header class="tb-card-head">
+        <div><h3>Estado de cuenta por asociado</h3><p>Toque un asociado para ver sus meses, sus pagos y registrar un pago recibido.</p></div>
+        <span class="tb-pill">{{ asociadosFiltrados().length }} de {{ asociados().length }}</span>
+      </header>
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead>
+            <tr>
+              <th>Asociado</th>
+              <th>Desde</th>
+              <th>Situación</th>
+              <th>Meses vencidos</th>
+              <th>Deuda vencida</th>
+              <th>Saldo a favor</th>
+              <th>Por verificar</th>
+              <th>Último pago</th>
+            </tr>
+            <tr class="ui-filter-row">
+              <th><input class="ui-col-filter" type="text" placeholder="Nombre o correo" [ngModel]="faNombre()" (ngModelChange)="faNombre.set($event)" /></th>
+              <th></th>
+              <th>
+                <select class="ui-col-filter" [ngModel]="faSituacion()" (ngModelChange)="faSituacion.set($event)">
+                  <option value="">Todas</option>
+                  <option value="al_dia">Al día</option>
+                  <option value="moroso">Morosos</option>
+                  <option value="favor">Con saldo a favor</option>
+                  <option value="verificar">Con pagos por verificar</option>
+                </select>
+              </th>
+              <th><input class="ui-col-filter" type="text" placeholder=">2, 0" [ngModel]="faMeses()" (ngModelChange)="faMeses.set($event)" /></th>
+              <th></th><th></th><th></th>
+              <th>
+                <button type="button" class="ui-icon-btn h-rose" title="Limpiar filtros" (click)="limpiarFiltrosAsociados()">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="cargandoAsociados() && asociados().length === 0"><td colspan="8" class="empty">Cargando...</td></tr>
+            <tr *ngIf="!cargandoAsociados() && asociadosFiltrados().length === 0"><td colspan="8" class="empty">No hay asociados que coincidan.</td></tr>
+            <tr *ngFor="let a of asociadosFiltrados()" class="clickable" [class.selected]="asociadoSel()?.id_usuario === a.id_usuario" (click)="abrirAsociado(a)">
+              <td><div class="cell-strong">{{ a.nombre }}</div><div class="mc-muted">{{ a.email }}</div>
+                <div class="ts-roles" *ngIf="a.roles?.length"><span class="ts-rol" *ngFor="let r of a.roles">{{ r }}</span></div></td>
+              <td class="cell-num">{{ a.inicio }}</td>
+              <td>
+                <span class="ui-badge b-emerald" *ngIf="a.al_dia"><span class="dot"></span>Al día</span>
+                <span class="ui-badge b-amber" *ngIf="!a.al_dia && a.deuda_vencida > 0"><span class="dot"></span>Moroso</span>
+                <span class="ui-badge b-slate" *ngIf="!a.al_dia && a.deuda_vencida === 0"><span class="dot"></span>Sin cuota</span>
+              </td>
+              <td class="cell-num">{{ a.meses_vencidos }}</td>
+              <td class="cell-num" [class.text-rose]="a.deuda_vencida > 0">{{ a.deuda_vencida | number:'1.2-2' }}</td>
+              <td class="cell-num">{{ a.saldo_favor ? (a.saldo_favor | number:'1.2-2') : '—' }}</td>
+              <td class="cell-num">{{ a.por_verificar ? (a.por_verificar | number:'1.2-2') : '—' }}</td>
+              <td class="cell-num">{{ a.ultimo_pago || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <aside class="tb-span4 tb-pila">
+      <section class="tb-card">
+        <header class="tb-card-head">
+          <div><h3>Situación del capítulo</h3><p>{{ asociados().length }} asociado(s).</p></div>
+          <span class="tb-ico">👥</span>
+        </header>
+        <div class="tb-reparto" *ngIf="asociados().length">
+          <span class="r-verde" [style.width.%]="pctAsociados(kpiAlDia())" [title]="'Al día: ' + kpiAlDia()"></span>
+          <span class="r-ambar" [style.width.%]="pctAsociados(kpiMorosos())" [title]="'Morosos: ' + kpiMorosos()"></span>
+          <span class="r-gris" [style.width.%]="pctAsociados(kpiSinCuota())" [title]="'Sin cuota: ' + kpiSinCuota()"></span>
+        </div>
+        <ul class="tb-leyenda">
+          <li (click)="faSituacion.set('al_dia')"><i class="r-verde"></i>Al día <strong>{{ kpiAlDia() }}</strong></li>
+          <li (click)="faSituacion.set('moroso')"><i class="r-ambar"></i>Morosos <strong>{{ kpiMorosos() }}</strong></li>
+          <li><i class="r-gris"></i>Sin cuota <strong>{{ kpiSinCuota() }}</strong></li>
+        </ul>
+        <footer class="tb-card-pie">
+          <span>Saldo a favor de todos</span><strong>{{ kpiSaldoFavor() | number:'1.2-2' }}</strong>
+        </footer>
+      </section>
+
+      <section class="tb-card">
+        <header class="tb-card-head">
+          <div><h3>Mayores deudas</h3><p>Toque uno para ver su estado de cuenta.</p></div>
+          <span class="tb-ico">⚠️</span>
+        </header>
+        <p class="tb-vacio" *ngIf="!mayoresDeudas().length">Nadie tiene deuda vencida. 🎉</p>
+        <ul class="tb-lista" *ngIf="mayoresDeudas().length">
+          <li *ngFor="let a of mayoresDeudas()" (click)="abrirAsociado(a)" [class.sel]="asociadoSel()?.id_usuario === a.id_usuario">
+            <div class="tb-lista-txt">
+              <strong>{{ a.nombre }}</strong>
+              <small>{{ a.meses_vencidos }} mes(es) vencido(s){{ a.ultimo_pago ? ' · último pago ' + a.ultimo_pago : '' }}</small>
+            </div>
+            <span class="tb-monto text-rose">{{ a.deuda_vencida | number:'1.2-2' }}</span>
+          </li>
+        </ul>
+      </section>
+    </aside>
+  </div>
 
   <!-- ===================== CONFIGURACIÓN ===================== -->
-  <section *ngIf="pestana() === 'config'" class="ts-config">
-    <div class="ui-card ts-config-form">
-      <h3>Nueva cuota / cambio de cuota</h3>
-      <p class="mc-muted">La cuota puede cambiar con el tiempo: cada configuración aplica desde el mes indicado. Los meses anteriores conservan su monto.</p>
+  <div class="tb-grid" *ngIf="pestana() === 'config'">
+    <section class="tb-card tb-span7">
+      <header class="tb-card-head">
+        <div><h3>Nueva cuota / cambio de cuota</h3><p>Cada configuración aplica desde el mes indicado. Los meses anteriores conservan su monto.</p></div>
+        <span class="tb-ico">⚙️</span>
+      </header>
       <div class="ts-grid">
         <label class="mc-field"><span>Vigente desde (mes) *</span>
           <input type="month" [ngModel]="cfDesde()" (ngModelChange)="cfDesde.set($event)" [disabled]="guardandoCfg()" />
@@ -207,15 +308,46 @@
           </select>
         </label>
       </div>
-      <p class="mc-muted">«Años futuros» define hasta qué diciembre ve el asociado sus meses en «Mis Cuotas». Si paga más, los meses extra aparecen igual.</p>
-      <p class="mc-muted">La mora se cobra una vez por cada mes que, pasado el vencimiento y los días de gracia, no tenga la cuota completa pagada.</p>
-      <div class="mc-acciones">
+      <footer class="tb-form-pie">
         <button type="button" class="ui-btn-brand" (click)="guardarConfig()" [disabled]="guardandoCfg() || !cfMonto()">{{ guardandoCfg() ? 'Guardando...' : 'Guardar configuración' }}</button>
-      </div>
-    </div>
+      </footer>
+    </section>
 
-    <div class="ui-card">
-      <div class="mc-meses-head"><h3>Historial de configuraciones</h3></div>
+    <aside class="tb-span5 tb-pila">
+      <section class="tb-card tb-vigente">
+        <header class="tb-card-head">
+          <div><h3>Cuota vigente</h3><p>{{ configVigente() ? 'Desde ' + configVigente()!.vigente_desde.slice(0, 7) : 'Sin configurar' }}</p></div>
+          <span class="tb-pill" [class.tb-pill-verde]="configVigente()">{{ configVigente() ? 'Vigente' : 'Pendiente' }}</span>
+        </header>
+        <ng-container *ngIf="configVigente() as c; else sinCuota">
+          <div class="tb-grande"><strong>{{ c.monto_mensual | number:'1.2-2' }}</strong><small>por mes</small></div>
+          <div class="tb-datos">
+            <div><span>Vence</span><strong>Día {{ c.dia_vencimiento }}</strong></div>
+            <div><span>Mora</span><strong>{{ textoMora(c) }}</strong></div>
+            <div><span>Años visibles</span><strong>{{ (c.anios_visibles ?? 1) === 0 ? 'Año en curso' : '+' + (c.anios_visibles ?? 1) + ' año(s)' }}</strong></div>
+          </div>
+        </ng-container>
+        <ng-template #sinCuota><p class="tb-vacio">Defina el monto de la cuota en el formulario.</p></ng-template>
+        <div class="tb-programada" *ngIf="configProgramada() as p">
+          📅 Programada desde <strong>{{ p.vigente_desde.slice(0, 7) }}</strong>: {{ p.monto_mensual | number:'1.2-2' }} por mes, vence el día {{ p.dia_vencimiento }}.
+        </div>
+      </section>
+
+      <section class="tb-card tb-ayuda">
+        <header class="tb-card-head"><div><h3>Cómo se aplica</h3></div><span class="tb-ico">💡</span></header>
+        <ul>
+          <li>«Años futuros» define hasta qué diciembre ve el asociado sus meses en «Mis Cuotas». Si paga más, los meses extra aparecen igual.</li>
+          <li>La mora se cobra una vez por cada mes que, pasado el vencimiento y los días de gracia, no tenga la cuota completa pagada.</li>
+          <li>Los pagos se aplican primero a la cuota más antigua pendiente; lo que sobra queda como saldo a favor.</li>
+        </ul>
+      </section>
+    </aside>
+
+    <section class="tb-card tb-span12">
+      <header class="tb-card-head">
+        <div><h3>Historial de configuraciones</h3><p>Las anteriores se conservan para calcular los meses pasados.</p></div>
+        <span class="tb-pill">{{ configs().length }}</span>
+      </header>
       <div class="ui-table-wrap">
         <table class="ui-table">
           <thead>
@@ -243,8 +375,8 @@
           </tbody>
         </table>
       </div>
-    </div>
-  </section>
+    </section>
+  </div>
 
   <!-- ===================== PANEL: REVISAR PAGO ===================== -->
   <div class="drawer-overlay ts-overlay-top" *ngIf="pagoRevision() as p" (click)="cerrarRevision()">
