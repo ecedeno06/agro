@@ -1210,3 +1210,33 @@
   color: #14b8a6; font-weight: 600; font-size: 0.82rem;
   &:hover { text-decoration: underline; }
 }
+
+/* ===== Terreno y Geo ===== */
+.mf-gen-total { grid-column: 1 / -1; }
+.mf-ok { color: #14b8a6; }
+.mf-barra {
+  margin-top: 0.5rem;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.18);
+  div { height: 100%; border-radius: 999px; background: #14b8a6; transition: width 0.15s ease-out; }
+}
+.mf-barra-leyenda {
+  display: flex; justify-content: space-between; gap: 0.5rem;
+  margin-top: 0.3rem; font-size: 0.78rem; color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mf-comparar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  > div {
+    display: flex; flex-direction: column; gap: 0.25rem;
+    padding: 0.75rem; border-radius: 10px;
+    border: 1px solid var(--glass-border, rgba(255,255,255,0.1));
+  }
+  span { font-size: 0.8rem; color: var(--text-muted); }
+  strong { color: var(--primary-text); font-variant-numeric: tabular-nums; }
+}
+@media (max-width: 600px) { .mf-comparar { grid-template-columns: 1fr; } }

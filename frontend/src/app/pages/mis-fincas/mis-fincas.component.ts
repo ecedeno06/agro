@@ -487,6 +487,22 @@ export class MisFincasComponent implements OnInit {
     return xy.map(([x, y]) => `${(offX + (x - minX) * esc).toFixed(1)},${(offY + (y - minY) * esc).toFixed(1)}`).join(' ');
   }
 
+  /** Porcentaje útil (0-100) para la barra de Terreno y Geo. */
+  porcentajeUtil(finca: any): number {
+    const v = Number(finca?.distribcion_geografia);
+    if (!isFinite(v)) return 0;
+    return Math.round(Math.min(100, Math.max(0, v)));
+  }
+
+  /** Copia el área del polígono del mapa (m²) a «Área del terreno». */
+  usarAreaMapaEnTerreno(finca: any): void {
+    const m2 = Math.round(this.calcularAreaM2(this.leerPoligono(finca?.ubicacion_mapa)));
+    if (!finca || !m2) return;
+    finca.area_terreno = m2;
+    this.mensajeError.set('');
+    this.mensajeExito.set(`📐 Área del terreno ajustada a ${m2.toLocaleString('es')} m² según el mapa. Presione "💾 Guardar Cambios de la Finca" para guardarla.`);
+  }
+
   /** Hectáreas del área dibujada en el mapa (0 si no hay área). */
   areaMapaHa(finca: any): number {
     let m2 = this.calcularAreaM2(this.leerPoligono(finca?.ubicacion_mapa));

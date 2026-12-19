@@ -426,72 +426,139 @@
             }
           </div>
 
-          <!-- 2. SUB-TAB: GEOGRAFIA Y TERRENO -->
-          <div class="form-grid-layout" *ngIf="activeFormSubTab() === 'geografia'">
-            <div class="form-field">
-              <label>Tipo de Terreno</label>
-              <select 
-                [(ngModel)]="finca.tipo_terreno" 
-                name="tipo_terreno" 
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              >
-                <option [ngValue]="null">-- Seleccione Tipo de Terreno --</option>
-                <option *ngFor="let tt of tiposTerreno()" [ngValue]="+tt.id">
-                  {{ tt.nombre }}
-                </option>
-              </select>
-            </div>
+          <!-- 2. SUB-TAB: GEOGRAFIA Y TERRENO (tarjetas) -->
+          <div class="mf-gen" *ngIf="activeFormSubTab() === 'geografia'">
 
-            <div class="form-field">
-              <label>Tipo de Suelo</label>
-              <select 
-                [(ngModel)]="finca.tipo_suelo" 
-                name="tipo_suelo" 
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              >
-                <option [ngValue]="null">-- Seleccione Tipo de Suelo --</option>
-                <option *ngFor="let ts of tiposSuelo()" [ngValue]="+ts.id">
-                  {{ ts.nombre }}
-                </option>
-              </select>
-            </div>
+            <article class="mf-card mf-gen-datos">
+              <header class="mf-card-head">
+                <div>
+                  <h3>Clasificación del terreno y suelo</h3>
+                  <p>Cómo es el terreno, el suelo y la geografía de la finca.</p>
+                </div>
+                <span class="mf-card-icono" aria-hidden="true">🌱</span>
+              </header>
 
-            <div class="form-field">
-              <label>Tipo de Geografía</label>
-              <select 
-                [(ngModel)]="finca.tipo_geografia" 
-                name="tipo_geografia" 
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              >
-                <option [ngValue]="null">-- Seleccionar Tipo de Geografía --</option>
-                <option *ngFor="let tg of tiposGeografia()" [ngValue]="+tg.id">
-                  {{ tg.nombre }}
-                </option>
-              </select>
-            </div>
+              <div class="mf-gen-campos">
+                <div class="form-field">
+                  <label>Tipo de terreno</label>
+                  <select 
+                    [(ngModel)]="finca.tipo_terreno" 
+                    name="tipo_terreno" 
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  >
+                    <option [ngValue]="null">-- Seleccione Tipo de Terreno --</option>
+                    <option *ngFor="let tt of tiposTerreno()" [ngValue]="+tt.id">
+                      {{ tt.nombre }}
+                    </option>
+                  </select>
+                  <small class="mf-ayuda">Forma general del terreno.</small>
+                </div>
 
-            <div class="form-field">
-              <label>Área del Terreno (m²)</label>
-              <input 
-                type="number" 
-                [(ngModel)]="finca.area_terreno" 
-                name="area_terreno" 
-                placeholder="Superficie total"
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              />
-            </div>
+                <div class="form-field">
+                  <label>Tipo de suelo</label>
+                  <select 
+                    [(ngModel)]="finca.tipo_suelo" 
+                    name="tipo_suelo" 
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  >
+                    <option [ngValue]="null">-- Seleccione Tipo de Suelo --</option>
+                    <option *ngFor="let ts of tiposSuelo()" [ngValue]="+ts.id">
+                      {{ ts.nombre }}
+                    </option>
+                  </select>
+                  <small class="mf-ayuda">Ayuda a saber cuánto retiene el agua.</small>
+                </div>
 
-            <div class="form-field full-width-field">
-              <label>Distribución Geográfica (%)</label>
-              <input 
-                type="number" 
-                [(ngModel)]="finca.distribcion_geografia" 
-                name="distribcion_geografia" 
-                placeholder="Porcentaje útil"
-                step="0.01"
-                [disabled]="!puedeEditarOFormulario() || loading()"
-              />
-            </div>
+                <div class="form-field mf-gen-ancho">
+                  <label>Tipo de geografía</label>
+                  <select 
+                    [(ngModel)]="finca.tipo_geografia" 
+                    name="tipo_geografia" 
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  >
+                    <option [ngValue]="null">-- Seleccionar Tipo de Geografía --</option>
+                    <option *ngFor="let tg of tiposGeografia()" [ngValue]="+tg.id">
+                      {{ tg.nombre }}
+                    </option>
+                  </select>
+                  <small class="mf-ayuda">Zona donde está la finca.</small>
+                </div>
+              </div>
+            </article>
+
+            <article class="mf-card mf-gen-area">
+              <header class="mf-card-head">
+                <div>
+                  <h3>Dimensiones y uso</h3>
+                  <p>Superficie del terreno y porcentaje aprovechable.</p>
+                </div>
+                <span class="mf-card-icono" aria-hidden="true">📏</span>
+              </header>
+
+              <div class="form-field">
+                <label>Área del terreno (m²)</label>
+                <div class="mf-sufijo">
+                  <input 
+                    type="number" 
+                    [(ngModel)]="finca.area_terreno" 
+                    name="area_terreno" 
+                    placeholder="Superficie total"
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  />
+                  <span aria-hidden="true">m²</span>
+                </div>
+                @if (+finca.area_terreno! > 0) {
+                  <small class="mf-ayuda mf-ok">Equivale a {{ (+finca.area_terreno! / 10000).toFixed(2) }} hectáreas.</small>
+                } @else {
+                  <small class="mf-ayuda">1 hectárea = 10,000 m².</small>
+                }
+              </div>
+
+              <div class="form-field">
+                <label>Distribución geográfica (%)</label>
+                <div class="mf-sufijo">
+                  <input 
+                    type="number" 
+                    [(ngModel)]="finca.distribcion_geografia" 
+                    name="distribcion_geografia" 
+                    placeholder="Porcentaje útil"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    [disabled]="!puedeEditarOFormulario() || loading()"
+                  />
+                  <span aria-hidden="true">%</span>
+                </div>
+                <div class="mf-barra" aria-hidden="true">
+                  <div [style.width.%]="porcentajeUtil(finca)"></div>
+                </div>
+                <div class="mf-barra-leyenda">
+                  <span>{{ porcentajeUtil(finca) }}% área útil</span>
+                  <span>{{ 100 - porcentajeUtil(finca) }}% resto</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="mf-card mf-gen-total">
+              <header class="mf-card-head">
+                <div>
+                  <h3>Comparación de superficie</h3>
+                  <p>Revise que el tamaño, el área del terreno y el área del mapa coincidan.</p>
+                </div>
+                <span class="mf-card-icono" aria-hidden="true">🧮</span>
+              </header>
+              <div class="mf-comparar">
+                <div><span>Tamaño (General)</span><strong>{{ +finca.tamano > 0 ? (+finca.tamano).toFixed(2) + ' ha' : '—' }}</strong></div>
+                <div><span>Área del terreno</span><strong>{{ +finca.area_terreno! > 0 ? (+finca.area_terreno! / 10000).toFixed(2) + ' ha' : '—' }}</strong></div>
+                <div><span>Área dibujada en el mapa</span><strong>{{ areaMapaHa(finca) ? areaMapaHa(finca).toFixed(2) + ' ha' : '—' }}</strong></div>
+              </div>
+              @if (puedeEditarOFormulario() && areaMapaHa(finca)) {
+                <div class="mf-card-pie">
+                  <span class="mf-ayuda">Puede copiar el área del mapa al área del terreno.</span>
+                  <button type="button" class="mf-btn-sec" [disabled]="loading()" (click)="usarAreaMapaEnTerreno(finca)">📐 Usar el área del mapa</button>
+                </div>
+              }
+            </article>
           </div>
 
           <!-- 3. SUB-TAB: UBICACION -->
