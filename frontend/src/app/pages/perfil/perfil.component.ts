@@ -31,8 +31,14 @@ export class PerfilComponent implements OnInit {
   readonly activeTab = signal<'perfil' | 'direcciones' | 'privacidad'>('perfil');
 
   // ---------- Privacidad (Ley 81) ----------
-  readonly privacidad = signal<{ version_vigente: string; aceptado: boolean; aceptado_en: string | null; historial: { version: string; aceptado_en: string; revocado_en: string | null }[] } | null>(null);
+  readonly privacidad = signal<{
+    version_vigente: string; aceptado: boolean; aceptado_en: string | null;
+    historial: { version: string; aceptado_en: string; revocado_en: string | null }[];
+    /** Términos de uso: última aceptación (fecha y hora) frente a la versión vigente. */
+    terminos?: { version_vigente: string; fecha_vigente: string; requeridos: boolean; aceptados: boolean; version_aceptada: string | null; aceptado_en: string | null; firma: string | null };
+  } | null>(null);
   readonly verAviso = signal(false);
+  readonly verTerminos = signal(false);
   readonly revocando = signal(false);
   readonly privacidadError = signal('');
 

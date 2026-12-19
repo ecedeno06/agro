@@ -72,6 +72,7 @@ export const GUIA: SeccionGuia[] = [
           'En «Contacto», complete su teléfono y su ocupación. Marque «Este teléfono tiene WhatsApp» si lo tiene: así otros asociados le pueden escribir desde los anuncios y el mapa.',
           'Abajo verá «Cambios sin guardar». Pulse «✔ Guardar»; si se arrepiente, pulse «Descartar cambios».',
           'Para cambiar su foto, toque su foto (o sus iniciales) arriba en «Mi Perfil».',
+          'En la pestaña «🔒 Privacidad y términos» ve si ya aceptó el aviso de privacidad y los términos y condiciones de uso, con la fecha y la hora. Pulse «📄 Ver términos y condiciones» para leerlos.',
         ],
         consejos: ['Sus cuotas están en el menú «Mis Cuotas».'],
         imagenes: [img('02-perfil', 'Mi Perfil: datos personales y de contacto.')],

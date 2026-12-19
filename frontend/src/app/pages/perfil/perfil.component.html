@@ -40,7 +40,7 @@
 <nav class="pf-tabs">
   <button type="button" [class.active]="activeTab() === 'perfil'" (click)="activeTab.set('perfil')">👤 Datos personales</button>
   <button type="button" [class.active]="activeTab() === 'direcciones'" (click)="activeTab.set('direcciones')">📍 Direcciones</button>
-  <button type="button" [class.active]="activeTab() === 'privacidad'" (click)="abrirPrivacidad()">🔒 Privacidad</button>
+  <button type="button" [class.active]="activeTab() === 'privacidad'" (click)="abrirPrivacidad()">🔒 Privacidad y términos</button>
 </nav>
 
 <!-- ============ DATOS PERSONALES ============ -->
@@ -188,6 +188,38 @@
     @if (verAviso()) {
       <section class="pf-tarjeta">
         <app-aviso-privacidad></app-aviso-privacidad>
+      </section>
+    }
+
+    <section class="pf-tarjeta">
+      <h2 class="pf-seccion">📜 Términos y condiciones de uso</h2>
+      @if (privacidad()?.terminos; as t) {
+        <div class="pf-estado-privacidad" [class.pf-ok]="t.aceptados">
+          <b>{{ t.aceptados ? '✅' : '⚠️' }}</b>
+          <div>
+            @if (t.aceptados) {
+              <strong>Aceptados</strong>
+              <span>{{ t.aceptado_en | date:'dd/MM/yyyy' }} a las {{ t.aceptado_en | date:'h:mm a' }} · versión {{ t.version_aceptada }}</span>
+              @if (t.firma) { <span>Firmó: {{ t.firma }}</span> }
+            } @else if (t.aceptado_en) {
+              <strong>Hay una versión nueva sin aceptar</strong>
+              <span>Aceptó la versión {{ t.version_aceptada }} el {{ t.aceptado_en | date:'dd/MM/yyyy' }} a las {{ t.aceptado_en | date:'h:mm a' }}. La vigente es la {{ t.version_vigente }}.</span>
+            } @else {
+              <strong>No los ha aceptado</strong>
+              <span>{{ t.requeridos ? 'Su capítulo los exige: se le pedirán al entrar.' : 'Su capítulo no los exige por ahora.' }}</span>
+            }
+          </div>
+        </div>
+      } @else if (!privacidadError()) {
+        <p class="pf-ayuda">Cargando...</p>
+      }
+      <div class="pf-acciones">
+        <button type="button" class="btn btn-outline" (click)="verTerminos.set(!verTerminos())">📄 {{ verTerminos() ? 'Ocultar términos' : 'Ver términos y condiciones' }}</button>
+      </div>
+    </section>
+    @if (verTerminos()) {
+      <section class="pf-tarjeta">
+        <app-aviso-privacidad documento="terminos"></app-aviso-privacidad>
       </section>
     }
   </div>

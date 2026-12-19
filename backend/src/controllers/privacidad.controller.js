@@ -72,12 +72,29 @@ export const getEstado = async (req, res, next) => {
        WHERE id_usuario = $1 AND tipo = 'privacidad' ORDER BY aceptado_en DESC LIMIT 20`,
       [req.userId]
     );
+    // Términos de uso: última aceptación sin revocar (con fecha, hora y firma)
+    const vigentes = await terminosVigentes();
+    const t = (await query(
+      `SELECT version, aceptado_en, firma FROM public.consentimientos
+       WHERE id_usuario = $1 AND tipo = 'terminos' AND revocado_en IS NULL
+       ORDER BY aceptado_en DESC LIMIT 1`,
+      [req.userId]
+    )).rows[0] || null;
     return res.status(200).json({
-      version_vigente: conTerminos ? versionConTerminos(await terminosVigentes()) : AVISO_VERSION,
+      version_vigente: conTerminos ? versionConTerminos(vigentes) : AVISO_VERSION,
       incluye_terminos: conTerminos,
       aceptado: !!c,
       aceptado_en: c?.aceptado_en || null,
-      historial: historial.rows
+      historial: historial.rows,
+      terminos: {
+        version_vigente: vigentes.version,
+        fecha_vigente: vigentes.fecha,
+        requeridos: conTerminos,
+        aceptados: !!t && t.version === vigentes.version,
+        version_aceptada: t?.version || null,
+        aceptado_en: t?.aceptado_en || null,
+        firma: t?.firma || null
+      }
     });
   } catch (error) {
     next(error);

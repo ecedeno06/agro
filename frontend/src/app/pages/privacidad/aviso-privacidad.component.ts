@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnInit, Output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { environment } from '../../../environments/environment';
 
@@ -18,7 +18,7 @@ export interface AvisoPrivacidad {
   standalone: true,
   imports: [CommonModule],
   template: `
-    <p class="ap-muted" *ngIf="cargando()">Cargando aviso de privacidad...</p>
+    <p class="ap-muted" *ngIf="cargando()">Cargando...</p>
     <p class="ap-error" *ngIf="error()">{{ error() }}</p>
     <article class="ap" *ngIf="aviso() as a">
       <h3>{{ a.titulo }}</h3>
@@ -44,6 +44,8 @@ export interface AvisoPrivacidad {
   `]
 })
 export class AvisoPrivacidadComponent implements OnInit {
+  /** 'aviso' = aviso de privacidad (con términos si el capítulo los exige); 'terminos' = solo los términos de uso. */
+  @Input() documento: 'aviso' | 'terminos' = 'aviso';
   @Output() cargado = new EventEmitter<AvisoPrivacidad>();
   aviso = signal<AvisoPrivacidad | null>(null);
   cargando = signal(true);
@@ -53,8 +55,8 @@ export class AvisoPrivacidadComponent implements OnInit {
     try {
       // Con sesión, el servidor arma el documento según el capítulo (con o sin términos de uso)
       const token = localStorage.getItem('agro_session_token');
-      const res = await fetch(`${environment.apiUrl}/privacidad/aviso`, { cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {} });
-      if (!res.ok) throw new Error('No se pudo cargar el aviso de privacidad.');
+      const res = await fetch(`${environment.apiUrl}/privacidad/${this.documento}`, { cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) throw new Error(this.documento === 'terminos' ? 'No se pudieron cargar los términos de uso.' : 'No se pudo cargar el aviso de privacidad.');
       const data = await res.json();
       this.aviso.set(data);
       this.cargado.emit(data);
