@@ -297,8 +297,8 @@ export const GUIA: SeccionGuia[] = [
           'En «Mis Reses» marque las reses del lote y pulse «💵 Gasto compartido».',
           'Elija el tipo, la descripción, la cantidad y la unidad, el costo total (obligatorio), la fecha y el proveedor.',
           'Elija cómo repartir: partes iguales, por peso o por unidad animal.',
-          'Revise la vista previa (lo que le toca a cada res) y pulse «Registrar y repartir».',
-          'En «🧾 Gastos compartidos» ve las compras registradas y puede anular una completa.',
+          'A la derecha, en «Reses incluidas», revise la vista previa (lo que le toca a cada res) y pulse «Registrar y repartir».',
+          'En «🧾 Gastos compartidos» ve arriba el total, lo gastado en transporte y en salud, y la fecha del último registro. Filtre por tipo o busque una compra: al elegirla, a la derecha ve cómo se repartió entre las reses y puede «Anular compra completa».',
         ],
         imagenes: [
           img('07c-seleccion', 'Marque las reses: las acciones de grupo muestran cuántas eligió.'),

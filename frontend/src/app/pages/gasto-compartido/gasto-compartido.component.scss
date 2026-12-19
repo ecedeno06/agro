@@ -95,3 +95,85 @@ table {
   color: #e11d48; font-weight: 700; font-size: 0.8rem; cursor: pointer;
   &:hover { background: rgba(225, 29, 72, 0.1); }
 }
+
+/* ===== Diseño en tarjetas ===== */
+.gc-panel.drawer-panel { width: min(1200px, 92vw); }
+.gc-tabs {
+  display: inline-flex; align-self: flex-start; gap: 0.25rem; padding: 0.25rem; border: 1px solid var(--border-color);
+  border-radius: 10px; background: var(--surface-raised);
+  button { border-bottom: none; margin-bottom: 0; border-radius: 7px; padding: 0.45rem 0.9rem;
+    &.active { background: var(--brand-600); color: #fff; } }
+}
+.gc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+@media (max-width: 900px) { .gc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gc-kpi, .gc-card {
+  border-radius: 14px; min-width: 0;
+  border: 1px solid var(--glass-border, var(--border-color));
+  background: var(--glass-bg, var(--surface-color));
+}
+.gc-kpi { display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem; padding: 0.9rem 1rem; }
+.gc-kpi-top { display: flex; justify-content: space-between; align-items: center;
+  span { font-size: 0.8rem; color: var(--text-muted); font-weight: 500; } i { font-style: normal; } }
+.gc-kpi-val { display: flex; align-items: baseline; gap: 0.3rem; flex-wrap: wrap;
+  strong { font-size: 1.3rem; color: var(--text-main); font-variant-numeric: tabular-nums; }
+  .gc-kpi-fecha { font-size: 1.05rem; }
+  em { margin-left: auto; font-style: normal; font-size: 0.75rem; color: var(--text-muted); } }
+
+.gc-split { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.gc-izq { grid-column: span 7; }
+.gc-der { grid-column: span 5; }
+@media (max-width: 900px) { .gc-izq, .gc-der { grid-column: 1 / -1; } }
+.gc-card { display: flex; flex-direction: column; gap: 0.85rem; padding: 1.25rem; }
+.gc-card .gc-form, .gc-card .gc-tipos, .gc-card .gc-reses { margin-bottom: 0; }
+.gc-card-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem;
+  h3 { margin: 0; font-size: 1.05rem; color: var(--text-main); }
+  p { margin: 0.2rem 0 0; font-size: 0.82rem; color: var(--text-muted); }
+  > span { font-size: 1.3rem; }
+}
+.gc-badge { white-space: nowrap; padding: 0.2rem 0.6rem; border-radius: 8px; font-weight: 700; font-size: 0.85rem !important;
+  color: var(--brand-700, #0f766e); background: var(--brand-50, rgba(20,184,166,0.12)); font-variant-numeric: tabular-nums; }
+.gc-card-pie { display: flex; justify-content: space-between; gap: 0.5rem; padding-top: 0.85rem; margin-top: auto;
+  border-top: 1px solid var(--border-color); }
+
+.gc-filtros { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.gc-filtro { padding: 0.3rem 0.7rem; border-radius: 999px; cursor: pointer; font-size: 0.76rem; font-weight: 600;
+  border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-muted);
+  &.active { background: var(--brand-600); border-color: var(--brand-600); color: #fff; } }
+.gc-buscar { width: 100%; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-color);
+  background: var(--surface-color); color: var(--text-main); font-size: 0.85rem; }
+.gc-vacio { margin: 0; padding: 1.25rem; text-align: center; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: 12px; font-size: 0.85rem; }
+.gc-vacio-grande { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; min-height: 240px; justify-content: center;
+  strong { color: var(--text-main); } p { margin: 0; } }
+.gc-vacio-ico { width: 3rem; height: 3rem; display: grid; place-items: center; font-size: 1.5rem; border-radius: 999px; background: rgba(20, 184, 166, 0.15); }
+
+.gc-lista { display: flex; flex-direction: column; gap: 0.45rem; max-height: 55vh; overflow-y: auto; }
+.gc-item {
+  display: flex; align-items: center; gap: 0.7rem; width: 100%; text-align: left; cursor: pointer;
+  padding: 0.65rem 0.75rem; border-radius: 10px; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main);
+  &:hover { border-color: var(--brand-600); }
+  &.sel { border-color: var(--brand-600); background: rgba(20, 184, 166, 0.08); box-shadow: 0 0 0 1px var(--brand-600); }
+  &.anulada { opacity: 0.6; }
+}
+.gc-item-ico { width: 2.3rem; height: 2.3rem; flex-shrink: 0; display: grid; place-items: center; font-size: 1.15rem; border-radius: 0.6rem; background: rgba(13, 148, 136, 0.12); }
+.gc-item-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem;
+  small { font-size: 0.74rem; color: var(--text-muted); } }
+.gc-item-titulo { display: flex; align-items: center; gap: 0.4rem; min-width: 0;
+  strong { font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+.gc-item-monto { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.gc-tipo-badge { display: inline-block; margin-bottom: 0.3rem; padding: 0.15rem 0.55rem; border-radius: 6px; font-size: 0.72rem; font-weight: 700;
+  background: var(--brand-50, rgba(20,184,166,0.12)); color: var(--brand-700, #0f766e); }
+.gc-monto-grande { font-size: 1.35rem !important; font-weight: 800; color: var(--brand-600); white-space: nowrap; font-variant-numeric: tabular-nums;
+  &.anulada { text-decoration: line-through; color: var(--text-muted); } }
+.gc-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.6rem; padding: 0.75rem; border-radius: 10px;
+  border: 1px solid var(--border-color); background: var(--surface-raised);
+  div { display: flex; flex-direction: column; gap: 0.15rem; }
+  span { font-size: 0.74rem; color: var(--text-muted); }
+  strong { font-size: 0.86rem; color: var(--text-main); } }
+.gc-desglose { display: flex; flex-direction: column; gap: 0.35rem; max-height: 40vh; overflow-y: auto; }
+.gc-parte { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color);
+  strong { margin-left: auto; font-variant-numeric: tabular-nums; } }
+.gc-parte-id { font-family: "Source Code Pro", ui-monospace, monospace; font-size: 0.74rem; font-weight: 700; padding: 0.1rem 0.4rem; border-radius: 5px;
+  background: var(--brand-50, rgba(20,184,166,0.12)); color: var(--brand-700, #0f766e); white-space: nowrap; }
+.gc-parte-info { font-size: 0.8rem; color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

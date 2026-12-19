@@ -56,6 +56,22 @@ export class GastoCompartidoComponent implements OnInit {
   ];
 
   vista = signal<Vista>('nuevo');
+
+  /** Filtros de la lista de compras. */
+  readonly grupos = [
+    { v: 'todos', t: 'Todos' }, { v: 'alimento', t: '🌾 Alimento' }, { v: 'salud', t: '💉 Salud' },
+    { v: 'transporte', t: '🚚 Transporte' }, { v: 'otro', t: '📦 Otro' }
+  ];
+  private readonly SALUD = ['vacuna', 'desparasitante', 'vitamina', 'medicamento', 'veterinario', 'inseminacion'];
+  grupo = signal('todos');
+  busqueda = signal('');
+
+  private grupoDe(c: { tipo: string; origen: string }): string {
+    if (c.tipo === 'transporte' || c.origen === 'traslado') return 'transporte';
+    if (['alimento', 'suplemento'].includes(c.tipo)) return 'alimento';
+    if (this.SALUD.includes(c.tipo)) return 'salud';
+    return 'otro';
+  }
   hoy = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
   // Formulario
@@ -81,6 +97,25 @@ export class GastoCompartidoComponent implements OnInit {
   cargandoLista = signal(false);
   abierta = signal<Compra | null>(null);
   error = signal('');
+
+  comprasFiltradas = computed(() => {
+    const g = this.grupo();
+    const q = this.busqueda().trim().toLowerCase();
+    return this.compras().filter(c =>
+      (g === 'todos' || this.grupoDe(c) === g) &&
+      (!q || [c.descripcion, c.proveedor, this.tipoInfo(c.tipo).t, '#' + c.id_compra, String(c.id_compra)]
+        .some(v => (v || '').toLowerCase().includes(q))));
+  });
+
+  /** Indicadores de la lista (solo compras activas). */
+  kpi = computed(() => {
+    const activas = this.compras().filter(c => c.estado === 'activa');
+    const suma = (l: Compra[]) => l.reduce((s, c) => s + (Number(c.monto_total) || 0), 0);
+    const tr = activas.filter(c => this.grupoDe(c) === 'transporte');
+    const sa = activas.filter(c => this.grupoDe(c) === 'salud');
+    const ultima = activas.map(c => c.fecha).sort().at(-1) || null;
+    return { total: suma(activas), compras: activas.length, transporte: suma(tr), nTransporte: tr.length, salud: suma(sa), nSalud: sa.length, ultima };
+  });
 
   sinPeso = computed(() => this.reses.filter(r => !(Number(r.peso_actual) > 0)).length);
   totalReparto = computed(() => this.reparto().reduce((s, f) => s + f.monto, 0));
@@ -208,10 +243,29 @@ export class GastoCompartidoComponent implements OnInit {
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo cargar la lista.');
       this.compras.set(Array.isArray(data) ? data : []);
+      // Abre la primera compra para que el detalle no quede vacío
+      const actual = this.abierta()?.id_compra;
+      const sigue = actual && this.compras().find(c => c.id_compra === actual);
+      const primera = sigue || this.compras()[0];
+      if (primera) await this.abrirCompra(primera, true);
+      else this.abierta.set(null);
     } catch (e: any) {
       this.error.set(e.message || 'Error de conexión.');
     } finally {
       this.cargandoLista.set(false);
+    }
+  }
+
+  /** Muestra el detalle de una compra en la tarjeta de la derecha. */
+  async abrirCompra(c: Compra, forzar = false): Promise<void> {
+    if (!forzar && this.abierta()?.id_compra === c.id_compra) return;
+    try {
+      const res = await fetch(`${environment.apiUrl}/gastos-compartidos/${c.id_compra}`, { headers: this.headers(), cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo cargar la compra.');
+      this.abierta.set(data);
+    } catch (e: any) {
+      avisar(e.message || 'Error de conexión.', 'error');
     }
   }
 
