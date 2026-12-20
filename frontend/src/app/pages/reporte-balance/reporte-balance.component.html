@@ -207,7 +207,8 @@
         @if (mejores().length) {
           <ul class="rb-lista">
             @for (r of mejores(); track r.grupo) {
-              <li><span class="rb-lista-txt">{{ r.grupo }}</span><span class="rb-monto rb-verde">{{ dinero(r.resultado) }}</span></li>
+              <li><span class="rb-lista-txt">{{ r.grupo }}</span><span class="rb-monto rb-verde">{{ dinero(r.resultado) }}</span>
+                <span class="rb-deja" [class.con-cero]="ceroDeja() > 0" [style.--cero]="ceroDeja() + '%'"><i class="pos" [style.left.%]="barraDeja(r.resultado).izq" [style.width.%]="barraDeja(r.resultado).ancho"></i></span></li>
             }
           </ul>
         } @else { <p class="rb-vacio">Nada con ganancia todavía.</p> }
@@ -215,7 +216,8 @@
           <h4 class="rb-sub">Con pérdida</h4>
           <ul class="rb-lista">
             @for (r of peores(); track r.grupo) {
-              <li><span class="rb-lista-txt">{{ r.grupo }}</span><span class="rb-monto text-rose">{{ dinero(r.resultado) }}</span></li>
+              <li><span class="rb-lista-txt">{{ r.grupo }}</span><span class="rb-monto text-rose">{{ dinero(r.resultado) }}</span>
+                <span class="rb-deja con-cero" [style.--cero]="ceroDeja() + '%'"><i class="neg" [style.left.%]="barraDeja(r.resultado).izq" [style.width.%]="barraDeja(r.resultado).ancho"></i></span></li>
             }
           </ul>
         }

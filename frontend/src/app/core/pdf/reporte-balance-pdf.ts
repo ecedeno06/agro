@@ -5,7 +5,7 @@
 // Roboto no trae flechas (▲▼→): se usan textos y formas.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { cargarPdfMake, encabezadoPdf, tituloPdf, pieDePaginaPdf, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
+import { cargarPdfMake, encabezadoPdf, tituloPdf, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformeBalance {
   alcance: string;
@@ -17,6 +17,8 @@ export interface DatosInformeBalance {
   serie: { etiqueta: string; ingreso: number; gasto: number; proyectado: boolean }[];
   horizonte: number;
   gastosTipo: { etiqueta: string; pct: number; texto: string }[];
+  /** Insumos y trabajo, compra de animales y gastos de venta (pct sobre el total de gastos). */
+  gastosResumen?: { etiqueta: string; pct: number; texto: string; color?: string }[];
   /** Resultado de cada grupo (lo que más deja arriba), con el nombre de la agrupación. */
   resultados: { etiqueta: string; valor: number; texto: string }[];
   agrupadoPor: string;
@@ -49,6 +51,7 @@ function corto(v: number): string {
 
 export function documento(d: DatosInformeBalance): TDocumentDefinitions {
   const ANCHO = 515; // A4 vertical con márgenes de 40
+  const generado = new Intl.DateTimeFormat('es-PA', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date());
   const contenido: Content[] = [
     encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: `Informe ejecutivo · ${d.alcance}` }),
     tituloPdf(TITULO),
@@ -109,16 +112,26 @@ export function documento(d: DatosInformeBalance): TDocumentDefinitions {
   });
   contenido.push({ text: 'Producción = ventas reales + lo cosechado aún sin vender al precio de la finca. La proyección sigue la tendencia de los meses completos; el mes en curso no se usa.', style: 'nota', margin: [0, 4, 0, 0] });
 
-  contenido.push({ text: `Lo que más deja · por ${d.agrupadoPor.toLowerCase()}`, style: 'seccion', margin: [0, 14, 0, 2] });
-  contenido.push({ text: 'Resultado del período (producción menos gastos). Verde: ganancia; rojo: pérdida.', fontSize: 7.5, color: TINTA_2, margin: [0, 0, 0, 4] });
+  // «¿En qué se gasta?» y «Lo que más deja», lado a lado como en la pantalla.
   const muchos = d.resultados.length > 15;
   const lista = muchos ? [...d.resultados.slice(0, 10), ...d.resultados.slice(-5)] : d.resultados;
-  contenido.push(barrasResultado(lista));
-  if (muchos) contenido.push({ text: `Se muestran los 10 que más dejan y los 5 últimos; hay ${d.resultados.length} en total (ver detalle).`, style: 'nota' });
-
-  contenido.push({ text: 'Gastos por tipo', style: 'seccion', margin: [0, 14, 0, 4] });
-  contenido.push(barrasHorizontales(d.gastosTipo.slice(0, 15)));
-  if (d.gastosTipo.length > 15) contenido.push({ text: `… y ${d.gastosTipo.length - 15} tipo(s) más.`, style: 'nota' });
+  const cuerpoGastos: Content[] = d.gastosTipo.length
+    ? d.gastosTipo.slice(0, 15).map(g => itemBarra(g.etiqueta, g.texto, '#e11d48', barraSimple(g.pct, ROJO)))
+    : [{ text: 'Sin gastos en el período.', style: 'nota' }];
+  if (d.gastosTipo.length > 15) cuerpoGastos.push({ text: `… y ${d.gastosTipo.length - 15} tipo(s) más.`, style: 'nota' });
+  if (d.gastosResumen?.length) {
+    cuerpoGastos.push({ text: 'Resumen', bold: true, fontSize: 8, color: TINTA_2, margin: [0, 4, 0, 3] });
+    d.gastosResumen.forEach(g => cuerpoGastos.push(itemBarra(g.etiqueta, g.texto, '#0f172a', barraSimple(g.pct, g.color || ROJO))));
+  }
+  const cuerpoDeja: Content[] = barrasResultado(lista);
+  if (muchos) cuerpoDeja.push({ text: `Se muestran los 10 que más dejan y los 5 últimos; hay ${d.resultados.length} en total (ver detalle).`, style: 'nota' });
+  contenido.push({
+    columns: [
+      tarjeta('¿En qué se gasta?', 'Del período y los filtros elegidos.', cuerpoGastos),
+      tarjeta('Lo que más deja', `Por ${d.agrupadoPor.toLowerCase()}. Verde: ganancia; rojo: pérdida; la raya marca el cero.`, cuerpoDeja)
+    ],
+    columnGap: 10, margin: [0, 14, 0, 0]
+  });
 
   contenido.push({ text: 'Detalle con proyección', style: 'seccion', pageBreak: 'before' });
   contenido.push({
@@ -143,9 +156,22 @@ export function documento(d: DatosInformeBalance): TDocumentDefinitions {
     pageMargins: [40, 40, 40, 40],
     info: { title: TITULO, author: 'AgroAzuero' },
     content: contenido,
-    footer: (p: number, t: number) => pieDePaginaPdf(p, t),
+    footer: (p: number, t: number) => pie(d, generado, p, t),
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9 }
+  };
+}
+
+/** Pie de cada página: asociado (o quien lo prepara), fecha y hora de generación y número de página. */
+function pie(d: DatosInformeBalance, generado: string, pagina: number, total: number): Content {
+  const quien = d.persona?.nombre ? `${d.persona.etiqueta}: ${d.persona.nombre}` : 'AgroAzuero';
+  return {
+    columns: [
+      { text: quien, width: '*', bold: true },
+      { text: `Generado el ${generado}`, width: 'auto', alignment: 'center' },
+      { text: `Página ${pagina} de ${total}`, width: '*', alignment: 'right' }
+    ],
+    columnGap: 10, fontSize: 7, color: TINTA_2, margin: [40, 12, 40, 0]
   };
 }
 
@@ -199,50 +225,63 @@ function graficoMensual(d: DatosInformeBalance, ancho: number): Content {
   return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${p.join('')}</svg>`, width: W } as Content;
 }
 
-function barrasHorizontales(barras: { etiqueta: string; pct: number; texto: string }[]): Content {
-  const ANCHO_BARRA = 230;
-  if (!barras.length) return { text: 'Sin gastos en el período.', style: 'nota' };
+const BW = 220; // ancho de las barras dentro de cada tarjeta
+
+/** Tarjeta con título, subtítulo y contenido, con fondo suave y borde fino. */
+function tarjeta(titulo: string, sub: string, cuerpo: Content[]): any {
   return {
-    table: {
-      widths: [150, ANCHO_BARRA, '*'],
-      body: barras.map(b => [
-        { text: b.etiqueta, fontSize: 8, margin: [0, 2, 4, 2] },
-        { canvas: [
-          { type: 'rect', x: 0, y: 3, w: ANCHO_BARRA, h: 8, color: '#f1f5f9' },
-          { type: 'rect', x: 0, y: 3, w: Math.max(1.5, (b.pct / 100) * ANCHO_BARRA), h: 8, r: 2, color: ROJO }
-        ] },
-        { text: b.texto, fontSize: 8, alignment: 'right', bold: true, margin: [4, 2, 0, 2] }
-      ] as TableCell[])
-    },
-    layout: 'noBorders'
+    width: '*',
+    table: { widths: ['*'], body: [[{
+      stack: [
+        { text: titulo, bold: true, fontSize: 11, color: '#0f172a' },
+        { text: sub, fontSize: 7.5, color: TINTA_2, margin: [0, 1, 0, 8] },
+        ...cuerpo
+      ],
+      fillColor: '#f8fafc', margin: [10, 9, 10, 8]
+    } as TableCell]] },
+    layout: { hLineColor: () => GRIS_GRID, vLineColor: () => GRIS_GRID, hLineWidth: () => 0.8, vLineWidth: () => 0.8 }
   };
 }
 
+/** Nombre y monto en una línea; debajo, la barra. */
+function itemBarra(etiqueta: string, texto: string, color: string, barra: Content): Content {
+  return {
+    stack: [
+      { columns: [{ text: etiqueta, fontSize: 8, width: '*', color: '#1e293b' }, { text: texto, fontSize: 8, bold: true, width: 'auto', color }] },
+      barra
+    ],
+    margin: [0, 0, 0, 5], unbreakable: true
+  } as Content;
+}
+
+function barraSimple(pct: number, color: string): Content {
+  return { canvas: [
+    { type: 'rect', x: 0, y: 0, w: BW, h: 5, r: 2.5, color: '#e2e8f0' },
+    { type: 'rect', x: 0, y: 0, w: Math.max(2, (Math.min(100, pct) / 100) * BW), h: 5, r: 2.5, color }
+  ], margin: [0, 2, 0, 0] };
+}
+
 /** Barras divergentes desde el cero: ganancia a la derecha (verde), pérdida a la izquierda (rojo). */
-function barrasResultado(barras: { etiqueta: string; valor: number; texto: string }[]): Content {
-  const ANCHO = 230;
-  if (!barras.length) return { text: 'Sin datos.', style: 'nota' };
+function barrasResultado(barras: { etiqueta: string; valor: number; texto: string }[]): Content[] {
+  if (!barras.length) return [{ text: 'Sin datos.', style: 'nota' }];
   const maxPos = Math.max(0, ...barras.map(b => b.valor));
   const maxNeg = Math.max(0, ...barras.map(b => -b.valor));
   const total = maxPos + maxNeg || 1;
-  const cero = (maxNeg / total) * ANCHO;
-  return {
-    table: {
-      widths: [150, ANCHO, '*'],
-      body: barras.map(b => {
-        const w = Math.max(1.5, (Math.abs(b.valor) / total) * ANCHO);
-        const x = b.valor >= 0 ? cero : cero - w;
-        return [
-          { text: b.etiqueta, fontSize: 8, margin: [0, 2, 4, 2] },
-          { canvas: [
-            { type: 'rect', x: 0, y: 3, w: ANCHO, h: 8, color: '#f1f5f9' },
-            { type: 'rect', x, y: 3, w, h: 8, r: 2, color: b.valor >= 0 ? VERDE : ROJO },
-            { type: 'line', x1: cero, y1: 1, x2: cero, y2: 13, lineWidth: 0.7, lineColor: '#94a3b8' }
-          ] },
-          { text: b.texto, fontSize: 8, alignment: 'right', bold: true, color: b.valor < 0 ? '#e11d48' : '#059669', margin: [4, 2, 0, 2] }
-        ] as TableCell[];
-      })
-    },
-    layout: 'noBorders'
+  const cero = (maxNeg / total) * BW;
+  const ganan = barras.filter(b => b.valor >= 0), pierden = barras.filter(b => b.valor < 0);
+  const item = (b: { etiqueta: string; valor: number; texto: string }) => {
+    const w = Math.max(2, (Math.abs(b.valor) / total) * BW);
+    const x = b.valor >= 0 ? cero : cero - w;
+    return itemBarra(b.etiqueta, b.texto, b.valor < 0 ? '#e11d48' : '#059669', { canvas: [
+      { type: 'rect', x: 0, y: 0, w: BW, h: 5, r: 2.5, color: '#e2e8f0' },
+      { type: 'rect', x, y: 0, w, h: 5, r: 2.5, color: b.valor >= 0 ? VERDE : ROJO },
+      ...(cero > 0 ? [{ type: 'line', x1: cero, y1: -2, x2: cero, y2: 7, lineWidth: 1, lineColor: TINTA_2 }] : [])
+    ], margin: [0, 2, 0, 0] } as Content);
   };
+  const out: Content[] = ganan.map(item);
+  if (pierden.length) {
+    out.push({ text: 'Con pérdida', bold: true, fontSize: 8, color: TINTA_2, margin: [0, ganan.length ? 4 : 0, 0, 3] });
+    out.push(...pierden.map(item));
+  }
+  return out;
 }

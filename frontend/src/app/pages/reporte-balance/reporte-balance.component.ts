@@ -279,6 +279,18 @@ export class ReporteBalanceComponent implements OnInit {
   /** Los grupos que más dejan y los que pierden (para la tarjeta lateral). */
   mejores = computed(() => [...this.tabla()].sort((a, b) => b.resultado - a.resultado).filter(r => r.resultado > 0).slice(0, 4));
   peores = computed(() => [...this.tabla()].sort((a, b) => a.resultado - b.resultado).filter(r => r.resultado < 0).slice(0, 4));
+  /** Escala de las barras de «Lo que más deja»: el cero queda donde termina la pérdida más grande. */
+  private escalaDeja = computed(() => {
+    const pos = Math.max(0, ...this.mejores().map(r => r.resultado));
+    const neg = Math.max(0, ...this.peores().map(r => -r.resultado));
+    const total = pos + neg || 1;
+    return { total, cero: (neg / total) * 100 };
+  });
+  ceroDeja = computed(() => this.escalaDeja().cero);
+  barraDeja(v: number): { izq: number; ancho: number } {
+    const e = this.escalaDeja(), ancho = (Math.abs(v) / e.total) * 100;
+    return { izq: v >= 0 ? e.cero : e.cero - ancho, ancho };
+  }
 
   ordenar(col: keyof FilaTabla): void {
     const o = this.orden();
@@ -410,6 +422,11 @@ export class ReporteBalanceComponent implements OnInit {
         serie: this.serieCompleta().map(p => ({ etiqueta: p.etiqueta, ingreso: p.ingreso, gasto: p.gasto, proyectado: p.proyectado })),
         horizonte: h,
         gastosTipo: this.gastosTipoTotal().map(g => ({ etiqueta: g.nombre, pct: this.pct(g.monto, maxTipo), texto: this.dinero(g.monto) })),
+        gastosResumen: [
+          { etiqueta: 'Insumos y trabajo', pct: this.pct(k.operacion, k.gastos), texto: this.dinero(k.operacion) },
+          { etiqueta: 'Compra de animales', pct: this.pct(k.compra, k.gastos), texto: this.dinero(k.compra), color: '#f59e0b' },
+          { etiqueta: 'Gastos de venta', pct: this.pct(k.venta, k.gastos), texto: this.dinero(k.venta), color: '#94a3b8' }
+        ],
         resultados: [...this.tabla()].sort((a, b) => b.resultado - a.resultado).map(r => ({ etiqueta: r.grupo, valor: r.resultado, texto: this.dinero(r.resultado) })),
         agrupadoPor: this.nombreAgrupar(),
         columnas: this.columnas.map(c => ({ texto: c.clave === 'grupo' ? this.nombreAgrupar() : c.texto, num: c.num })),
