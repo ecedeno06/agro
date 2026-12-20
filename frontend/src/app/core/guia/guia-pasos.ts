@@ -457,7 +457,7 @@ export const GUIA: SeccionGuia[] = [
           'El gráfico «Mes a mes» compara la producción y los gastos de cada mes; la parte clara de la derecha es la proyección.',
           'Debajo, «¿En qué se gasta?» muestra sus gastos por tipo y «Lo que más deja» muestra en barras la ganancia (verde) o la pérdida (roja) de cada uno; la raya marca el cero.',
           'En la tabla, use «Agrupar por» para ver el resultado por producto, tipo, finca, potrero o región. Toque una línea para desplegar su detalle: el mes a mes, los gastos por tipo y el reparto por finca o por producto.',
-          'Pulse «🖨 Imprimir informe PDF» para el informe ejecutivo con el resumen, el gráfico, los gastos por tipo, lo que más deja y el detalle; cada página lleva al pie su nombre, la fecha y hora en que se generó y el número de página, o «⬇ Exportar CSV» para llevarse la tabla.',
+          'Pulse «🖨 Imprimir informe PDF» para el informe ejecutivo con el resumen, el gráfico, los gastos por tipo, lo que más deja y el detalle; cada página lleva al pie su nombre, un código propio de esa emisión (en negrilla, para comprobar que las páginas son del mismo informe), la fecha y hora en que se generó y el número de página, o «⬇ Exportar CSV» para llevarse la tabla.',
         ],
         consejos: [
           'La producción suma las ventas reales más lo cosechado que aún no vende, valorado con el precio del producto en la finca.',
