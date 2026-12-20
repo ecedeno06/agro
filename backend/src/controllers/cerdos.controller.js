@@ -5,7 +5,7 @@ import { fincaAccesible } from './reses.controller.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarVenta } from '../notificaciones/eventos.js';
 import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
-import { REFERENCIAS, ensureCerdosReferencias, referenciasCerdos, olvidarReferenciasCerdos, etapaDe } from '../helpers/cerdos-referencias.js';
+import { REFERENCIAS, ETAPAS, LB_POR_KG, ensureCerdosReferencias, referenciasCerdos, olvidarReferenciasCerdos, etapaDe } from '../helpers/cerdos-referencias.js';
 
 /**
  * Mis Cerdos (prueba de concepto): cría y engorde de cerdos POR LOTE.
@@ -19,6 +19,9 @@ import { REFERENCIAS, ensureCerdosReferencias, referenciasCerdos, olvidarReferen
  *  - Pesajes: cuántos cerdos se pesaron y cuánto pesaron (kg). Con ellos se
  *    calcula la etapa (pre-inicio, inicio, crecimiento, engorde), la ganancia
  *    diaria y la fecha estimada de venta, según las referencias del superadmin.
+ *  - Alimento: el gasto «alimento» guarda los kilos (sacos con su peso, quintales,
+ *    libras o kg) y la etapa del alimento. Con ellos sale la conversión alimenticia
+ *    (kg de alimento ÷ kg ganados) y el consumo por cerdo.
  * El resumen da costo total, ingresos, utilidad, costo por cabeza y por kg.
  * Permisos: matriz del menú /mis-cerdos. Alcance: solo los lotes propios
  * (el superadmin ve todos).
@@ -72,6 +75,11 @@ export const ensureCerdos = async () => {
         creado_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS cerdos_gastos_lote_idx ON public.cerdos_gastos (id_lote, fecha DESC)');
+    // Alimento en kilos (para la conversión alimenticia) y su etapa
+    await query(`ALTER TABLE public.cerdos_gastos
+      ADD COLUMN IF NOT EXISTS alimento_kg numeric(10,2) CHECK (alimento_kg IS NULL OR alimento_kg > 0),
+      ADD COLUMN IF NOT EXISTS peso_saco_lb numeric(8,2),
+      ADD COLUMN IF NOT EXISTS etapa_alimento varchar(12)`);
 
     await query(`
       CREATE TABLE IF NOT EXISTS public.cerdos_ventas (
@@ -192,6 +200,8 @@ const SELECT_LOTES = `
   SELECT l.*, l.fecha_compra::text AS fecha_compra, f.nombre_finca,
     TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS propietario,
     COALESCE(g.total, 0)::float AS gastos,
+    COALESCE(g.alimento_kg, 0)::float AS alimento_kg,
+    COALESCE(g.alimento_sin_kg, 0)::int AS alimento_sin_kg,
     COALESCE(v.cabezas, 0)::int AS vendidas,
     COALESCE(v.kg, 0)::float AS kg_vendidos,
     COALESCE(v.total, 0)::float AS ingresos,
@@ -205,7 +215,9 @@ const SELECT_LOTES = `
   FROM public.cerdos_lotes l
   LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
   LEFT JOIN public.usuarios u ON u."idUsuario" = l.id_propietario
-  LEFT JOIN LATERAL (SELECT SUM(monto) AS total, MAX(fecha) AS ultima FROM public.cerdos_gastos WHERE id_lote = l.id_lote) g ON true
+  LEFT JOIN LATERAL (SELECT SUM(monto) AS total, MAX(fecha) AS ultima, SUM(alimento_kg) AS alimento_kg,
+                            COUNT(*) FILTER (WHERE tipo = 'alimento' AND alimento_kg IS NULL) AS alimento_sin_kg
+                     FROM public.cerdos_gastos WHERE id_lote = l.id_lote) g ON true
   LEFT JOIN LATERAL (SELECT SUM(cabezas) AS cabezas, SUM(peso_kg) AS kg, SUM(monto) AS total, SUM(gasto) AS gasto, MAX(fecha) AS ultima FROM public.cerdos_ventas WHERE id_lote = l.id_lote) v ON true
   LEFT JOIN LATERAL (SELECT fecha, peso_total_kg / cerdos AS promedio, COUNT(*) OVER () AS n FROM public.cerdos_pesajes WHERE id_lote = l.id_lote ORDER BY fecha DESC, id_pesaje DESC LIMIT 1) pz ON true
   LEFT JOIN LATERAL (SELECT fecha, peso_total_kg / cerdos AS promedio FROM public.cerdos_pesajes WHERE id_lote = l.id_lote ORDER BY fecha, id_pesaje LIMIT 1) p0 ON true
@@ -257,8 +269,40 @@ function crecimiento(l, actuales, ref) {
   };
 }
 
+/**
+ * Alimento y conversión alimenticia (CA = kg de alimento ÷ kg ganados).
+ * Kg ganados = (kg vendidos + cerdos en pie × peso promedio del último pesaje) − kg al ingreso.
+ * Kg al ingreso: el peso de la compra o de la camada; si no lo tiene, el primer pesaje × cerdos.
+ */
+function alimento(l, actuales, crec, ref) {
+  const kg = l.alimento_kg || 0;
+  const vivos = l.cabezas - l.muertes;
+  let inicial = Number(l.peso_compra_kg) > 0 ? Number(l.peso_compra_kg) : null;
+  if (inicial == null && l.pesaje0_prom_kg) inicial = l.pesaje0_prom_kg * l.cabezas;
+  let final = null;
+  if (actuales <= 0) final = l.kg_vendidos > 0 ? l.kg_vendidos : null;
+  else if (crec?.peso_prom_kg) final = (l.kg_vendidos || 0) + actuales * crec.peso_prom_kg;
+  const ganados = inicial != null && final != null && final - inicial > 0 ? final - inicial : null;
+  const ca = kg > 0 && ganados ? Math.round((kg / ganados) * 100) / 100 : null;
+  const semaforo = ca == null ? null : ca <= ref.ca_max ? 'verde' : ca <= ref.ca_max + 0.3 ? 'amarillo' : 'rojo';
+  return {
+    kg: r2(kg),
+    sin_kg: l.alimento_sin_kg || 0,
+    kg_ganados: ganados == null ? null : r2(ganados),
+    ca,
+    semaforo,
+    por_cerdo_kg: kg > 0 && vivos > 0 ? r2(kg / vivos) : null
+  };
+}
+
 /** Agrega los indicadores de la prueba de concepto. */
 function conResumen(l, ref) {
+  const base = resumenBase(l, ref);
+  if (ref) base.alimento = alimento(l, base.resumen.cabezas_actuales, base.crecimiento, ref);
+  return base;
+}
+
+function resumenBase(l, ref) {
   const costoCompra = Number(l.costo_compra) || 0;
   const costoTotal = costoCompra + l.gastos;
   const actuales = l.cabezas - l.vendidas - l.bajas;
@@ -285,7 +329,8 @@ function conResumen(l, ref) {
       // Lo que el lote todavía tiene que vender (por cabeza) para no perder
       equilibrio_por_cabeza: actuales > 0 && utilidad < 0 ? r2(-utilidad / actuales) : null
     },
-    crecimiento: ref ? crecimiento(l, actuales, ref) : null
+    crecimiento: ref ? crecimiento(l, actuales, ref) : null,
+    alimento: null
   };
 }
 
@@ -343,6 +388,16 @@ async function cargarLote(id) {
   return r.rows[0] ? conResumen(r.rows[0], ref) : null;
 }
 
+/** Kilos de alimento por etapa del alimento. */
+async function alimentoPorEtapa(idLote) {
+  const r = await query(
+    `SELECT COALESCE(etapa_alimento, 'sin') AS etapa, SUM(alimento_kg)::float AS kg
+     FROM public.cerdos_gastos WHERE id_lote = $1 AND alimento_kg IS NOT NULL GROUP BY 1`,
+    [idLote]
+  );
+  return r.rows;
+}
+
 // ---------------------------------------------------------------------------
 // Lotes
 // ---------------------------------------------------------------------------
@@ -373,16 +428,20 @@ export const getLote = async (req, res, next) => {
     if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: MSJ_PERMISO.ver });
     const lote = await loteAccesible(req, req.params.id);
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
-    const [datos, gastos, ventas, bajas, pesajes] = await Promise.all([
+    const [datos, gastos, ventas, bajas, pesajes, porEtapa] = await Promise.all([
       cargarLote(lote.id_lote),
       query('SELECT g.*, g.fecha::text AS fecha FROM public.cerdos_gastos g WHERE g.id_lote = $1 ORDER BY g.fecha DESC, g.id_gasto DESC', [lote.id_lote]),
       query('SELECT v.*, v.fecha::text AS fecha FROM public.cerdos_ventas v WHERE v.id_lote = $1 ORDER BY v.fecha DESC, v.id_venta DESC', [lote.id_lote]),
       query('SELECT b.*, b.fecha::text AS fecha FROM public.cerdos_bajas b WHERE b.id_lote = $1 ORDER BY b.fecha DESC, b.id_baja DESC', [lote.id_lote]),
       query(`SELECT p.id_pesaje, p.fecha::text AS fecha, p.cerdos, p.peso_total_kg::float AS peso_total_kg,
                     (p.peso_total_kg / p.cerdos)::float AS promedio_kg, p.notas
-             FROM public.cerdos_pesajes p WHERE p.id_lote = $1 ORDER BY p.fecha DESC, p.id_pesaje DESC`, [lote.id_lote])
+             FROM public.cerdos_pesajes p WHERE p.id_lote = $1 ORDER BY p.fecha DESC, p.id_pesaje DESC`, [lote.id_lote]),
+      alimentoPorEtapa(lote.id_lote)
     ]);
-    res.json({ ...datos, gastos_detalle: gastos.rows, ventas_detalle: ventas.rows, bajas_detalle: bajas.rows, pesajes_detalle: pesajes.rows });
+    res.json({
+      ...datos, alimento: datos.alimento ? { ...datos.alimento, por_etapa: porEtapa } : null,
+      gastos_detalle: gastos.rows, ventas_detalle: ventas.rows, bajas_detalle: bajas.rows, pesajes_detalle: pesajes.rows
+    });
   } catch (e) { next(e); }
 };
 
@@ -499,10 +558,25 @@ export const crearGasto = async (req, res, next) => {
     if (!montoValido(monto)) return res.status(400).json({ message: 'Indique un monto mayor que 0.' });
     const cantidad = numOpc(b.cantidad);
     if (cantidad !== null && (!Number.isFinite(cantidad) || cantidad < 0 || cantidad > 99999999)) return res.status(400).json({ message: 'La cantidad no es válida.' });
+    let unidad = texto(b.unidad, 20);
+    let alimentoKg = null, pesoSaco = null, etapaAlimento = null;
+    if (tipo === 'alimento') {
+      // Sacos (con su peso en lb), quintales de 100 lb, libras o kg → kilos
+      unidad = ['saco', 'quintal', 'lb', 'kg'].includes(unidad) ? unidad : null;
+      if (!unidad || !(cantidad > 0)) return res.status(400).json({ message: 'Indique la cantidad de alimento y su unidad (saco, quintal, libras o kg).' });
+      if (unidad === 'saco') {
+        pesoSaco = Number(b.peso_saco_lb);
+        if (!(pesoSaco > 0) || pesoSaco > 500) return res.status(400).json({ message: 'Indique cuántas libras pesa cada saco.' });
+      }
+      const lb = unidad === 'saco' ? cantidad * pesoSaco : unidad === 'quintal' ? cantidad * 100 : unidad === 'lb' ? cantidad : cantidad * LB_POR_KG;
+      alimentoKg = r2(lb / LB_POR_KG);
+      if (!(alimentoKg > 0) || alimentoKg > 99999999) return res.status(400).json({ message: 'La cantidad de alimento no es válida.' });
+      etapaAlimento = ETAPAS.includes(b.etapa_alimento) ? b.etapa_alimento : null;
+    }
     await query(
-      `INSERT INTO public.cerdos_gastos (id_lote, fecha, tipo, descripcion, cantidad, unidad, monto, proveedor, creado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [lote.id_lote, f.fecha, tipo, texto(b.descripcion, 200), cantidad, texto(b.unidad, 20), monto, texto(b.proveedor, 120), req.userId]
+      `INSERT INTO public.cerdos_gastos (id_lote, fecha, tipo, descripcion, cantidad, unidad, monto, proveedor, creado_por, alimento_kg, peso_saco_lb, etapa_alimento)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [lote.id_lote, f.fecha, tipo, texto(b.descripcion, 200), cantidad, unidad, monto, texto(b.proveedor, 120), req.userId, alimentoKg, pesoSaco, etapaAlimento]
     );
     res.status(201).json({ message: 'Gasto registrado.' });
   } catch (e) { next(e); }
@@ -724,6 +798,8 @@ export const guardarReferencias = async (req, res, next) => {
     }
     if (v.venta_min_kg > v.venta_max_kg) return res.status(400).json({ message: 'El peso de venta mínimo no puede pasar del máximo.' });
     if (v.dias_min > v.dias_max) return res.status(400).json({ message: 'Los días mínimos no pueden pasar de los máximos.' });
+    if (v.ca_min > v.ca_max) return res.status(400).json({ message: 'La conversión «desde» no puede pasar de «hasta».' });
+    if (v.consumo_min_kg > v.consumo_max_kg) return res.status(400).json({ message: 'El alimento mínimo por cerdo no puede pasar del máximo.' });
     await withTransaction(async (tx) => {
       for (const [clave, valor] of Object.entries(v)) {
         await tx(

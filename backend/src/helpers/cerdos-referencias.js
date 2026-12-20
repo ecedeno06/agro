@@ -12,8 +12,15 @@ export const REFERENCIAS = [
   { clave: 'venta_min_kg', nombre: 'Peso de venta mínimo (kg)', valor: 95, grupo: 'venta' },
   { clave: 'venta_max_kg', nombre: 'Peso de venta máximo (kg)', valor: 110, grupo: 'venta' },
   { clave: 'dias_min', nombre: 'Días al mercado, mínimo', valor: 115, grupo: 'venta' },
-  { clave: 'dias_max', nombre: 'Días al mercado, máximo', valor: 130, grupo: 'venta' }
+  { clave: 'dias_max', nombre: 'Días al mercado, máximo', valor: 130, grupo: 'venta' },
+  { clave: 'ca_min', nombre: 'Conversión ideal, desde', valor: 2.6, grupo: 'alimento' },
+  { clave: 'ca_max', nombre: 'Conversión ideal, hasta', valor: 2.9, grupo: 'alimento' },
+  { clave: 'consumo_min_kg', nombre: 'Alimento por cerdo, mínimo (kg)', valor: 260, grupo: 'alimento' },
+  { clave: 'consumo_max_kg', nombre: 'Alimento por cerdo, máximo (kg)', valor: 290, grupo: 'alimento' }
 ];
+
+export const ETAPAS = ['preinicio', 'inicio', 'crecimiento', 'engorde'];
+export const LB_POR_KG = 2.20462;
 
 let cache = null;
 let cacheEn = 0;

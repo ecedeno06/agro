@@ -136,7 +136,7 @@
             <h4 class="mc-sub">Etapas (desde qué peso empieza cada una)</h4>
             <div class="mc-campos">
               <label class="mc-campo" *ngFor="let r of refsGrupo('etapas')"><span>{{ r.nombre }} <em>{{ refsEdit[r.clave] ? '≈ ' + lb(refsEdit[r.clave]) + ' lb' : '' }}</em></span>
-                <input type="number" min="0" step="0.5" [(ngModel)]="refsEdit[r.clave]" /></label>
+                <input type="number" min="0" step="0.01" [(ngModel)]="refsEdit[r.clave]" /></label>
             </div>
           </div>
           <div class="mc-bloque">
@@ -146,6 +146,14 @@
                 <input type="number" min="0" step="0.5" [(ngModel)]="refsEdit[r.clave]" /></label>
             </div>
           </div>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">Alimento</h4>
+            <div class="mc-campos">
+              <label class="mc-campo" *ngFor="let r of refsGrupo('alimento')"><span>{{ r.nombre }} <em>{{ r.clave.endsWith('_kg') && refsEdit[r.clave] ? '≈ ' + lb(refsEdit[r.clave]) + ' lb' : '' }}</em></span>
+                <input type="number" min="0" step="0.01" [(ngModel)]="refsEdit[r.clave]" /></label>
+            </div>
+          </div>
+          <p class="mc-nota">La conversión es kg de alimento por kg ganado: de «hasta» para abajo sale en verde; hasta 0.3 más, en amarillo; más arriba, en rojo.</p>
           <p class="mc-nota">Los días al mercado se cuentan desde la compra y solo avisan en lotes comprados; en las camadas el aviso sale por peso.</p>
           <footer class="mc-pie">
             <button type="button" class="mc-btn-sec mc-izq" (click)="refsIniciales()" [disabled]="guardando()">↺ Valores iniciales</button>
@@ -247,6 +255,45 @@
           </section>
         }
 
+        <!-- Alimento y conversión alimenticia -->
+        @if (l.alimento; as a) {
+          <section class="mc-card">
+            <header class="mc-head">
+              <div><h3>🌽 Alimento y conversión</h3>
+                <p>Cuánto alimento comió el lote y cuántos kilos de alimento costó cada kilo de cerdo.</p></div>
+            </header>
+            @if (a.kg > 0) {
+              <div class="mc-crec">
+                <div><span>Alimento</span><strong>{{ peso(a.kg) }}</strong><small>En todo el lote</small></div>
+                <div><span>Conversión</span>
+                  <strong [class.verde]="a.semaforo === 'verde'" [class.mc-amarillo]="a.semaforo === 'amarillo'" [class.rojo]="a.semaforo === 'rojo'">{{ a.ca !== null ? (a.ca | number:'1.2-2') : '—' }}</strong>
+                  <small>{{ a.ca !== null ? caTxt(a.semaforo) + ' · ideal ' + ref('ca_min') + '–' + ref('ca_max') : 'Falta un pesaje' }}</small></div>
+                <div><span>Por cerdo</span><strong>{{ peso(a.por_cerdo_kg) }}</strong>
+                  <small>En el ciclo: {{ lb(ref('consumo_min_kg')) }}–{{ lb(ref('consumo_max_kg')) }} lb</small></div>
+                <div><span>Kilos ganados</span><strong>{{ peso(a.kg_ganados) }}</strong><small>Vendidos + en pie − al ingreso</small></div>
+              </div>
+              @if (a.por_etapa?.length) {
+                <div class="mc-etapas-ali">
+                  @for (e of a.por_etapa; track e.etapa) {
+                    <div><span>{{ e.etapa === 'sin' ? '📦 Sin etapa' : etapaTxt($any(e.etapa)) }}</span>
+                      <i class="mc-lote-barra"><b [style.width.%]="(e.kg / a.kg) * 100"></b></i><strong>{{ lb(e.kg) | number }} lb</strong></div>
+                  }
+                </div>
+              }
+              @if (a.ca === null) {
+                <p class="mc-nota">Para la conversión hace falta el peso al ingreso (o un primer pesaje) y un pesaje reciente del lote.</p>
+              } @else if (a.semaforo === 'rojo') {
+                <p class="mc-ayuda mc-ayuda-alerta">⚠️ La conversión está alta: revise desperdicio en comederos, salud de los cerdos y calidad del alimento.</p>
+              }
+            } @else {
+              <p class="mc-vacio">Anote el alimento en «🧾 Gastos» con su cantidad (sacos, quintales, libras o kilos) para ver la conversión.</p>
+            }
+            @if (a.sin_kg) {
+              <p class="mc-nota">{{ a.sin_kg }} gasto(s) de alimento anotado(s) antes no tienen la cantidad en kilos: no cuentan en la conversión. Si quiere que cuenten, bórrelos y anótelos de nuevo.</p>
+            }
+          </section>
+        }
+
         <!-- En qué se fue el costo -->
         <section class="mc-card" *ngIf="composicion(l) as partes">
           <header class="mc-head"><div><h3>¿En qué se fue el costo?</h3><p>{{ b(l.resumen.costo_total) }} en total.</p></div></header>
@@ -277,11 +324,25 @@
                 <label class="mc-campo"><span>Tipo</span>
                   <select [(ngModel)]="gTipo"><option *ngFor="let t of tiposGasto()" [value]="t.codigo">{{ t.icono || '📦' }} {{ t.nombre }}</option></select></label>
                 <label class="mc-campo mc-doble"><span>Detalle</span><input type="text" maxlength="200" placeholder="Ej. Concentrado de engorde" [(ngModel)]="gDescripcion" /></label>
-                <label class="mc-campo"><span>Cantidad</span><input type="number" min="0" step="0.01" [(ngModel)]="gCantidad" /></label>
-                <label class="mc-campo"><span>Unidad</span><input type="text" maxlength="20" placeholder="sacos, kg" [(ngModel)]="gUnidad" /></label>
+                @if (gTipo === 'alimento') {
+                  <label class="mc-campo"><span>Cantidad *</span><input type="number" min="0" step="0.5" placeholder="Ej. 10" [(ngModel)]="gCantidad" /></label>
+                  <label class="mc-campo"><span>Unidad *</span>
+                    <select [(ngModel)]="gUnidadAli"><option *ngFor="let u of unidadesAli" [value]="u.v">{{ u.t }}</option></select></label>
+                  @if (gUnidadAli === 'saco') {
+                    <label class="mc-campo"><span>Peso del saco (lb) *</span><input type="number" min="1" step="1" [(ngModel)]="gPesoSaco" /></label>
+                  }
+                  <label class="mc-campo"><span>Etapa del alimento</span>
+                    <select [(ngModel)]="gEtapa"><option value="">Sin indicar</option><option *ngFor="let e of etapas" [value]="e.v">{{ e.icono }} {{ e.t }}</option></select></label>
+                } @else {
+                  <label class="mc-campo"><span>Cantidad</span><input type="number" min="0" step="0.01" [(ngModel)]="gCantidad" /></label>
+                  <label class="mc-campo"><span>Unidad</span><input type="text" maxlength="20" placeholder="dosis, horas" [(ngModel)]="gUnidad" /></label>
+                }
                 <label class="mc-campo"><span>Monto *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="gMonto" /></label>
-                <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarGasto()" [disabled]="guardando() || !gMonto">➕ Anotar gasto</button>
+                <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarGasto()" [disabled]="guardando() || !gastoListo()">➕ Anotar gasto</button>
               </div>
+              @if (gTipo === 'alimento' && alimentoLb(); as alb) {
+                <p class="mc-nota">= <b>{{ alb | number:'1.0-1' }} lb</b> ({{ alb / 2.20462 | number:'1.0-1' }} kg) de alimento{{ gMonto ? ' · ' + b(gMonto / alb) + ' por libra' : '' }}</p>
+              }
             </div>
             @if (l.gastos_detalle?.length) {
               <table class="mc-tabla">
@@ -290,7 +351,9 @@
                   <tr *ngFor="let g of l.gastos_detalle">
                     <td>{{ g.fecha | date:'dd/MM/yyyy' }}</td>
                     <td>{{ tipoGasto(g.tipo).icono }} {{ tipoGasto(g.tipo).nombre }}</td>
-                    <td>{{ g.descripcion || '—' }}<small *ngIf="g.cantidad"> · {{ num(g.cantidad) }} {{ g.unidad }}</small></td>
+                    <td>{{ g.descripcion || '—' }}
+                      @if (g.alimento_kg) { <small> · {{ cantidadAli(g) }} · {{ peso(g.alimento_kg) }}{{ g.etapa_alimento ? ' · ' + etapaTxt(g.etapa_alimento) : '' }}</small> }
+                      @else if (g.cantidad) { <small> · {{ num(g.cantidad) }} {{ g.unidad }}</small> }</td>
                     <td class="num">{{ b(num(g.monto)) }}</td>
                     <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar gasto" (click)="borrar('gastos', g.id_gasto)">🗑️</button></td>
                   </tr>

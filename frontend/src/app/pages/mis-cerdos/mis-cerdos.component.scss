@@ -229,3 +229,11 @@
 .mc-pesaje-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem;
   > span { font-size: 0.84rem; color: var(--text-muted); b { color: var(--text-main); } } }
 .mc-izq { margin-right: auto; }
+
+// ---------- Alimento ----------
+.mc-amarillo { color: #d97706 !important; }
+.mc-etapas-ali { display: flex; flex-direction: column; gap: 0.35rem;
+  > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr) 6rem; gap: 0.6rem; align-items: center; font-size: 0.8rem; }
+  span { color: var(--text-muted); white-space: nowrap; }
+  strong { text-align: right; color: var(--text-main); font-variant-numeric: tabular-nums; }
+  .mc-lote-barra { margin: 0; height: 0.45rem; b { display: block; height: 100%; border-radius: 999px; background: #f59e0b; } } }

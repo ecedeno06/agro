@@ -19,6 +19,11 @@ interface Crecimiento {
   etapa: Etapa | null; ganancia_diaria_kg: number | null; fecha_estimada_venta: string | null;
   listo: boolean; listo_por: 'peso' | 'dias' | null; pasado: boolean;
 }
+interface Alimento {
+  kg: number; sin_kg: number; kg_ganados: number | null; ca: number | null;
+  semaforo: 'verde' | 'amarillo' | 'rojo' | null; por_cerdo_kg: number | null;
+  por_etapa?: { etapa: string; kg: number }[];
+}
 interface Pesaje { id_pesaje: number; fecha: string; cerdos: number; peso_total_kg: number; promedio_kg: number; notas: string | null }
 interface Referencia { clave: string; nombre: string; valor: number; inicial: number; grupo: string }
 /** Libras por kilo: el peso se escribe en libras y se guarda en kg. */
@@ -30,7 +35,7 @@ interface Lote {
   proveedor: string | null; estado: 'activo' | 'cerrado'; notas: string | null;
   origen: 'compra' | 'camada'; nacidos_muertos: number | null; madre: string | null;
   gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; gastos_venta: number; muertes: number; bajas: number;
-  resumen: Resumen; crecimiento: Crecimiento | null;
+  resumen: Resumen; crecimiento: Crecimiento | null; alimento: Alimento | null;
   gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[]; pesajes_detalle?: Pesaje[];
 }
 interface FincaOpcion { id_finca: number; nombre_finca: string }
@@ -94,6 +99,9 @@ export class MisCerdosComponent implements OnInit {
   readonly numeroVenta = numeroVenta;
   bFecha = hoy(); bCabezas: number | null = null; bMotivo = 'muerte'; bNotas = '';
   pFecha = hoy(); pCerdos: number | null = null; pLibras: number | null = null; pNotas = '';
+  /** Alimento: unidad, peso del saco (lb) y etapa del alimento. */
+  gUnidadAli: 'saco' | 'quintal' | 'lb' | 'kg' = 'saco'; gPesoSaco: number | null = 100; gEtapa: Etapa | '' = '';
+  readonly unidadesAli = [{ v: 'saco', t: 'Sacos' }, { v: 'quintal', t: 'Quintales (100 lb)' }, { v: 'lb', t: 'Libras' }, { v: 'kg', t: 'Kilos' }];
 
   readonly lista = computed(() => {
     const f = this.filtro();
@@ -167,7 +175,13 @@ export class MisCerdosComponent implements OnInit {
   async abrir(id: number, desplazar = true): Promise<void> {
     try {
       const data = await this.pedir(`/lotes/${id}`);
-      if (this.seleccionado()?.id_lote !== data?.id_lote) this.pCerdos = data?.resumen?.cabezas_actuales || null;
+      if (this.seleccionado()?.id_lote !== data?.id_lote) {
+        this.pCerdos = data?.resumen?.cabezas_actuales || null;
+        // Recuerda el último peso de saco del lote y propone la etapa actual
+        const ultimo = (data?.gastos_detalle || []).find((g: any) => g.tipo === 'alimento' && Number(g.peso_saco_lb) > 0);
+        this.gPesoSaco = ultimo ? Number(ultimo.peso_saco_lb) : 100;
+        this.gEtapa = data?.crecimiento?.etapa || '';
+      }
       this.seleccionado.set(data);
       if (desplazar && window.innerWidth <= 1100) setTimeout(() => document.querySelector('.mc-detalle')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
     } catch (e: any) {
@@ -303,10 +317,37 @@ export class MisCerdosComponent implements OnInit {
   }
 
   registrarGasto(): Promise<void> {
+    const ali = this.gTipo === 'alimento';
     return this.registrar('gastos', {
       fecha: this.gFecha, tipo: this.gTipo, descripcion: this.gDescripcion, cantidad: this.gCantidad,
-      unidad: this.gUnidad, monto: this.gMonto, proveedor: this.gProveedor
+      unidad: ali ? this.gUnidadAli : this.gUnidad, monto: this.gMonto, proveedor: this.gProveedor,
+      peso_saco_lb: ali && this.gUnidadAli === 'saco' ? this.gPesoSaco : null, etapa_alimento: ali ? this.gEtapa || null : null
     }, () => { this.gDescripcion = ''; this.gCantidad = null; this.gUnidad = ''; this.gMonto = null; });
+  }
+  /** Libras de alimento que se están anotando. */
+  alimentoLb(): number | null {
+    const c = Number(this.gCantidad) || 0;
+    if (!c) return null;
+    return this.gUnidadAli === 'saco' ? c * (Number(this.gPesoSaco) || 0) : this.gUnidadAli === 'quintal' ? c * 100 : this.gUnidadAli === 'lb' ? c : c * LB;
+  }
+  gastoListo(): boolean {
+    if (!this.gMonto) return false;
+    if (this.gTipo !== 'alimento') return true;
+    return !!this.gCantidad && (this.gUnidadAli !== 'saco' || Number(this.gPesoSaco) > 0);
+  }
+  /** «10 sacos de 100 lb», «5 quintales»… */
+  cantidadAli(g: any): string {
+    const c = this.num(g.cantidad);
+    switch (g.unidad) {
+      case 'saco': return `${c} saco(s) de ${this.num(g.peso_saco_lb)} lb`;
+      case 'quintal': return `${c} quintal(es)`;
+      case 'lb': return `${c} lb`;
+      case 'kg': return `${c} kg`;
+      default: return `${c} ${g.unidad || ''}`;
+    }
+  }
+  caTxt(s: string | null): string {
+    return s === 'verde' ? 'Buena' : s === 'amarillo' ? 'Un poco alta' : s === 'rojo' ? 'Alta' : '';
   }
 
   // ---- Venta (como la de reses: queda en «Mis Ventas» con su comprobante) ----
