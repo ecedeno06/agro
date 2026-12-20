@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../../core/avisos/avisos';
 import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
+import { SessionService } from '../../core/services/session.service';
 
 interface Fila {
   mes: string; id_finca: number; nombre_finca: string; id_propietario: number;
@@ -41,6 +42,7 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
 export class ReporteBalanceComponent implements OnInit {
   private readonly api = environment.apiUrl;
   private readonly tiposGasto = inject(TiposGastoService);
+  private readonly session = inject(SessionService);
   readonly hoy = new Date().toISOString().slice(0, 10);
 
   cargando = signal(true);
@@ -389,8 +391,14 @@ export class ReporteBalanceComponent implements OnInit {
       ];
       const maxTipo = this.gastosTipoTotal()[0]?.monto || 0;
       const { verInformeBalance } = await import('../../core/pdf/reporte-balance-pdf');
+      const u = this.session.user();
+      const persona = {
+        etiqueta: this.modo() === 'propio' ? 'Asociado' : 'Preparado por',
+        nombre: String(u?.nombre || '').trim(),
+        detalle: [u?.nombreCapitulo, `Generado el ${fecha(this.hoy)}`].filter(Boolean).join('   ·   ')
+      };
       await verInformeBalance({
-        alcance, filtros, resumen,
+        alcance, filtros, resumen, persona,
         kpis: [
           { etiqueta: 'Producción', valor: this.dinero(k.total), sub: 'ventas + estimado', color: '#059669' },
           { etiqueta: 'Gastos', valor: this.dinero(k.gastos), sub: `${k.fincas} finca(s)`, color: '#e11d48' },

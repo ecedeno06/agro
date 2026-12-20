@@ -9,6 +9,8 @@ import { cargarPdfMake, encabezadoPdf, tituloPdf, pieDePaginaPdf, ESTILOS_PDF, l
 
 export interface DatosInformeBalance {
   alcance: string;
+  /** Asociado dueño de los datos (o quien prepara el informe, si son totales del capítulo). */
+  persona?: { etiqueta: string; nombre: string; detalle?: string };
   filtros: { etiqueta: string; valor: string }[];
   resumen: string[];
   kpis: { etiqueta: string; valor: string; sub: string; color?: string }[];
@@ -51,6 +53,16 @@ export function documento(d: DatosInformeBalance): TDocumentDefinitions {
     encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: `Informe ejecutivo · ${d.alcance}` }),
     tituloPdf(TITULO),
   ];
+  if (d.persona?.nombre) {
+    contenido.push({
+      text: [
+        { text: `${d.persona.etiqueta}: `, bold: true, color: '#334155' },
+        { text: d.persona.nombre, bold: true, color: '#0f172a' },
+        ...(d.persona.detalle ? [{ text: `   ·   ${d.persona.detalle}`, color: '#475569' }] : [])
+      ],
+      fontSize: 10.5, margin: [0, 6, 0, 0]
+    });
+  }
 
   if (d.demo) {
     contenido.push({
