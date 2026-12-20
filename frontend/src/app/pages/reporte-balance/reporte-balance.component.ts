@@ -7,13 +7,6 @@ import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 import { SessionService } from '../../core/services/session.service';
 
 /** Tipos de gasto de Mis Cerdos (lista propia del módulo). */
-const GASTOS_CERDOS: Record<string, { nombre: string; icono: string }> = {
-  alimento: { nombre: 'Alimento', icono: '🌽' }, medicina: { nombre: 'Vacunas y medicinas', icono: '💉' },
-  veterinario: { nombre: 'Veterinario', icono: '🩺' }, mano_obra: { nombre: 'Mano de obra', icono: '👷' },
-  transporte: { nombre: 'Transporte', icono: '🚚' }, instalaciones: { nombre: 'Instalaciones y equipo', icono: '🏗️' },
-  otro: { nombre: 'Otro', icono: '📦' }
-};
-
 interface Fila {
   mes: string; id_finca: number | null; nombre_finca: string; id_propietario: number;
   provincia: string; distrito: string; corregimiento: string;
@@ -326,8 +319,7 @@ export class ReporteBalanceComponent implements OnInit {
     if (f.tipo_gasto === 'compra_animales') return { nombre: 'Compra de animales', icono: '🐄' };
     if (f.tipo_gasto === 'gasto_venta') return { nombre: 'Gastos de venta', icono: '🚚' };
     if (!f.tipo_gasto) return { nombre: 'Otro', icono: '📦' };
-    if (f.clase === 'cerdos') return GASTOS_CERDOS[f.tipo_gasto] || { nombre: f.tipo_gasto, icono: '📦' };
-    const t = this.tiposGasto.tipo(f.clase === 'ganado' ? 'res' : 'produccion', f.tipo_gasto);
+    const t = this.tiposGasto.tipo(f.clase === 'ganado' ? 'res' : f.clase === 'cerdos' ? 'cerdo' : 'produccion', f.tipo_gasto);
     return { nombre: t.nombre, icono: t.icono || '📦' };
   }
 

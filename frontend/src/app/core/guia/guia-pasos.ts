@@ -399,6 +399,7 @@ export const GUIA: SeccionGuia[] = [
         consejos: [
           'Si el lote va en pérdida, el sistema le dice en cuánto debe vender cada cerdo que queda para no perder.',
           'La venta queda también en «Mis Ventas», con su comprobante (📄). Si se equivocó, anúlela allí: los cerdos vuelven al lote. Una baja se borra con 🗑️.',
+          'Si no encuentra el tipo de gasto que necesita, use «Otro» y descríbalo, o pida que lo agreguen a la lista.',
           'Los nacidos muertos de una camada se muestran aparte: no cuentan en los cerdos del lote ni en su mortalidad.',
         ],
         imagenes: [],

@@ -1,9 +1,10 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
+import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 import { adjuntarComprobanteVenta, verComprobanteAdjunto, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 
 interface Resumen {
@@ -37,15 +38,9 @@ const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
   styleUrls: ['./mis-cerdos.component.scss']
 })
 export class MisCerdosComponent implements OnInit {
-  readonly tiposGasto = [
-    { codigo: 'alimento', nombre: 'Alimento', icono: '🌽' },
-    { codigo: 'medicina', nombre: 'Vacunas y medicinas', icono: '💉' },
-    { codigo: 'veterinario', nombre: 'Veterinario', icono: '🩺' },
-    { codigo: 'mano_obra', nombre: 'Mano de obra', icono: '👷' },
-    { codigo: 'transporte', nombre: 'Transporte', icono: '🚚' },
-    { codigo: 'instalaciones', nombre: 'Instalaciones y equipo', icono: '🏗️' },
-    { codigo: 'otro', nombre: 'Otro', icono: '📦' }
-  ];
+  /** Tipos de gasto: catálogo «Tipos de gasto» (ámbito cerdo), que administra el superadmin. */
+  private readonly catalogoGastos = inject(TiposGastoService);
+  readonly tiposGasto = computed(() => this.catalogoGastos.activos('cerdo'));
   readonly motivosBaja = [
     { v: 'muerte', t: 'Muerte' }, { v: 'consumo', t: 'Consumo propio' }, { v: 'robo', t: 'Robo' }, { v: 'otro', t: 'Otro' }
   ];
@@ -97,6 +92,10 @@ export class MisCerdosComponent implements OnInit {
   ngOnInit(): void {
     this.cargar();
     this.cargarFincas();
+    this.catalogoGastos.cargar().then(() => {
+      const t = this.tiposGasto();
+      if (t.length && !t.some(x => x.codigo === this.gTipo)) this.gTipo = t[0].codigo;
+    });
   }
 
   private headers(): Record<string, string> {
@@ -299,7 +298,7 @@ export class MisCerdosComponent implements OnInit {
   }
 
   // ---- Ayudas de vista ----------------------------------------------------
-  tipoGasto(codigo: string) { return this.tiposGasto.find(t => t.codigo === codigo) || { nombre: codigo, icono: '📦' }; }
+  tipoGasto(codigo: string) { const t = this.catalogoGastos.tipo('cerdo', codigo); return { nombre: t.nombre, icono: t.icono || '📦' }; }
   motivoTexto(v: string): string { return this.motivosBaja.find(m => m.v === v)?.t || v; }
   num(v: unknown): number { return Number(v) || 0; }
   /** Monto en balboas: B/. 1,234.56 (b0: sin centavos). */

@@ -22,8 +22,8 @@
     <section class="tg-card tg-izq">
       <header class="tg-head">
         <div>
-          <h3>{{ ambito() === 'res' ? 'Gastos de reses' : 'Gastos de producción' }}</h3>
-          <p>{{ ambito() === 'res' ? ambitos[0].d : ambitos[1].d }} Toque una tarjeta para editarla.</p>
+          <h3>{{ ambitoSel().titulo }}</h3>
+          <p>{{ ambitoSel().d }} Toque una tarjeta para editarla.</p>
         </div>
       </header>
       <div class="tg-filtros">
@@ -68,7 +68,7 @@
       <header class="tg-head">
         <div>
           <h3>{{ editando() ? 'Editar tipo' : 'Nuevo tipo de gasto' }}</h3>
-          <p>{{ editando() ? 'El código no cambia: los gastos guardados lo usan.' : 'Para ' + (ambito() === 'res' ? 'reses' : 'producción') + '.' }}</p>
+          <p>{{ editando() ? 'El código no cambia: los gastos guardados lo usan.' : 'Para ' + ambitoSel().para + '.' }}</p>
         </div>
         <span class="tg-ico tg-ico-grande">{{ fIcono() || '📦' }}</span>
       </header>

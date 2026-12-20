@@ -4,6 +4,7 @@ import { registrarAuditoria } from '../security/auditoria.service.js';
 import { fincaAccesible } from './reses.controller.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarVenta } from '../notificaciones/eventos.js';
+import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
 
 /**
  * Mis Cerdos (prueba de concepto): cría y engorde de cerdos POR LOTE.
@@ -20,15 +21,7 @@ import { avisarVenta } from '../notificaciones/eventos.js';
  */
 
 const MENU = '/mis-cerdos';
-export const TIPOS_GASTO_CERDOS = [
-  { codigo: 'alimento', nombre: 'Alimento' },
-  { codigo: 'medicina', nombre: 'Vacunas y medicinas' },
-  { codigo: 'veterinario', nombre: 'Veterinario' },
-  { codigo: 'mano_obra', nombre: 'Mano de obra' },
-  { codigo: 'transporte', nombre: 'Transporte' },
-  { codigo: 'instalaciones', nombre: 'Instalaciones y equipo' },
-  { codigo: 'otro', nombre: 'Otro' }
-];
+// Los tipos de gasto válidos viven en public.tipos_gasto (ámbito 'cerdo'); ver helpers/tipos-gasto.js
 const MOTIVOS_BAJA = ['muerte', 'consumo', 'robo', 'otro'];
 
 // ---------------------------------------------------------------------------
@@ -284,8 +277,11 @@ async function cargarLote(id) {
 // ---------------------------------------------------------------------------
 // Lotes
 // ---------------------------------------------------------------------------
-export const getTipos = async (req, res) => {
-  res.json({ gastos: TIPOS_GASTO_CERDOS, motivos_baja: MOTIVOS_BAJA });
+export const getTipos = async (req, res, next) => {
+  try {
+    const gastos = (await tiposGasto()).filter(t => t.ambito === 'cerdo' && t.activo).map(t => ({ codigo: t.codigo, nombre: t.nombre, icono: t.icono }));
+    res.json({ gastos, motivos_baja: MOTIVOS_BAJA });
+  } catch (error) { next(error); }
 };
 
 export const getLotes = async (req, res, next) => {
@@ -426,7 +422,7 @@ export const crearGasto = async (req, res, next) => {
       return res.status(400).json({ message: 'El gasto no puede ser anterior a la compra del lote.' });
     }
     const tipo = String(b.tipo || '').trim().toLowerCase();
-    if (!TIPOS_GASTO_CERDOS.some(t => t.codigo === tipo)) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
+    if (!(await tipoGastoValido('cerdo', tipo))) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
     const monto = Number(b.monto);
     if (!montoValido(monto)) return res.status(400).json({ message: 'Indique un monto mayor que 0.' });
     const cantidad = numOpc(b.cantidad);

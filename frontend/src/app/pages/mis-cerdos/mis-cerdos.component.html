@@ -206,7 +206,7 @@
               <div class="mc-campos">
                 <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="gFecha" /></label>
                 <label class="mc-campo"><span>Tipo</span>
-                  <select [(ngModel)]="gTipo"><option *ngFor="let t of tiposGasto" [value]="t.codigo">{{ t.icono }} {{ t.nombre }}</option></select></label>
+                  <select [(ngModel)]="gTipo"><option *ngFor="let t of tiposGasto()" [value]="t.codigo">{{ t.icono || '📦' }} {{ t.nombre }}</option></select></label>
                 <label class="mc-campo mc-doble"><span>Detalle</span><input type="text" maxlength="200" placeholder="Ej. Concentrado de engorde" [(ngModel)]="gDescripcion" /></label>
                 <label class="mc-campo"><span>Cantidad</span><input type="number" min="0" step="0.01" [(ngModel)]="gCantidad" /></label>
                 <label class="mc-campo"><span>Unidad</span><input type="text" maxlength="20" placeholder="sacos, kg" [(ngModel)]="gUnidad" /></label>

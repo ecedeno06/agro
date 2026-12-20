@@ -1,7 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { environment } from '../../../environments/environment';
 
-export type AmbitoGasto = 'res' | 'produccion';
+export type AmbitoGasto = 'res' | 'produccion' | 'cerdo';
 export type GrupoGasto = 'alimento' | 'salud' | 'transporte' | 'labores' | 'insumos' | 'otro';
 
 export interface TipoGasto {
@@ -44,7 +44,14 @@ const RESPALDO: TipoGasto[] = ([
   ['produccion', 'alimento', 'Alimento, sal y melaza', '🌽', 'alimento'],
   ['produccion', 'medicina', 'Medicinas y veterinario', '💉', 'salud'],
   ['produccion', 'ordeno', 'Ordeño', '🥛', 'labores'],
-  ['produccion', 'otro', 'Otro', '📌', 'otro']
+  ['produccion', 'otro', 'Otro', '📌', 'otro'],
+  ['cerdo', 'alimento', 'Alimento', '🌽', 'alimento', 'sacos'],
+  ['cerdo', 'medicina', 'Vacunas y medicinas', '💉', 'salud', 'dosis'],
+  ['cerdo', 'veterinario', 'Veterinario', '🩺', 'salud'],
+  ['cerdo', 'mano_obra', 'Mano de obra', '👷', 'labores'],
+  ['cerdo', 'transporte', 'Transporte', '🚚', 'transporte'],
+  ['cerdo', 'instalaciones', 'Instalaciones y equipo', '🏗️', 'insumos'],
+  ['cerdo', 'otro', 'Otro', '📦', 'otro']
 ] as any[]).map(([ambito, codigo, nombre, icono, grupo, unidad, reparto]) => ({
   ambito, codigo, nombre, icono, grupo, unidad_sugerida: unidad ?? null, reparto_sugerido: reparto ?? null,
   usa_jornales: codigo === 'mano_obra' && ambito === 'produccion', activo: true

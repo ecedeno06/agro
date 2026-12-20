@@ -4,11 +4,12 @@ import { query } from '../db.js';
  * Catálogo de tipos de gasto (tabla public.tipos_gasto), global para todos los capítulos.
  *  - ambito 'res': gastos de una res y gastos compartidos.
  *  - ambito 'produccion': gastos de producción (por ciclo).
+ *  - ambito 'cerdo': gastos de un lote de Mis Cerdos.
  * Los gastos guardan el CÓDIGO del tipo (texto), así que el código nunca cambia.
  * Los tipos no se borran: se desactivan (los gastos viejos siguen mostrándolos).
  */
 
-export const AMBITOS = ['res', 'produccion'];
+export const AMBITOS = ['res', 'produccion', 'cerdo'];
 export const GRUPOS = ['alimento', 'salud', 'transporte', 'labores', 'insumos', 'otro'];
 export const REPARTOS = ['iguales', 'peso', 'ua'];
 
@@ -88,5 +89,13 @@ export const TIPOS_INICIALES = [
   { ambito: 'produccion', codigo: 'alimento', nombre: 'Alimento, sal y melaza', icono: '🌽', grupo: 'alimento' },
   { ambito: 'produccion', codigo: 'medicina', nombre: 'Medicinas y veterinario', icono: '💉', grupo: 'salud' },
   { ambito: 'produccion', codigo: 'ordeno', nombre: 'Ordeño', icono: '🥛', grupo: 'labores' },
-  { ambito: 'produccion', codigo: 'otro', nombre: 'Otro', icono: '📌', grupo: 'otro', sistema: true }
+  { ambito: 'produccion', codigo: 'otro', nombre: 'Otro', icono: '📌', grupo: 'otro', sistema: true },
+  // ---- Cerdos (los mismos códigos que ya usaban los lotes) ----
+  { ambito: 'cerdo', codigo: 'alimento', nombre: 'Alimento', icono: '🌽', grupo: 'alimento', unidad: 'sacos' },
+  { ambito: 'cerdo', codigo: 'medicina', nombre: 'Vacunas y medicinas', icono: '💉', grupo: 'salud', unidad: 'dosis' },
+  { ambito: 'cerdo', codigo: 'veterinario', nombre: 'Veterinario', icono: '🩺', grupo: 'salud' },
+  { ambito: 'cerdo', codigo: 'mano_obra', nombre: 'Mano de obra', icono: '👷', grupo: 'labores' },
+  { ambito: 'cerdo', codigo: 'transporte', nombre: 'Transporte', icono: '🚚', grupo: 'transporte' },
+  { ambito: 'cerdo', codigo: 'instalaciones', nombre: 'Instalaciones y equipo', icono: '🏗️', grupo: 'insumos' },
+  { ambito: 'cerdo', codigo: 'otro', nombre: 'Otro', icono: '📦', grupo: 'otro', sistema: true }
 ];
