@@ -42,6 +42,19 @@ interface Corral {
 interface CorralEdit { id_corral?: number; id_finca: number | null; nombre: string; area_m2: number | null; notas: string; activo: boolean }
 interface PlanItem { id_plan?: number; nombre: string; dia: number | null; aplica: 'camada' | 'compra' | 'ambos'; descripcion: string | null; activo: boolean }
 interface Pesaje { id_pesaje: number; fecha: string; cerdos: number; peso_total_kg: number; promedio_kg: number; notas: string | null }
+type Semaforo = 'verde' | 'amarillo' | 'rojo' | null;
+interface Indicadores {
+  mortalidad: { valor: number; semaforo: Semaforo };
+  conversion: { valor: number | null; semaforo: Semaforo };
+  alimento_pct: { valor: number | null; semaforo: Semaforo };
+}
+interface Rubro { clave: string; nombre: string; icono: string; monto: number; por_cerdo: number; min: number; max: number; semaforo: Semaforo }
+interface Presupuesto { rubros: Rubro[]; total_min: number; total_max: number; costo_por_cerdo: number; completo: boolean }
+interface Proyeccion {
+  precio_lb: number | null; precio_origen: 'lote' | 'ultima_venta' | null; ultima_venta: string | null;
+  peso_venta_lb: number; cerdos: number; falta_alimento: number | null; falta: string[];
+  costo_final: number | null; ingresos_final: number | null; utilidad_final: number | null;
+}
 interface Referencia { clave: string; nombre: string; valor: number; inicial: number; grupo: string }
 /** Libras por kilo: el peso se escribe en libras y se guarda en kg. */
 const LB = 2.20462;
@@ -54,6 +67,7 @@ interface Lote {
   gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; gastos_venta: number; muertes: number; bajas: number;
   resumen: Resumen; crecimiento: Crecimiento | null; alimento: Alimento | null; sanidad?: Sanidad;
   aplicaciones_detalle?: Aplicacion[];
+  indicadores?: Indicadores; presupuesto?: Presupuesto; proyeccion?: Proyeccion | null;
   id_corral: number | null; corral: { nombre: string; area_m2: number; m2_por_cerdo: number | null; apretado?: boolean } | null;
   machos: number | null; hembras: number | null; edad_ingreso_dias: number | null;
   gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[]; pesajes_detalle?: Pesaje[];
@@ -254,6 +268,27 @@ export class MisCerdosComponent implements OnInit {
       this.formRefs.set(false);
       await this.cargarReferencias();
       await this.cargar();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  // ---------- Presupuesto y proyección ----------
+  /** Ancho de la barra del rubro: la escala llega a 1.5 veces el «hasta». */
+  anchoRubro(r: Rubro, valor: number): number { return r.max > 0 ? Math.min(100, (valor / (r.max * 1.5)) * 100) : 0; }
+  semaforoTxt(s: Semaforo): string { return s === 'verde' ? 'Bien' : s === 'amarillo' ? 'Cuidado' : s === 'rojo' ? 'Alto' : 'Sin datos'; }
+  faltaTxt(f: string[]): string {
+    const t: Record<string, string> = { peso: 'un pesaje del lote', alimento: 'el alimento con su cantidad', precio: 'el precio por libra' };
+    return f.map(x => t[x] || x).join(', ');
+  }
+  pPrecioLb: number | null = null;
+  editandoPrecio = signal(false);
+  editarPrecio(p: Proyeccion): void { this.pPrecioLb = p.precio_lb; this.editandoPrecio.set(true); }
+  async guardarPrecio(lote: Lote, quitar = false): Promise<void> {
+    if (!quitar && !(this.pPrecioLb && this.pPrecioLb > 0)) { avisar('Escriba el precio por libra.', 'error'); return; }
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(`/lotes/${lote.id_lote}/proyeccion`, 'PUT', { precio_lb: quitar ? null : this.pPrecioLb });
+      avisar(data?.message || 'Precio guardado.', 'exito');
+      this.editandoPrecio.set(false);
+      await this.abrir(lote.id_lote, false);
     } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
   }
   async cargarPlan(): Promise<void> {

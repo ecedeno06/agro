@@ -239,6 +239,21 @@
                 <input type="number" min="0" step="0.1" [(ngModel)]="refsEdit[r.clave]" /></label>
             </div>
           </div>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">📊 Indicadores</h4>
+            <div class="mc-campos">
+              <label class="mc-campo" *ngFor="let r of refsGrupo('indicadores')"><span>{{ r.nombre }}</span>
+                <input type="number" min="0" max="100" step="0.5" [(ngModel)]="refsEdit[r.clave]" /></label>
+            </div>
+          </div>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">💵 Presupuesto por cerdo (B/.)</h4>
+            <p class="mc-nota">Cada lote compara su costo real por cerdo con estos rangos: hasta el «hasta», verde; hasta 15 % más, amarillo; más arriba, rojo.</p>
+            <div class="mc-campos">
+              <label class="mc-campo" *ngFor="let r of refsGrupo('presupuesto')"><span>{{ r.nombre }}</span>
+                <input type="number" min="0" step="1" [(ngModel)]="refsEdit[r.clave]" /></label>
+            </div>
+          </div>
           <p class="mc-nota">La conversión es kg de alimento por kg ganado: de «hasta» para abajo sale en verde; hasta 0.3 más, en amarillo; más arriba, en rojo.</p>
           <div class="mc-bloque">
             <h4 class="mc-sub">💉 Calendario sanitario</h4>
@@ -408,6 +423,81 @@
             }
             @if (a.sin_kg) {
               <p class="mc-nota">{{ a.sin_kg }} gasto(s) de alimento anotado(s) antes no tienen la cantidad en kilos: no cuentan en la conversión. Si quiere que cuenten, bórrelos y anótelos de nuevo.</p>
+            }
+          </section>
+        }
+
+        <!-- Indicadores y presupuesto -->
+        @if (l.presupuesto; as pr) {
+          <section class="mc-card">
+            <header class="mc-head">
+              <div><h3>📊 Indicadores y presupuesto</h3>
+                <p>El costo real por cerdo contra lo que suele costar. {{ pr.completo ? 'El lote está cerrado: estos son los números finales.' : 'El lote sigue activo: el costo todavía va a subir.' }}</p></div>
+            </header>
+            @if (l.indicadores; as ind) {
+              <div class="mc-semaforos">
+                <div [ngClass]="'s-' + (ind.mortalidad.semaforo || 'gris')"><span>Mortalidad</span>
+                  <strong>{{ ind.mortalidad.valor | number:'1.0-1' }} %</strong><small>{{ semaforoTxt(ind.mortalidad.semaforo) }} · sana hasta {{ ref('mortalidad_max_pct') }} %</small></div>
+                <div [ngClass]="'s-' + (ind.conversion.semaforo || 'gris')"><span>Conversión</span>
+                  <strong>{{ ind.conversion.valor !== null ? (ind.conversion.valor | number:'1.2-2') : '—' }}</strong><small>{{ semaforoTxt(ind.conversion.semaforo) }} · ideal {{ ref('ca_min') }}–{{ ref('ca_max') }}</small></div>
+                <div [ngClass]="'s-' + (ind.alimento_pct.semaforo || 'gris')"><span>Alimento en el costo</span>
+                  <strong>{{ ind.alimento_pct.valor !== null ? (ind.alimento_pct.valor | number:'1.0-0') + ' %' : '—' }}</strong><small>{{ semaforoTxt(ind.alimento_pct.semaforo) }} · normal {{ ref('alimento_pct_min') }}–{{ ref('alimento_pct_max') }} %</small></div>
+              </div>
+            }
+            <div class="mc-rubros">
+              @for (r of pr.rubros; track r.clave) {
+                <div class="mc-rubro">
+                  <span class="mc-rubro-nom">{{ r.icono }} {{ r.nombre }}</span>
+                  <i class="mc-rubro-barra" [title]="'Normal: B/. ' + r.min + ' a ' + r.max + ' por cerdo'">
+                    <em [style.left.%]="anchoRubro(r, r.min)" [style.width.%]="anchoRubro(r, r.max) - anchoRubro(r, r.min)"></em>
+                    <b [ngClass]="'s-' + (r.semaforo || 'gris')" [style.width.%]="anchoRubro(r, r.por_cerdo)"></b>
+                  </i>
+                  <strong [class.verde]="r.semaforo === 'verde'" [class.mc-amarillo]="r.semaforo === 'amarillo'" [class.rojo]="r.semaforo === 'rojo'">{{ b(r.por_cerdo) }}</strong>
+                  <small>{{ r.min }}–{{ r.max }}</small>
+                </div>
+              }
+              <div class="mc-rubro mc-rubro-total">
+                <span class="mc-rubro-nom">Total por cerdo</span><i></i>
+                <strong>{{ b(pr.costo_por_cerdo) }}</strong><small>{{ pr.total_min }}–{{ pr.total_max }}</small>
+              </div>
+            </div>
+            <p class="mc-nota">Por cerdo = lo gastado en cada rubro entre los {{ l.cabezas }} cerdos con que empezó el lote. La franja gris es lo normal.</p>
+          </section>
+        }
+
+        <!-- Proyección del lote activo -->
+        @if (l.proyeccion; as py) {
+          <section class="mc-card">
+            <header class="mc-head">
+              <div><h3>🔮 Proyección</h3>
+                <p>Si los {{ py.cerdos }} cerdos en pie se venden a {{ py.peso_venta_lb }} lb a {{ py.precio_lb ? b(py.precio_lb) + ' la libra' : '…' }}.</p></div>
+            </header>
+            <div class="mc-precio-proy">
+              @if (editandoPrecio()) {
+                <label class="mc-campo"><span>Precio por libra en pie (B/.)</span>
+                  <input type="number" min="0" step="0.01" [(ngModel)]="pPrecioLb" /></label>
+                <button type="button" class="mc-btn-pri" (click)="guardarPrecio(l)" [disabled]="guardando()">💾 Guardar</button>
+                @if (py.precio_origen === 'lote') {
+                  <button type="button" class="mc-btn-sec" (click)="guardarPrecio(l, true)" [disabled]="guardando()">Usar el de mi última venta</button>
+                }
+                <button type="button" class="mc-btn-sec" (click)="editandoPrecio.set(false)">Cancelar</button>
+              } @else {
+                <span>{{ py.precio_origen === 'lote' ? 'Precio puesto en este lote' : py.precio_origen === 'ultima_venta' ? 'Precio de su última venta (' + (py.ultima_venta | date:'dd/MM/yyyy') + ')' : 'Aún no ha vendido cerdos: escriba el precio' }}</span>
+                <button type="button" class="mc-btn-sec" (click)="editarPrecio(py)">✏️ {{ py.precio_lb ? 'Cambiar precio' : 'Poner precio' }}</button>
+              }
+            </div>
+            <div class="mc-crec">
+              <div><span>Ingresos esperados</span><strong>{{ py.ingresos_final !== null ? b0(py.ingresos_final) : '—' }}</strong><small>Lo vendido + lo que falta</small></div>
+              <div><span>Alimento por comprar</span><strong>{{ py.falta_alimento !== null ? b0(py.falta_alimento) : '—' }}</strong><small>Hasta el peso de venta</small></div>
+              <div><span>Costo esperado</span><strong>{{ py.costo_final !== null ? b0(py.costo_final) : '—' }}</strong><small>Lo gastado + ese alimento</small></div>
+              <div><span>Ganancia esperada</span>
+                <strong [class.verde]="(py.utilidad_final ?? 0) > 0" [class.rojo]="(py.utilidad_final ?? 0) < 0">{{ py.utilidad_final !== null ? b0(py.utilidad_final) : '—' }}</strong>
+                <small>{{ py.utilidad_final !== null && py.cerdos ? b(py.utilidad_final / l.cabezas) + ' por cerdo' : '' }}</small></div>
+            </div>
+            @if (py.falta.length) {
+              <p class="mc-nota">Para calcularla falta: {{ faltaTxt(py.falta) }}.</p>
+            } @else {
+              <p class="mc-nota">Es un estimado: usa la conversión del lote (o la de referencia) y lo que le ha costado el kilo de alimento. No cuenta otros gastos que vengan.</p>
             }
           </section>
         }

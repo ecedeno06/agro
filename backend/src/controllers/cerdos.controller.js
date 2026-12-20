@@ -27,6 +27,8 @@ import { REFERENCIAS, ETAPAS, LB_POR_KG, ensureCerdosReferencias, referenciasCer
  *    Densidad (m² por cerdo) y vacío sanitario: al vaciarse, el corral queda en
  *    limpieza unos días; asignarlo antes avisa y pide confirmación.
  *  - Ingreso: machos, hembras y edad al ingreso.
+ *  - Indicadores (semáforos), presupuesto por cerdo según los rangos del superadmin
+ *    y proyección del lote (precio por libra de la última venta, o el del lote).
  *  - Sanidad: aplicaciones (producto, dosis, cerdos, costo → gasto, responsable y
  *    días de retiro) y el calendario sugerido del superadmin. Al vender un lote en
  *    retiro se avisa y se pide confirmación (no se bloquea).
@@ -159,7 +161,8 @@ export const ensureCerdos = async () => {
       ADD COLUMN IF NOT EXISTS id_corral bigint REFERENCES public.cerdos_corrales(id_corral) ON DELETE SET NULL,
       ADD COLUMN IF NOT EXISTS machos integer CHECK (machos IS NULL OR machos >= 0),
       ADD COLUMN IF NOT EXISTS hembras integer CHECK (hembras IS NULL OR hembras >= 0),
-      ADD COLUMN IF NOT EXISTS edad_ingreso_dias integer CHECK (edad_ingreso_dias IS NULL OR edad_ingreso_dias >= 0)`);
+      ADD COLUMN IF NOT EXISTS edad_ingreso_dias integer CHECK (edad_ingreso_dias IS NULL OR edad_ingreso_dias >= 0),
+      ADD COLUMN IF NOT EXISTS precio_proy_lb numeric(10,4) CHECK (precio_proy_lb IS NULL OR precio_proy_lb > 0)`);
     await ensureCerdosSanidad();
     await ensureCerdosReferencias();
 
@@ -522,6 +525,117 @@ async function conSanidad(lotes, { calendario = false } = {}) {
   });
 }
 
+/** Rubros del presupuesto (tabla del PDF) y los tipos de gasto que caen en cada uno. */
+const RUBROS = [
+  { clave: 'alimento', nombre: 'Alimento concentrado', icono: '🌽', tipos: ['alimento'] },
+  { clave: 'lechon', nombre: 'Compra del lechón', icono: '🐖', tipos: [] },
+  { clave: 'sanidad', nombre: 'Sanidad', icono: '💉', tipos: ['medicina', 'veterinario'] },
+  { clave: 'servicios', nombre: 'Servicios y mantenimiento', icono: '🔧', tipos: ['servicios', 'instalaciones'] },
+  { clave: 'mano_obra', nombre: 'Mano de obra y flete', icono: '👷', tipos: ['mano_obra', 'transporte'] },
+  { clave: 'imprevistos', nombre: 'Mortalidad e imprevistos', icono: '📦', tipos: null } // el resto
+];
+const semaforoMax = (v, max) => v <= max ? 'verde' : v <= max * 1.15 ? 'amarillo' : 'rojo';
+
+/** Precio por libra en pie de la última venta de cerdos del dueño (en pie o por kg). */
+async function ultimoPrecioLb(idPropietario) {
+  const r = await query(
+    `SELECT COALESCE(cv.precio_lb, cv.precio_kg / $2)::float AS precio, cv.fecha::text AS fecha
+     FROM public.cerdos_ventas cv JOIN public.cerdos_lotes l ON l.id_lote = cv.id_lote
+     WHERE l.id_propietario = $1 AND cv.modalidad IN ('lb_pie', 'kg') AND COALESCE(cv.precio_lb, cv.precio_kg) > 0
+     ORDER BY cv.fecha DESC, cv.id_venta DESC LIMIT 1`,
+    [idPropietario, LB_POR_KG]
+  );
+  return r.rows[0] || null;
+}
+
+/**
+ * Semáforos (mortalidad, conversión, alimento en el costo), presupuesto por cerdo
+ * contra los rangos del superadmin, y proyección del lote si sigue activo.
+ */
+async function analizarLote(l, gastos, ventas) {
+  const ref = await referenciasCerdos();
+  const porTipo = new Map();
+  for (const g of gastos) porTipo.set(g.tipo, (porTipo.get(g.tipo) || 0) + Number(g.monto));
+  const conocidos = new Set(RUBROS.flatMap(r => r.tipos || []));
+  const cerdos = l.cabezas || 1;
+  const presupuesto = RUBROS
+    .filter(r => r.clave !== 'lechon' || l.origen !== 'camada')
+    .map(r => {
+      const monto = r.clave === 'lechon' ? l.costo_compra
+        : r.tipos ? r.tipos.reduce((s, t) => s + (porTipo.get(t) || 0), 0)
+        : [...porTipo.entries()].filter(([t]) => !conocidos.has(t)).reduce((s, [, m]) => s + m, 0);
+      const porCerdo = r2(monto / cerdos);
+      const min = ref[`pres_${r.clave}_min`], max = ref[`pres_${r.clave}_max`];
+      return { clave: r.clave, nombre: r.nombre, icono: r.icono, monto: r2(monto), por_cerdo: porCerdo, min, max, semaforo: semaforoMax(porCerdo, max) };
+    });
+  const totalMin = presupuesto.reduce((s, p) => s + p.min, 0), totalMax = presupuesto.reduce((s, p) => s + p.max, 0);
+  const costoPorCerdo = r2(l.resumen.costo_total / cerdos);
+
+  const mort = l.resumen.mortalidad_pct;
+  const alimentoMonto = porTipo.get('alimento') || 0;
+  const alimentoPct = l.resumen.costo_total > 0 ? r2((alimentoMonto / l.resumen.costo_total) * 100) : null;
+  const indicadores = {
+    mortalidad: { valor: mort, semaforo: mort <= ref.mortalidad_max_pct ? 'verde' : mort <= ref.mortalidad_alerta_pct ? 'amarillo' : 'rojo' },
+    conversion: { valor: l.alimento?.ca ?? null, semaforo: l.alimento?.semaforo ?? null },
+    alimento_pct: {
+      valor: alimentoPct,
+      semaforo: alimentoPct == null ? null
+        : alimentoPct >= ref.alimento_pct_min && alimentoPct <= ref.alimento_pct_max ? 'verde'
+        : alimentoPct >= ref.alimento_pct_min - 8 && alimentoPct <= ref.alimento_pct_max + 5 ? 'amarillo' : 'rojo'
+    }
+  };
+
+  // Proyección: lo que queda en pie, llevado al peso de venta y vendido al precio por libra
+  let proyeccion = null;
+  const actuales = l.resumen.cabezas_actuales;
+  if (l.estado === 'activo' && actuales > 0) {
+    const ultima = await ultimoPrecioLb(l.id_propietario);
+    const precioLb = l.precio_proy_lb ? Number(l.precio_proy_lb) : ultima?.precio ?? null;
+    const pesoVentaKg = (ref.venta_min_kg + ref.venta_max_kg) / 2;
+    const pesoActualKg = l.crecimiento?.peso_prom_kg ?? l.crecimiento?.peso_ingreso_kg ?? null;
+    const ca = l.alimento?.ca ?? (ref.ca_min + ref.ca_max) / 2;
+    const precioAlimentoKg = l.alimento?.kg > 0 ? alimentoMonto / l.alimento.kg : null;
+    let faltaAlimento = null;
+    if (pesoActualKg != null && precioAlimentoKg) {
+      const kgPorGanar = Math.max(0, pesoVentaKg - pesoActualKg) * actuales;
+      faltaAlimento = r2(kgPorGanar * ca * precioAlimentoKg);
+    }
+    const ingresosFuturos = precioLb ? r2(actuales * pesoVentaKg * LB_POR_KG * precioLb) : null;
+    const costoFinal = faltaAlimento != null ? r2(l.resumen.costo_total + faltaAlimento) : null;
+    const ingresosFinal = ingresosFuturos != null ? r2(l.ingresos + ingresosFuturos) : null;
+    proyeccion = {
+      precio_lb: precioLb,
+      precio_origen: l.precio_proy_lb ? 'lote' : ultima ? 'ultima_venta' : null,
+      ultima_venta: ultima?.fecha || null,
+      peso_venta_lb: Math.round(pesoVentaKg * LB_POR_KG),
+      cerdos: actuales,
+      falta_alimento: faltaAlimento,
+      falta: [pesoActualKg == null ? 'peso' : null, !precioAlimentoKg ? 'alimento' : null, !precioLb ? 'precio' : null].filter(Boolean),
+      costo_final: costoFinal,
+      ingresos_final: ingresosFinal,
+      utilidad_final: costoFinal != null && ingresosFinal != null ? r2(ingresosFinal - costoFinal - (l.gastos_venta || 0)) : null
+    };
+  }
+  return {
+    indicadores,
+    presupuesto: { rubros: presupuesto, total_min: r2(totalMin), total_max: r2(totalMax), costo_por_cerdo: costoPorCerdo, completo: l.estado === 'cerrado' },
+    proyeccion
+  };
+}
+
+/** PUT /lotes/:id/proyeccion { precio_lb } — precio por libra para la proyección del lote (null: usar la última venta). */
+export const guardarProyeccion = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const p = numOpc(req.body?.precio_lb);
+    if (p !== null && (!Number.isFinite(p) || p <= 0 || p > 1000)) return res.status(400).json({ message: 'El precio por libra no es válido.' });
+    await query('UPDATE public.cerdos_lotes SET precio_proy_lb = $2 WHERE id_lote = $1', [lote.id_lote, p]);
+    res.json({ message: p === null ? 'La proyección usa el precio de su última venta.' : 'Precio de la proyección guardado.' });
+  } catch (e) { next(e); }
+};
+
 async function cargarLote(id) {
   const [r, ref] = await Promise.all([query(`${SELECT_LOTES} WHERE l.id_lote = $1`, [id]), referenciasCerdos()]);
   return r.rows[0] ? conResumen(r.rows[0], ref) : null;
@@ -582,8 +696,9 @@ export const getLote = async (req, res, next) => {
              FROM public.cerdos_aplicaciones a WHERE a.id_lote = $1 ORDER BY a.fecha DESC, a.id_aplicacion DESC`, [lote.id_lote])
     ]);
     const [conSan] = await conSanidad([datos], { calendario: true });
+    const analisis = await analizarLote(conSan, gastos.rows, ventas.rows);
     res.json({
-      ...conSan, aplicaciones_detalle: aplicaciones.rows, alimento: datos.alimento ? { ...datos.alimento, por_etapa: porEtapa } : null,
+      ...conSan, ...analisis, aplicaciones_detalle: aplicaciones.rows, alimento: datos.alimento ? { ...datos.alimento, por_etapa: porEtapa } : null,
       gastos_detalle: gastos.rows, ventas_detalle: ventas.rows, bajas_detalle: bajas.rows, pesajes_detalle: pesajes.rows
     });
   } catch (e) { next(e); }
@@ -1020,6 +1135,11 @@ export const guardarReferencias = async (req, res, next) => {
     if (!Number.isInteger(v.vacio_dias) || v.vacio_dias > 60) return res.status(400).json({ message: 'Los días de vacío sanitario deben ser un número entero entre 1 y 60.' });
     if (v.rendimiento_min > v.rendimiento_max || v.rendimiento_max > 100) return res.status(400).json({ message: 'El rendimiento en canal va de menor a mayor y no pasa de 100 %.' });
     if (v.merma_max_pct > 50) return res.status(400).json({ message: 'La merma aceptable no puede pasar de 50 %.' });
+    for (const r of ['alimento', 'lechon', 'sanidad', 'servicios', 'mano_obra', 'imprevistos']) {
+      if (v[`pres_${r}_min`] > v[`pres_${r}_max`]) return res.status(400).json({ message: 'En el presupuesto, cada «desde» tiene que ser menor o igual que su «hasta».' });
+    }
+    if (v.mortalidad_max_pct > v.mortalidad_alerta_pct) return res.status(400).json({ message: 'La mortalidad sana no puede pasar de la de alerta.' });
+    if (v.alimento_pct_min > v.alimento_pct_max || v.alimento_pct_max > 100) return res.status(400).json({ message: 'El alimento en el costo va de menor a mayor y no pasa de 100 %.' });
     if (v.ca_min > v.ca_max) return res.status(400).json({ message: 'La conversión «desde» no puede pasar de «hasta».' });
     if (v.consumo_min_kg > v.consumo_max_kg) return res.status(400).json({ message: 'El alimento mínimo por cerdo no puede pasar del máximo.' });
     await withTransaction(async (tx) => {

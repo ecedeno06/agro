@@ -97,5 +97,6 @@ export const TIPOS_INICIALES = [
   { ambito: 'cerdo', codigo: 'mano_obra', nombre: 'Mano de obra', icono: '👷', grupo: 'labores' },
   { ambito: 'cerdo', codigo: 'transporte', nombre: 'Transporte', icono: '🚚', grupo: 'transporte' },
   { ambito: 'cerdo', codigo: 'instalaciones', nombre: 'Instalaciones y equipo', icono: '🏗️', grupo: 'insumos' },
+  { ambito: 'cerdo', codigo: 'servicios', nombre: 'Servicios y mantenimiento', icono: '🔧', grupo: 'insumos' },
   { ambito: 'cerdo', codigo: 'otro', nombre: 'Otro', icono: '📦', grupo: 'otro', sistema: true }
 ];

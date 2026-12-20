@@ -269,3 +269,26 @@
   &.e-limpieza { border-color: rgba(245, 158, 11, 0.6); background: rgba(245, 158, 11, 0.06); } }
 .mc-corral-estado { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
 .mc-check { flex-direction: row; align-items: center; gap: 0.4rem; input { height: auto; } }
+
+// ---------- Indicadores y presupuesto ----------
+.mc-semaforos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem;
+  > div { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.6rem 0.75rem; border-radius: 0.7rem; border: 1px solid var(--border-color, #e2e8f0); border-left-width: 4px; min-width: 0; }
+  span { font-size: 0.75rem; color: var(--text-muted); }
+  strong { font-size: 1.1rem; color: var(--text-main); }
+  small { font-size: 0.72rem; color: var(--text-muted); }
+  .s-verde { border-left-color: #10b981; } .s-amarillo { border-left-color: #f59e0b; } .s-rojo { border-left-color: #f43f5e; } .s-gris { border-left-color: #94a3b8; } }
+@media (max-width: 800px) { .mc-semaforos { grid-template-columns: minmax(0, 1fr); } }
+.mc-rubros { display: flex; flex-direction: column; gap: 0.45rem; }
+.mc-rubro { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 6.5rem 4.5rem; gap: 0.6rem; align-items: center; font-size: 0.82rem;
+  .mc-rubro-nom { color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  strong { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-main); }
+  small { color: var(--text-muted); font-size: 0.72rem; text-align: right; }
+  .mc-rubro-barra { position: relative; height: 0.6rem; border-radius: 999px; background: rgba(148, 163, 184, 0.15);
+    em { position: absolute; top: 0; bottom: 0; background: rgba(100, 116, 139, 0.28); border-radius: 999px; }
+    b { position: absolute; left: 0; top: 0.15rem; height: 0.3rem; border-radius: 999px; }
+    .s-verde { background: #10b981; } .s-amarillo { background: #f59e0b; } .s-rojo { background: #f43f5e; } .s-gris { background: #94a3b8; } } }
+.mc-rubro-total { border-top: 1px solid var(--border-color, #e2e8f0); padding-top: 0.45rem; font-weight: 600; }
+@media (max-width: 700px) { .mc-rubro { grid-template-columns: minmax(0, 1fr) 6rem 4rem; .mc-rubro-barra { grid-column: 1 / -1; grid-row: 2; } } }
+.mc-precio-proy { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; margin-bottom: 0.8rem;
+  > span { font-size: 0.84rem; color: var(--text-muted); margin-right: auto; align-self: center; }
+  .mc-campo { max-width: 14rem; } }

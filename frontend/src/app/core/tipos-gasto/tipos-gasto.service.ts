@@ -51,6 +51,7 @@ const RESPALDO: TipoGasto[] = ([
   ['cerdo', 'mano_obra', 'Mano de obra', '👷', 'labores'],
   ['cerdo', 'transporte', 'Transporte', '🚚', 'transporte'],
   ['cerdo', 'instalaciones', 'Instalaciones y equipo', '🏗️', 'insumos'],
+  ['cerdo', 'servicios', 'Servicios y mantenimiento', '🔧', 'insumos'],
   ['cerdo', 'otro', 'Otro', '📦', 'otro']
 ] as any[]).map(([ambito, codigo, nombre, icono, grupo, unidad, reparto]) => ({
   ambito, codigo, nombre, icono, grupo, unidad_sugerida: unidad ?? null, reparto_sugerido: reparto ?? null,

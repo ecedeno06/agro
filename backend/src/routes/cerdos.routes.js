@@ -4,7 +4,7 @@ import {
   crearGasto, eliminarGasto, crearVenta, eliminarVenta, crearBaja, eliminarBaja,
   crearPesaje, eliminarPesaje, getReferencias, guardarReferencias,
   crearAplicacion, eliminarAplicacion, getPlanSanitario, crearPlanSanitario, editarPlanSanitario,
-  getCorrales, crearCorral, editarCorral, eliminarCorral
+  getCorrales, crearCorral, editarCorral, eliminarCorral, guardarProyeccion
 } from '../controllers/cerdos.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 import requireSuperadmin from '../middlewares/require-superadmin.middleware.js';
@@ -34,6 +34,7 @@ router.post('/lotes', crearLote);
 router.get('/lotes/:id', getLote);
 router.put('/lotes/:id', actualizarLote);
 router.delete('/lotes/:id', eliminarLote);
+router.put('/lotes/:id/proyeccion', guardarProyeccion);
 
 router.post('/lotes/:id/gastos', crearGasto);
 router.delete('/lotes/:id/gastos/:idGasto', eliminarGasto);
