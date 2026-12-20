@@ -6,6 +6,9 @@ import { fincaAccesible } from './reses.controller.js';
 /**
  * Mis Cerdos (prueba de concepto): cría y engorde de cerdos POR LOTE.
  *  - Compra: el lote nace con la compra (cabezas, kg y costo).
+ *  - Camada: o nace en la finca (fecha de nacimiento, nacidos vivos, nacidos
+ *    muertos y la cerda madre), sin costo de compra. Los nacidos muertos son
+ *    un dato de la camada: no cuentan en las cabezas ni en la mortalidad.
  *  - Gastos: alimento, medicinas, veterinario... se anotan al lote.
  *  - Bajas: muertes u otras salidas sin venta (bajan las cabezas).
  *  - Ventas: por cabezas y kg; el lote se cierra solo al quedar en 0.
@@ -48,6 +51,11 @@ export const ensureCerdos = async () => {
         creado_en timestamptz NOT NULL DEFAULT now(),
         actualizado_en timestamptz NOT NULL DEFAULT now()
       )`);
+    // Camadas nacidas en la finca (origen 'camada'): fecha_compra guarda la fecha de nacimiento.
+    await query(`ALTER TABLE public.cerdos_lotes
+      ADD COLUMN IF NOT EXISTS origen varchar(10) NOT NULL DEFAULT 'compra' CHECK (origen IN ('compra', 'camada')),
+      ADD COLUMN IF NOT EXISTS nacidos_muertos integer CHECK (nacidos_muertos IS NULL OR nacidos_muertos >= 0),
+      ADD COLUMN IF NOT EXISTS madre varchar(80)`);
     await query('CREATE INDEX IF NOT EXISTS cerdos_lotes_prop_idx ON public.cerdos_lotes (id_propietario, estado)');
 
     await query(`
@@ -189,6 +197,8 @@ function conResumen(l) {
     id_lote: Number(l.id_lote),
     id_finca: l.id_finca == null ? null : Number(l.id_finca),
     costo_compra: costoCompra,
+    origen: l.origen || 'compra',
+    nacidos_muertos: l.nacidos_muertos == null ? null : Number(l.nacidos_muertos),
     peso_compra_kg: l.peso_compra_kg == null ? null : Number(l.peso_compra_kg),
     resumen: {
       cabezas_actuales: actuales,
@@ -222,6 +232,17 @@ async function loteAccesible(req, idLote, tx = null) {
 async function anteriorACompra(tx, fecha, lote) {
   const r = await tx('SELECT $1::date < $2::date AS antes', [fecha, lote.fecha_compra]);
   return r.rows[0].antes === true;
+}
+
+/** ¿El lote tiene gastos, ventas o bajas con fecha anterior a esta? */
+async function movimientosAntesDe(tx, idLote, fecha) {
+  const r = await tx(
+    `SELECT EXISTS (SELECT 1 FROM public.cerdos_gastos WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.cerdos_ventas WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.cerdos_bajas WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
+    [idLote, fecha]
+  );
+  return r.rows[0].hay === true;
 }
 
 /** Cabezas que quedan en el lote (dentro de la transacción). */
@@ -286,23 +307,36 @@ export const getLote = async (req, res, next) => {
 };
 
 async function normalizarLote(req, body) {
+  const origen = body.origen === 'camada' ? 'camada' : 'compra';
+  const camada = origen === 'camada';
   const nombre = texto(body.nombre, 80);
-  if (!nombre) return { error: 'Escriba un nombre para el lote (ej. «Lote enero»).' };
+  if (!nombre) return { error: camada ? 'Escriba un nombre para la camada (ej. «Camada de la Pinta»).' : 'Escriba un nombre para el lote (ej. «Lote enero»).' };
   const f = fechaValida(body.fecha_compra);
   if (f.error) return f;
   const cabezas = Number(body.cabezas);
-  if (!Number.isInteger(cabezas) || cabezas <= 0 || cabezas > 100000) return { error: 'Indique cuántos cerdos compró (número entero mayor que 0).' };
+  if (!Number.isInteger(cabezas) || cabezas <= 0 || cabezas > 100000) {
+    return { error: camada ? 'Indique cuántos lechones nacieron vivos (número entero mayor que 0).' : 'Indique cuántos cerdos compró (número entero mayor que 0).' };
+  }
   const peso = numOpc(body.peso_compra_kg);
-  if (peso !== null && (!Number.isFinite(peso) || peso < 0 || peso > 99999999)) return { error: 'El peso de compra no es válido.' };
-  const costo = Number(body.costo_compra);
+  if (peso !== null && (!Number.isFinite(peso) || peso < 0 || peso > 99999999)) return { error: camada ? 'El peso al nacer no es válido.' : 'El peso de compra no es válido.' };
+  const costo = camada ? 0 : Number(body.costo_compra);
   if (!montoValido(costo, { cero: true })) return { error: 'Indique el costo de la compra (0 si fueron propios).' };
+  let nacidosMuertos = null;
+  if (camada) {
+    nacidosMuertos = numOpc(body.nacidos_muertos) ?? 0;
+    if (!Number.isInteger(nacidosMuertos) || nacidosMuertos < 0 || nacidosMuertos > 1000) return { error: 'Los nacidos muertos deben ser un número entero (0 o más).' };
+  }
   let idFinca = null;
   if (body.id_finca) {
     idFinca = entero(body.id_finca);
     if (!idFinca || !(await fincaAccesible(req, idFinca))) return { error: 'La finca no existe o no es suya.' };
   }
   return {
-    datos: { nombre, fecha: f.fecha, cabezas, peso, costo, idFinca, proveedor: texto(body.proveedor, 120), notas: texto(body.notas, 1000) }
+    datos: {
+      origen, nombre, fecha: f.fecha, cabezas, peso, costo, idFinca, nacidosMuertos,
+      madre: camada ? texto(body.madre, 80) : null,
+      proveedor: camada ? null : texto(body.proveedor, 120), notas: texto(body.notas, 1000)
+    }
   };
 }
 
@@ -312,12 +346,14 @@ export const crearLote = async (req, res, next) => {
     const { datos, error } = await normalizarLote(req, req.body || {});
     if (error) return res.status(400).json({ message: error });
     const r = await query(
-      `INSERT INTO public.cerdos_lotes (id_propietario, id_finca, nombre, fecha_compra, cabezas, peso_compra_kg, costo_compra, proveedor, notas, creado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $1) RETURNING id_lote`,
-      [req.userId, datos.idFinca, datos.nombre, datos.fecha, datos.cabezas, datos.peso, datos.costo, datos.proveedor, datos.notas]
+      `INSERT INTO public.cerdos_lotes (id_propietario, id_finca, nombre, fecha_compra, cabezas, peso_compra_kg, costo_compra, proveedor, notas, creado_por, origen, nacidos_muertos, madre)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $1, $10, $11, $12) RETURNING id_lote`,
+      [req.userId, datos.idFinca, datos.nombre, datos.fecha, datos.cabezas, datos.peso, datos.costo, datos.proveedor, datos.notas, datos.origen, datos.nacidosMuertos, datos.madre]
     );
-    auditar(req, 'CERDOS_LOTE_CREAR', `Lote de cerdos «${datos.nombre}» (${datos.cabezas} cabezas)`);
-    res.status(201).json({ message: 'Compra registrada.', lote: await cargarLote(r.rows[0].id_lote) });
+    auditar(req, 'CERDOS_LOTE_CREAR', datos.origen === 'camada'
+      ? `Camada de cerdos «${datos.nombre}» (${datos.cabezas} nacidos vivos)`
+      : `Lote de cerdos «${datos.nombre}» (${datos.cabezas} cabezas)`);
+    res.status(201).json({ message: datos.origen === 'camada' ? 'Camada registrada.' : 'Compra registrada.', lote: await cargarLote(r.rows[0].id_lote) });
   } catch (e) { next(e); }
 };
 
@@ -330,11 +366,12 @@ export const actualizarLote = async (req, res, next) => {
       const lote = await loteAccesible(req, req.params.id, tx);
       if (!lote) return { status: 404, message: 'Lote no encontrado.' };
       const salidas = lote.cabezas - (await cabezasDisponibles(tx, lote));
+      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos, ventas o bajas anteriores a esa fecha: no puede moverla después de ellos.' };
       if (datos.cabezas < salidas) return { status: 400, message: `El lote ya tiene ${salidas} cerdo(s) vendidos o dados de baja: no puede tener menos cabezas.` };
       await tx(
         `UPDATE public.cerdos_lotes SET id_finca = $2, nombre = $3, fecha_compra = $4, cabezas = $5, peso_compra_kg = $6,
-           costo_compra = $7, proveedor = $8, notas = $9, actualizado_en = now() WHERE id_lote = $1`,
-        [lote.id_lote, datos.idFinca, datos.nombre, datos.fecha, datos.cabezas, datos.peso, datos.costo, datos.proveedor, datos.notas]
+           costo_compra = $7, proveedor = $8, notas = $9, origen = $10, nacidos_muertos = $11, madre = $12, actualizado_en = now() WHERE id_lote = $1`,
+        [lote.id_lote, datos.idFinca, datos.nombre, datos.fecha, datos.cabezas, datos.peso, datos.costo, datos.proveedor, datos.notas, datos.origen, datos.nacidosMuertos, datos.madre]
       );
       await ajustarEstado(tx, { ...lote, cabezas: datos.cabezas });
       return { id: lote.id_lote };

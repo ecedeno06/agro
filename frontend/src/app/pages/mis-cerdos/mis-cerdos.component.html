@@ -2,9 +2,12 @@
   <header class="mc-encabezado">
     <div>
       <h2>🐖 Mis Cerdos</h2>
-      <p>Lleve cada lote desde la compra hasta la venta: gastos, bajas y la utilidad del lote.</p>
+      <p>Lleve cada lote, comprado o nacido en su finca, hasta la venta: gastos, bajas y la utilidad del lote.</p>
     </div>
-    <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar compra</button>
+    <div class="mc-botones">
+      <button type="button" class="mc-btn-sec" (click)="nuevoLote('camada')">🐷 Registrar camada</button>
+      <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar compra</button>
+    </div>
   </header>
 
   <div class="mc-kpis">
@@ -20,37 +23,52 @@
   <section class="mc-card mc-form" *ngIf="formLote()">
     <header class="mc-head">
       <div>
-        <h3>{{ editandoLote() ? 'Editar lote' : 'Registrar compra de cerdos' }}</h3>
-        <p>La compra crea el lote. Si los cerdos nacieron en su finca, ponga el costo en 0.</p>
+        <h3>{{ editandoLote() ? (lOrigen === 'camada' ? 'Editar camada' : 'Editar lote') : (lOrigen === 'camada' ? 'Registrar camada' : 'Registrar compra de cerdos') }}</h3>
+        <p>{{ lOrigen === 'camada' ? 'Lechones nacidos en su finca: la camada crea el lote, sin costo de compra.' : 'La compra crea el lote.' }}</p>
+      </div>
+      <div class="mc-segmento" role="tablist" aria-label="Origen del lote">
+        <button type="button" role="tab" [class.active]="lOrigen === 'compra'" (click)="lOrigen = 'compra'">Compra</button>
+        <button type="button" role="tab" [class.active]="lOrigen === 'camada'" (click)="lOrigen = 'camada'">Camada</button>
       </div>
     </header>
     <div class="mc-campos">
-      <label class="mc-campo"><span>Nombre del lote *</span>
-        <input type="text" maxlength="80" placeholder="Ej. Lote enero" [(ngModel)]="lNombre" /></label>
-      <label class="mc-campo"><span>Fecha de compra *</span>
+      <label class="mc-campo"><span>{{ lOrigen === 'camada' ? 'Nombre de la camada *' : 'Nombre del lote *' }}</span>
+        <input type="text" maxlength="80" [placeholder]="lOrigen === 'camada' ? 'Ej. Camada de la Pinta' : 'Ej. Lote enero'" [(ngModel)]="lNombre" /></label>
+      <label class="mc-campo"><span>{{ lOrigen === 'camada' ? 'Fecha de nacimiento *' : 'Fecha de compra *' }}</span>
         <input type="date" [max]="hoy" [(ngModel)]="lFecha" /></label>
-      <label class="mc-campo"><span>Cerdos comprados *</span>
-        <input type="number" min="1" step="1" placeholder="Ej. 20" [(ngModel)]="lCabezas" /></label>
-      <label class="mc-campo"><span>Peso total (kg)</span>
-        <input type="number" min="0" step="0.01" placeholder="Ej. 400" [(ngModel)]="lPeso" /></label>
-      <label class="mc-campo"><span>Costo de la compra *</span>
-        <input type="text" appMonto placeholder="0.00" [(ngModel)]="lCosto" /></label>
+      <label class="mc-campo"><span>{{ lOrigen === 'camada' ? 'Nacidos vivos *' : 'Cerdos comprados *' }}</span>
+        <input type="number" min="1" step="1" [placeholder]="lOrigen === 'camada' ? 'Ej. 10' : 'Ej. 20'" [(ngModel)]="lCabezas" /></label>
+      @if (lOrigen === 'camada') {
+        <label class="mc-campo"><span>Nacidos muertos</span>
+          <input type="number" min="0" step="1" placeholder="0" [(ngModel)]="lMuertos" /></label>
+        <label class="mc-campo"><span>Cerda madre</span>
+          <input type="text" maxlength="80" placeholder="Nombre o número de la cerda" [(ngModel)]="lMadre" /></label>
+      }
+      <label class="mc-campo"><span>{{ lOrigen === 'camada' ? 'Peso total al nacer (kg)' : 'Peso total (kg)' }}</span>
+        <input type="number" min="0" step="0.01" [placeholder]="lOrigen === 'camada' ? 'Ej. 14' : 'Ej. 400'" [(ngModel)]="lPeso" /></label>
+      @if (lOrigen === 'compra') {
+        <label class="mc-campo"><span>Costo de la compra *</span>
+          <input type="text" appMonto placeholder="0.00" [(ngModel)]="lCosto" /></label>
+      }
       <label class="mc-campo"><span>Finca</span>
         <select [(ngModel)]="lFinca">
           <option [ngValue]="null">Sin finca</option>
           <option *ngFor="let f of fincas()" [ngValue]="f.id_finca">{{ f.nombre_finca }}</option>
         </select></label>
-      <label class="mc-campo"><span>Proveedor</span>
-        <input type="text" maxlength="120" placeholder="A quién se los compró" [(ngModel)]="lProveedor" /></label>
+      @if (lOrigen === 'compra') {
+        <label class="mc-campo"><span>Proveedor</span>
+          <input type="text" maxlength="120" placeholder="A quién se los compró" [(ngModel)]="lProveedor" /></label>
+      }
       <label class="mc-campo"><span>Notas</span>
         <input type="text" maxlength="1000" [(ngModel)]="lNotas" /></label>
     </div>
-    <p class="mc-ayuda" *ngIf="lCabezas && lCosto">Costo por cerdo: <strong>{{ b(lCosto / lCabezas) }}</strong>
+    <p class="mc-ayuda" *ngIf="lOrigen === 'camada' && lCabezas">Camada de <strong>{{ lCabezas + (lMuertos || 0) }}</strong> lechones: {{ lCabezas }} vivos<ng-container *ngIf="lMuertos"> y {{ lMuertos }} muerto(s) al nacer</ng-container>. Los nacidos muertos no cuentan en la mortalidad del lote.</p>
+    <p class="mc-ayuda" *ngIf="lOrigen === 'compra' && lCabezas && lCosto">Costo por cerdo: <strong>{{ b(lCosto / lCabezas) }}</strong>
       <ng-container *ngIf="lPeso"> · por kg: <strong>{{ b(lCosto / lPeso) }}</strong></ng-container></p>
     <footer class="mc-pie">
       <button type="button" class="mc-btn-sec" (click)="formLote.set(false)" [disabled]="guardando()">Cancelar</button>
       <button type="button" class="mc-btn-pri" (click)="guardarLote()" [disabled]="guardando() || !lNombre.trim() || !lCabezas">
-        {{ guardando() ? 'Guardando…' : (editandoLote() ? '💾 Guardar cambios' : '🐖 Registrar compra') }}</button>
+        {{ guardando() ? 'Guardando…' : (editandoLote() ? '💾 Guardar cambios' : (lOrigen === 'camada' ? '🐷 Registrar camada' : '🐖 Registrar compra')) }}</button>
     </footer>
   </section>
 
@@ -67,14 +85,14 @@
 
     <p class="mc-vacio" *ngIf="cargando() && !lotes().length">Cargando…</p>
     <p class="mc-vacio" *ngIf="!cargando() && !lista().length">
-      {{ lotes().length ? 'No hay lotes con ese filtro.' : 'Aún no tiene lotes. Toque «➕ Registrar compra» para empezar.' }}</p>
+      {{ lotes().length ? 'No hay lotes con ese filtro.' : 'Aún no tiene lotes. Toque «➕ Registrar compra» o «🐷 Registrar camada» para empezar.' }}</p>
 
     <div class="mc-lotes">
       <article *ngFor="let l of lista()" class="mc-lote" [class.sel]="seleccionado()?.id_lote === l.id_lote" [class.cerrado]="l.estado === 'cerrado'" (click)="abrir(l.id_lote)">
         <div class="mc-lote-top">
           <div class="mc-lote-nombre">
-            <strong>{{ l.nombre }}</strong>
-            <small>{{ l.fecha_compra | date:'dd/MM/yyyy' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}</small>
+            <strong>{{ l.nombre }} <span class="mc-origen" *ngIf="l.origen === 'camada'">🐷 Camada</span></strong>
+            <small>{{ l.origen === 'camada' ? 'Nació el ' : '' }}{{ l.fecha_compra | date:'dd/MM/yyyy' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}</small>
           </div>
           <span class="mc-estado" [class.activo]="l.estado === 'activo'">{{ l.estado === 'activo' ? 'Activo' : 'Cerrado' }}</span>
         </div>
@@ -92,11 +110,15 @@
     <header class="mc-head">
       <div>
         <h3>🐖 {{ l.nombre }} <span class="mc-estado" [class.activo]="l.estado === 'activo'">{{ l.estado === 'activo' ? 'Activo' : 'Cerrado' }}</span></h3>
-        <p>Compra del {{ l.fecha_compra | date:'dd/MM/yyyy' }}: {{ l.cabezas }} cerdos{{ l.peso_compra_kg ? ', ' + (l.peso_compra_kg | number:'1.0-2') + ' kg' : '' }}
-          por {{ b(l.costo_compra) }}{{ l.proveedor ? ' a ' + l.proveedor : '' }}.</p>
+        @if (l.origen === 'camada') {
+          <p>Camada nacida el {{ l.fecha_compra | date:'dd/MM/yyyy' }}: {{ l.cabezas }} nacidos vivos{{ l.nacidos_muertos ? ' y ' + l.nacidos_muertos + ' muerto(s) al nacer' : '' }}{{ l.peso_compra_kg ? ', ' + (l.peso_compra_kg | number:'1.0-2') + ' kg' : '' }}{{ l.madre ? '. Madre: ' + l.madre : '' }}.</p>
+        } @else {
+          <p>Compra del {{ l.fecha_compra | date:'dd/MM/yyyy' }}: {{ l.cabezas }} cerdos{{ l.peso_compra_kg ? ', ' + (l.peso_compra_kg | number:'1.0-2') + ' kg' : '' }}
+            por {{ b(l.costo_compra) }}{{ l.proveedor ? ' a ' + l.proveedor : '' }}.</p>
+        }
       </div>
       <div class="mc-acciones">
-        <button type="button" class="mc-ico-btn" title="Editar compra" (click)="editarLote(l)">✏️</button>
+        <button type="button" class="mc-ico-btn" [title]="l.origen === 'camada' ? 'Editar camada' : 'Editar compra'" (click)="editarLote(l)">✏️</button>
         <button type="button" class="mc-ico-btn rojo" title="Eliminar lote" (click)="eliminarLote(l)">🗑️</button>
         <button type="button" class="mc-ico-btn" title="Cerrar" (click)="cerrarDetalle()">✖</button>
       </div>
@@ -104,14 +126,14 @@
 
     <div class="mc-resumen">
       <div><span>En pie</span><strong>{{ l.resumen.cabezas_actuales }}</strong><small>{{ l.vendidas }} vendidos · {{ l.bajas }} bajas</small></div>
-      <div><span>Costo total</span><strong>{{ b(l.resumen.costo_total) }}</strong><small>Compra + {{ b(l.gastos) }} en gastos</small></div>
+      <div><span>Costo total</span><strong>{{ b(l.resumen.costo_total) }}</strong><small>{{ l.origen === 'camada' ? 'Solo gastos' : 'Compra + ' + b(l.gastos) + ' en gastos' }}</small></div>
       <div><span>Ingresos</span><strong>{{ b(l.ingresos) }}</strong>
         <small>{{ l.resumen.precio_prom_kg !== null ? b(l.resumen.precio_prom_kg) + ' por kg' : 'Sin ventas' }}</small></div>
       <div><span>Utilidad</span><strong [class.verde]="l.resumen.utilidad > 0" [class.rojo]="l.resumen.utilidad < 0">{{ b(l.resumen.utilidad) }}</strong>
         <small>{{ l.resumen.margen_pct !== null ? 'Margen ' + (l.resumen.margen_pct | number:'1.0-1') + ' %' : '—' }}</small></div>
       <div><span>Costo por cerdo</span><strong>{{ b(l.resumen.costo_por_cabeza) }}</strong>
-        <small>{{ l.resumen.costo_por_kg_vendido !== null ? b(l.resumen.costo_por_kg_vendido) + ' por kg vendido' : 'Sobre los cerdos comprados' }}</small></div>
-      <div><span>Mortalidad</span><strong [class.rojo]="l.resumen.mortalidad_pct >= 5">{{ l.resumen.mortalidad_pct | number:'1.0-1' }} %</strong><small>{{ l.muertes }} muerto(s)</small></div>
+        <small>{{ l.resumen.costo_por_kg_vendido !== null ? b(l.resumen.costo_por_kg_vendido) + ' por kg vendido' : (l.origen === 'camada' ? 'Sobre los nacidos vivos' : 'Sobre los cerdos comprados') }}</small></div>
+      <div><span>Mortalidad</span><strong [class.rojo]="l.resumen.mortalidad_pct >= 5">{{ l.resumen.mortalidad_pct | number:'1.0-1' }} %</strong><small>{{ l.muertes }} muerto(s){{ l.nacidos_muertos ? ' · ' + l.nacidos_muertos + ' al nacer, aparte' : '' }}</small></div>
     </div>
 
     <p class="mc-ayuda" *ngIf="l.resumen.equilibrio_por_cabeza !== null">

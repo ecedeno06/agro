@@ -97,3 +97,7 @@
   &.rojo:hover { border-color: #ef4444; } }
 .animate-in { animation: mcEntrar 0.2s ease-out; }
 @keyframes mcEntrar { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.mc-botones { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.mc-origen { display: inline-block; margin-left: 0.35rem; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.7rem; font-weight: 700;
+  background: rgba(236, 72, 153, 0.12); color: #db2777; vertical-align: middle; }

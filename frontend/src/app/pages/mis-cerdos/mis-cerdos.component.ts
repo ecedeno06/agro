@@ -14,6 +14,7 @@ interface Lote {
   id_lote: number; nombre: string; id_finca: number | null; nombre_finca: string | null; propietario: string;
   fecha_compra: string; cabezas: number; peso_compra_kg: number | null; costo_compra: number;
   proveedor: string | null; estado: 'activo' | 'cerrado'; notas: string | null;
+  origen: 'compra' | 'camada'; nacidos_muertos: number | null; madre: string | null;
   gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; muertes: number; bajas: number;
   resumen: Resumen;
   gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[];
@@ -62,6 +63,7 @@ export class MisCerdosComponent implements OnInit {
   editandoLote = signal<Lote | null>(null);
   lNombre = ''; lFecha = hoy(); lCabezas: number | null = null; lPeso: number | null = null;
   lCosto: number | null = null; lFinca: number | null = null; lProveedor = ''; lNotas = '';
+  lOrigen: 'compra' | 'camada' = 'compra'; lMuertos: number | null = null; lMadre = '';
 
   // Formularios de movimientos
   gFecha = hoy(); gTipo = 'alimento'; gDescripcion = ''; gCantidad: number | null = null; gUnidad = ''; gMonto: number | null = null; gProveedor = '';
@@ -144,8 +146,9 @@ export class MisCerdosComponent implements OnInit {
   cerrarDetalle(): void { this.seleccionado.set(null); }
 
   // ---- Lote (compra) ------------------------------------------------------
-  nuevoLote(): void {
+  nuevoLote(origen: 'compra' | 'camada' = 'compra'): void {
     this.editandoLote.set(null);
+    this.lOrigen = origen; this.lMuertos = null; this.lMadre = '';
     this.lNombre = ''; this.lFecha = hoy(); this.lCabezas = null; this.lPeso = null; this.lCosto = null;
     this.lFinca = this.fincas().length === 1 ? this.fincas()[0].id_finca : null; this.lProveedor = ''; this.lNotas = '';
     this.formLote.set(true);
@@ -155,6 +158,7 @@ export class MisCerdosComponent implements OnInit {
     this.editandoLote.set(l);
     this.lNombre = l.nombre; this.lFecha = l.fecha_compra; this.lCabezas = l.cabezas; this.lPeso = l.peso_compra_kg;
     this.lCosto = l.costo_compra; this.lFinca = l.id_finca; this.lProveedor = l.proveedor || ''; this.lNotas = l.notas || '';
+    this.lOrigen = l.origen || 'compra'; this.lMuertos = l.nacidos_muertos; this.lMadre = l.madre || '';
     this.formLote.set(true);
   }
 
@@ -164,7 +168,8 @@ export class MisCerdosComponent implements OnInit {
     try {
       const data = await this.pedir(e ? `/lotes/${e.id_lote}` : '/lotes', e ? 'PUT' : 'POST', {
         nombre: this.lNombre, fecha_compra: this.lFecha, cabezas: this.lCabezas, peso_compra_kg: this.lPeso,
-        costo_compra: this.lCosto ?? 0, id_finca: this.lFinca, proveedor: this.lProveedor, notas: this.lNotas
+        costo_compra: this.lOrigen === 'camada' ? 0 : (this.lCosto ?? 0), id_finca: this.lFinca, proveedor: this.lProveedor, notas: this.lNotas,
+        origen: this.lOrigen, nacidos_muertos: this.lMuertos, madre: this.lMadre
       });
       avisar(data?.message || 'Guardado.', 'exito');
       this.formLote.set(false);

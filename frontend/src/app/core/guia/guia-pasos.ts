@@ -386,9 +386,10 @@ export const GUIA: SeccionGuia[] = [
       },
       {
         id: 'mis-cerdos', icono: '🐖', titulo: 'Lleve sus lotes de cerdos',
-        resumen: 'Cada lote de cerdos desde la compra hasta la venta: lo que costó, lo que gastó y lo que ganó.',
+        resumen: 'Cada lote de cerdos, comprado o nacido en su finca, hasta la venta: lo que costó, lo que gastó y lo que ganó.',
         pasos: [
-          'Entre a «Mis Cerdos» y toque «➕ Registrar compra». Ponga un nombre al lote, la fecha, cuántos cerdos compró, el peso total y lo que pagó. Si nacieron en su finca, ponga el costo en 0.',
+          'Entre a «Mis Cerdos» y toque «➕ Registrar compra». Ponga un nombre al lote, la fecha, cuántos cerdos compró, el peso total y lo que pagó.',
+          'Si los lechones nacieron en su finca, toque «🐷 Registrar camada». Anote la fecha de nacimiento, los nacidos vivos, los nacidos muertos y la cerda madre. La camada no tiene costo de compra: su costo son los gastos que le anote.',
           'Toque el lote para abrirlo. En «🧾 Gastos» anote el alimento, las vacunas y medicinas, el veterinario, la mano de obra y otros gastos del lote.',
           'Si un cerdo muere o sale del lote sin venderse, anótelo en «✝️ Bajas».',
           'Cuando venda, vaya a «💰 Ventas» y anote cuántos cerdos vendió, los kilos y el total cobrado. El sistema le muestra el precio por kilo.',
@@ -397,6 +398,7 @@ export const GUIA: SeccionGuia[] = [
         consejos: [
           'Si el lote va en pérdida, el sistema le dice en cuánto debe vender cada cerdo que queda para no perder.',
           'Si se equivocó, borre la venta o la baja con 🗑️: los cerdos vuelven al lote.',
+          'Los nacidos muertos de una camada se muestran aparte: no cuentan en los cerdos del lote ni en su mortalidad.',
         ],
         imagenes: [],
         ruta: '/dashboard/mis-cerdos', opcional: true,
