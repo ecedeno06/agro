@@ -15,6 +15,9 @@ export interface DatosInformeBalance {
   serie: { etiqueta: string; ingreso: number; gasto: number; proyectado: boolean }[];
   horizonte: number;
   gastosTipo: { etiqueta: string; pct: number; texto: string }[];
+  /** Resultado de cada grupo (lo que más deja arriba), con el nombre de la agrupación. */
+  resultados: { etiqueta: string; valor: number; texto: string }[];
+  agrupadoPor: string;
   columnas: { texto: string; num?: boolean }[];
   filas: string[][];
   demo: number;
@@ -93,6 +96,13 @@ export function documento(d: DatosInformeBalance): TDocumentDefinitions {
     margin: [40, 4, 0, 0]
   });
   contenido.push({ text: 'Producción = ventas reales + lo cosechado aún sin vender al precio de la finca. La proyección sigue la tendencia de los meses completos; el mes en curso no se usa.', style: 'nota', margin: [0, 4, 0, 0] });
+
+  contenido.push({ text: `Lo que más deja · por ${d.agrupadoPor.toLowerCase()}`, style: 'seccion', margin: [0, 14, 0, 2] });
+  contenido.push({ text: 'Resultado del período (producción menos gastos). Verde: ganancia; rojo: pérdida.', fontSize: 7.5, color: TINTA_2, margin: [0, 0, 0, 4] });
+  const muchos = d.resultados.length > 15;
+  const lista = muchos ? [...d.resultados.slice(0, 10), ...d.resultados.slice(-5)] : d.resultados;
+  contenido.push(barrasResultado(lista));
+  if (muchos) contenido.push({ text: `Se muestran los 10 que más dejan y los 5 últimos; hay ${d.resultados.length} en total (ver detalle).`, style: 'nota' });
 
   contenido.push({ text: 'Gastos por tipo', style: 'seccion', margin: [0, 14, 0, 4] });
   contenido.push(barrasHorizontales(d.gastosTipo.slice(0, 15)));
@@ -191,6 +201,35 @@ function barrasHorizontales(barras: { etiqueta: string; pct: number; texto: stri
         ] },
         { text: b.texto, fontSize: 8, alignment: 'right', bold: true, margin: [4, 2, 0, 2] }
       ] as TableCell[])
+    },
+    layout: 'noBorders'
+  };
+}
+
+/** Barras divergentes desde el cero: ganancia a la derecha (verde), pérdida a la izquierda (rojo). */
+function barrasResultado(barras: { etiqueta: string; valor: number; texto: string }[]): Content {
+  const ANCHO = 230;
+  if (!barras.length) return { text: 'Sin datos.', style: 'nota' };
+  const maxPos = Math.max(0, ...barras.map(b => b.valor));
+  const maxNeg = Math.max(0, ...barras.map(b => -b.valor));
+  const total = maxPos + maxNeg || 1;
+  const cero = (maxNeg / total) * ANCHO;
+  return {
+    table: {
+      widths: [150, ANCHO, '*'],
+      body: barras.map(b => {
+        const w = Math.max(1.5, (Math.abs(b.valor) / total) * ANCHO);
+        const x = b.valor >= 0 ? cero : cero - w;
+        return [
+          { text: b.etiqueta, fontSize: 8, margin: [0, 2, 4, 2] },
+          { canvas: [
+            { type: 'rect', x: 0, y: 3, w: ANCHO, h: 8, color: '#f1f5f9' },
+            { type: 'rect', x, y: 3, w, h: 8, r: 2, color: b.valor >= 0 ? VERDE : ROJO },
+            { type: 'line', x1: cero, y1: 1, x2: cero, y2: 13, lineWidth: 0.7, lineColor: '#94a3b8' }
+          ] },
+          { text: b.texto, fontSize: 8, alignment: 'right', bold: true, color: b.valor < 0 ? '#e11d48' : '#059669', margin: [4, 2, 0, 2] }
+        ] as TableCell[];
+      })
     },
     layout: 'noBorders'
   };

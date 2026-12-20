@@ -400,6 +400,8 @@ export class ReporteBalanceComponent implements OnInit {
         serie: this.serieCompleta().map(p => ({ etiqueta: p.etiqueta, ingreso: p.ingreso, gasto: p.gasto, proyectado: p.proyectado })),
         horizonte: h,
         gastosTipo: this.gastosTipoTotal().map(g => ({ etiqueta: g.nombre, pct: this.pct(g.monto, maxTipo), texto: this.dinero(g.monto) })),
+        resultados: [...this.tabla()].sort((a, b) => b.resultado - a.resultado).map(r => ({ etiqueta: r.grupo, valor: r.resultado, texto: this.dinero(r.resultado) })),
+        agrupadoPor: this.nombreAgrupar(),
         columnas: this.columnas.map(c => ({ texto: c.clave === 'grupo' ? this.nombreAgrupar() : c.texto, num: c.num })),
         filas: this.tablaVisible().map(r => this.columnas.map(c => this.celda(r, c.clave))),
         demo: k.demo
