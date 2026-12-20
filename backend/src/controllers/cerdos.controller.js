@@ -5,6 +5,7 @@ import { fincaAccesible } from './reses.controller.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarVenta } from '../notificaciones/eventos.js';
 import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
+import { REFERENCIAS, ensureCerdosReferencias, referenciasCerdos, olvidarReferenciasCerdos, etapaDe } from '../helpers/cerdos-referencias.js';
 
 /**
  * Mis Cerdos (prueba de concepto): cría y engorde de cerdos POR LOTE.
@@ -15,6 +16,9 @@ import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
  *  - Gastos: alimento, medicinas, veterinario... se anotan al lote.
  *  - Bajas: muertes u otras salidas sin venta (bajan las cabezas).
  *  - Ventas: por cabezas y kg; el lote se cierra solo al quedar en 0.
+ *  - Pesajes: cuántos cerdos se pesaron y cuánto pesaron (kg). Con ellos se
+ *    calcula la etapa (pre-inicio, inicio, crecimiento, engorde), la ganancia
+ *    diaria y la fecha estimada de venta, según las referencias del superadmin.
  * El resumen da costo total, ingresos, utilidad, costo por cabeza y por kg.
  * Permisos: matriz del menú /mis-cerdos. Alcance: solo los lotes propios
  * (el superadmin ve todos).
@@ -105,6 +109,20 @@ export const ensureCerdos = async () => {
       )`);
     await query('CREATE INDEX IF NOT EXISTS cerdos_bajas_lote_idx ON public.cerdos_bajas (id_lote, fecha DESC)');
 
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.cerdos_pesajes (
+        id_pesaje bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.cerdos_lotes(id_lote) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        cerdos integer NOT NULL CHECK (cerdos > 0),
+        peso_total_kg numeric(10,2) NOT NULL CHECK (peso_total_kg > 0),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS cerdos_pesajes_lote_idx ON public.cerdos_pesajes (id_lote, fecha DESC)');
+    await ensureCerdosReferencias();
+
     // Menú "Mis Cerdos" (raíz). Al crearse hereda los permisos que el rol asociado tiene en Mis Reses.
     let menu = await query('SELECT id FROM public.menus WHERE ruta = $1 ORDER BY id LIMIT 1', [MENU]);
     if (menu.rowCount === 0) {
@@ -180,18 +198,67 @@ const SELECT_LOTES = `
     COALESCE(v.gasto, 0)::float AS gastos_venta,
     COALESCE(b.muertes, 0)::int AS muertes,
     COALESCE(b.cabezas, 0)::int AS bajas,
-    g.ultima::text AS ultimo_gasto
+    g.ultima::text AS ultimo_gasto,
+    pz.fecha::text AS pesaje_fecha, pz.promedio::float AS pesaje_prom_kg, pz.n::int AS pesajes,
+    p0.fecha::text AS pesaje0_fecha, p0.promedio::float AS pesaje0_prom_kg,
+    v.ultima::text AS ultima_venta
   FROM public.cerdos_lotes l
   LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
   LEFT JOIN public.usuarios u ON u."idUsuario" = l.id_propietario
   LEFT JOIN LATERAL (SELECT SUM(monto) AS total, MAX(fecha) AS ultima FROM public.cerdos_gastos WHERE id_lote = l.id_lote) g ON true
-  LEFT JOIN LATERAL (SELECT SUM(cabezas) AS cabezas, SUM(peso_kg) AS kg, SUM(monto) AS total, SUM(gasto) AS gasto FROM public.cerdos_ventas WHERE id_lote = l.id_lote) v ON true
+  LEFT JOIN LATERAL (SELECT SUM(cabezas) AS cabezas, SUM(peso_kg) AS kg, SUM(monto) AS total, SUM(gasto) AS gasto, MAX(fecha) AS ultima FROM public.cerdos_ventas WHERE id_lote = l.id_lote) v ON true
+  LEFT JOIN LATERAL (SELECT fecha, peso_total_kg / cerdos AS promedio, COUNT(*) OVER () AS n FROM public.cerdos_pesajes WHERE id_lote = l.id_lote ORDER BY fecha DESC, id_pesaje DESC LIMIT 1) pz ON true
+  LEFT JOIN LATERAL (SELECT fecha, peso_total_kg / cerdos AS promedio FROM public.cerdos_pesajes WHERE id_lote = l.id_lote ORDER BY fecha, id_pesaje LIMIT 1) p0 ON true
   LEFT JOIN LATERAL (SELECT SUM(cabezas) AS cabezas, SUM(cabezas) FILTER (WHERE motivo = 'muerte') AS muertes FROM public.cerdos_bajas WHERE id_lote = l.id_lote) b ON true`;
 
 const r2 = (n) => Math.round(n * 100) / 100;
 
+const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const sumarDias = (f, n) => new Date(Date.parse(f) + n * 86400000).toISOString().slice(0, 10);
+
+/**
+ * Crecimiento del lote según sus pesajes y las referencias:
+ * peso promedio actual, etapa, días en la porqueriza, ganancia diaria (kg/día)
+ * desde el ingreso (o el primer pesaje) y fecha estimada para llegar al peso de venta.
+ */
+function crecimiento(l, actuales, ref) {
+  const fin = l.estado === 'cerrado' && l.ultima_venta ? l.ultima_venta : hoyISO();
+  const dias = Math.max(0, diasEntre(l.fecha_compra, fin));
+  const pesoIngreso = l.peso_compra_kg > 0 ? Number(l.peso_compra_kg) / l.cabezas : null;
+  const prom = l.pesaje_prom_kg ?? null;
+  // Punto de partida: el ingreso si tiene peso; si no, el primer pesaje
+  let desde = null;
+  if (pesoIngreso) desde = { fecha: l.fecha_compra, kg: pesoIngreso };
+  else if (l.pesaje0_fecha && l.pesaje0_fecha !== l.pesaje_fecha) desde = { fecha: l.pesaje0_fecha, kg: l.pesaje0_prom_kg };
+  let gdp = null;
+  if (prom && desde) {
+    const d = diasEntre(desde.fecha, l.pesaje_fecha);
+    if (d > 0) gdp = Math.round(((prom - desde.kg) / d) * 1000) / 1000;
+  }
+  let estimada = null;
+  if (prom && gdp > 0 && prom < ref.venta_min_kg) {
+    estimada = sumarDias(l.pesaje_fecha, Math.ceil((ref.venta_min_kg - prom) / gdp));
+  }
+  const pesoListo = prom != null && prom >= ref.venta_min_kg;
+  const diasListo = (l.origen || 'compra') === 'compra' && dias >= ref.dias_min;
+  return {
+    dias,
+    peso_ingreso_kg: pesoIngreso == null ? null : r2(pesoIngreso),
+    peso_prom_kg: prom == null ? null : r2(prom),
+    ultimo_pesaje: l.pesaje_fecha || null,
+    pesajes: l.pesajes || 0,
+    etapa: etapaDe(prom ?? pesoIngreso, ref),
+    ganancia_diaria_kg: gdp,
+    fecha_estimada_venta: estimada,
+    // Aviso de «listo para vender»: por peso, o por días si fue comprado
+    listo: l.estado === 'activo' && actuales > 0 && (pesoListo || diasListo),
+    listo_por: pesoListo ? 'peso' : diasListo ? 'dias' : null,
+    pasado: l.estado === 'activo' && actuales > 0 && prom != null && prom > ref.venta_max_kg
+  };
+}
+
 /** Agrega los indicadores de la prueba de concepto. */
-function conResumen(l) {
+function conResumen(l, ref) {
   const costoCompra = Number(l.costo_compra) || 0;
   const costoTotal = costoCompra + l.gastos;
   const actuales = l.cabezas - l.vendidas - l.bajas;
@@ -217,7 +284,8 @@ function conResumen(l) {
       mortalidad_pct: r2((l.muertes / l.cabezas) * 100),
       // Lo que el lote todavía tiene que vender (por cabeza) para no perder
       equilibrio_por_cabeza: actuales > 0 && utilidad < 0 ? r2(-utilidad / actuales) : null
-    }
+    },
+    crecimiento: ref ? crecimiento(l, actuales, ref) : null
   };
 }
 
@@ -244,7 +312,8 @@ async function movimientosAntesDe(tx, idLote, fecha) {
   const r = await tx(
     `SELECT EXISTS (SELECT 1 FROM public.cerdos_gastos WHERE id_lote = $1 AND fecha < $2::date)
          OR EXISTS (SELECT 1 FROM public.cerdos_ventas WHERE id_lote = $1 AND fecha < $2::date)
-         OR EXISTS (SELECT 1 FROM public.cerdos_bajas WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
+         OR EXISTS (SELECT 1 FROM public.cerdos_bajas WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.cerdos_pesajes WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
     [idLote, fecha]
   );
   return r.rows[0].hay === true;
@@ -270,8 +339,8 @@ async function ajustarEstado(tx, lote) {
 }
 
 async function cargarLote(id) {
-  const r = await query(`${SELECT_LOTES} WHERE l.id_lote = $1`, [id]);
-  return r.rows[0] ? conResumen(r.rows[0]) : null;
+  const [r, ref] = await Promise.all([query(`${SELECT_LOTES} WHERE l.id_lote = $1`, [id]), referenciasCerdos()]);
+  return r.rows[0] ? conResumen(r.rows[0], ref) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -280,7 +349,7 @@ async function cargarLote(id) {
 export const getTipos = async (req, res, next) => {
   try {
     const gastos = (await tiposGasto()).filter(t => t.ambito === 'cerdo' && t.activo).map(t => ({ codigo: t.codigo, nombre: t.nombre, icono: t.icono }));
-    res.json({ gastos, motivos_baja: MOTIVOS_BAJA });
+    res.json({ gastos, motivos_baja: MOTIVOS_BAJA, referencias: await referenciasCerdos() });
   } catch (error) { next(error); }
 };
 
@@ -291,11 +360,11 @@ export const getLotes = async (req, res, next) => {
     const cond = [];
     if (!resolverScope(req).esGlobal) { params.push(req.userId); cond.push(`l.id_propietario = $${params.length}`); }
     if (['activo', 'cerrado'].includes(req.query.estado)) { params.push(req.query.estado); cond.push(`l.estado = $${params.length}`); }
-    const r = await query(
+    const [r, ref] = await Promise.all([query(
       `${SELECT_LOTES} ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY l.estado, l.fecha_compra DESC, l.id_lote DESC`,
       params
-    );
-    res.json(r.rows.map(conResumen));
+    ), referenciasCerdos()]);
+    res.json(r.rows.map(l => conResumen(l, ref)));
   } catch (e) { next(e); }
 };
 
@@ -304,13 +373,16 @@ export const getLote = async (req, res, next) => {
     if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: MSJ_PERMISO.ver });
     const lote = await loteAccesible(req, req.params.id);
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
-    const [datos, gastos, ventas, bajas] = await Promise.all([
+    const [datos, gastos, ventas, bajas, pesajes] = await Promise.all([
       cargarLote(lote.id_lote),
       query('SELECT g.*, g.fecha::text AS fecha FROM public.cerdos_gastos g WHERE g.id_lote = $1 ORDER BY g.fecha DESC, g.id_gasto DESC', [lote.id_lote]),
       query('SELECT v.*, v.fecha::text AS fecha FROM public.cerdos_ventas v WHERE v.id_lote = $1 ORDER BY v.fecha DESC, v.id_venta DESC', [lote.id_lote]),
-      query('SELECT b.*, b.fecha::text AS fecha FROM public.cerdos_bajas b WHERE b.id_lote = $1 ORDER BY b.fecha DESC, b.id_baja DESC', [lote.id_lote])
+      query('SELECT b.*, b.fecha::text AS fecha FROM public.cerdos_bajas b WHERE b.id_lote = $1 ORDER BY b.fecha DESC, b.id_baja DESC', [lote.id_lote]),
+      query(`SELECT p.id_pesaje, p.fecha::text AS fecha, p.cerdos, p.peso_total_kg::float AS peso_total_kg,
+                    (p.peso_total_kg / p.cerdos)::float AS promedio_kg, p.notas
+             FROM public.cerdos_pesajes p WHERE p.id_lote = $1 ORDER BY p.fecha DESC, p.id_pesaje DESC`, [lote.id_lote])
     ]);
-    res.json({ ...datos, gastos_detalle: gastos.rows, ventas_detalle: ventas.rows, bajas_detalle: bajas.rows });
+    res.json({ ...datos, gastos_detalle: gastos.rows, ventas_detalle: ventas.rows, bajas_detalle: bajas.rows, pesajes_detalle: pesajes.rows });
   } catch (e) { next(e); }
 };
 
@@ -374,7 +446,7 @@ export const actualizarLote = async (req, res, next) => {
       const lote = await loteAccesible(req, req.params.id, tx);
       if (!lote) return { status: 404, message: 'Lote no encontrado.' };
       const salidas = lote.cabezas - (await cabezasDisponibles(tx, lote));
-      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos, ventas o bajas anteriores a esa fecha: no puede moverla después de ellos.' };
+      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos, ventas, bajas o pesajes anteriores a esa fecha: no puede moverla después de ellos.' };
       if (datos.cabezas < salidas) return { status: 400, message: `El lote ya tiene ${salidas} cerdo(s) vendidos o dados de baja: no puede tener menos cabezas.` };
       await tx(
         `UPDATE public.cerdos_lotes SET id_finca = $2, nombre = $3, fecha_compra = $4, cabezas = $5, peso_compra_kg = $6,
@@ -396,10 +468,10 @@ export const eliminarLote = async (req, res, next) => {
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
     const uso = await query(
       `SELECT (SELECT COUNT(*) FROM public.cerdos_gastos WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.cerdos_ventas WHERE id_lote = $1)
-            + (SELECT COUNT(*) FROM public.cerdos_bajas WHERE id_lote = $1) AS n`,
+            + (SELECT COUNT(*) FROM public.cerdos_bajas WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.cerdos_pesajes WHERE id_lote = $1) AS n`,
       [lote.id_lote]
     );
-    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, ventas o bajas. Bórrelos primero.' });
+    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, ventas, bajas o pesajes. Bórrelos primero.' });
     await query('DELETE FROM public.cerdos_lotes WHERE id_lote = $1', [lote.id_lote]);
     auditar(req, 'CERDOS_LOTE_ELIMINAR', `Lote de cerdos «${lote.nombre}»`);
     res.json({ message: 'Lote eliminado.' });
@@ -584,3 +656,85 @@ const borrarSalida = (tabla, columnaId, parametro, etiqueta) => async (req, res,
 };
 export const eliminarVenta = borrarSalida('cerdos_ventas', 'id_venta', 'idVenta', 'Venta');
 export const eliminarBaja = borrarSalida('cerdos_bajas', 'id_baja', 'idBaja', 'Baja');
+
+// ---------------------------------------------------------------------------
+// Pesajes (peso en kg; la pantalla lo pide en libras y lo convierte)
+// ---------------------------------------------------------------------------
+export const crearPesaje = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const b = req.body || {};
+    const f = fechaValida(b.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const cerdos = Number(b.cerdos);
+    if (!Number.isInteger(cerdos) || cerdos <= 0) return res.status(400).json({ message: 'Indique cuántos cerdos pesó.' });
+    const peso = Number(b.peso_total_kg);
+    if (!Number.isFinite(peso) || peso <= 0 || peso > 99999999) return res.status(400).json({ message: 'Indique cuánto pesaron en total.' });
+    const prom = peso / cerdos;
+    if (prom > 400) return res.status(400).json({ message: 'El peso promedio pasa de 880 lb por cerdo: revise el peso total.' });
+
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      if (await anteriorACompra(tx, f.fecha, lote)) return { status: 400, message: 'La fecha no puede ser anterior al ingreso del lote.' };
+      if (cerdos > lote.cabezas) return { status: 400, message: `El lote tuvo ${lote.cabezas} cerdo(s): no pudo pesar más.` };
+      await tx(
+        'INSERT INTO public.cerdos_pesajes (id_lote, fecha, cerdos, peso_total_kg, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6)',
+        [lote.id_lote, f.fecha, cerdos, r2(peso), texto(b.notas, 500), req.userId]
+      );
+      return { ok: true };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.status(201).json({ message: 'Pesaje registrado.' });
+  } catch (e) { next(e); }
+};
+
+export const eliminarPesaje = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const r = await query('DELETE FROM public.cerdos_pesajes WHERE id_pesaje = $1 AND id_lote = $2', [entero(req.params.idPesaje), lote.id_lote]);
+    if (!r.rowCount) return res.status(404).json({ message: 'Pesaje no encontrado.' });
+    res.json({ message: 'Pesaje borrado.' });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Referencias (globales; las cambia solo el superadmin, ver la ruta)
+// ---------------------------------------------------------------------------
+export const getReferencias = async (req, res, next) => {
+  try {
+    const valores = await referenciasCerdos();
+    res.json(REFERENCIAS.map(r => ({ ...r, inicial: r.valor, valor: valores[r.clave] })));
+  } catch (e) { next(e); }
+};
+
+export const guardarReferencias = async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const v = {};
+    for (const r of REFERENCIAS) {
+      const n = Number(b[r.clave]);
+      if (!Number.isFinite(n) || n <= 0 || n > 9999) return res.status(400).json({ message: `«${r.nombre}» debe ser un número mayor que 0.` });
+      v[r.clave] = Math.round(n * 100) / 100;
+    }
+    if (!(v.etapa_inicio_kg < v.etapa_crecimiento_kg && v.etapa_crecimiento_kg < v.etapa_engorde_kg && v.etapa_engorde_kg < v.venta_min_kg)) {
+      return res.status(400).json({ message: 'Los pesos deben ir de menor a mayor: inicio, crecimiento, engorde y peso de venta.' });
+    }
+    if (v.venta_min_kg > v.venta_max_kg) return res.status(400).json({ message: 'El peso de venta mínimo no puede pasar del máximo.' });
+    if (v.dias_min > v.dias_max) return res.status(400).json({ message: 'Los días mínimos no pueden pasar de los máximos.' });
+    await withTransaction(async (tx) => {
+      for (const [clave, valor] of Object.entries(v)) {
+        await tx(
+          `INSERT INTO public.cerdos_referencias (clave, valor, actualizado_por, actualizado_en) VALUES ($1, $2, $3, now())
+           ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_por = EXCLUDED.actualizado_por, actualizado_en = now()`,
+          [clave, valor, req.userId]
+        );
+      }
+    });
+    olvidarReferenciasCerdos();
+    auditar(req, 'CERDOS_REFERENCIAS', `Referencias de cerdos: ${JSON.stringify(v)}`);
+    res.json({ message: 'Referencias guardadas.' });
+  } catch (e) { next(e); }
+};

@@ -6,6 +6,9 @@
       <p>Cada lote, comprado o nacido en su finca, desde que llega hasta que se vende.</p>
     </div>
     <div class="mc-botones">
+      @if (esSuperadmin()) {
+        <button type="button" class="mc-btn-sec" (click)="abrirReferencias()" title="Etapas, peso y días de venta para todos">⚙️ Referencias</button>
+      }
       <button type="button" class="mc-btn-sec" (click)="nuevoLote('camada')">🐷 Registrar camada</button>
       <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar compra</button>
     </div>
@@ -39,11 +42,12 @@
 
       <div class="mc-lotes">
         <button type="button" *ngFor="let l of lista()" class="mc-lote" [class.sel]="seleccionado()?.id_lote === l.id_lote && !formLote()"
-                [class.cerrado]="l.estado === 'cerrado'" (click)="formLote.set(false); abrir(l.id_lote)">
+                [class.cerrado]="l.estado === 'cerrado'" (click)="formLote.set(false); formRefs.set(false); abrir(l.id_lote)">
           <span class="mc-lote-ico" [class.camada]="l.origen === 'camada'" aria-hidden="true">{{ l.origen === 'camada' ? '🐷' : '🐖' }}</span>
           <span class="mc-lote-txt">
             <strong>{{ l.nombre }}</strong>
-            <small>{{ l.fecha_compra | date:'dd/MM/yy' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}</small>
+            <small>{{ l.fecha_compra | date:'dd/MM/yy' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}{{ l.estado === 'activo' && l.crecimiento?.etapa ? ' · ' + etapaTxt(l.crecimiento?.etapa) : '' }}</small>
+            <small class="mc-listo" *ngIf="l.crecimiento?.listo">✅ Listo para vender</small>
             <span class="mc-lote-barra" [title]="l.resumen.cabezas_actuales + ' de ' + l.cabezas + ' en pie'"><span [style.width.%]="pctEnPie(l)"></span></span>
           </span>
           <span class="mc-lote-num">
@@ -119,6 +123,36 @@
               {{ guardando() ? 'Guardando…' : (editandoLote() ? '💾 Guardar cambios' : (lOrigen === 'camada' ? '🐷 Registrar camada' : '🐖 Registrar compra')) }}</button>
           </footer>
         </section>
+      } @else if (formRefs()) {
+        <!-- Referencias (solo superadmin) -->
+        <section class="mc-card">
+          <header class="mc-head">
+            <div>
+              <h3>⚙️ Referencias de cerdos</h3>
+              <p>Valen para todos los capítulos. Con ellas se calcula la etapa de cada lote y el aviso de «listo para vender». Los pesos van en kg; al lado ve las libras.</p>
+            </div>
+          </header>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">Etapas (desde qué peso empieza cada una)</h4>
+            <div class="mc-campos">
+              <label class="mc-campo" *ngFor="let r of refsGrupo('etapas')"><span>{{ r.nombre }} <em>{{ refsEdit[r.clave] ? '≈ ' + lb(refsEdit[r.clave]) + ' lb' : '' }}</em></span>
+                <input type="number" min="0" step="0.5" [(ngModel)]="refsEdit[r.clave]" /></label>
+            </div>
+          </div>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">Venta</h4>
+            <div class="mc-campos">
+              <label class="mc-campo" *ngFor="let r of refsGrupo('venta')"><span>{{ r.nombre }} <em>{{ r.clave.endsWith('_kg') && refsEdit[r.clave] ? '≈ ' + lb(refsEdit[r.clave]) + ' lb' : '' }}</em></span>
+                <input type="number" min="0" step="0.5" [(ngModel)]="refsEdit[r.clave]" /></label>
+            </div>
+          </div>
+          <p class="mc-nota">Los días al mercado se cuentan desde la compra y solo avisan en lotes comprados; en las camadas el aviso sale por peso.</p>
+          <footer class="mc-pie">
+            <button type="button" class="mc-btn-sec mc-izq" (click)="refsIniciales()" [disabled]="guardando()">↺ Valores iniciales</button>
+            <button type="button" class="mc-btn-sec" (click)="formRefs.set(false)" [disabled]="guardando()">Cancelar</button>
+            <button type="button" class="mc-btn-pri" (click)="guardarReferencias()" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : '💾 Guardar referencias' }}</button>
+          </footer>
+        </section>
       } @else {
       @if (seleccionado(); as l) {
         <!-- Cabecera del lote -->
@@ -179,6 +213,40 @@
           ⚖️ Para no perder, venda los {{ l.resumen.cabezas_actuales }} cerdos que quedan en al menos
           <strong>{{ b(l.resumen.equilibrio_por_cabeza) }}</strong> cada uno.</p>
 
+        <!-- Crecimiento: etapa, peso, ganancia diaria y venta estimada -->
+        @if (l.crecimiento; as c) {
+          <section class="mc-card">
+            <header class="mc-head">
+              <div><h3>⚖️ Crecimiento</h3>
+                <p>{{ c.ultimo_pesaje ? 'Último pesaje: ' + (c.ultimo_pesaje | date:'dd/MM/yyyy') + ' · ' + c.pesajes + ' pesaje(s)' : 'Aún sin pesajes. Pese algunos cerdos en la pestaña «⚖️ Pesajes».' }}</p></div>
+              <button type="button" class="mc-btn-sec" *ngIf="l.estado === 'activo'" (click)="pestana.set('pesajes')">⚖️ Anotar pesaje</button>
+            </header>
+            <div class="mc-etapas">
+              <div *ngFor="let e of etapas; let i = index" class="mc-etapa" [class.hecha]="i < etapaIdx(c)" [class.actual]="i === etapaIdx(c)">
+                <b>{{ e.icono }} {{ e.t }}</b><small>{{ rangoEtapa(e.v) }}</small>
+              </div>
+            </div>
+            <div class="mc-crec">
+              <div><span>Peso promedio</span><strong>{{ peso(c.peso_prom_kg ?? c.peso_ingreso_kg) }}</strong>
+                <small>{{ c.peso_prom_kg !== null ? 'Del último pesaje' : (c.peso_ingreso_kg !== null ? 'Al ingreso' : 'Sin dato') }}</small></div>
+              <div><span>Gana por día</span><strong>{{ c.ganancia_diaria_kg !== null ? (lb(c.ganancia_diaria_kg * 100) / 100 | number:'1.2-2') + ' lb' : '—' }}</strong>
+                <small>{{ c.ganancia_diaria_kg !== null ? (c.ganancia_diaria_kg | number:'1.2-3') + ' kg por cerdo' : 'Necesita dos pesos (o el peso al ingreso)' }}</small></div>
+              <div><span>{{ l.origen === 'camada' ? 'Días de vida' : 'Días en la porqueriza' }}</span><strong>{{ c.dias }}</strong>
+                <small>{{ l.origen === 'compra' && ref('dias_min') ? 'Al mercado: ' + ref('dias_min') + '–' + ref('dias_max') + ' días' : '' }}</small></div>
+              <div><span>Venta estimada</span><strong>{{ c.fecha_estimada_venta ? (c.fecha_estimada_venta | date:'dd/MM/yyyy') : (c.listo ? 'Ya' : '—') }}</strong>
+                <small>{{ ref('venta_min_kg') ? 'Meta: ' + lb(ref('venta_min_kg')) + '–' + lb(ref('venta_max_kg')) + ' lb' : '' }}</small></div>
+            </div>
+            @if (c.peso_prom_kg) {
+              <div class="mc-lote-barra mc-avance" [title]="(avanceVenta(c) | number:'1.0-0') + ' % del peso de venta'"><span [style.width.%]="avanceVenta(c)"></span></div>
+            }
+            @if (c.pasado) {
+              <p class="mc-ayuda mc-ayuda-alerta">⚠️ El peso promedio pasa de {{ lb(ref('venta_max_kg')) }} lb. Desde ahí cada día cuesta más alimento por libra ganada: conviene vender.</p>
+            } @else if (c.listo) {
+              <p class="mc-ayuda mc-ayuda-ok">✅ {{ c.listo_por === 'peso' ? 'Listo para vender: el peso promedio ya llegó a ' + lb(ref('venta_min_kg')) + ' lb.' : 'Lleva ' + c.dias + ' días: ya está en el tiempo de venta. Pese el lote para confirmar.' }}</p>
+            }
+          </section>
+        }
+
         <!-- En qué se fue el costo -->
         <section class="mc-card" *ngIf="composicion(l) as partes">
           <header class="mc-head"><div><h3>¿En qué se fue el costo?</h3><p>{{ b(l.resumen.costo_total) }} en total.</p></div></header>
@@ -196,6 +264,7 @@
         <section class="mc-card">
           <div class="mc-segmento mc-pestanas" role="tablist" aria-label="Movimientos del lote">
             <button type="button" role="tab" [class.active]="pestana() === 'gastos'" (click)="pestana.set('gastos')">🧾 Gastos <em>{{ l.gastos_detalle?.length || 0 }}</em></button>
+            <button type="button" role="tab" [class.active]="pestana() === 'pesajes'" (click)="pestana.set('pesajes')">⚖️ Pesajes <em>{{ l.pesajes_detalle?.length || 0 }}</em></button>
             <button type="button" role="tab" [class.active]="pestana() === 'ventas'" (click)="pestana.set('ventas')">💰 Ventas <em>{{ l.ventas_detalle?.length || 0 }}</em></button>
             <button type="button" role="tab" [class.active]="pestana() === 'bajas'" (click)="pestana.set('bajas')">✝️ Bajas <em>{{ l.bajas_detalle?.length || 0 }}</em></button>
           </div>
@@ -228,6 +297,38 @@
                 </tbody>
               </table>
             } @else { <p class="mc-vacio">Sin gastos anotados.</p> }
+          }
+
+          <!-- Pesajes -->
+          @if (pestana() === 'pesajes') {
+            <div class="mc-bloque mc-bloque-form">
+              <p class="mc-nota">Pese varios cerdos del lote (o todos) y anote cuántos pesó y cuánto pesaron juntos, en libras. Con el promedio se calcula la etapa y la ganancia por día.</p>
+              <div class="mc-campos">
+                <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="pFecha" /></label>
+                <label class="mc-campo"><span>Cerdos pesados *</span><input type="number" min="1" [max]="l.cabezas" step="1" [(ngModel)]="pCerdos" /></label>
+                <label class="mc-campo"><span>Peso total (lb) *</span><input type="number" min="0" step="0.1" placeholder="Ej. 1100" [(ngModel)]="pLibras" /></label>
+                <label class="mc-campo"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="pNotas" /></label>
+              </div>
+              <div class="mc-pesaje-pie">
+                <span>@if (promedioPesaje(); as p) { Promedio: <b>{{ p | number:'1.0-1' }} lb</b> ({{ p / 2.20462 | number:'1.0-1' }} kg) por cerdo · {{ etapaTxt(etapaDePeso(p / 2.20462)) }} }</span>
+                <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarPesaje()" [disabled]="guardando() || !pCerdos || !pLibras">⚖️ Anotar pesaje</button>
+              </div>
+            </div>
+            @if (l.pesajes_detalle?.length) {
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th class="num">Cerdos</th><th class="num">Peso total</th><th class="num">Promedio</th><th>Etapa</th><th></th></tr></thead>
+                <tbody>
+                  <tr *ngFor="let p of l.pesajes_detalle">
+                    <td>{{ p.fecha | date:'dd/MM/yyyy' }}<small *ngIf="p.notas"> · {{ p.notas }}</small></td>
+                    <td class="num">{{ p.cerdos }}</td>
+                    <td class="num">{{ lb(p.peso_total_kg) | number }} lb</td>
+                    <td class="num"><b>{{ peso(p.promedio_kg) }}</b></td>
+                    <td>{{ etapaTxt(etapaDePeso(p.promedio_kg)) }}</td>
+                    <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar pesaje" (click)="borrar('pesajes', p.id_pesaje)">🗑️</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            } @else { <p class="mc-vacio">Sin pesajes anotados.</p> }
           }
 
           <!-- Ventas -->
@@ -374,7 +475,7 @@
         <section class="mc-card mc-vacio-grande">
           <span aria-hidden="true">🐖</span>
           <h3>{{ lotes().length ? 'Elija un lote' : 'Empiece con su primer lote' }}</h3>
-          <p>{{ lotes().length ? 'Toque un lote de la lista para ver sus cifras, gastos, ventas y bajas.' : 'Registre una compra de cerdos o una camada nacida en su finca.' }}</p>
+          <p>{{ lotes().length ? 'Toque un lote de la lista para ver sus cifras, crecimiento, gastos, ventas y bajas.' : 'Registre una compra de cerdos o una camada nacida en su finca.' }}</p>
           <div class="mc-botones" *ngIf="!lotes().length">
             <button type="button" class="mc-btn-sec" (click)="nuevoLote('camada')">🐷 Registrar camada</button>
             <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar compra</button>

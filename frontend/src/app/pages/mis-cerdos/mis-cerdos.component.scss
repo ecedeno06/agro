@@ -206,3 +206,26 @@
 
 .mc-nota-nueva { margin: -0.2rem 0 0.7rem; }
 .mc-tabla + .mc-nota { margin-bottom: 1.1rem; }
+
+// ---------- Crecimiento ----------
+.mc-listo { color: #059669 !important; font-weight: 700; }
+.mc-etapas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; }
+@media (max-width: 700px) { .mc-etapas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mc-etapa { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem 0.65rem; border-radius: 10px;
+  border: 1px solid var(--border-color); background: var(--surface-color); opacity: 0.6;
+  b { font-size: 0.8rem; color: var(--text-main); white-space: nowrap; }
+  small { font-size: 0.7rem; color: var(--text-muted); }
+  &.hecha { opacity: 0.85; background: rgba(13, 148, 136, 0.06); }
+  &.actual { opacity: 1; border-color: var(--brand-600, #0d9488); background: rgba(13, 148, 136, 0.12); box-shadow: 0 0 0 1px var(--brand-600, #0d9488) inset; } }
+.mc-crec { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem;
+  > div { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+  span { font-size: 0.75rem; color: var(--text-muted); }
+  strong { font-size: 1.1rem; color: var(--text-main); overflow-wrap: anywhere; }
+  small { font-size: 0.72rem; color: var(--text-muted); } }
+@media (max-width: 800px) { .mc-crec { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mc-avance { height: 0.45rem; }
+.mc-ayuda-ok { background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.45); }
+.mc-ayuda-alerta { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.5); }
+.mc-pesaje-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem;
+  > span { font-size: 0.84rem; color: var(--text-muted); b { color: var(--text-main); } } }
+.mc-izq { margin-right: auto; }

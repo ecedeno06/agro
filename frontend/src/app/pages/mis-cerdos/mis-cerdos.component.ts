@@ -6,23 +6,35 @@ import { avisar, confirmar } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 import { adjuntarComprobanteVenta, verComprobanteAdjunto, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { SessionService } from '../../core/services/session.service';
 
 interface Resumen {
   cabezas_actuales: number; costo_total: number; utilidad: number; margen_pct: number | null;
   costo_por_cabeza: number; costo_por_kg_vendido: number | null; precio_prom_kg: number | null;
   precio_prom_cabeza: number | null; mortalidad_pct: number; equilibrio_por_cabeza: number | null;
 }
+type Etapa = 'preinicio' | 'inicio' | 'crecimiento' | 'engorde';
+interface Crecimiento {
+  dias: number; peso_ingreso_kg: number | null; peso_prom_kg: number | null; ultimo_pesaje: string | null; pesajes: number;
+  etapa: Etapa | null; ganancia_diaria_kg: number | null; fecha_estimada_venta: string | null;
+  listo: boolean; listo_por: 'peso' | 'dias' | null; pasado: boolean;
+}
+interface Pesaje { id_pesaje: number; fecha: string; cerdos: number; peso_total_kg: number; promedio_kg: number; notas: string | null }
+interface Referencia { clave: string; nombre: string; valor: number; inicial: number; grupo: string }
+/** Libras por kilo: el peso se escribe en libras y se guarda en kg. */
+const LB = 2.20462;
+
 interface Lote {
   id_lote: number; nombre: string; id_finca: number | null; nombre_finca: string | null; propietario: string;
   fecha_compra: string; cabezas: number; peso_compra_kg: number | null; costo_compra: number;
   proveedor: string | null; estado: 'activo' | 'cerrado'; notas: string | null;
   origen: 'compra' | 'camada'; nacidos_muertos: number | null; madre: string | null;
   gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; gastos_venta: number; muertes: number; bajas: number;
-  resumen: Resumen;
-  gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[];
+  resumen: Resumen; crecimiento: Crecimiento | null;
+  gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[]; pesajes_detalle?: Pesaje[];
 }
 interface FincaOpcion { id_finca: number; nombre_finca: string }
-type Pestana = 'gastos' | 'ventas' | 'bajas';
+type Pestana = 'gastos' | 'pesajes' | 'ventas' | 'bajas';
 
 const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 
@@ -40,6 +52,16 @@ const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 export class MisCerdosComponent implements OnInit {
   /** Tipos de gasto: catálogo «Tipos de gasto» (ámbito cerdo), que administra el superadmin. */
   private readonly catalogoGastos = inject(TiposGastoService);
+  private readonly sesion = inject(SessionService);
+  /** El superadmin ajusta las referencias (etapas, peso y días de venta) para todos. */
+  readonly esSuperadmin = computed(() => this.sesion.isSuperadmin());
+  readonly etapas: { v: Etapa; t: string; icono: string }[] = [
+    { v: 'preinicio', t: 'Pre-inicio', icono: '🍼' }, { v: 'inicio', t: 'Inicio', icono: '🌱' },
+    { v: 'crecimiento', t: 'Crecimiento', icono: '📈' }, { v: 'engorde', t: 'Engorde', icono: '🐖' }
+  ];
+  referencias = signal<Referencia[]>([]);
+  formRefs = signal(false);
+  refsEdit: Record<string, number | null> = {};
   readonly tiposGasto = computed(() => this.catalogoGastos.activos('cerdo'));
   readonly motivosBaja = [
     { v: 'muerte', t: 'Muerte' }, { v: 'consumo', t: 'Consumo propio' }, { v: 'robo', t: 'Robo' }, { v: 'otro', t: 'Otro' }
@@ -71,6 +93,7 @@ export class MisCerdosComponent implements OnInit {
   readonly conceptosVenta = ['Transporte', 'Entrega', 'Comisión', 'Guía de movilización', 'Pesaje', 'Impuesto / tasa'];
   readonly numeroVenta = numeroVenta;
   bFecha = hoy(); bCabezas: number | null = null; bMotivo = 'muerte'; bNotas = '';
+  pFecha = hoy(); pCerdos: number | null = null; pLibras: number | null = null; pNotas = '';
 
   readonly lista = computed(() => {
     const f = this.filtro();
@@ -92,6 +115,7 @@ export class MisCerdosComponent implements OnInit {
   ngOnInit(): void {
     this.cargar();
     this.cargarFincas();
+    this.cargarReferencias();
     this.catalogoGastos.cargar().then(() => {
       const t = this.tiposGasto();
       if (t.length && !t.some(x => x.codigo === this.gTipo)) this.gTipo = t[0].codigo;
@@ -143,6 +167,7 @@ export class MisCerdosComponent implements OnInit {
   async abrir(id: number, desplazar = true): Promise<void> {
     try {
       const data = await this.pedir(`/lotes/${id}`);
+      if (this.seleccionado()?.id_lote !== data?.id_lote) this.pCerdos = data?.resumen?.cabezas_actuales || null;
       this.seleccionado.set(data);
       if (desplazar && window.innerWidth <= 1100) setTimeout(() => document.querySelector('.mc-detalle')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
     } catch (e: any) {
@@ -153,12 +178,66 @@ export class MisCerdosComponent implements OnInit {
 
   cerrarDetalle(): void { this.seleccionado.set(null); }
 
+  // ---- Referencias (las cambia el superadmin) ------------------------------
+  private async cargarReferencias(): Promise<void> {
+    try { const r = await this.pedir('/referencias'); this.referencias.set(Array.isArray(r) ? r : []); } catch { /* usa los textos sin rangos */ }
+  }
+  ref(clave: string): number { return this.referencias().find(r => r.clave === clave)?.valor ?? 0; }
+  abrirReferencias(): void {
+    this.refsEdit = Object.fromEntries(this.referencias().map(r => [r.clave, r.valor]));
+    this.formLote.set(false);
+    this.formRefs.set(true);
+  }
+  refsIniciales(): void { this.refsEdit = Object.fromEntries(this.referencias().map(r => [r.clave, r.inicial])); }
+  async guardarReferencias(): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir('/referencias', 'PUT', this.refsEdit);
+      avisar(data?.message || 'Referencias guardadas.', 'exito');
+      this.formRefs.set(false);
+      await this.cargarReferencias();
+      await this.cargar();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  refsGrupo(grupo: string): Referencia[] { return this.referencias().filter(r => r.grupo === grupo); }
+
+  // ---- Peso: se escribe en libras, se muestra «220 lb (100 kg)» -----------
+  lb(kg: number | null | undefined): number { return Math.round((Number(kg) || 0) * LB); }
+  peso(kg: number | null | undefined): string {
+    if (kg == null) return '—';
+    const k = Number(kg);
+    return `${this.lb(k).toLocaleString('en-US')} lb (${k.toLocaleString('en-US', { maximumFractionDigits: 1 })} kg)`;
+  }
+  /** Rango de la etapa en libras, para la barra de etapas. */
+  rangoEtapa(v: Etapa): string {
+    const lim = [0, this.ref('etapa_inicio_kg'), this.ref('etapa_crecimiento_kg'), this.ref('etapa_engorde_kg'), this.ref('venta_min_kg')];
+    const i = this.etapas.findIndex(e => e.v === v);
+    if (!lim[i + 1]) return '';
+    return i === 0 ? `hasta ${this.lb(lim[1])} lb` : `${this.lb(lim[i])}–${this.lb(lim[i + 1])} lb`;
+  }
+  etapaIdx(c: Crecimiento | null): number { return c?.etapa ? this.etapas.findIndex(e => e.v === c.etapa) : -1; }
+  etapaTxt(v: Etapa | null | undefined): string { const e = this.etapas.find(x => x.v === v); return e ? `${e.icono} ${e.t}` : '—'; }
+  /** Avance hacia el peso de venta (0–100). */
+  avanceVenta(c: Crecimiento): number {
+    const meta = this.ref('venta_min_kg');
+    return c.peso_prom_kg && meta ? Math.max(0, Math.min(100, (c.peso_prom_kg / meta) * 100)) : 0;
+  }
+  /** Etapa de un pesaje según su promedio (para la tabla). */
+  etapaDePeso(kg: number): Etapa {
+    if (kg < this.ref('etapa_inicio_kg')) return 'preinicio';
+    if (kg < this.ref('etapa_crecimiento_kg')) return 'inicio';
+    if (kg < this.ref('etapa_engorde_kg')) return 'crecimiento';
+    return 'engorde';
+  }
+  promedioPesaje(): number | null { return this.pCerdos && this.pLibras ? this.pLibras / this.pCerdos : null; }
+
   /** Porcentaje de cerdos que siguen en pie (para la barra del lote). */
   pctEnPie(l: Lote): number { return l.cabezas ? Math.max(0, Math.min(100, (l.resumen.cabezas_actuales / l.cabezas) * 100)) : 0; }
 
   // ---- Lote (compra) ------------------------------------------------------
   nuevoLote(origen: 'compra' | 'camada' = 'compra'): void {
     this.editandoLote.set(null);
+    this.formRefs.set(false);
     this.lOrigen = origen; this.lMuertos = null; this.lMadre = '';
     this.lNombre = ''; this.lFecha = hoy(); this.lCabezas = null; this.lPeso = null; this.lCosto = null;
     this.lFinca = this.fincas().length === 1 ? this.fincas()[0].id_finca : null; this.lProveedor = ''; this.lNotas = '';
@@ -287,6 +366,12 @@ export class MisCerdosComponent implements OnInit {
     try { await verComprobanteAdjunto(environment.apiUrl, idVenta); } catch (e: any) { avisar(e.message || 'No se pudo abrir el comprobante.', 'error'); }
   }
 
+  registrarPesaje(): Promise<void> {
+    return this.registrar('pesajes', {
+      fecha: this.pFecha, cerdos: this.pCerdos, peso_total_kg: Math.round(((Number(this.pLibras) || 0) / LB) * 100) / 100, notas: this.pNotas
+    }, () => { this.pLibras = null; this.pNotas = ''; });
+  }
+
   registrarBaja(): Promise<void> {
     return this.registrar('bajas', {
       fecha: this.bFecha, cabezas: this.bCabezas, motivo: this.bMotivo, notas: this.bNotas
@@ -296,8 +381,8 @@ export class MisCerdosComponent implements OnInit {
   async borrar(tipo: Pestana, id: number): Promise<void> {
     const l = this.seleccionado();
     if (!l) return;
-    const nombres = { gastos: 'el gasto', ventas: 'la venta', bajas: 'la baja' };
-    const extra = tipo === 'gastos' ? '' : ' Los cerdos vuelven al lote.';
+    const nombres = { gastos: 'el gasto', pesajes: 'el pesaje', ventas: 'la venta', bajas: 'la baja' };
+    const extra = tipo === 'gastos' || tipo === 'pesajes' ? '' : ' Los cerdos vuelven al lote.';
     const ok = await confirmar(`¿Borrar ${nombres[tipo]}?${extra}`, { titulo: 'Borrar registro', aceptar: 'Borrar', peligro: true });
     if (!ok) return;
     try {
