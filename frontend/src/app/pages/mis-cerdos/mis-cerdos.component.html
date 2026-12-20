@@ -239,7 +239,8 @@
                     <h4 class="mc-sub">Venta</h4>
                     <div class="mc-campos">
                       <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="vFecha" /></label>
-                      <label class="mc-campo"><span>Cerdos * <em>(quedan {{ l.resumen.cabezas_actuales }})</em></span><input type="number" min="1" [max]="l.resumen.cabezas_actuales" step="1" [(ngModel)]="vCabezas" /></label>
+                      <label class="mc-campo"><span>Cerdos * <em>(quedan {{ l.resumen.cabezas_actuales }})</em></span><input #vc type="number" min="1" [max]="l.resumen.cabezas_actuales" step="1" [(ngModel)]="vCabezas" [class.mc-mal]="excede(vCabezas)" (blur)="vCabezas = topar(vCabezas, vc)" />
+                        <small class="mc-mal-txt" *ngIf="excede(vCabezas)">Solo le quedan {{ l.resumen.cabezas_actuales }} en pie.</small></label>
                       <div class="mc-campo mc-doble"><span>Modalidad</span>
                         <div class="mc-segmento mc-seg-lleno" role="tablist" aria-label="Modalidad de venta">
                           <button type="button" role="tab" [class.active]="vModalidad === 'kg'" (click)="vModalidad = 'kg'">Por kg</button>
@@ -340,11 +341,12 @@
               <div class="mc-bloque mc-bloque-form">
                 <div class="mc-campos">
                   <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="bFecha" /></label>
-                  <label class="mc-campo"><span>Cerdos *</span><input type="number" min="1" [max]="l.resumen.cabezas_actuales" step="1" [(ngModel)]="bCabezas" /></label>
+                  <label class="mc-campo"><span>Cerdos *</span><input #bc type="number" min="1" [max]="l.resumen.cabezas_actuales" step="1" [(ngModel)]="bCabezas" [class.mc-mal]="excede(bCabezas)" (blur)="bCabezas = topar(bCabezas, bc)" />
+                    <small class="mc-mal-txt" *ngIf="excede(bCabezas)">Solo le quedan {{ l.resumen.cabezas_actuales }} en pie.</small></label>
                   <label class="mc-campo"><span>Motivo</span>
                     <select [(ngModel)]="bMotivo"><option *ngFor="let m of motivosBaja" [value]="m.v">{{ m.t }}</option></select></label>
                   <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="bNotas" /></label>
-                  <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarBaja()" [disabled]="guardando() || !bCabezas">Registrar baja</button>
+                  <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarBaja()" [disabled]="guardando() || !bCabezas || excede(bCabezas)">Registrar baja</button>
                 </div>
               </div>
             } @else {

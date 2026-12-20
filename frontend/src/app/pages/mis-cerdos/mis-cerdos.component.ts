@@ -238,8 +238,18 @@ export class MisCerdosComponent implements OnInit {
   ventaGastos(): number { return this.vGastos.reduce((s, g) => s + (Number(g.monto) || 0), 0); }
   ventaNeto(): number { return this.ventaBruto() - this.ventaGastos(); }
   ventaLista(): boolean {
-    return !!this.vCabezas && this.ventaBruto() > 0 && !!this.vComprador.trim() && this.ventaGastos() <= this.ventaBruto()
+    return !!this.vCabezas && !this.excede(this.vCabezas) && this.ventaBruto() > 0 && !!this.vComprador.trim() && this.ventaGastos() <= this.ventaBruto()
       && (this.vFormaPago === 'contado' || !!this.vVence);
+  }
+  /** ¿Pide más cerdos de los que quedan en pie en el lote elegido? */
+  excede(n: number | null): boolean { return Number(n) > (this.seleccionado()?.resumen.cabezas_actuales ?? 0); }
+  /** Al salir del campo: deja la cantidad entre 1 y lo que queda en pie. */
+  topar(n: number | null, campo: HTMLInputElement): number | null {
+    if (n === null || (n as any) === '') return null;
+    const max = this.seleccionado()?.resumen.cabezas_actuales ?? 0;
+    const v = Math.min(Math.max(1, Math.floor(Number(n) || 0)), max) || null;
+    campo.value = v === null ? '' : String(v);
+    return v;
   }
   agregarGastoVenta(concepto = ''): void { this.vGastos = [...this.vGastos, { concepto, monto: null }]; }
   quitarGastoVenta(i: number): void { this.vGastos = this.vGastos.filter((_, j) => j !== i); }
