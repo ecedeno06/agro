@@ -198,7 +198,8 @@ export class ReporteBalanceComponent implements OnInit {
     const pts = this.serieCompleta();
     const G = this.G;
     const max = Math.max(1, ...pts.map(p => Math.max(p.ingreso, p.gasto)));
-    const min = Math.min(0, ...pts.map(p => p.ingreso));
+    // Incluye el resultado: en un mes con gastos y sin producción la línea baja de cero
+    const min = Math.min(0, ...pts.map(p => Math.min(p.ingreso, p.ingreso - p.gasto)));
     const alto = G.h - G.arr - G.abj;
     const y = (v: number) => G.arr + ((max - v) / (max - min)) * alto;
     const paso = (G.w - G.izq - G.der) / Math.max(1, pts.length);
