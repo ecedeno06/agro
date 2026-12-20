@@ -384,6 +384,23 @@ export const GUIA: SeccionGuia[] = [
         imagenes: [img('13-mis-compras', 'Mis Compras: lo pagado por concepto y por mes.')],
         ruta: '/dashboard/mis-compras',
       },
+      {
+        id: 'mis-cerdos', icono: '🐖', titulo: 'Lleve sus lotes de cerdos',
+        resumen: 'Cada lote de cerdos desde la compra hasta la venta: lo que costó, lo que gastó y lo que ganó.',
+        pasos: [
+          'Entre a «Mis Cerdos» y toque «➕ Registrar compra». Ponga un nombre al lote, la fecha, cuántos cerdos compró, el peso total y lo que pagó. Si nacieron en su finca, ponga el costo en 0.',
+          'Toque el lote para abrirlo. En «🧾 Gastos» anote el alimento, las vacunas y medicinas, el veterinario, la mano de obra y otros gastos del lote.',
+          'Si un cerdo muere o sale del lote sin venderse, anótelo en «✝️ Bajas».',
+          'Cuando venda, vaya a «💰 Ventas» y anote cuántos cerdos vendió, los kilos y el total cobrado. El sistema le muestra el precio por kilo.',
+          'Arriba del lote verá los cerdos en pie, el costo total, los ingresos, la utilidad, el costo por cerdo y la mortalidad. Cuando vende o da de baja el último cerdo, el lote pasa a «Cerrados».',
+        ],
+        consejos: [
+          'Si el lote va en pérdida, el sistema le dice en cuánto debe vender cada cerdo que queda para no perder.',
+          'Si se equivocó, borre la venta o la baja con 🗑️: los cerdos vuelven al lote.',
+        ],
+        imagenes: [],
+        ruta: '/dashboard/mis-cerdos', opcional: true,
+      },
     ],
   },
   {

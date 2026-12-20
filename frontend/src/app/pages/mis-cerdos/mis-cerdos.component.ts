@@ -1,0 +1,269 @@
+import { Component, OnInit, computed, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { environment } from '../../../environments/environment';
+import { avisar, confirmar } from '../../core/avisos/avisos';
+import { MontoDirective } from '../../core/directives/monto.directive';
+
+interface Resumen {
+  cabezas_actuales: number; costo_total: number; utilidad: number; margen_pct: number | null;
+  costo_por_cabeza: number; costo_por_kg_vendido: number | null; precio_prom_kg: number | null;
+  precio_prom_cabeza: number | null; mortalidad_pct: number; equilibrio_por_cabeza: number | null;
+}
+interface Lote {
+  id_lote: number; nombre: string; id_finca: number | null; nombre_finca: string | null; propietario: string;
+  fecha_compra: string; cabezas: number; peso_compra_kg: number | null; costo_compra: number;
+  proveedor: string | null; estado: 'activo' | 'cerrado'; notas: string | null;
+  gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; muertes: number; bajas: number;
+  resumen: Resumen;
+  gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[];
+}
+interface FincaOpcion { id_finca: number; nombre_finca: string }
+type Pestana = 'gastos' | 'ventas' | 'bajas';
+
+const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+
+/**
+ * Mis Cerdos (prueba de concepto): lotes de cerdos con su compra, sus gastos,
+ * sus bajas y sus ventas, y la utilidad del lote.
+ */
+@Component({
+  selector: 'app-mis-cerdos',
+  standalone: true,
+  imports: [CommonModule, FormsModule, MontoDirective],
+  templateUrl: './mis-cerdos.component.html',
+  styleUrls: ['./mis-cerdos.component.scss']
+})
+export class MisCerdosComponent implements OnInit {
+  readonly tiposGasto = [
+    { codigo: 'alimento', nombre: 'Alimento', icono: '🌽' },
+    { codigo: 'medicina', nombre: 'Vacunas y medicinas', icono: '💉' },
+    { codigo: 'veterinario', nombre: 'Veterinario', icono: '🩺' },
+    { codigo: 'mano_obra', nombre: 'Mano de obra', icono: '👷' },
+    { codigo: 'transporte', nombre: 'Transporte', icono: '🚚' },
+    { codigo: 'instalaciones', nombre: 'Instalaciones y equipo', icono: '🏗️' },
+    { codigo: 'otro', nombre: 'Otro', icono: '📦' }
+  ];
+  readonly motivosBaja = [
+    { v: 'muerte', t: 'Muerte' }, { v: 'consumo', t: 'Consumo propio' }, { v: 'robo', t: 'Robo' }, { v: 'otro', t: 'Otro' }
+  ];
+  readonly hoy = hoy();
+
+  lotes = signal<Lote[]>([]);
+  fincas = signal<FincaOpcion[]>([]);
+  cargando = signal(false);
+  guardando = signal(false);
+  filtro = signal<'activo' | 'cerrado' | 'todos'>('activo');
+  seleccionado = signal<Lote | null>(null);
+  pestana = signal<Pestana>('gastos');
+
+  // Formulario de compra (crear / editar lote)
+  formLote = signal(false);
+  editandoLote = signal<Lote | null>(null);
+  lNombre = ''; lFecha = hoy(); lCabezas: number | null = null; lPeso: number | null = null;
+  lCosto: number | null = null; lFinca: number | null = null; lProveedor = ''; lNotas = '';
+
+  // Formularios de movimientos
+  gFecha = hoy(); gTipo = 'alimento'; gDescripcion = ''; gCantidad: number | null = null; gUnidad = ''; gMonto: number | null = null; gProveedor = '';
+  vFecha = hoy(); vCabezas: number | null = null; vPeso: number | null = null; vMonto: number | null = null; vComprador = ''; vNotas = '';
+  bFecha = hoy(); bCabezas: number | null = null; bMotivo = 'muerte'; bNotas = '';
+
+  readonly lista = computed(() => {
+    const f = this.filtro();
+    return this.lotes().filter(l => f === 'todos' || l.estado === f);
+  });
+
+  readonly kpi = computed(() => {
+    const l = this.lotes();
+    const suma = (fn: (x: Lote) => number) => l.reduce((a, x) => a + fn(x), 0);
+    return {
+      activos: l.filter(x => x.estado === 'activo').length,
+      enPie: suma(x => x.resumen.cabezas_actuales),
+      invertido: suma(x => x.resumen.costo_total),
+      vendido: suma(x => x.ingresos),
+      utilidad: suma(x => x.resumen.utilidad)
+    };
+  });
+
+  ngOnInit(): void {
+    this.cargar();
+    this.cargarFincas();
+  }
+
+  private headers(): Record<string, string> {
+    const token = localStorage.getItem('agro_session_token');
+    return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  }
+
+  private async pedir(ruta: string, metodo = 'GET', cuerpo?: unknown): Promise<any> {
+    const res = await fetch(`${environment.apiUrl}/cerdos${ruta}`, {
+      method: metodo, headers: this.headers(), cache: 'no-store',
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || 'No se pudo completar la operación.');
+    return data;
+  }
+
+  async cargar(): Promise<void> {
+    this.cargando.set(true);
+    try {
+      const data = await this.pedir('/lotes');
+      this.lotes.set(Array.isArray(data) ? data : []);
+      const sel = this.seleccionado();
+      if (sel) await this.abrir(sel.id_lote, false);
+    } catch (e: any) {
+      avisar(e.message || 'Error de conexión.', 'error');
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  private async cargarFincas(): Promise<void> {
+    try {
+      const res = await fetch(`${environment.apiUrl}/fincas`, { headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(data)) return;
+      this.fincas.set(data
+        .map((f: any) => ({ id_finca: Number(f.id_finca), nombre_finca: f.nombre_finca || `Finca #${f.id_finca}` }))
+        .sort((a: FincaOpcion, b: FincaOpcion) => a.nombre_finca.localeCompare(b.nombre_finca)));
+    } catch { /* el selector quedará vacío */ }
+  }
+
+  async abrir(id: number, desplazar = true): Promise<void> {
+    try {
+      const data = await this.pedir(`/lotes/${id}`);
+      this.seleccionado.set(data);
+      if (desplazar) setTimeout(() => document.querySelector('.mc-detalle')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+    } catch (e: any) {
+      avisar(e.message, 'error');
+      this.seleccionado.set(null);
+    }
+  }
+
+  cerrarDetalle(): void { this.seleccionado.set(null); }
+
+  // ---- Lote (compra) ------------------------------------------------------
+  nuevoLote(): void {
+    this.editandoLote.set(null);
+    this.lNombre = ''; this.lFecha = hoy(); this.lCabezas = null; this.lPeso = null; this.lCosto = null;
+    this.lFinca = this.fincas().length === 1 ? this.fincas()[0].id_finca : null; this.lProveedor = ''; this.lNotas = '';
+    this.formLote.set(true);
+  }
+
+  editarLote(l: Lote): void {
+    this.editandoLote.set(l);
+    this.lNombre = l.nombre; this.lFecha = l.fecha_compra; this.lCabezas = l.cabezas; this.lPeso = l.peso_compra_kg;
+    this.lCosto = l.costo_compra; this.lFinca = l.id_finca; this.lProveedor = l.proveedor || ''; this.lNotas = l.notas || '';
+    this.formLote.set(true);
+  }
+
+  async guardarLote(): Promise<void> {
+    const e = this.editandoLote();
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(e ? `/lotes/${e.id_lote}` : '/lotes', e ? 'PUT' : 'POST', {
+        nombre: this.lNombre, fecha_compra: this.lFecha, cabezas: this.lCabezas, peso_compra_kg: this.lPeso,
+        costo_compra: this.lCosto ?? 0, id_finca: this.lFinca, proveedor: this.lProveedor, notas: this.lNotas
+      });
+      avisar(data?.message || 'Guardado.', 'exito');
+      this.formLote.set(false);
+      await this.cargar();
+      if (!e && data?.lote) await this.abrir(data.lote.id_lote);
+    } catch (err: any) {
+      avisar(err.message, 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async eliminarLote(l: Lote): Promise<void> {
+    const ok = await confirmar(`¿Eliminar el lote «${l.nombre}»? Solo se puede si no tiene gastos, ventas ni bajas.`,
+      { titulo: 'Eliminar lote', aceptar: 'Eliminar', peligro: true });
+    if (!ok) return;
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}`, 'DELETE');
+      avisar(data?.message || 'Lote eliminado.', 'exito');
+      this.seleccionado.set(null);
+      await this.cargar();
+    } catch (e: any) { avisar(e.message, 'error'); }
+  }
+
+  // ---- Gastos, ventas y bajas --------------------------------------------
+  private async registrar(ruta: string, cuerpo: unknown, limpiar: () => void): Promise<void> {
+    const l = this.seleccionado();
+    if (!l) return;
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/${ruta}`, 'POST', cuerpo);
+      avisar(data?.message || 'Registrado.', 'exito');
+      limpiar();
+      await this.cargar();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  registrarGasto(): Promise<void> {
+    return this.registrar('gastos', {
+      fecha: this.gFecha, tipo: this.gTipo, descripcion: this.gDescripcion, cantidad: this.gCantidad,
+      unidad: this.gUnidad, monto: this.gMonto, proveedor: this.gProveedor
+    }, () => { this.gDescripcion = ''; this.gCantidad = null; this.gUnidad = ''; this.gMonto = null; });
+  }
+
+  registrarVenta(): Promise<void> {
+    return this.registrar('ventas', {
+      fecha: this.vFecha, cabezas: this.vCabezas, peso_kg: this.vPeso, monto: this.vMonto, comprador: this.vComprador, notas: this.vNotas
+    }, () => { this.vCabezas = null; this.vPeso = null; this.vMonto = null; this.vNotas = ''; });
+  }
+
+  registrarBaja(): Promise<void> {
+    return this.registrar('bajas', {
+      fecha: this.bFecha, cabezas: this.bCabezas, motivo: this.bMotivo, notas: this.bNotas
+    }, () => { this.bCabezas = null; this.bNotas = ''; });
+  }
+
+  async borrar(tipo: Pestana, id: number): Promise<void> {
+    const l = this.seleccionado();
+    if (!l) return;
+    const nombres = { gastos: 'el gasto', ventas: 'la venta', bajas: 'la baja' };
+    const extra = tipo === 'gastos' ? '' : ' Los cerdos vuelven al lote.';
+    const ok = await confirmar(`¿Borrar ${nombres[tipo]}?${extra}`, { titulo: 'Borrar registro', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/${tipo}/${id}`, 'DELETE');
+      avisar(data?.message || 'Borrado.', 'exito');
+      await this.cargar();
+    } catch (e: any) { avisar(e.message, 'error'); }
+  }
+
+  // ---- Ayudas de vista ----------------------------------------------------
+  tipoGasto(codigo: string) { return this.tiposGasto.find(t => t.codigo === codigo) || { nombre: codigo, icono: '📦' }; }
+  motivoTexto(v: string): string { return this.motivosBaja.find(m => m.v === v)?.t || v; }
+  num(v: unknown): number { return Number(v) || 0; }
+  /** Monto en balboas: B/. 1,234.56 (b0: sin centavos). */
+  b(n: number | null | undefined): string {
+    const v = Number(n || 0);
+    return (v < 0 ? '-' : '') + 'B/. ' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  b0(n: number | null | undefined): string {
+    const v = Number(n || 0);
+    return (v < 0 ? '-' : '') + 'B/. ' + Math.round(Math.abs(v)).toLocaleString('en-US');
+  }
+  /** Precio por kg de la venta que se está anotando. */
+  precioKgPrevio(): number | null { return this.vPeso && this.vMonto ? this.vMonto / this.vPeso : null; }
+  /** Gastos del lote agrupados por tipo, para la barra de composición del costo. */
+  composicion(l: Lote): { nombre: string; icono: string; monto: number; pct: number }[] {
+    const total = l.resumen.costo_total;
+    if (!total) return [];
+    const mapa = new Map<string, number>();
+    mapa.set('__compra', l.costo_compra);
+    for (const g of l.gastos_detalle || []) mapa.set(g.tipo, (mapa.get(g.tipo) || 0) + Number(g.monto));
+    return [...mapa.entries()].filter(([, m]) => m > 0).map(([k, m]) => {
+      const t = k === '__compra' ? { nombre: 'Compra', icono: '🐖' } : this.tipoGasto(k);
+      return { nombre: t.nombre, icono: t.icono, monto: m, pct: (m / total) * 100 };
+    }).sort((a, b) => b.monto - a.monto);
+  }
+}

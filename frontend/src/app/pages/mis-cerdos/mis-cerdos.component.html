@@ -1,0 +1,218 @@
+<div class="mc animate-in">
+  <header class="mc-encabezado">
+    <div>
+      <h2>🐖 Mis Cerdos</h2>
+      <p>Lleve cada lote desde la compra hasta la venta: gastos, bajas y la utilidad del lote.</p>
+    </div>
+    <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar compra</button>
+  </header>
+
+  <div class="mc-kpis">
+    <article class="mc-kpi"><div class="mc-kpi-top"><span>Lotes activos</span><i aria-hidden="true">📦</i></div><strong>{{ kpi().activos }}</strong></article>
+    <article class="mc-kpi"><div class="mc-kpi-top"><span>Cerdos en pie</span><i aria-hidden="true">🐖</i></div><strong>{{ kpi().enPie }}</strong></article>
+    <article class="mc-kpi"><div class="mc-kpi-top"><span>Invertido</span><i aria-hidden="true">🧾</i></div><strong>{{ b(kpi().invertido) }}</strong></article>
+    <article class="mc-kpi"><div class="mc-kpi-top"><span>Vendido</span><i aria-hidden="true">💰</i></div><strong>{{ b(kpi().vendido) }}</strong></article>
+    <article class="mc-kpi"><div class="mc-kpi-top"><span>Utilidad</span><i aria-hidden="true">📈</i></div>
+      <strong [class.verde]="kpi().utilidad > 0" [class.rojo]="kpi().utilidad < 0">{{ b(kpi().utilidad) }}</strong></article>
+  </div>
+
+  <!-- Formulario de compra -->
+  <section class="mc-card mc-form" *ngIf="formLote()">
+    <header class="mc-head">
+      <div>
+        <h3>{{ editandoLote() ? 'Editar lote' : 'Registrar compra de cerdos' }}</h3>
+        <p>La compra crea el lote. Si los cerdos nacieron en su finca, ponga el costo en 0.</p>
+      </div>
+    </header>
+    <div class="mc-campos">
+      <label class="mc-campo"><span>Nombre del lote *</span>
+        <input type="text" maxlength="80" placeholder="Ej. Lote enero" [(ngModel)]="lNombre" /></label>
+      <label class="mc-campo"><span>Fecha de compra *</span>
+        <input type="date" [max]="hoy" [(ngModel)]="lFecha" /></label>
+      <label class="mc-campo"><span>Cerdos comprados *</span>
+        <input type="number" min="1" step="1" placeholder="Ej. 20" [(ngModel)]="lCabezas" /></label>
+      <label class="mc-campo"><span>Peso total (kg)</span>
+        <input type="number" min="0" step="0.01" placeholder="Ej. 400" [(ngModel)]="lPeso" /></label>
+      <label class="mc-campo"><span>Costo de la compra *</span>
+        <input type="text" appMonto placeholder="0.00" [(ngModel)]="lCosto" /></label>
+      <label class="mc-campo"><span>Finca</span>
+        <select [(ngModel)]="lFinca">
+          <option [ngValue]="null">Sin finca</option>
+          <option *ngFor="let f of fincas()" [ngValue]="f.id_finca">{{ f.nombre_finca }}</option>
+        </select></label>
+      <label class="mc-campo"><span>Proveedor</span>
+        <input type="text" maxlength="120" placeholder="A quién se los compró" [(ngModel)]="lProveedor" /></label>
+      <label class="mc-campo"><span>Notas</span>
+        <input type="text" maxlength="1000" [(ngModel)]="lNotas" /></label>
+    </div>
+    <p class="mc-ayuda" *ngIf="lCabezas && lCosto">Costo por cerdo: <strong>{{ b(lCosto / lCabezas) }}</strong>
+      <ng-container *ngIf="lPeso"> · por kg: <strong>{{ b(lCosto / lPeso) }}</strong></ng-container></p>
+    <footer class="mc-pie">
+      <button type="button" class="mc-btn-sec" (click)="formLote.set(false)" [disabled]="guardando()">Cancelar</button>
+      <button type="button" class="mc-btn-pri" (click)="guardarLote()" [disabled]="guardando() || !lNombre.trim() || !lCabezas">
+        {{ guardando() ? 'Guardando…' : (editandoLote() ? '💾 Guardar cambios' : '🐖 Registrar compra') }}</button>
+    </footer>
+  </section>
+
+  <!-- Lista de lotes -->
+  <section class="mc-card">
+    <header class="mc-head">
+      <div><h3>Lotes</h3><p>Toque un lote para ver sus gastos, ventas y utilidad.</p></div>
+      <div class="mc-segmento" role="tablist" aria-label="Estado del lote">
+        <button type="button" role="tab" [class.active]="filtro() === 'activo'" (click)="filtro.set('activo')">Activos</button>
+        <button type="button" role="tab" [class.active]="filtro() === 'cerrado'" (click)="filtro.set('cerrado')">Cerrados</button>
+        <button type="button" role="tab" [class.active]="filtro() === 'todos'" (click)="filtro.set('todos')">Todos</button>
+      </div>
+    </header>
+
+    <p class="mc-vacio" *ngIf="cargando() && !lotes().length">Cargando…</p>
+    <p class="mc-vacio" *ngIf="!cargando() && !lista().length">
+      {{ lotes().length ? 'No hay lotes con ese filtro.' : 'Aún no tiene lotes. Toque «➕ Registrar compra» para empezar.' }}</p>
+
+    <div class="mc-lotes">
+      <article *ngFor="let l of lista()" class="mc-lote" [class.sel]="seleccionado()?.id_lote === l.id_lote" [class.cerrado]="l.estado === 'cerrado'" (click)="abrir(l.id_lote)">
+        <div class="mc-lote-top">
+          <div class="mc-lote-nombre">
+            <strong>{{ l.nombre }}</strong>
+            <small>{{ l.fecha_compra | date:'dd/MM/yyyy' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}</small>
+          </div>
+          <span class="mc-estado" [class.activo]="l.estado === 'activo'">{{ l.estado === 'activo' ? 'Activo' : 'Cerrado' }}</span>
+        </div>
+        <div class="mc-cifras">
+          <div><span>En pie</span><strong>{{ l.resumen.cabezas_actuales }} / {{ l.cabezas }}</strong></div>
+          <div><span>Costo</span><strong>{{ b0(l.resumen.costo_total) }}</strong></div>
+          <div><span>Utilidad</span><strong [class.verde]="l.resumen.utilidad > 0" [class.rojo]="l.resumen.utilidad < 0">{{ b0(l.resumen.utilidad) }}</strong></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Detalle del lote -->
+  <section class="mc-card mc-detalle" *ngIf="seleccionado() as l">
+    <header class="mc-head">
+      <div>
+        <h3>🐖 {{ l.nombre }} <span class="mc-estado" [class.activo]="l.estado === 'activo'">{{ l.estado === 'activo' ? 'Activo' : 'Cerrado' }}</span></h3>
+        <p>Compra del {{ l.fecha_compra | date:'dd/MM/yyyy' }}: {{ l.cabezas }} cerdos{{ l.peso_compra_kg ? ', ' + (l.peso_compra_kg | number:'1.0-2') + ' kg' : '' }}
+          por {{ b(l.costo_compra) }}{{ l.proveedor ? ' a ' + l.proveedor : '' }}.</p>
+      </div>
+      <div class="mc-acciones">
+        <button type="button" class="mc-ico-btn" title="Editar compra" (click)="editarLote(l)">✏️</button>
+        <button type="button" class="mc-ico-btn rojo" title="Eliminar lote" (click)="eliminarLote(l)">🗑️</button>
+        <button type="button" class="mc-ico-btn" title="Cerrar" (click)="cerrarDetalle()">✖</button>
+      </div>
+    </header>
+
+    <div class="mc-resumen">
+      <div><span>En pie</span><strong>{{ l.resumen.cabezas_actuales }}</strong><small>{{ l.vendidas }} vendidos · {{ l.bajas }} bajas</small></div>
+      <div><span>Costo total</span><strong>{{ b(l.resumen.costo_total) }}</strong><small>Compra + {{ b(l.gastos) }} en gastos</small></div>
+      <div><span>Ingresos</span><strong>{{ b(l.ingresos) }}</strong>
+        <small>{{ l.resumen.precio_prom_kg !== null ? b(l.resumen.precio_prom_kg) + ' por kg' : 'Sin ventas' }}</small></div>
+      <div><span>Utilidad</span><strong [class.verde]="l.resumen.utilidad > 0" [class.rojo]="l.resumen.utilidad < 0">{{ b(l.resumen.utilidad) }}</strong>
+        <small>{{ l.resumen.margen_pct !== null ? 'Margen ' + (l.resumen.margen_pct | number:'1.0-1') + ' %' : '—' }}</small></div>
+      <div><span>Costo por cerdo</span><strong>{{ b(l.resumen.costo_por_cabeza) }}</strong>
+        <small>{{ l.resumen.costo_por_kg_vendido !== null ? b(l.resumen.costo_por_kg_vendido) + ' por kg vendido' : 'Sobre los cerdos comprados' }}</small></div>
+      <div><span>Mortalidad</span><strong [class.rojo]="l.resumen.mortalidad_pct >= 5">{{ l.resumen.mortalidad_pct | number:'1.0-1' }} %</strong><small>{{ l.muertes }} muerto(s)</small></div>
+    </div>
+
+    <p class="mc-ayuda" *ngIf="l.resumen.equilibrio_por_cabeza !== null">
+      ⚖️ Para no perder, venda los {{ l.resumen.cabezas_actuales }} cerdos que quedan en al menos
+      <strong>{{ b(l.resumen.equilibrio_por_cabeza) }}</strong> cada uno (sin contar gastos nuevos).</p>
+
+    <div class="mc-barra" *ngIf="composicion(l) as partes">
+      <div class="mc-barra-fila" *ngIf="partes.length">
+        <span *ngFor="let p of partes; let i = index" class="mc-parte" [ngClass]="'c' + (i % 6)" [style.width.%]="p.pct" [title]="p.nombre + ': ' + b(p.monto)"></span>
+      </div>
+      <div class="mc-leyenda">
+        <span *ngFor="let p of partes; let i = index"><i [ngClass]="'c' + (i % 6)"></i>{{ p.icono }} {{ p.nombre }} {{ p.pct | number:'1.0-0' }} %</span>
+      </div>
+    </div>
+
+    <div class="mc-segmento mc-pestanas" role="tablist" aria-label="Movimientos del lote">
+      <button type="button" role="tab" [class.active]="pestana() === 'gastos'" (click)="pestana.set('gastos')">🧾 Gastos ({{ l.gastos_detalle?.length || 0 }})</button>
+      <button type="button" role="tab" [class.active]="pestana() === 'ventas'" (click)="pestana.set('ventas')">💰 Ventas ({{ l.ventas_detalle?.length || 0 }})</button>
+      <button type="button" role="tab" [class.active]="pestana() === 'bajas'" (click)="pestana.set('bajas')">✝️ Bajas ({{ l.bajas_detalle?.length || 0 }})</button>
+    </div>
+
+    <!-- Gastos -->
+    <ng-container *ngIf="pestana() === 'gastos'">
+      <div class="mc-campos mc-mov">
+        <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="gFecha" /></label>
+        <label class="mc-campo"><span>Tipo</span>
+          <select [(ngModel)]="gTipo"><option *ngFor="let t of tiposGasto" [value]="t.codigo">{{ t.icono }} {{ t.nombre }}</option></select></label>
+        <label class="mc-campo"><span>Detalle</span><input type="text" maxlength="200" placeholder="Ej. Concentrado de engorde" [(ngModel)]="gDescripcion" /></label>
+        <label class="mc-campo mc-corto"><span>Cantidad</span><input type="number" min="0" step="0.01" [(ngModel)]="gCantidad" /></label>
+        <label class="mc-campo mc-corto"><span>Unidad</span><input type="text" maxlength="20" placeholder="sacos, kg" [(ngModel)]="gUnidad" /></label>
+        <label class="mc-campo"><span>Monto *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="gMonto" /></label>
+        <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarGasto()" [disabled]="guardando() || !gMonto">➕ Anotar gasto</button>
+      </div>
+      <table class="mc-tabla" *ngIf="l.gastos_detalle?.length; else sinGastos">
+        <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th class="num">Monto</th><th></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let g of l.gastos_detalle">
+            <td>{{ g.fecha | date:'dd/MM/yyyy' }}</td>
+            <td>{{ tipoGasto(g.tipo).icono }} {{ tipoGasto(g.tipo).nombre }}</td>
+            <td>{{ g.descripcion || '—' }}<small *ngIf="g.cantidad"> · {{ num(g.cantidad) }} {{ g.unidad }}</small></td>
+            <td class="num">{{ b(num(g.monto)) }}</td>
+            <td><button type="button" class="mc-ico-btn rojo" title="Borrar gasto" (click)="borrar('gastos', g.id_gasto)">🗑️</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <ng-template #sinGastos><p class="mc-vacio">Sin gastos anotados.</p></ng-template>
+    </ng-container>
+
+    <!-- Ventas -->
+    <ng-container *ngIf="pestana() === 'ventas'">
+      <div class="mc-campos mc-mov" *ngIf="l.resumen.cabezas_actuales > 0; else sinCerdos">
+        <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="vFecha" /></label>
+        <label class="mc-campo mc-corto"><span>Cerdos *</span><input type="number" min="1" [max]="l.resumen.cabezas_actuales" step="1" [(ngModel)]="vCabezas" /></label>
+        <label class="mc-campo mc-corto"><span>Peso (kg)</span><input type="number" min="0" step="0.01" [(ngModel)]="vPeso" /></label>
+        <label class="mc-campo"><span>Total cobrado *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vMonto" /></label>
+        <label class="mc-campo"><span>Comprador</span><input type="text" maxlength="120" [(ngModel)]="vComprador" /></label>
+        <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarVenta()" [disabled]="guardando() || !vCabezas || !vMonto">💰 Registrar venta</button>
+        <p class="mc-ayuda mc-ancho" *ngIf="precioKgPrevio() !== null">Precio: <strong>{{ b(precioKgPrevio()) }}</strong> por kg.</p>
+      </div>
+      <table class="mc-tabla" *ngIf="l.ventas_detalle?.length; else sinVentas">
+        <thead><tr><th>Fecha</th><th class="num">Cerdos</th><th class="num">Kg</th><th class="num">$/kg</th><th>Comprador</th><th class="num">Total</th><th></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let v of l.ventas_detalle">
+            <td>{{ v.fecha | date:'dd/MM/yyyy' }}</td>
+            <td class="num">{{ v.cabezas }}</td>
+            <td class="num">{{ v.peso_kg ? (num(v.peso_kg) | number:'1.0-2') : '—' }}</td>
+            <td class="num">{{ v.peso_kg ? b(num(v.monto) / num(v.peso_kg)) : '—' }}</td>
+            <td>{{ v.comprador || '—' }}</td>
+            <td class="num">{{ b(num(v.monto)) }}</td>
+            <td><button type="button" class="mc-ico-btn rojo" title="Borrar venta" (click)="borrar('ventas', v.id_venta)">🗑️</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <ng-template #sinVentas><p class="mc-vacio">Sin ventas registradas.</p></ng-template>
+    </ng-container>
+
+    <!-- Bajas -->
+    <ng-container *ngIf="pestana() === 'bajas'">
+      <div class="mc-campos mc-mov" *ngIf="l.resumen.cabezas_actuales > 0; else sinCerdos">
+        <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="bFecha" /></label>
+        <label class="mc-campo mc-corto"><span>Cerdos *</span><input type="number" min="1" [max]="l.resumen.cabezas_actuales" step="1" [(ngModel)]="bCabezas" /></label>
+        <label class="mc-campo"><span>Motivo</span>
+          <select [(ngModel)]="bMotivo"><option *ngFor="let m of motivosBaja" [value]="m.v">{{ m.t }}</option></select></label>
+        <label class="mc-campo"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="bNotas" /></label>
+        <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarBaja()" [disabled]="guardando() || !bCabezas">Registrar baja</button>
+      </div>
+      <table class="mc-tabla" *ngIf="l.bajas_detalle?.length; else sinBajas">
+        <thead><tr><th>Fecha</th><th class="num">Cerdos</th><th>Motivo</th><th>Notas</th><th></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let b of l.bajas_detalle">
+            <td>{{ b.fecha | date:'dd/MM/yyyy' }}</td>
+            <td class="num">{{ b.cabezas }}</td>
+            <td>{{ motivoTexto(b.motivo) }}</td>
+            <td>{{ b.notas || '—' }}</td>
+            <td><button type="button" class="mc-ico-btn rojo" title="Borrar baja" (click)="borrar('bajas', b.id_baja)">🗑️</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <ng-template #sinBajas><p class="mc-vacio">Sin bajas registradas.</p></ng-template>
+    </ng-container>
+
+    <ng-template #sinCerdos><p class="mc-ayuda">El lote ya no tiene cerdos. Si borra una venta o una baja, los cerdos vuelven al lote.</p></ng-template>
+  </section>
+</div>
