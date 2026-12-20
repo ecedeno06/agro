@@ -362,7 +362,7 @@ export const GUIA: SeccionGuia[] = [
       },
       {
         id: 'mis-ventas', icono: '📈', titulo: 'Consulte sus ventas',
-        resumen: 'Todo lo vendido (reses y productos) con su ganancia, por mes, producto y región.',
+        resumen: 'Todo lo vendido (reses, cerdos y productos) con su ganancia, por mes, producto y región.',
         pasos: [
           'Entre a «Mis Ventas». Filtre por periodo, tipo, producto, comprador, región, pago y estado.',
           'Para ver lo que le ha comprado una persona, escriba su nombre (o parte de él) en «Comprador». Los totales, los gráficos y el listado cambian con ese filtro.',
@@ -392,12 +392,13 @@ export const GUIA: SeccionGuia[] = [
           'Si los lechones nacieron en su finca, toque «🐷 Registrar camada». Anote la fecha de nacimiento, los nacidos vivos, los nacidos muertos y la cerda madre. La camada no tiene costo de compra: su costo son los gastos que le anote.',
           'Toque el lote para abrirlo. En «🧾 Gastos» anote el alimento, las vacunas y medicinas, el veterinario, la mano de obra y otros gastos del lote.',
           'Si un cerdo muere o sale del lote sin venderse, anótelo en «✝️ Bajas».',
-          'Cuando venda, vaya a «💰 Ventas» y anote cuántos cerdos vendió, los kilos y el total cobrado. El sistema le muestra el precio por kilo.',
+          'Cuando venda, vaya a «💰 Ventas»: anote cuántos cerdos vende, si es «Por kg» o «Por cabeza», el peso y el precio, y los datos del comprador.',
+          'En «Gastos de la venta» toque «Transporte», «Entrega», «Comisión» u otro y escriba el monto: se descuentan del total. Elija «Contado» o «Crédito» (con la fecha en que vence) y pulse «💰 Registrar venta». Al terminar puede ver el comprobante.',
           'Arriba del lote verá los cerdos en pie, el costo total, los ingresos, la utilidad, el costo por cerdo y la mortalidad. Cuando vende o da de baja el último cerdo, el lote pasa a «Cerrados».',
         ],
         consejos: [
           'Si el lote va en pérdida, el sistema le dice en cuánto debe vender cada cerdo que queda para no perder.',
-          'Si se equivocó, borre la venta o la baja con 🗑️: los cerdos vuelven al lote.',
+          'La venta queda también en «Mis Ventas», con su comprobante (📄). Si se equivocó, anúlela allí: los cerdos vuelven al lote. Una baja se borra con 🗑️.',
           'Los nacidos muertos de una camada se muestran aparte: no cuentan en los cerdos del lote ni en su mortalidad.',
         ],
         imagenes: [],

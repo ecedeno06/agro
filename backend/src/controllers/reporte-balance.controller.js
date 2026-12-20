@@ -152,7 +152,8 @@ export const getReporteBalance = async (req, res, next) => {
          WHERE COALESCE(l.origen, 'compra') = 'compra' AND l.costo_compra > 0 AND ${rango('l.fecha_compra')} AND ${dueno('l.id_propietario')}
          UNION ALL
          -- Cerdos: ventas del lote
-         SELECT cv.fecha, l.id_finca, NULL::bigint, NULL::int, 'cerdos', cv.cabezas::float, cv.monto::float, 0, 0, 0, 0, 0, 0, NULL
+         SELECT cv.fecha, l.id_finca, NULL::bigint, NULL::int, 'cerdos', cv.cabezas::float, cv.monto::float, 0, 0, 0,
+                COALESCE(cv.gasto, 0)::float, 0, 0, CASE WHEN cv.gasto > 0 THEN 'gasto_venta' END
          FROM public.cerdos_ventas cv
          JOIN public.cerdos_lotes l ON l.id_lote = cv.id_lote
          WHERE ${rango('cv.fecha')} AND ${dueno('l.id_propietario')}

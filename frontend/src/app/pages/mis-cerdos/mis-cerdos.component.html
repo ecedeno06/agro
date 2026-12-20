@@ -128,7 +128,7 @@
       <div><span>En pie</span><strong>{{ l.resumen.cabezas_actuales }}</strong><small>{{ l.vendidas }} vendidos · {{ l.bajas }} bajas</small></div>
       <div><span>Costo total</span><strong>{{ b(l.resumen.costo_total) }}</strong><small>{{ l.origen === 'camada' ? 'Solo gastos' : 'Compra + ' + b(l.gastos) + ' en gastos' }}</small></div>
       <div><span>Ingresos</span><strong>{{ b(l.ingresos) }}</strong>
-        <small>{{ l.resumen.precio_prom_kg !== null ? b(l.resumen.precio_prom_kg) + ' por kg' : 'Sin ventas' }}</small></div>
+        <small>{{ l.resumen.precio_prom_kg !== null ? b(l.resumen.precio_prom_kg) + ' por kg' : 'Sin ventas' }}{{ l.gastos_venta ? ' · ' + b(l.gastos_venta) + ' en gastos de venta' : '' }}</small></div>
       <div><span>Utilidad</span><strong [class.verde]="l.resumen.utilidad > 0" [class.rojo]="l.resumen.utilidad < 0">{{ b(l.resumen.utilidad) }}</strong>
         <small>{{ l.resumen.margen_pct !== null ? 'Margen ' + (l.resumen.margen_pct | number:'1.0-1') + ' %' : '—' }}</small></div>
       <div><span>Costo por cerdo</span><strong>{{ b(l.resumen.costo_por_cabeza) }}</strong>
@@ -184,17 +184,58 @@
 
     <!-- Ventas -->
     <ng-container *ngIf="pestana() === 'ventas'">
-      <div class="mc-campos mc-mov" *ngIf="l.resumen.cabezas_actuales > 0; else sinCerdos">
-        <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="vFecha" /></label>
-        <label class="mc-campo mc-corto"><span>Cerdos *</span><input type="number" min="1" [max]="l.resumen.cabezas_actuales" step="1" [(ngModel)]="vCabezas" /></label>
-        <label class="mc-campo mc-corto"><span>Peso (kg)</span><input type="number" min="0" step="0.01" [(ngModel)]="vPeso" /></label>
-        <label class="mc-campo"><span>Total cobrado *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vMonto" /></label>
-        <label class="mc-campo"><span>Comprador</span><input type="text" maxlength="120" [(ngModel)]="vComprador" /></label>
-        <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarVenta()" [disabled]="guardando() || !vCabezas || !vMonto">💰 Registrar venta</button>
-        <p class="mc-ayuda mc-ancho" *ngIf="precioKgPrevio() !== null">Precio: <strong>{{ b(precioKgPrevio()) }}</strong> por kg.</p>
+      <div class="mc-venta" *ngIf="l.resumen.cabezas_actuales > 0; else sinCerdos">
+        <div class="mc-campos mc-mov">
+          <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="vFecha" /></label>
+          <label class="mc-campo mc-corto"><span>Cerdos *</span><input type="number" min="1" [max]="l.resumen.cabezas_actuales" step="1" [(ngModel)]="vCabezas" /></label>
+          <div class="mc-campo"><span>Modalidad</span>
+            <div class="mc-segmento" role="tablist" aria-label="Modalidad de venta">
+              <button type="button" role="tab" [class.active]="vModalidad === 'kg'" (click)="vModalidad = 'kg'">Por kg</button>
+              <button type="button" role="tab" [class.active]="vModalidad === 'cabeza'" (click)="vModalidad = 'cabeza'">Por cabeza</button>
+            </div></div>
+          <label class="mc-campo mc-corto"><span>Peso total (kg){{ vModalidad === 'kg' ? ' *' : '' }}</span><input type="number" min="0" step="0.01" [(ngModel)]="vPeso" /></label>
+          <label class="mc-campo" *ngIf="vModalidad === 'kg'"><span>Precio por kg *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vPrecioKg" /></label>
+          <label class="mc-campo" *ngIf="vModalidad === 'cabeza'"><span>Precio por cerdo *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vPrecioCabeza" /></label>
+        </div>
+        <h4 class="mc-sub">Comprador</h4>
+        <div class="mc-campos mc-mov">
+          <label class="mc-campo"><span>Nombre *</span><input type="text" maxlength="160" placeholder="Persona o empresa" [(ngModel)]="vComprador" /></label>
+          <label class="mc-campo"><span>Cédula / RUC</span><input type="text" maxlength="40" [(ngModel)]="vDocumento" /></label>
+          <label class="mc-campo"><span>Teléfono</span><input type="tel" maxlength="30" [(ngModel)]="vTelefono" /></label>
+          <label class="mc-campo"><span>Guía de movilización</span><input type="text" maxlength="60" [(ngModel)]="vGuia" /></label>
+        </div>
+        <h4 class="mc-sub">Gastos de la venta</h4>
+        <div class="mc-chips">
+          <button type="button" class="mc-chip" *ngFor="let c of conceptosVenta" (click)="agregarGastoVenta(c)">➕ {{ c }}</button>
+          <button type="button" class="mc-chip" (click)="agregarGastoVenta()">➕ Otro</button>
+        </div>
+        <div class="mc-gasto-venta" *ngFor="let g of vGastos; let i = index">
+          <input type="text" maxlength="80" placeholder="Concepto" [(ngModel)]="g.concepto" />
+          <input type="text" appMonto placeholder="0.00" [(ngModel)]="g.monto" />
+          <button type="button" class="mc-ico-btn rojo" title="Quitar gasto" (click)="quitarGastoVenta(i)">✖</button>
+        </div>
+        <h4 class="mc-sub">Pago</h4>
+        <div class="mc-campos mc-mov">
+          <div class="mc-campo"><span>Forma de pago</span>
+            <div class="mc-segmento" role="tablist" aria-label="Forma de pago">
+              <button type="button" role="tab" [class.active]="vFormaPago === 'contado'" (click)="vFormaPago = 'contado'">Contado</button>
+              <button type="button" role="tab" [class.active]="vFormaPago === 'credito'" (click)="vFormaPago = 'credito'">Crédito</button>
+            </div></div>
+          <label class="mc-campo" *ngIf="vFormaPago === 'credito'"><span>Vence *</span><input type="date" [min]="vFecha" [(ngModel)]="vVence" /></label>
+          <label class="mc-campo"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="vNotas" /></label>
+        </div>
+        <div class="mc-totales">
+          <div><span>Total</span><strong>{{ b(ventaBruto()) }}</strong></div>
+          <div><span>Gastos de venta</span><strong class="rojo">− {{ b(ventaGastos()) }}</strong></div>
+          <div><span>Neto</span><strong [class.verde]="ventaNeto() > 0" [class.rojo]="ventaNeto() < 0">{{ b(ventaNeto()) }}</strong></div>
+          <div *ngIf="precioKgPrevio() !== null"><span>Por kg</span><strong>{{ b(precioKgPrevio()) }}</strong></div>
+        </div>
+        <footer class="mc-pie">
+          <button type="button" class="mc-btn-pri" (click)="registrarVenta()" [disabled]="guardando() || !ventaLista()">💰 Registrar venta</button>
+        </footer>
       </div>
       <table class="mc-tabla" *ngIf="l.ventas_detalle?.length; else sinVentas">
-        <thead><tr><th>Fecha</th><th class="num">Cerdos</th><th class="num">Kg</th><th class="num">$/kg</th><th>Comprador</th><th class="num">Total</th><th></th></tr></thead>
+        <thead><tr><th>Fecha</th><th class="num">Cerdos</th><th class="num">Kg</th><th class="num">$/kg</th><th>Comprador</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th><th></th></tr></thead>
         <tbody>
           <tr *ngFor="let v of l.ventas_detalle">
             <td>{{ v.fecha | date:'dd/MM/yyyy' }}</td>
@@ -203,7 +244,15 @@
             <td class="num">{{ v.peso_kg ? b(num(v.monto) / num(v.peso_kg)) : '—' }}</td>
             <td>{{ v.comprador || '—' }}</td>
             <td class="num">{{ b(num(v.monto)) }}</td>
-            <td><button type="button" class="mc-ico-btn rojo" title="Borrar venta" (click)="borrar('ventas', v.id_venta)">🗑️</button></td>
+            <td class="num">{{ num(v.gasto) ? b(num(v.gasto)) : '—' }}</td>
+            <td class="num">{{ b(num(v.monto) - num(v.gasto)) }}</td>
+            <td class="mc-acciones-fila">
+              @if (v.venta_id) {
+                <button type="button" class="mc-ico-btn" [title]="'Comprobante ' + numeroVenta(v.venta_id)" (click)="comprobante(v.venta_id)">📄</button>
+              } @else {
+                <button type="button" class="mc-ico-btn rojo" title="Borrar venta" (click)="borrar('ventas', v.id_venta)">🗑️</button>
+              }
+            </td>
           </tr>
         </tbody>
       </table>
@@ -235,6 +284,7 @@
       <ng-template #sinBajas><p class="mc-vacio">Sin bajas registradas.</p></ng-template>
     </ng-container>
 
-    <ng-template #sinCerdos><p class="mc-ayuda">El lote ya no tiene cerdos. Si borra una venta o una baja, los cerdos vuelven al lote.</p></ng-template>
+    <p class="mc-ayuda" *ngIf="pestana() === 'ventas' && l.ventas_detalle?.length">Las ventas quedan también en «Mis Ventas». Para deshacer una, anúlela allí: los cerdos vuelven al lote.</p>
+    <ng-template #sinCerdos><p class="mc-ayuda">El lote ya no tiene cerdos. Si anula una venta en «Mis Ventas» o borra una baja, los cerdos vuelven al lote.</p></ng-template>
   </section>
 </div>

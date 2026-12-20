@@ -21,7 +21,9 @@ async function datosVenta(idVenta) {
   return r.rows[0] || null;
 }
 
-const queVendio = (v) => v.tipo === 'productos'
+const queVendio = (v) => v.tipo === 'cerdos'
+  ? plural(Number(v.total_reses) || 0, 'cerdo', 'cerdos')
+  : v.tipo === 'productos'
   ? (v.productos ? `productos (${String(v.productos).slice(0, 80)})` : 'productos')
   : plural(Number(v.total_reses) || 0, 'res', 'reses');
 

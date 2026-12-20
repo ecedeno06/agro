@@ -101,3 +101,15 @@
 .mc-botones { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .mc-origen { display: inline-block; margin-left: 0.35rem; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.7rem; font-weight: 700;
   background: rgba(236, 72, 153, 0.12); color: #db2777; vertical-align: middle; }
+
+.mc-venta { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem; }
+.mc-sub { margin: 0.4rem 0 0; font-size: 0.8rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.mc-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.mc-chip { border: 1px dashed var(--border-color); background: transparent; color: var(--text-main); border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; cursor: pointer;
+  &:hover { border-color: var(--brand-600, #0d9488); color: var(--brand-600, #0d9488); } }
+.mc-gasto-venta { display: grid; grid-template-columns: minmax(0, 1fr) 9rem auto; gap: 0.5rem; align-items: center;
+  input { padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); } }
+.mc-totales { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem;
+  > div { padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid var(--border-color); display: flex; flex-direction: column; }
+  span { font-size: 0.72rem; color: var(--text-muted); } strong { font-size: 1rem; } }
+.mc-acciones-fila { white-space: nowrap; }

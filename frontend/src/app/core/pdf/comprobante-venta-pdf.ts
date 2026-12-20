@@ -27,7 +27,7 @@ export interface DatosVenta {
   guia_movilizacion: string | null;
   notas: string | null;
   estado: 'activa' | 'anulada';
-  tipo?: 'reses' | 'productos';
+  tipo?: 'reses' | 'productos' | 'cerdos';
   nombre_finca_venta?: string | null;
   productos?: { producto: string; unidad: string | null; cantidad: number; precio_unitario: number; total: number; gasto: number; neto: number }[];
   reses: { id_res: number; arete: string | null; nombre: string | null; sexo?: string | null; categoria?: string | null; peso: number | null; precio: number; gasto: number; neto: number }[];
@@ -71,9 +71,10 @@ function documento(d: DatosVenta): TDocumentDefinitions {
   const th = (t: string): TableCell => ({ text: t, style: 'th' });
   const porKg = d.modalidad === 'kg';
   const esProductos = d.tipo === 'productos';
+  const esCerdos = d.tipo === 'cerdos';
 
   const contenido: Content[] = [
-    encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: esProductos ? 'Comprobante de venta de productos' : 'Comprobante de venta de ganado' }),
+    encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: esProductos ? 'Comprobante de venta de productos' : esCerdos ? 'Comprobante de venta de cerdos' : 'Comprobante de venta de ganado' }),
     tituloPdf('Comprobante de venta'),
     pie.linea,
     {
@@ -106,7 +107,11 @@ function documento(d: DatosVenta): TDocumentDefinitions {
           fila('Comprador', d.comprador_nombre + (d.comprador_tipo === 'asociado' ? ' (asociado)' : ''), { bold: true }),
           ...(d.comprador_documento ? [fila('Cédula / RUC', d.comprador_documento)] : []),
           ...(d.comprador_telefono ? [fila('Teléfono', d.comprador_telefono)] : []),
-          ...(esProductos
+          ...(esCerdos
+            ? [fila('Modalidad', porKg ? `En pie por kg (${dinero(d.precio_kg || 0)}/kg)` : 'Por cabeza'),
+               fila('Cerdos', `${d.total_reses}${d.total_kg ? ' · ' + Number(d.total_kg).toLocaleString('en-US') + ' kg' : ''}`),
+               ...(d.nombre_finca_venta ? [fila('Finca', d.nombre_finca_venta)] : [])]
+            : esProductos
             ? [fila('Finca', d.nombre_finca_venta || '')]
             : [fila('Modalidad', porKg ? `En pie por kg (${dinero(d.precio_kg || 0)}/kg)` : 'Por cabeza'),
                fila('Reses', `${d.total_reses}${d.total_kg ? ' · ' + Number(d.total_kg).toLocaleString('en-US') + ' kg' : ''}`)]),
@@ -118,8 +123,8 @@ function documento(d: DatosVenta): TDocumentDefinitions {
       },
       layout: lineasPdf,
     },
-    { text: esProductos ? 'Detalle de productos' : 'Detalle de reses', style: 'seccion' },
-    esProductos ? tablaProductos(d) : {
+    { text: esProductos ? 'Detalle de productos' : esCerdos ? 'Detalle de cerdos' : 'Detalle de reses', style: 'seccion' },
+    esProductos || esCerdos ? tablaProductos(d) : {
       table: {
         headerRows: 1,
         widths: ['*', 55, 70, 60, 70],
@@ -159,7 +164,7 @@ function documento(d: DatosVenta): TDocumentDefinitions {
         },
         layout: lineasPdf,
       },
-      { text: esProductos ? 'Los gastos se reparten entre los productos según el total de cada uno.' : 'Los gastos se reparten entre las reses según el precio de cada una.', style: 'nota', margin: [0, 4, 0, 0] },
+      { text: esCerdos ? 'Los gastos de la venta se descuentan del total.' : esProductos ? 'Los gastos se reparten entre los productos según el total de cada uno.' : 'Los gastos se reparten entre las reses según el precio de cada una.', style: 'nota', margin: [0, 4, 0, 0] },
     );
   }
 

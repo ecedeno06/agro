@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
+import { adjuntarComprobanteVenta, verComprobanteAdjunto, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 
 interface Resumen {
   cabezas_actuales: number; costo_total: number; utilidad: number; margen_pct: number | null;
@@ -15,7 +16,7 @@ interface Lote {
   fecha_compra: string; cabezas: number; peso_compra_kg: number | null; costo_compra: number;
   proveedor: string | null; estado: 'activo' | 'cerrado'; notas: string | null;
   origen: 'compra' | 'camada'; nacidos_muertos: number | null; madre: string | null;
-  gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; muertes: number; bajas: number;
+  gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; gastos_venta: number; muertes: number; bajas: number;
   resumen: Resumen;
   gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[];
 }
@@ -67,7 +68,13 @@ export class MisCerdosComponent implements OnInit {
 
   // Formularios de movimientos
   gFecha = hoy(); gTipo = 'alimento'; gDescripcion = ''; gCantidad: number | null = null; gUnidad = ''; gMonto: number | null = null; gProveedor = '';
-  vFecha = hoy(); vCabezas: number | null = null; vPeso: number | null = null; vMonto: number | null = null; vComprador = ''; vNotas = '';
+  vFecha = hoy(); vCabezas: number | null = null; vPeso: number | null = null; vComprador = ''; vNotas = '';
+  vModalidad: 'kg' | 'cabeza' = 'kg'; vPrecioKg: number | null = null; vPrecioCabeza: number | null = null;
+  vDocumento = ''; vTelefono = ''; vGuia = ''; vFormaPago: 'contado' | 'credito' = 'contado'; vVence = '';
+  vGastos: { concepto: string; monto: number | null }[] = [];
+  /** Gastos típicos de una venta de cerdos (se agregan con un toque). */
+  readonly conceptosVenta = ['Transporte', 'Entrega', 'Comisión', 'Guía de movilización', 'Pesaje', 'Impuesto / tasa'];
+  readonly numeroVenta = numeroVenta;
   bFecha = hoy(); bCabezas: number | null = null; bMotivo = 'muerte'; bNotas = '';
 
   readonly lista = computed(() => {
@@ -218,10 +225,51 @@ export class MisCerdosComponent implements OnInit {
     }, () => { this.gDescripcion = ''; this.gCantidad = null; this.gUnidad = ''; this.gMonto = null; });
   }
 
-  registrarVenta(): Promise<void> {
-    return this.registrar('ventas', {
-      fecha: this.vFecha, cabezas: this.vCabezas, peso_kg: this.vPeso, monto: this.vMonto, comprador: this.vComprador, notas: this.vNotas
-    }, () => { this.vCabezas = null; this.vPeso = null; this.vMonto = null; this.vNotas = ''; });
+  // ---- Venta (como la de reses: queda en «Mis Ventas» con su comprobante) ----
+  ventaBruto(): number {
+    if (this.vModalidad === 'kg') return (Number(this.vPeso) || 0) * (Number(this.vPrecioKg) || 0);
+    return (Number(this.vCabezas) || 0) * (Number(this.vPrecioCabeza) || 0);
+  }
+  ventaGastos(): number { return this.vGastos.reduce((s, g) => s + (Number(g.monto) || 0), 0); }
+  ventaNeto(): number { return this.ventaBruto() - this.ventaGastos(); }
+  ventaLista(): boolean {
+    return !!this.vCabezas && this.ventaBruto() > 0 && !!this.vComprador.trim() && this.ventaGastos() <= this.ventaBruto()
+      && (this.vFormaPago === 'contado' || !!this.vVence);
+  }
+  agregarGastoVenta(concepto = ''): void { this.vGastos = [...this.vGastos, { concepto, monto: null }]; }
+  quitarGastoVenta(i: number): void { this.vGastos = this.vGastos.filter((_, j) => j !== i); }
+
+  async registrarVenta(): Promise<void> {
+    const l = this.seleccionado();
+    if (!l) return;
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/ventas`, 'POST', {
+        fecha: this.vFecha, cabezas: this.vCabezas, modalidad: this.vModalidad, peso_kg: this.vPeso,
+        precio_kg: this.vPrecioKg, precio_cabeza: this.vPrecioCabeza,
+        comprador_nombre: this.vComprador, comprador_documento: this.vDocumento, comprador_telefono: this.vTelefono,
+        gastos: this.vGastos.filter(g => Number(g.monto) > 0), forma_pago: this.vFormaPago,
+        fecha_vencimiento: this.vFormaPago === 'credito' ? this.vVence : null, guia_movilizacion: this.vGuia, notas: this.vNotas
+      });
+      avisar(data?.message || 'Venta registrada.', 'exito');
+      this.vCabezas = null; this.vPeso = null; this.vPrecioKg = null; this.vPrecioCabeza = null; this.vGastos = [];
+      this.vNotas = ''; this.vGuia = ''; this.vFormaPago = 'contado'; this.vVence = '';
+      await this.cargar();
+      if (data?.id_venta) {
+        // Igual que en reses: el comprobante queda adjunto a la venta
+        await adjuntarComprobanteVenta(environment.apiUrl, data.id_venta);
+        const ver = await confirmar(`Venta ${numeroVenta(data.id_venta)} registrada. ¿Quiere ver el comprobante?`, { titulo: 'Comprobante de venta', aceptar: '📄 Ver comprobante' });
+        if (ver) await this.comprobante(data.id_venta);
+      }
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async comprobante(idVenta: number): Promise<void> {
+    try { await verComprobanteAdjunto(environment.apiUrl, idVenta); } catch (e: any) { avisar(e.message || 'No se pudo abrir el comprobante.', 'error'); }
   }
 
   registrarBaja(): Promise<void> {
@@ -257,8 +305,8 @@ export class MisCerdosComponent implements OnInit {
     const v = Number(n || 0);
     return (v < 0 ? '-' : '') + 'B/. ' + Math.round(Math.abs(v)).toLocaleString('en-US');
   }
-  /** Precio por kg de la venta que se está anotando. */
-  precioKgPrevio(): number | null { return this.vPeso && this.vMonto ? this.vMonto / this.vPeso : null; }
+  /** Precio por kg de la venta que se está anotando (si se vende por cabeza y hay peso). */
+  precioKgPrevio(): number | null { return this.vPeso && this.ventaBruto() ? this.ventaBruto() / this.vPeso : null; }
   /** Gastos del lote agrupados por tipo, para la barra de composición del costo. */
   composicion(l: Lote): { nombre: string; icono: string; monto: number; pct: number }[] {
     const total = l.resumen.costo_total;

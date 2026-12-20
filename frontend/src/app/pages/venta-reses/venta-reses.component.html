@@ -182,18 +182,19 @@
       <p class="vr-sub" *ngIf="!cargandoLista() && !ventas().length">Aún no hay ventas registradas.</p>
       <div class="vr-venta" *ngFor="let v of ventas()" [class.anulada]="v.estado === 'anulada'">
         <div class="vr-venta-linea" (click)="verVenta(v)">
-          <span class="vr-venta-icono">{{ v.tipo === 'productos' ? '📦' : v.soy_comprador ? '🛒' : '💰' }}</span>
+          <span class="vr-venta-icono">{{ v.tipo === 'productos' ? '📦' : v.tipo === 'cerdos' ? '🐖' : v.soy_comprador ? '🛒' : '💰' }}</span>
           <div class="vr-venta-info">
             <div>
               <strong>{{ numeroVenta(v.id_venta) }} · {{ v.soy_comprador ? 'Compra a ' + (v.nombre_vendedor || '') : v.comprador_nombre }}</strong>
               <span class="vr-badge vr-b-anulada" *ngIf="v.estado === 'anulada'">Anulada</span>
-              <span class="vr-badge vr-b-asociado" *ngIf="v.tipo !== 'productos' && v.comprador_tipo === 'asociado' && v.estado === 'activa'">Transferida</span>
+              <span class="vr-badge vr-b-asociado" *ngIf="v.tipo === 'reses' && v.comprador_tipo === 'asociado' && v.estado === 'activa'">Transferida</span>
               <span class="vr-badge" [class.vr-b-vencida]="vencida(v)" [class.vr-b-credito]="!vencida(v)"
                     *ngIf="v.estado === 'activa' && v.forma_pago === 'credito' && v.saldo > 0">
                 {{ vencida(v) ? 'Crédito vencido' : 'Crédito' }} · saldo {{ v.saldo | number:'1.2-2' }}
               </span>
             </div>
-            <small *ngIf="v.tipo !== 'productos'">{{ v.fecha }} · {{ v.total_reses }} reses{{ v.total_kg ? ' · ' + (v.total_kg | number) + ' kg' : '' }} · {{ v.modalidad === 'kg' ? 'por kg' : 'por cabeza' }}</small>
+            <small *ngIf="v.tipo === 'cerdos'">{{ v.fecha }} · {{ v.total_reses }} cerdo(s){{ v.total_kg ? ' · ' + (v.total_kg | number) + ' kg' : '' }} · {{ v.modalidad === 'kg' ? 'por kg' : 'por cabeza' }}</small>
+            <small *ngIf="v.tipo === 'reses'">{{ v.fecha }} · {{ v.total_reses }} reses{{ v.total_kg ? ' · ' + (v.total_kg | number) + ' kg' : '' }} · {{ v.modalidad === 'kg' ? 'por kg' : 'por cabeza' }}</small>
             <small *ngIf="v.tipo === 'productos'">{{ v.fecha }} · venta de productos{{ v.nombre_finca_venta ? ' · ' + v.nombre_finca_venta : '' }}</small>
           </div>
           <span class="vr-venta-monto">{{ v.total_neto | number:'1.2-2' }}</span>

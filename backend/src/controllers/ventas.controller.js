@@ -291,7 +291,7 @@ export const getVentas = async (req, res, next) => {
     if (!cond) return res.status(200).json([]);
     // Filtros opcionales: ?tipo=reses|productos y ?finca_id= (ventas de productos de una finca)
     let extra = '';
-    if (['reses', 'productos'].includes(req.query.tipo)) { params.push(req.query.tipo); extra += ` AND v.tipo = $${params.length}`; }
+    if (['reses', 'productos', 'cerdos'].includes(req.query.tipo)) { params.push(req.query.tipo); extra += ` AND v.tipo = $${params.length}`; }
     const idFinca = entero(req.query.finca_id);
     if (idFinca) { params.push(idFinca); extra += ` AND v.id_finca = $${params.length}`; }
     const r = await query(`${SELECT_VENTA} WHERE ${cond}${extra} ORDER BY v.fecha DESC, v.id_venta DESC LIMIT 300`, params);
@@ -328,6 +328,17 @@ export const getVenta = async (req, res, next) => {
        FROM public.venta_productos WHERE id_venta = $1 ORDER BY producto`,
       [id]
     );
+    // Cerdos: cada lote vendido es una línea (en cabezas)
+    if (venta.tipo === 'cerdos') {
+      const cerdos = await query(
+        `SELECT 'Cerdos · ' || l.nombre AS producto, 'cerdos' AS unidad, cv.cabezas::float AS cantidad,
+                (cv.monto / cv.cabezas)::float AS precio_unitario, cv.monto::float AS total, cv.gasto::float AS gasto,
+                COALESCE(cv.neto, cv.monto - cv.gasto)::float AS neto
+         FROM public.cerdos_ventas cv JOIN public.cerdos_lotes l ON l.id_lote = cv.id_lote WHERE cv.venta_id = $1`,
+        [id]
+      );
+      productos.rows.push(...cerdos.rows);
+    }
     return res.status(200).json({ ...venta, soy_comprador: esComprador, reses: reses.rows, productos: productos.rows });
   } catch (error) {
     next(error);
@@ -372,7 +383,14 @@ export const anularVenta = async (req, res, next) => {
 
     const motivo = textoCorto(req.body?.motivo, 300);
     let entregas = 0;
+    let cerdos = 0;
     await withTransaction(async (tx) => {
+      // Venta de cerdos: se borra la salida del lote y los cerdos vuelven a él (se reabre si estaba cerrado)
+      const cv = await tx('DELETE FROM public.cerdos_ventas WHERE venta_id = $1 RETURNING id_lote, cabezas', [id]);
+      for (const x of cv.rows) {
+        cerdos += Number(x.cabezas);
+        await tx(`UPDATE public.cerdos_lotes SET estado = 'activo', actualizado_en = now() WHERE id_lote = $1`, [x.id_lote]);
+      }
       for (const d of detalle.rows) {
         await tx(
           `UPDATE public.reses SET estado = $2, id_propietario = $3, fecha_baja = $4, motivo_baja = $5, actualizado_en = now()
@@ -390,7 +408,7 @@ export const anularVenta = async (req, res, next) => {
       // Pago de entregas a una planta: la leche ya se entregó, así que vuelve a quedar por cobrar (no a la existencia)
       entregas = (await tx('UPDATE public.produccion_entregas SET id_venta = NULL WHERE id_venta = $1', [id])).rowCount;
       // Venta de productos: la cantidad vuelve a la existencia
-      if (!entregas) await tx(
+      if (!entregas && !cerdos) await tx(
         `UPDATE public.finca_productos fp SET stock = fp.stock + vp.cantidad, actualizado_en = now()
          FROM public.venta_productos vp WHERE vp.id_venta = $1 AND vp.id_finca_producto = fp.id`,
         [id]
@@ -404,6 +422,8 @@ export const anularVenta = async (req, res, next) => {
     auditar(req, 'VENTA_ANULADA', `Venta #${id} anulada${motivo ? ': ' + motivo : ''}`);
     return res.status(200).json({ message: detalle.rowCount
       ? `Venta #${id} anulada: ${detalle.rowCount} res(es) volvieron a su dueño como activas.`
+      : cerdos
+        ? `Venta #${id} anulada: ${cerdos} cerdo(s) volvieron a su lote.`
       : entregas
         ? `Venta #${id} anulada: ${entregas} entrega(s) volvieron a quedar por cobrar.`
         : `Venta #${id} anulada: los productos volvieron a la existencia.` });

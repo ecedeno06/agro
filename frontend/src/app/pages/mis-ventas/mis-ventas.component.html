@@ -228,7 +228,7 @@
           <tr class="mv-fila" [class.abierta]="abierta() === v.id_venta" [class.anulada]="v.estado === 'anulada'" (click)="alternar(v)">
             <td>{{ v.fecha }}</td>
             <td class="mv-mono">{{ numeroVenta(v.id_venta) }}</td>
-            <td><span class="mv-badge" [class.b-azul]="v.tipo === 'reses'" [class.b-teal]="v.tipo === 'productos'">{{ v.tipo === 'reses' ? '🐄 Reses' : '📦 Productos' }}</span></td>
+            <td><span class="mv-badge" [class.b-azul]="v.tipo === 'reses'" [class.b-teal]="v.tipo === 'productos'" [class.b-rosa]="v.tipo === 'cerdos'">{{ v.tipo === 'reses' ? '🐄 Reses' : v.tipo === 'cerdos' ? '🐖 Cerdos' : '📦 Productos' }}</span></td>
             <td>{{ v.comprador_nombre }}<small *ngIf="v.comprador_tipo === 'asociado'" class="mv-sub-linea">asociado</small></td>
             <td class="mv-productos">{{ resumenItems(v) }}</td>
             <td>{{ v.region }}<small *ngIf="v.nombre_finca" class="mv-sub-linea">{{ v.nombre_finca }}</small></td>
@@ -241,7 +241,7 @@
               <div class="mv-detalle-caja">
                 <div class="mv-detalle-datos">
                   <span>Vendedor: <strong>{{ v.nombre_vendedor }}</strong></span>
-                  <span *ngIf="v.tipo === 'reses'">Modalidad: <strong>{{ v.modalidad === 'kg' ? 'por kg (B/. ' + dinero(v.precio_kg || 0) + '/kg)' : 'por cabeza' }}</strong></span>
+                  <span *ngIf="v.tipo === 'reses' || v.tipo === 'cerdos'">Modalidad: <strong>{{ v.modalidad === 'kg' ? 'por kg (B/. ' + dinero(v.precio_kg || 0) + '/kg)' : 'por cabeza' }}</strong></span>
                   <span>Total: <strong>B/. {{ dinero(v.total_bruto) }}</strong></span>
                   <span>Gastos de venta: <strong>B/. {{ dinero(v.total_gastos) }}</strong></span>
                   <span>Neto: <strong>B/. {{ dinero(v.total_neto) }}</strong></span>
@@ -251,7 +251,7 @@
                 <table class="mv-items">
                   <thead>
                     <tr>
-                      <th>{{ v.tipo === 'reses' ? 'Res' : 'Producto' }}</th>
+                      <th>{{ v.tipo === 'reses' ? 'Res' : v.tipo === 'cerdos' ? 'Lote' : 'Producto' }}</th>
                       <th class="num">{{ v.tipo === 'reses' ? 'Peso' : 'Cantidad' }}</th>
                       <th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th>
                       <ng-container *ngIf="v.tipo === 'reses' || v.estado === 'activa'"><th class="num">Costo</th><th class="num">Ganancia</th></ng-container>

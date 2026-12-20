@@ -2,6 +2,8 @@ import { query, withTransaction } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { fincaAccesible } from './reses.controller.js';
+import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
+import { avisarVenta } from '../notificaciones/eventos.js';
 
 /**
  * Mis Cerdos (prueba de concepto): cría y engorde de cerdos POR LOTE.
@@ -87,6 +89,14 @@ export const ensureCerdos = async () => {
         creado_por bigint,
         creado_en timestamptz NOT NULL DEFAULT now()
       )`);
+    // Venta como en reses: queda en «Mis Ventas» (ventas.tipo 'cerdos') con comprador, gastos de venta y comprobante
+    await query(`ALTER TABLE public.cerdos_ventas
+      ADD COLUMN IF NOT EXISTS venta_id bigint REFERENCES public.ventas(id_venta) ON DELETE SET NULL,
+      ADD COLUMN IF NOT EXISTS modalidad varchar(10),
+      ADD COLUMN IF NOT EXISTS precio_kg numeric(10,4),
+      ADD COLUMN IF NOT EXISTS gasto numeric(12,2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS neto numeric(12,2)`);
+    await query('CREATE INDEX IF NOT EXISTS cerdos_ventas_venta_idx ON public.cerdos_ventas (venta_id)');
     await query('CREATE INDEX IF NOT EXISTS cerdos_ventas_lote_idx ON public.cerdos_ventas (id_lote, fecha DESC)');
 
     await query(`
@@ -174,6 +184,7 @@ const SELECT_LOTES = `
     COALESCE(v.cabezas, 0)::int AS vendidas,
     COALESCE(v.kg, 0)::float AS kg_vendidos,
     COALESCE(v.total, 0)::float AS ingresos,
+    COALESCE(v.gasto, 0)::float AS gastos_venta,
     COALESCE(b.muertes, 0)::int AS muertes,
     COALESCE(b.cabezas, 0)::int AS bajas,
     g.ultima::text AS ultimo_gasto
@@ -181,7 +192,7 @@ const SELECT_LOTES = `
   LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
   LEFT JOIN public.usuarios u ON u."idUsuario" = l.id_propietario
   LEFT JOIN LATERAL (SELECT SUM(monto) AS total, MAX(fecha) AS ultima FROM public.cerdos_gastos WHERE id_lote = l.id_lote) g ON true
-  LEFT JOIN LATERAL (SELECT SUM(cabezas) AS cabezas, SUM(peso_kg) AS kg, SUM(monto) AS total FROM public.cerdos_ventas WHERE id_lote = l.id_lote) v ON true
+  LEFT JOIN LATERAL (SELECT SUM(cabezas) AS cabezas, SUM(peso_kg) AS kg, SUM(monto) AS total, SUM(gasto) AS gasto FROM public.cerdos_ventas WHERE id_lote = l.id_lote) v ON true
   LEFT JOIN LATERAL (SELECT SUM(cabezas) AS cabezas, SUM(cabezas) FILTER (WHERE motivo = 'muerte') AS muertes FROM public.cerdos_bajas WHERE id_lote = l.id_lote) b ON true`;
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -191,7 +202,8 @@ function conResumen(l) {
   const costoCompra = Number(l.costo_compra) || 0;
   const costoTotal = costoCompra + l.gastos;
   const actuales = l.cabezas - l.vendidas - l.bajas;
-  const utilidad = l.ingresos - costoTotal;
+  // Los gastos de la venta (transporte, entrega, comisión…) bajan la utilidad
+  const utilidad = l.ingresos - costoTotal - (l.gastos_venta || 0);
   return {
     ...l,
     id_lote: Number(l.id_lote),
@@ -442,6 +454,12 @@ export const eliminarGasto = async (req, res, next) => {
 // ---------------------------------------------------------------------------
 // Ventas y bajas (bajan las cabezas del lote)
 // ---------------------------------------------------------------------------
+/**
+ * Venta de cerdos de un lote, como la de reses: comprador, por kg o por cabeza,
+ * gastos de la venta (transporte, entrega, comisión…) que bajan el neto, contado o
+ * crédito y comprobante. Queda en «Mis Ventas» como venta tipo 'cerdos';
+ * al anularla allí, los cerdos vuelven al lote. Por ahora solo a compradores externos.
+ */
 export const crearVenta = async (req, res, next) => {
   try {
     if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
@@ -450,10 +468,38 @@ export const crearVenta = async (req, res, next) => {
     if (f.error) return res.status(400).json({ message: f.error });
     const cabezas = Number(b.cabezas);
     if (!Number.isInteger(cabezas) || cabezas <= 0) return res.status(400).json({ message: 'Indique cuántos cerdos vendió.' });
+    const modalidad = b.modalidad === 'cabeza' ? 'cabeza' : 'kg';
     const peso = numOpc(b.peso_kg);
     if (peso !== null && (!Number.isFinite(peso) || peso < 0 || peso > 99999999)) return res.status(400).json({ message: 'El peso vendido no es válido.' });
-    const monto = Number(b.monto);
-    if (!montoValido(monto)) return res.status(400).json({ message: 'Indique el total de la venta (mayor que 0).' });
+    let bruto;
+    let precioKg = null;
+    if (modalidad === 'kg') {
+      precioKg = Number(b.precio_kg);
+      if (!(peso > 0)) return res.status(400).json({ message: 'Indique el peso total vendido (kg).' });
+      if (!(precioKg > 0) || precioKg > 100000) return res.status(400).json({ message: 'Indique el precio por kg.' });
+      bruto = r2(peso * precioKg);
+    } else {
+      const precioCabeza = Number(b.precio_cabeza);
+      if (!(precioCabeza > 0) || precioCabeza > 10000000) return res.status(400).json({ message: 'Indique el precio por cerdo.' });
+      bruto = r2(cabezas * precioCabeza);
+    }
+    if (!montoValido(bruto)) return res.status(400).json({ message: 'El total de la venta no es válido.' });
+    const gastos = (Array.isArray(b.gastos) ? b.gastos : [])
+      .map(g => ({ concepto: texto(g?.concepto, 80) || 'Gasto', monto: r2(Number(g?.monto) || 0) }))
+      .filter(g => g.monto > 0).slice(0, 20);
+    const totalGastos = r2(gastos.reduce((s, g) => s + g.monto, 0));
+    if (totalGastos > bruto) return res.status(400).json({ message: 'Los gastos de la venta no pueden ser mayores que el total vendido.' });
+    const neto = r2(bruto - totalGastos);
+    const comprador = texto(b.comprador_nombre, 160);
+    if (!comprador) return res.status(400).json({ message: 'Indique el nombre del comprador.' });
+    const formaPago = b.forma_pago === 'credito' ? 'credito' : 'contado';
+    let vence = null;
+    if (formaPago === 'credito') {
+      vence = b.fecha_vencimiento ? String(b.fecha_vencimiento).slice(0, 10) : null;
+      if (!vence || !FECHA_RE.test(vence) || Number.isNaN(Date.parse(vence)) || vence < f.fecha) {
+        return res.status(400).json({ message: 'Indique la fecha en que vence el crédito (igual o posterior a la venta).' });
+      }
+    }
 
     const resultado = await withTransaction(async (tx) => {
       const lote = await loteAccesible(req, req.params.id, tx);
@@ -461,17 +507,33 @@ export const crearVenta = async (req, res, next) => {
       if (await anteriorACompra(tx, f.fecha, lote)) return { status: 400, message: 'La fecha no puede ser anterior a la compra del lote.' };
       const quedan = await cabezasDisponibles(tx, lote);
       if (cabezas > quedan) return { status: 400, message: `Al lote solo le quedan ${quedan} cerdo(s).` };
+      const ins = await tx(
+        `INSERT INTO public.ventas
+           (tipo, id_finca, fecha, id_vendedor, comprador_tipo, id_comprador, comprador_nombre, comprador_documento, comprador_telefono,
+            modalidad, precio_kg, total_reses, total_kg, total_bruto, gastos, total_gastos, total_neto,
+            forma_pago, fecha_vencimiento, saldo, guia_movilizacion, notas, creado_por)
+         VALUES ('cerdos', $1, $2, $3, 'externo', NULL, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18, $19, $20)
+         RETURNING id_venta`,
+        [lote.id_finca, f.fecha, lote.id_propietario, comprador, texto(b.comprador_documento, 40), texto(b.comprador_telefono, 30),
+         modalidad, precioKg, cabezas, peso, bruto, JSON.stringify(gastos), totalGastos, neto, formaPago, vence,
+         formaPago === 'credito' ? neto : 0, texto(b.guia_movilizacion, 60), texto(b.notas, 1000), req.userId]
+      );
+      const idVenta = ins.rows[0].id_venta;
       await tx(
-        `INSERT INTO public.cerdos_ventas (id_lote, fecha, cabezas, peso_kg, monto, comprador, notas, creado_por)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [lote.id_lote, f.fecha, cabezas, peso, monto, texto(b.comprador, 120), texto(b.notas, 500), req.userId]
+        `INSERT INTO public.cerdos_ventas (id_lote, fecha, cabezas, peso_kg, monto, comprador, notas, creado_por, venta_id, modalidad, precio_kg, gasto, neto)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        [lote.id_lote, f.fecha, cabezas, peso, bruto, comprador.slice(0, 120), texto(b.notas, 500), req.userId, idVenta, modalidad, precioKg, totalGastos, neto]
       );
       await ajustarEstado(tx, lote);
-      return { quedan: quedan - cabezas, nombre: lote.nombre };
+      return { idVenta, quedan: quedan - cabezas, nombre: lote.nombre };
     });
     if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
-    auditar(req, 'CERDOS_VENTA', `Venta de ${cabezas} cerdo(s) del lote «${resultado.nombre}» por ${monto}`);
-    res.status(201).json({ message: resultado.quedan ? 'Venta registrada.' : 'Venta registrada. El lote quedó vendido y se cerró.' });
+    enSegundoPlano(() => avisarVenta(resultado.idVenta, req.userId));
+    auditar(req, 'CERDOS_VENTA', `Venta #${resultado.idVenta}: ${cabezas} cerdo(s) del lote «${resultado.nombre}» a ${comprador} por ${neto} neto, ${formaPago}`);
+    res.status(201).json({
+      message: `Venta #${resultado.idVenta} registrada${resultado.quedan ? '' : '. El lote quedó vendido y se cerró'}. La verá también en «Mis Ventas».`,
+      id_venta: resultado.idVenta
+    });
   } catch (e) { next(e); }
 };
 
@@ -511,6 +573,10 @@ const borrarSalida = (tabla, columnaId, parametro, etiqueta) => async (req, res,
     const resultado = await withTransaction(async (tx) => {
       const lote = await loteAccesible(req, req.params.id, tx);
       if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      if (tabla === 'cerdos_ventas') {
+        const v = await tx('SELECT venta_id FROM public.cerdos_ventas WHERE id_venta = $1 AND id_lote = $2 AND venta_id IS NOT NULL', [entero(req.params[parametro]), lote.id_lote]);
+        if (v.rows[0]) return { status: 409, message: `Esta venta está en «Mis Ventas» como #${v.rows[0].venta_id}: anúlela allí y los cerdos vuelven al lote.` };
+      }
       const r = await tx(`DELETE FROM public.${tabla} WHERE ${columnaId} = $1 AND id_lote = $2`, [entero(req.params[parametro]), lote.id_lote]);
       if (!r.rowCount) return { status: 404, message: `${etiqueta} no encontrada.` };
       await ajustarEstado(tx, lote);

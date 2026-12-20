@@ -56,6 +56,7 @@
   &.elegida { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
   &.p-azul { background: rgba(37, 99, 235, 0.18); color: #60a5fa; }
   &.p-teal { background: rgba(13, 148, 136, 0.18); color: #14b8a6; }
+  &.p-rosa { background: rgba(236, 72, 153, 0.16); color: #ec4899; }
   &.p-ambar { background: rgba(217, 119, 6, 0.18); color: #f59e0b; }
   &.p-rojo { background: rgba(225, 29, 72, 0.18); color: #f43f5e; }
   &.p-gris { color: var(--text-muted); }
@@ -115,6 +116,7 @@ td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); color: var
 .mv-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap;
   &.b-azul { background: rgba(37, 99, 235, 0.15); color: #60a5fa; }
   &.b-teal { background: rgba(13, 148, 136, 0.15); color: #14b8a6; }
+  &.b-rosa { background: rgba(236, 72, 153, 0.14); color: #ec4899; }
   &.b-verde { background: rgba(5, 150, 105, 0.15); color: #34d399; }
   &.b-rojo { background: rgba(225, 29, 72, 0.15); color: #f43f5e; } }
 .mv-pago { font-size: 12.5px; &.pendiente { color: #f59e0b; font-weight: 600; } &.vencido { color: #f43f5e; font-weight: 700; } }
