@@ -2,7 +2,7 @@
 // Recibo de pago de cuota (PDF con pdfmake). Lo usan Tesoreria y Mis Cuotas.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { cargarPdfMake, encabezadoPdf, ESTILOS_PDF, lineasPdf, pieDePaginaPdf, PDF_GREY, PDF_LIGHT, PDF_PRIMARY, PDF_ROJO, tituloPdf } from './pdfmake.util';
+import { cargarPdfMake, encabezadoPdf, ESTILOS_PDF, lineasPdf, piePdf, MARGEN_PIE_PDF, PDF_GREY, PDF_LIGHT, PDF_PRIMARY, PDF_ROJO, tituloPdf } from './pdfmake.util';
 import { montoEnLetras } from './numero-letras';
 
 export interface DatosRecibo {
@@ -144,11 +144,11 @@ function documento(d: DatosRecibo): TDocumentDefinitions {
 
   return {
     pageSize: 'LETTER',
-    pageMargins: [40, 36, 40, 40],
+    pageMargins: [40, 36, 40, MARGEN_PIE_PDF],
     info: { title: `Recibo ${numeroRecibo(d.id_pago)}`, author: 'AgroAzuero' },
     ...(valido ? {} : { watermark: { text: d.estadoTexto.toUpperCase(), color: PDF_ROJO, opacity: 0.12, bold: true } }),
     content: contenido,
-    footer: pieDePaginaPdf,
+    footer: piePdf().footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9.5 },
   };

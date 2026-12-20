@@ -5,7 +5,7 @@
 // Roboto no trae flechas (▲▼→): se usan textos y formas.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { cargarPdfMake, encabezadoPdf, tituloPdf, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
+import { cargarPdfMake, encabezadoPdf, tituloPdf, piePdf, MARGEN_PIE_PDF, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformeBalance {
   alcance: string;
@@ -51,8 +51,8 @@ function corto(v: number): string {
 
 export function documento(d: DatosInformeBalance): TDocumentDefinitions {
   const ANCHO = 515; // A4 vertical con márgenes de 40
-  const codigo = codigoEmision();
-  const generado = new Intl.DateTimeFormat('es-PA', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date());
+  const pie = piePdf({ quien: d.persona?.nombre ? `${d.persona.etiqueta}: ${d.persona.nombre}` : undefined });
+  const codigo = pie.codigo;
   const contenido: Content[] = [
     encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: `Informe ejecutivo · ${d.alcance}` }),
     tituloPdf(TITULO),
@@ -155,34 +155,12 @@ export function documento(d: DatosInformeBalance): TDocumentDefinitions {
 
   return {
     pageSize: 'A4',
-    pageMargins: [40, 40, 40, 52],
+    pageMargins: [40, 40, 40, MARGEN_PIE_PDF],
     info: { title: TITULO, author: 'AgroAzuero' },
     content: contenido,
-    footer: (p: number, t: number) => pie(d, generado, codigo, p, t),
+    footer: pie.footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9 }
-  };
-}
-
-/** Pie de cada página: asociado (o quien lo prepara), fecha y hora de generación y número de página. */
-/** Código al azar de esta emisión (sin letras que se confunden: 0/O, 1/I/L). */
-function codigoEmision(): string {
-  const letras = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const r = crypto.getRandomValues(new Uint8Array(8));
-  const s = Array.from(r, n => letras[n % letras.length]).join('');
-  return `${s.slice(0, 4)}-${s.slice(4)}`;
-}
-
-function pie(d: DatosInformeBalance, generado: string, codigo: string, pagina: number, total: number): Content {
-  const quien = d.persona?.nombre ? `${d.persona.etiqueta}: ${d.persona.nombre}` : 'AgroAzuero';
-  return {
-    columns: [
-      { text: quien, width: '*', bold: true },
-      { text: [{ text: 'Código ' }, { text: codigo, bold: true, color: '#0f172a' }, { text: `  ·  Generado el ${generado}` }], width: 'auto', alignment: 'center' },
-      { qr: codigo, fit: 34, width: 34, eccLevel: 'M', foreground: '#0f172a', margin: [0, -10, 0, 0] },
-      { text: `Página ${pagina} de ${total}`, width: 'auto', alignment: 'right' }
-    ],
-    columnGap: 10, fontSize: 7, color: TINTA_2, margin: [40, 16, 40, 0]
   };
 }
 

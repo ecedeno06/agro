@@ -3,7 +3,7 @@
 // paso por página con sus instrucciones y capturas.
 // -----------------------------------------------------------------------------
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { cargarPdfMake, descargarPdf, ESTILOS_PDF, PDF_LIGHT, PDF_PRIMARY, pieDePaginaPdf } from './pdfmake.util';
+import { cargarPdfMake, descargarPdf, ESTILOS_PDF, PDF_LIGHT, PDF_PRIMARY, piePdf, MARGEN_PIE_PDF } from './pdfmake.util';
 import { GUIA, PasoGuia } from '../guia/guia-pasos';
 
 /** Las fuentes del PDF no traen emojis ni algunos símbolos: se quitan o se cambian. */
@@ -78,10 +78,10 @@ export function documentoGuia(imagenes: Map<string, string>, hechos: Partial<Rec
 
   return {
     pageSize: 'LETTER',
-    pageMargins: [48, 42, 48, 46],
+    pageMargins: [48, 42, 48, MARGEN_PIE_PDF],
     info: { title: 'Guía del asociado · AgroAzuero', author: 'AgroAzuero' },
     content: c,
-    footer: (pagina: number, total: number) => (pagina === 1 ? { text: '' } : pieDePaginaPdf(pagina, total)),
+    footer: ((pie) => (pagina: number, total: number) => (pagina === 1 ? { text: '' } : pie.footer(pagina, total)))(piePdf({ margenX: 48 })),
     header: (pagina: number) => (pagina === 1 ? { text: '' } : { text: 'AgroAzuero · Guía del asociado', fontSize: 7.5, color: 'grey', alignment: 'right', margin: [0, 18, 48, 0] }),
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 10, color: '#1e293b' },

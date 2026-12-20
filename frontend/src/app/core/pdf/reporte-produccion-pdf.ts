@@ -5,7 +5,7 @@
 // trae flechas (▲▼→): se usan textos y formas.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { cargarPdfMake, encabezadoPdf, tituloPdf, pieDePaginaPdf, ESTILOS_PDF, lineasPdf, PDF_PRIMARY, PDF_GREY } from './pdfmake.util';
+import { cargarPdfMake, encabezadoPdf, tituloPdf, piePdf, MARGEN_PIE_PDF, ESTILOS_PDF, lineasPdf, PDF_PRIMARY, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformeProduccion {
   /** Título del informe (por defecto "Informe de producción"). */
@@ -158,10 +158,10 @@ export function documento(d: DatosInformeProduccion): TDocumentDefinitions {
 
   return {
     pageSize: 'A4',
-    pageMargins: [40, 40, 40, 40],
+    pageMargins: [40, 40, 40, MARGEN_PIE_PDF],
     info: { title: d.titulo || 'Informe de producción', author: 'AgroAzuero' },
     content: contenido,
-    footer: (p: number, t: number) => pieDePaginaPdf(p, t),
+    footer: piePdf().footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9 }
   };

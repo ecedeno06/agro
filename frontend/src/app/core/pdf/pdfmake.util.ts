@@ -53,7 +53,45 @@ export function tituloPdf(texto: string): Content {
 
 export const lineasPdf = { hLineColor: () => PDF_LINEA, vLineColor: () => PDF_LINEA, hLineWidth: () => 0.5, vLineWidth: () => 0.5 };
 
-export const pieDePaginaPdf = (pagina: number, total: number): Content => ({ text: `Página ${pagina} de ${total}`, alignment: 'center', fontSize: 7, color: 'grey', margin: [0, 8, 0, 0] });
+/** Margen inferior que necesita el pie con código QR. */
+export const MARGEN_PIE_PDF = 52;
+
+/** Código al azar de una emisión (sin letras que se confunden: 0/O, 1/I/L). */
+export function codigoEmisionPdf(): string {
+  const letras = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint8Array(8));
+  const s = Array.from(r, n => letras[n % letras.length]).join('');
+  return `${s.slice(0, 4)}-${s.slice(4)}`;
+}
+
+function usuarioSesionPdf(): string {
+  try { return String(JSON.parse(localStorage.getItem('agro_session_user') || '{}')?.nombre || '').trim(); } catch { return ''; }
+}
+
+/**
+ * Pie de página de una emisión: quién lo generó, código al azar (en negrilla y en QR),
+ * fecha y hora, y «Página X de Y». Llamar una vez por documento: todas sus páginas
+ * llevan el mismo código.
+ */
+export function piePdf(opts: { quien?: string; margenX?: number } = {}): { codigo: string; footer: (pagina: number, total: number) => Content } {
+  const codigo = codigoEmisionPdf();
+  const generado = new Intl.DateTimeFormat('es-PA', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date());
+  const nombre = usuarioSesionPdf();
+  const quien = opts.quien ?? (nombre ? `Generado por: ${nombre}` : 'AgroAzuero');
+  const mx = opts.margenX ?? 40;
+  return {
+    codigo,
+    footer: (pagina: number, total: number): Content => ({
+      columns: [
+        { text: quien, width: '*', bold: true },
+        { text: [{ text: 'Código ' }, { text: codigo, bold: true, color: '#0f172a' }, { text: `  ·  Generado el ${generado}` }], width: 'auto', alignment: 'center' },
+        { qr: codigo, fit: 34, width: 34, eccLevel: 'M', foreground: '#0f172a', margin: [0, -10, 0, 0] } as any,
+        { text: `Página ${pagina} de ${total}`, width: 'auto', alignment: 'right' }
+      ],
+      columnGap: 10, fontSize: 7, color: '#64748b', margin: [mx, 16, mx, 0]
+    })
+  };
+}
 
 export const ESTILOS_PDF: Record<string, Style> = {
   empresaNombre: { fontSize: 14, bold: true, color: PDF_PRIMARY, margin: [0, 6, 0, 0] },

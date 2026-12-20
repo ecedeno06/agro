@@ -4,7 +4,7 @@
 // página horizontal). Gráficos dibujados con el canvas de pdfmake.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { cargarPdfMake, encabezadoPdf, tituloPdf, pieDePaginaPdf, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
+import { cargarPdfMake, encabezadoPdf, tituloPdf, piePdf, MARGEN_PIE_PDF, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformePotreros {
   alcance: string;
@@ -132,10 +132,10 @@ export function documentoPotreros(d: DatosInformePotreros): TDocumentDefinitions
 
   return {
     pageSize: 'A4',
-    pageMargins: [40, 40, 40, 40],
+    pageMargins: [40, 40, 40, MARGEN_PIE_PDF],
     info: { title: 'Informe de potreros', author: 'AgroAzuero' },
     content: c,
-    footer: (p: number, t: number) => pieDePaginaPdf(p, t),
+    footer: piePdf().footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9 }
   };

@@ -2,7 +2,7 @@ import { Component, EventEmitter, Input, OnInit, Output, computed, signal } from
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../avisos/avisos';
-import { cargarPdfMake, descargarPdf, encabezadoPdf, ESTILOS_PDF, lineasPdf, pieDePaginaPdf, tituloPdf } from '../pdf/pdfmake.util';
+import { cargarPdfMake, descargarPdf, encabezadoPdf, ESTILOS_PDF, lineasPdf, piePdf, MARGEN_PIE_PDF, tituloPdf } from '../pdf/pdfmake.util';
 
 type Estado = 'vigente' | 'pendiente' | 'anterior' | 'solo_aviso';
 interface Registro {
@@ -300,14 +300,14 @@ export class AceptacionesComponent implements OnInit {
       const cap = d.global ? (d.capitulos.find(c => c.id_capitulo === this.capitulo())?.nombre_capitulo || 'Todos los capítulos') : (this.datos()?.filas[0]?.capitulos?.split(' · ')[0] || 'Su capítulo');
       const body: any[][] = [this.encabezados.map(t => ({ text: t, style: 'th' })), ...this.filasExportar().map(f => f.map(v => ({ text: v, style: 'td', fontSize: 7.5 })))];
       descargarPdf(pdfMake.createPdf({
-        pageSize: 'LETTER', pageOrientation: 'landscape', pageMargins: [30, 30, 30, 40],
+        pageSize: 'LETTER', pageOrientation: 'landscape', pageMargins: [30, 30, 30, MARGEN_PIE_PDF],
         content: [
           encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: cap }),
           tituloPdf('Aceptaciones de privacidad y términos'),
           { text: `Versión vigente ${d.version} · ${d.totales.usuarios} usuarios · ${d.totales.vigente} aceptaron · ${d.totales.pendiente} pendientes · ${d.totales.anterior} con versión anterior`, style: 'nota', margin: [0, 6, 0, 8] },
           { table: { headerRows: 1, widths: ['14%', '16%', '15%', '8%', '9%', '9%', '12%', '9%', '8%'], body }, layout: lineasPdf },
         ],
-        footer: pieDePaginaPdf, styles: ESTILOS_PDF,
+        footer: piePdf({ margenX: 30 }).footer, styles: ESTILOS_PDF,
       }), `Aceptaciones-${d.version}.pdf`);
     } catch (e: any) {
       avisar(e?.message || 'No se pudo generar el PDF.', 'error');

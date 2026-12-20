@@ -3,7 +3,7 @@
 // borrador o archivada), con su estado, fechas y espacio para firmas.
 // -----------------------------------------------------------------------------
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { cargarPdfMake, encabezadoPdf, ESTILOS_PDF, pieDePaginaPdf, tituloPdf, descargarPdf } from './pdfmake.util';
+import { cargarPdfMake, encabezadoPdf, ESTILOS_PDF, piePdf, MARGEN_PIE_PDF, tituloPdf, descargarPdf } from './pdfmake.util';
 
 export interface TerminosPdf {
   version: string;
@@ -50,11 +50,11 @@ export async function descargarTerminosPdf(t: TerminosPdf): Promise<void> {
 
   const doc: TDocumentDefinitions = {
     pageSize: 'LETTER',
-    pageMargins: [40, 40, 40, 45],
+    pageMargins: [40, 40, 40, MARGEN_PIE_PDF],
     info: { title: `${t.titulo} ${t.version}`, author: 'AgroAzuero' },
     ...(t.estado === 'publicada' ? {} : { watermark: { text: t.estado === 'borrador' ? 'BORRADOR' : 'ARCHIVADA', color: '#dc2626', opacity: 0.08, bold: true } }),
     content: contenido,
-    footer: pieDePaginaPdf,
+    footer: piePdf().footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 10 },
   };
