@@ -482,6 +482,7 @@ export const GUIA: SeccionGuia[] = [
           'La producción suma las ventas reales más lo cosechado que aún no vende, valorado con el precio del producto en la finca.',
           'El potrero solo aplica al ganado: cada gasto o venta de una res cuenta en el potrero donde estaba ese día.',
           'En el ganado cuentan las ventas de reses, sus gastos y la compra de animales. El trabajo propio o de la familia se muestra aparte y no se suma.',
+          'Los cerdos también entran: las ventas, los gastos y la compra de cada lote de «Mis Cerdos» (las camadas nacidas en la finca no tienen compra). Cada lote cuenta en su finca, o en «Sin finca» si no la tiene.',
           'El capítulo solo ve totales; el detalle de sus gastos lo ve únicamente usted.',
         ],
         imagenes: [],

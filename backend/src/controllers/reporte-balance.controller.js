@@ -32,6 +32,9 @@ const estadia = (res, fecha, dueno = null) => `
  *  - Ganado: ventas de reses; gastos de reses (incluye la parte de los gastos
  *    compartidos), compras de animales y gastos de venta. Cada movimiento va a la
  *    finca y potrero donde estaba la res ese día.
+ *  - Cerdos (por lote): ventas, gastos del lote y compra del lote (las camadas
+ *    nacidas en la finca no tienen compra). Van a la finca del lote, o a
+ *    «Sin finca»; no tienen potrero.
  * Alcance: superadmin todo (o un capítulo); asociado solo lo suyo; demás roles,
  * su capítulo. Solo devuelve totales por mes y grupo: nunca el detalle de un gasto.
  */
@@ -136,17 +139,34 @@ export const getReporteBalance = async (req, res, next) => {
          ${estadia('vr.id_res', 'vr.fecha_ingreso_anterior', 'vr.id_propietario_anterior')}
          WHERE vr.origen_anterior = 'comprada' AND vr.precio_compra > 0 AND ${rango('vr.fecha_ingreso_anterior')}
            AND ${dueno('vr.id_propietario_anterior')}
+         UNION ALL
+         -- Cerdos: gastos del lote
+         SELECT cg.fecha, l.id_finca, NULL::bigint, NULL::int, 'cerdos', 0, 0, 0, cg.monto::float, 0, 0, 0, 0, cg.tipo
+         FROM public.cerdos_gastos cg
+         JOIN public.cerdos_lotes l ON l.id_lote = cg.id_lote
+         WHERE ${rango('cg.fecha')} AND ${dueno('l.id_propietario')}
+         UNION ALL
+         -- Cerdos: compra del lote (las camadas no tienen compra)
+         SELECT l.fecha_compra, l.id_finca, NULL::bigint, NULL::int, 'cerdos', 0, 0, 0, 0, l.costo_compra::float, 0, 0, 0, 'compra_animales'
+         FROM public.cerdos_lotes l
+         WHERE COALESCE(l.origen, 'compra') = 'compra' AND l.costo_compra > 0 AND ${rango('l.fecha_compra')} AND ${dueno('l.id_propietario')}
+         UNION ALL
+         -- Cerdos: ventas del lote
+         SELECT cv.fecha, l.id_finca, NULL::bigint, NULL::int, 'cerdos', cv.cabezas::float, cv.monto::float, 0, 0, 0, 0, 0, 0, NULL
+         FROM public.cerdos_ventas cv
+         JOIN public.cerdos_lotes l ON l.id_lote = cv.id_lote
+         WHERE ${rango('cv.fecha')} AND ${dueno('l.id_propietario')}
        )
        SELECT to_char(date_trunc('month', m.fecha), 'YYYY-MM') AS mes,
-              f.id_finca, f.nombre_finca, f.id_propietario,
+              f.id_finca, COALESCE(f.nombre_finca, 'Sin finca') AS nombre_finca, f.id_propietario,
               COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS provincia,
               COALESCE(NULLIF(TRIM(f.id_distrito::text), ''), 'Sin distrito') AS distrito,
               COALESCE(NULLIF(TRIM(f.id_corregimiento::text), ''), 'Sin corregimiento') AS corregimiento,
               m.clase,
               CASE WHEN m.clase = 'ganado' THEN COALESCE(p.nombre, 'Sin potrero') END AS potrero,
-              CASE WHEN m.clase = 'ganado' THEN 'Ganado' ELSE COALESCE(c.nombre, 'Sin tipo') END AS tipo,
-              CASE WHEN m.clase = 'ganado' THEN 'Reses' ELSE COALESCE(cp.nombre, c.nombre, 'Producto') END AS producto,
-              CASE WHEN m.clase = 'ganado' THEN 'cabezas' ELSE COALESCE(u.abrev, u.nombre, '') END AS unidad,
+              CASE m.clase WHEN 'ganado' THEN 'Ganado' WHEN 'cerdos' THEN 'Cerdos' ELSE COALESCE(c.nombre, 'Sin tipo') END AS tipo,
+              CASE m.clase WHEN 'ganado' THEN 'Reses' WHEN 'cerdos' THEN 'Cerdos' ELSE COALESCE(cp.nombre, c.nombre, 'Producto') END AS producto,
+              CASE WHEN m.clase IN ('ganado', 'cerdos') THEN 'cabezas' ELSE COALESCE(u.abrev, u.nombre, '') END AS unidad,
               SUM(m.cantidad)::float AS cantidad,
               SUM(m.ingreso)::float AS ingreso,
               SUM(m.estimado)::float AS estimado,
@@ -157,12 +177,14 @@ export const getReporteBalance = async (req, res, next) => {
               SUM(m.demo)::int AS demo,
               m.tipo_gasto
        FROM mov m
-       JOIN public.fincas f ON f.id_finca = m.id_finca
+       -- Los lotes de cerdos pueden no tener finca («Sin finca»); el resto sigue exigiendo finca
+       LEFT JOIN public.fincas f ON f.id_finca = m.id_finca
        LEFT JOIN public.potreros p ON p.id_potrero = m.id_potrero
        LEFT JOIN public.finca_productos fp ON fp.id = m.id_fp
        LEFT JOIN public.categorias c ON c.id = fp.categoria_producto
        LEFT JOIN public.catalogo_productos cp ON cp.id = COALESCE(fp.subproducto_id, fp.producto_id)
        LEFT JOIN public.unidades_medida u ON u.id = cp.unidad_medida_id
+       WHERE f.id_finca IS NOT NULL OR (m.clase = 'cerdos' AND m.id_finca IS NULL)
        GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, m.tipo_gasto
        ORDER BY 1
        LIMIT 50000`,

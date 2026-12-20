@@ -6,10 +6,18 @@ import { avisar } from '../../core/avisos/avisos';
 import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 import { SessionService } from '../../core/services/session.service';
 
+/** Tipos de gasto de Mis Cerdos (lista propia del módulo). */
+const GASTOS_CERDOS: Record<string, { nombre: string; icono: string }> = {
+  alimento: { nombre: 'Alimento', icono: '🌽' }, medicina: { nombre: 'Vacunas y medicinas', icono: '💉' },
+  veterinario: { nombre: 'Veterinario', icono: '🩺' }, mano_obra: { nombre: 'Mano de obra', icono: '👷' },
+  transporte: { nombre: 'Transporte', icono: '🚚' }, instalaciones: { nombre: 'Instalaciones y equipo', icono: '🏗️' },
+  otro: { nombre: 'Otro', icono: '📦' }
+};
+
 interface Fila {
-  mes: string; id_finca: number; nombre_finca: string; id_propietario: number;
+  mes: string; id_finca: number | null; nombre_finca: string; id_propietario: number;
   provincia: string; distrito: string; corregimiento: string;
-  clase: 'cultivo' | 'ganado'; potrero: string | null; tipo: string; producto: string; unidad: string;
+  clase: 'cultivo' | 'ganado' | 'cerdos'; potrero: string | null; tipo: string; producto: string; unidad: string;
   cantidad: number; ingreso: number; estimado: number; gasto: number; compra: number; gasto_venta: number; propio: number; demo: number; tipo_gasto: string | null;
 }
 interface Detalle {
@@ -185,7 +193,7 @@ export class ReporteBalanceComponent implements OnInit {
       resultado: total - gastos,
       margen: total > 0 ? ((total - gastos) / total) * 100 : null,
       proyIngreso, proyGasto, proyResultado: proyIngreso - proyGasto,
-      fincas: new Set(d.map(f => f.id_finca)).size,
+      fincas: new Set(d.filter(f => f.id_finca != null).map(f => f.id_finca)).size,
       demo: suma(f => f.demo)
     };
   });
@@ -223,7 +231,7 @@ export class ReporteBalanceComponent implements OnInit {
       case 'producto': return f.producto;
       case 'tipo': return f.tipo;
       case 'finca': return f.nombre_finca;
-      case 'potrero': return f.clase === 'ganado' ? `${f.nombre_finca} › ${f.potrero}` : `${f.nombre_finca} › (cultivos, sin potrero)`;
+      case 'potrero': return f.clase === 'ganado' ? `${f.nombre_finca} › ${f.potrero}` : `${f.nombre_finca} › (${f.clase === 'cerdos' ? 'cerdos' : 'cultivos'}, sin potrero)`;
       default: return f[a];
     }
   }
@@ -318,6 +326,7 @@ export class ReporteBalanceComponent implements OnInit {
     if (f.tipo_gasto === 'compra_animales') return { nombre: 'Compra de animales', icono: '🐄' };
     if (f.tipo_gasto === 'gasto_venta') return { nombre: 'Gastos de venta', icono: '🚚' };
     if (!f.tipo_gasto) return { nombre: 'Otro', icono: '📦' };
+    if (f.clase === 'cerdos') return GASTOS_CERDOS[f.tipo_gasto] || { nombre: f.tipo_gasto, icono: '📦' };
     const t = this.tiposGasto.tipo(f.clase === 'ganado' ? 'res' : 'produccion', f.tipo_gasto);
     return { nombre: t.nombre, icono: t.icono || '📦' };
   }
