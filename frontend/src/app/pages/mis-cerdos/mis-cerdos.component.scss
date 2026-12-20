@@ -257,3 +257,15 @@
   .mc-dia { width: 4.5rem; } }
 .mc-inactiva td { opacity: 0.55; }
 .mc-chip-agregar { align-self: flex-start; }
+
+// ---------- Corrales ----------
+.mc-corrales { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; }
+.mc-corral { position: relative; display: flex; flex-direction: column; gap: 0.2rem; padding: 0.7rem 0.85rem; border-radius: 12px;
+  border: 1px solid var(--border-color); background: var(--surface-color);
+  header { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; b { font-size: 0.9rem; color: var(--text-main); } }
+  small { font-size: 0.75rem; color: var(--text-muted); }
+  .mc-acciones { margin-top: 0.35rem; }
+  &.e-ocupado { border-color: rgba(13, 148, 136, 0.5); }
+  &.e-limpieza { border-color: rgba(245, 158, 11, 0.6); background: rgba(245, 158, 11, 0.06); } }
+.mc-corral-estado { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
+.mc-check { flex-direction: row; align-items: center; gap: 0.4rem; input { height: auto; } }

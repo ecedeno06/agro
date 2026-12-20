@@ -23,6 +23,10 @@ import { REFERENCIAS, ETAPAS, LB_POR_KG, ensureCerdosReferencias, referenciasCer
  *  - Alimento: el gasto «alimento» guarda los kilos (sacos con su peso, quintales,
  *    libras o kg) y la etapa del alimento. Con ellos sale la conversión alimenticia
  *    (kg de alimento ÷ kg ganados) y el consumo por cerdo.
+ *  - Corrales: cada finca tiene sus corrales (nombre y m²); cada lote va a uno.
+ *    Densidad (m² por cerdo) y vacío sanitario: al vaciarse, el corral queda en
+ *    limpieza unos días; asignarlo antes avisa y pide confirmación.
+ *  - Ingreso: machos, hembras y edad al ingreso.
  *  - Sanidad: aplicaciones (producto, dosis, cerdos, costo → gasto, responsable y
  *    días de retiro) y el calendario sugerido del superadmin. Al vender un lote en
  *    retiro se avisa y se pide confirmación (no se bloquea).
@@ -133,6 +137,24 @@ export const ensureCerdos = async () => {
         creado_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS cerdos_pesajes_lote_idx ON public.cerdos_pesajes (id_lote, fecha DESC)');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.cerdos_corrales (
+        id_corral bigserial PRIMARY KEY,
+        id_propietario bigint NOT NULL,
+        id_finca bigint NOT NULL REFERENCES public.fincas(id_finca) ON DELETE RESTRICT,
+        nombre varchar(60) NOT NULL,
+        area_m2 numeric(8,2) NOT NULL CHECK (area_m2 > 0),
+        notas varchar(300),
+        activo boolean NOT NULL DEFAULT true,
+        vaciado_en date,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS cerdos_corrales_prop_idx ON public.cerdos_corrales (id_propietario, id_finca)');
+    await query(`ALTER TABLE public.cerdos_lotes
+      ADD COLUMN IF NOT EXISTS id_corral bigint REFERENCES public.cerdos_corrales(id_corral) ON DELETE SET NULL,
+      ADD COLUMN IF NOT EXISTS machos integer CHECK (machos IS NULL OR machos >= 0),
+      ADD COLUMN IF NOT EXISTS hembras integer CHECK (hembras IS NULL OR hembras >= 0),
+      ADD COLUMN IF NOT EXISTS edad_ingreso_dias integer CHECK (edad_ingreso_dias IS NULL OR edad_ingreso_dias >= 0)`);
     await ensureCerdosSanidad();
     await ensureCerdosReferencias();
 
@@ -236,9 +258,11 @@ const SELECT_LOTES = `
     pz.fecha::text AS pesaje_fecha, pz.promedio::float AS pesaje_prom_kg, pz.n::int AS pesajes,
     p0.fecha::text AS pesaje0_fecha, p0.promedio::float AS pesaje0_prom_kg,
     v.ultima::text AS ultima_venta,
-    rt.hasta AS retiro_hasta, rt.producto AS retiro_producto
+    rt.hasta AS retiro_hasta, rt.producto AS retiro_producto,
+    co.nombre AS corral_nombre, co.area_m2::float AS corral_area_m2
   FROM public.cerdos_lotes l
   LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
+  LEFT JOIN public.cerdos_corrales co ON co.id_corral = l.id_corral
   LEFT JOIN public.usuarios u ON u."idUsuario" = l.id_propietario
   LEFT JOIN LATERAL (SELECT SUM(monto) AS total, MAX(fecha) AS ultima, SUM(alimento_kg) AS alimento_kg,
                             COUNT(*) FILTER (WHERE tipo = 'alimento' AND alimento_kg IS NULL) AS alimento_sin_kg
@@ -327,6 +351,9 @@ function alimento(l, actuales, crec, ref) {
 function conResumen(l, ref) {
   const base = resumenBase(l, ref);
   if (ref) base.alimento = alimento(l, base.resumen.cabezas_actuales, base.crecimiento, ref);
+  // Poco espacio: menos m² por cerdo que la referencia, con el lote en engorde
+  if (ref && base.corral) base.corral.apretado = base.estado === 'activo' && base.corral.m2_por_cerdo != null
+    && base.corral.m2_por_cerdo < ref.m2_por_cerdo && base.crecimiento?.etapa === 'engorde';
   return base;
 }
 
@@ -358,7 +385,12 @@ function resumenBase(l, ref) {
       equilibrio_por_cabeza: actuales > 0 && utilidad < 0 ? r2(-utilidad / actuales) : null
     },
     crecimiento: ref ? crecimiento(l, actuales, ref) : null,
-    alimento: null
+    alimento: null,
+    id_corral: l.id_corral == null ? null : Number(l.id_corral),
+    corral: l.id_corral == null ? null : {
+      nombre: l.corral_nombre, area_m2: l.corral_area_m2,
+      m2_por_cerdo: actuales > 0 && l.corral_area_m2 ? r2(l.corral_area_m2 / actuales) : null
+    }
   };
 }
 
@@ -410,6 +442,48 @@ async function ajustarEstado(tx, lote) {
     `UPDATE public.cerdos_lotes SET estado = $2, actualizado_en = now() WHERE id_lote = $1`,
     [lote.id_lote, quedan > 0 ? 'activo' : 'cerrado']
   );
+  // Lote vendido o dado de baja por completo: el corral queda vacío desde la última salida
+  if (quedan <= 0 && lote.id_corral) {
+    await tx(
+      `UPDATE public.cerdos_corrales SET vaciado_en = GREATEST(
+         (SELECT MAX(fecha) FROM public.cerdos_ventas WHERE id_lote = $2),
+         (SELECT MAX(fecha) FROM public.cerdos_bajas WHERE id_lote = $2))
+       WHERE id_corral = $1`,
+      [lote.id_corral, lote.id_lote]
+    );
+  }
+}
+
+/** Corral del usuario (o cualquiera para el superadmin). */
+async function corralAccesible(req, idCorral, ejecutar = query) {
+  const id = entero(idCorral);
+  if (!id) return null;
+  const params = [id];
+  let cond = 'TRUE';
+  if (!resolverScope(req).esGlobal) { params.push(req.userId); cond = 'c.id_propietario = $2'; }
+  const r = await ejecutar(`SELECT c.*, c.vaciado_en::text AS vaciado_en FROM public.cerdos_corrales c WHERE c.id_corral = $1 AND ${cond}`, params);
+  return r.rows[0] || null;
+}
+
+/**
+ * Avisos al asignar un corral a un lote que entra el `fecha`:
+ * otro lote activo en el corral, o el corral en vacío sanitario.
+ */
+async function avisoCorral(tx, corral, idLote, fecha) {
+  const otros = await tx(
+    `SELECT nombre FROM public.cerdos_lotes WHERE id_corral = $1 AND estado = 'activo' AND ($2::bigint IS NULL OR id_lote <> $2)`,
+    [corral.id_corral, idLote]
+  );
+  if (otros.rowCount) return `El corral «${corral.nombre}» ya tiene el lote «${otros.rows.map(x => x.nombre).join('», «')}». ¿Lo asigna igual?`;
+  if (corral.vaciado_en) {
+    const ref = await referenciasCerdos();
+    const hasta = new Date(Date.parse(corral.vaciado_en) + ref.vacio_dias * 86400000).toISOString().slice(0, 10);
+    if (fecha < hasta) {
+      const [y, m, d] = hasta.split('-');
+      return `El corral «${corral.nombre}» está en vacío sanitario hasta el ${d}/${m}/${y} (limpieza y desinfección). ¿Lo asigna igual?`;
+    }
+  }
+  return null;
 }
 
 /** Ids del plan ya anotados por lote. */
@@ -535,9 +609,21 @@ async function normalizarLote(req, body) {
     idFinca = entero(body.id_finca);
     if (!idFinca || !(await fincaAccesible(req, idFinca))) return { error: 'La finca no existe o no es suya.' };
   }
+  let corral = null;
+  if (body.id_corral) {
+    corral = await corralAccesible(req, body.id_corral);
+    if (!corral || !corral.activo) return { error: 'El corral no existe o no es suyo.' };
+    if (idFinca && Number(corral.id_finca) !== idFinca) return { error: 'Ese corral es de otra finca.' };
+    if (!idFinca) idFinca = Number(corral.id_finca);
+  }
+  const machos = numOpc(body.machos), hembras = numOpc(body.hembras);
+  for (const n of [machos, hembras]) if (n !== null && (!Number.isInteger(n) || n < 0)) return { error: 'Machos y hembras deben ser números enteros.' };
+  if ((machos || 0) + (hembras || 0) > cabezas) return { error: `Machos y hembras suman más de ${cabezas}.` };
+  const edad = camada ? null : numOpc(body.edad_ingreso_dias);
+  if (edad !== null && (!Number.isInteger(edad) || edad < 0 || edad > 1000)) return { error: 'La edad al ingreso debe ser un número de días.' };
   return {
     datos: {
-      origen, nombre, fecha: f.fecha, cabezas, peso, costo, idFinca, nacidosMuertos,
+      origen, nombre, fecha: f.fecha, cabezas, peso, costo, idFinca, nacidosMuertos, corral, machos, hembras, edad,
       madre: camada ? texto(body.madre, 80) : null,
       proveedor: camada ? null : texto(body.proveedor, 120), notas: texto(body.notas, 1000)
     }
@@ -549,10 +635,16 @@ export const crearLote = async (req, res, next) => {
     if (!(await tienePermiso(req, 'crear'))) return res.status(403).json({ message: MSJ_PERMISO.crear });
     const { datos, error } = await normalizarLote(req, req.body || {});
     if (error) return res.status(400).json({ message: error });
+    if (datos.corral && req.body?.confirmar_corral !== true) {
+      const aviso = await avisoCorral(query, datos.corral, null, datos.fecha);
+      if (aviso) return res.status(409).json({ message: aviso, codigo: 'corral' });
+    }
     const r = await query(
-      `INSERT INTO public.cerdos_lotes (id_propietario, id_finca, nombre, fecha_compra, cabezas, peso_compra_kg, costo_compra, proveedor, notas, creado_por, origen, nacidos_muertos, madre)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $1, $10, $11, $12) RETURNING id_lote`,
-      [req.userId, datos.idFinca, datos.nombre, datos.fecha, datos.cabezas, datos.peso, datos.costo, datos.proveedor, datos.notas, datos.origen, datos.nacidosMuertos, datos.madre]
+      `INSERT INTO public.cerdos_lotes (id_propietario, id_finca, nombre, fecha_compra, cabezas, peso_compra_kg, costo_compra, proveedor, notas, creado_por, origen, nacidos_muertos, madre,
+                                        id_corral, machos, hembras, edad_ingreso_dias)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $1, $10, $11, $12, $13, $14, $15, $16) RETURNING id_lote`,
+      [req.userId, datos.idFinca, datos.nombre, datos.fecha, datos.cabezas, datos.peso, datos.costo, datos.proveedor, datos.notas, datos.origen, datos.nacidosMuertos, datos.madre,
+       datos.corral?.id_corral ?? null, datos.machos, datos.hembras, datos.edad]
     );
     auditar(req, 'CERDOS_LOTE_CREAR', datos.origen === 'camada'
       ? `Camada de cerdos «${datos.nombre}» (${datos.cabezas} nacidos vivos)`
@@ -572,15 +664,31 @@ export const actualizarLote = async (req, res, next) => {
       const salidas = lote.cabezas - (await cabezasDisponibles(tx, lote));
       if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos, ventas, bajas, pesajes o aplicaciones anteriores a esa fecha: no puede moverla después de ellos.' };
       if (datos.cabezas < salidas) return { status: 400, message: `El lote ya tiene ${salidas} cerdo(s) vendidos o dados de baja: no puede tener menos cabezas.` };
+      const corralNuevo = datos.corral?.id_corral ? Number(datos.corral.id_corral) : null;
+      const corralViejo = lote.id_corral ? Number(lote.id_corral) : null;
+      if (corralNuevo && corralNuevo !== corralViejo && req.body?.confirmar_corral !== true) {
+        const aviso = await avisoCorral(tx, datos.corral, lote.id_lote, lote.estado === 'activo' ? hoyISO() : datos.fecha);
+        if (aviso) return { status: 409, message: aviso, codigo: 'corral' };
+      }
       await tx(
         `UPDATE public.cerdos_lotes SET id_finca = $2, nombre = $3, fecha_compra = $4, cabezas = $5, peso_compra_kg = $6,
-           costo_compra = $7, proveedor = $8, notas = $9, origen = $10, nacidos_muertos = $11, madre = $12, actualizado_en = now() WHERE id_lote = $1`,
-        [lote.id_lote, datos.idFinca, datos.nombre, datos.fecha, datos.cabezas, datos.peso, datos.costo, datos.proveedor, datos.notas, datos.origen, datos.nacidosMuertos, datos.madre]
+           costo_compra = $7, proveedor = $8, notas = $9, origen = $10, nacidos_muertos = $11, madre = $12,
+           id_corral = $13, machos = $14, hembras = $15, edad_ingreso_dias = $16, actualizado_en = now() WHERE id_lote = $1`,
+        [lote.id_lote, datos.idFinca, datos.nombre, datos.fecha, datos.cabezas, datos.peso, datos.costo, datos.proveedor, datos.notas, datos.origen, datos.nacidosMuertos, datos.madre,
+         corralNuevo, datos.machos, datos.hembras, datos.edad]
       );
-      await ajustarEstado(tx, { ...lote, cabezas: datos.cabezas });
+      // El lote activo se mudó: el corral que deja queda vacío desde hoy (si no tiene otro lote)
+      if (corralViejo && corralViejo !== corralNuevo && lote.estado === 'activo') {
+        await tx(
+          `UPDATE public.cerdos_corrales SET vaciado_en = $2::date WHERE id_corral = $1
+             AND NOT EXISTS (SELECT 1 FROM public.cerdos_lotes WHERE id_corral = $1 AND estado = 'activo' AND id_lote <> $3)`,
+          [corralViejo, hoyISO(), lote.id_lote]
+        );
+      }
+      await ajustarEstado(tx, { ...lote, cabezas: datos.cabezas, id_corral: corralNuevo });
       return { id: lote.id_lote };
     });
-    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message, codigo: resultado.codigo });
     res.json({ message: 'Lote actualizado.', lote: await cargarLote(resultado.id) });
   } catch (e) { next(e); }
 };
@@ -879,6 +987,7 @@ export const guardarReferencias = async (req, res, next) => {
     }
     if (v.venta_min_kg > v.venta_max_kg) return res.status(400).json({ message: 'El peso de venta mínimo no puede pasar del máximo.' });
     if (v.dias_min > v.dias_max) return res.status(400).json({ message: 'Los días mínimos no pueden pasar de los máximos.' });
+    if (!Number.isInteger(v.vacio_dias) || v.vacio_dias > 60) return res.status(400).json({ message: 'Los días de vacío sanitario deben ser un número entero entre 1 y 60.' });
     if (v.ca_min > v.ca_max) return res.status(400).json({ message: 'La conversión «desde» no puede pasar de «hasta».' });
     if (v.consumo_min_kg > v.consumo_max_kg) return res.status(400).json({ message: 'El alimento mínimo por cerdo no puede pasar del máximo.' });
     await withTransaction(async (tx) => {
@@ -1012,5 +1121,95 @@ export const editarPlanSanitario = async (req, res, next) => {
     olvidarPlanSanitario();
     auditar(req, 'CERDOS_PLAN_SANITARIO', `Calendario: ${d.nombre} (día ${d.dia}, ${d.aplica}${d.activo ? '' : ', desactivada'})`);
     res.json({ message: 'Calendario actualizado.' });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Corrales de cada finca
+// ---------------------------------------------------------------------------
+/** GET /corrales — con su estado: ocupado (lotes activos), en limpieza (vacío sanitario) o libre. */
+export const getCorrales = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: MSJ_PERMISO.ver });
+    const params = [];
+    let cond = 'TRUE';
+    if (!resolverScope(req).esGlobal) { params.push(req.userId); cond = 'c.id_propietario = $1'; }
+    const [r, ref] = await Promise.all([query(
+      `SELECT c.id_corral, c.id_finca, f.nombre_finca, c.nombre, c.area_m2::float AS area_m2, c.notas, c.activo, c.vaciado_en::text AS vaciado_en,
+              COALESCE(oc.lotes, '[]') AS lotes, COALESCE(oc.cerdos, 0)::int AS cerdos
+       FROM public.cerdos_corrales c
+       LEFT JOIN public.fincas f ON f.id_finca = c.id_finca
+       LEFT JOIN LATERAL (
+         SELECT json_agg(json_build_object('id_lote', l.id_lote, 'nombre', l.nombre)) AS lotes,
+                SUM(l.cabezas - COALESCE((SELECT SUM(cabezas) FROM public.cerdos_ventas WHERE id_lote = l.id_lote), 0)
+                              - COALESCE((SELECT SUM(cabezas) FROM public.cerdos_bajas WHERE id_lote = l.id_lote), 0)) AS cerdos
+         FROM public.cerdos_lotes l WHERE l.id_corral = c.id_corral AND l.estado = 'activo') oc ON true
+       WHERE ${cond}
+       ORDER BY f.nombre_finca, c.nombre`, params), referenciasCerdos()]);
+    const hoy = hoyISO();
+    res.json(r.rows.map(c => {
+      const limpiezaHasta = c.vaciado_en ? new Date(Date.parse(c.vaciado_en) + ref.vacio_dias * 86400000).toISOString().slice(0, 10) : null;
+      const estado = c.lotes.length ? 'ocupado' : limpiezaHasta && limpiezaHasta > hoy ? 'limpieza' : 'libre';
+      return {
+        ...c, id_corral: Number(c.id_corral), id_finca: Number(c.id_finca), estado,
+        limpieza_hasta: estado === 'limpieza' ? limpiezaHasta : null,
+        m2_por_cerdo: c.cerdos > 0 ? r2(c.area_m2 / c.cerdos) : null,
+        capacidad: Math.floor(c.area_m2 / ref.m2_por_cerdo)
+      };
+    }));
+  } catch (e) { next(e); }
+};
+
+async function normalizarCorral(req, b) {
+  const nombre = texto(b.nombre, 60);
+  if (!nombre) return { error: 'Escriba el nombre del corral (ej. «Corral 1»).' };
+  const area = Number(b.area_m2);
+  if (!Number.isFinite(area) || area <= 0 || area > 100000) return { error: 'Indique el área del corral en m².' };
+  const idFinca = entero(b.id_finca);
+  if (!idFinca || !(await fincaAccesible(req, idFinca))) return { error: 'Elija la finca del corral.' };
+  return { d: { nombre, area: r2(area), idFinca, notas: texto(b.notas, 300), activo: b.activo !== false } };
+}
+
+export const crearCorral = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'crear'))) return res.status(403).json({ message: MSJ_PERMISO.crear });
+    const { d, error } = await normalizarCorral(req, req.body || {});
+    if (error) return res.status(400).json({ message: error });
+    const r = await query(
+      'INSERT INTO public.cerdos_corrales (id_propietario, id_finca, nombre, area_m2, notas) VALUES ($1, $2, $3, $4, $5) RETURNING id_corral',
+      [req.userId, d.idFinca, d.nombre, d.area, d.notas]
+    );
+    res.status(201).json({ message: 'Corral creado.', id_corral: Number(r.rows[0].id_corral) });
+  } catch (e) { next(e); }
+};
+
+export const editarCorral = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const corral = await corralAccesible(req, req.params.idCorral);
+    if (!corral) return res.status(404).json({ message: 'Corral no encontrado.' });
+    const { d, error } = await normalizarCorral(req, req.body || {});
+    if (error) return res.status(400).json({ message: error });
+    const usados = await query('SELECT COUNT(*)::int AS n FROM public.cerdos_lotes WHERE id_corral = $1 AND estado = \'activo\'', [corral.id_corral]);
+    if (usados.rows[0].n && Number(corral.id_finca) !== d.idFinca) return res.status(400).json({ message: 'El corral tiene lotes activos: no puede cambiarlo de finca.' });
+    if (usados.rows[0].n && !d.activo) return res.status(400).json({ message: 'El corral tiene lotes activos: no puede desactivarlo.' });
+    await query(
+      'UPDATE public.cerdos_corrales SET id_finca = $2, nombre = $3, area_m2 = $4, notas = $5, activo = $6 WHERE id_corral = $1',
+      [corral.id_corral, d.idFinca, d.nombre, d.area, d.notas, d.activo]
+    );
+    res.json({ message: 'Corral actualizado.' });
+  } catch (e) { next(e); }
+};
+
+/** Borra el corral si nunca tuvo lotes; si tuvo, hay que desactivarlo. */
+export const eliminarCorral = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'eliminar'))) return res.status(403).json({ message: MSJ_PERMISO.eliminar });
+    const corral = await corralAccesible(req, req.params.idCorral);
+    if (!corral) return res.status(404).json({ message: 'Corral no encontrado.' });
+    const usados = await query('SELECT COUNT(*)::int AS n FROM public.cerdos_lotes WHERE id_corral = $1', [corral.id_corral]);
+    if (usados.rows[0].n) return res.status(409).json({ message: 'El corral tiene lotes. Desactívelo en vez de borrarlo.' });
+    await query('DELETE FROM public.cerdos_corrales WHERE id_corral = $1', [corral.id_corral]);
+    res.json({ message: 'Corral borrado.' });
   } catch (e) { next(e); }
 };

@@ -110,6 +110,16 @@ async function main() {
     }
     await borrar('produccion_gastos', 'DELETE FROM public.produccion_gastos WHERE creado_por = ANY($1) OR id_ciclo IN (SELECT id_ciclo FROM public.produccion_ciclos WHERE id_finca_producto = ANY($2))', [U, FP]);
     await borrar('produccion_ciclos', 'DELETE FROM public.produccion_ciclos WHERE id_finca_producto = ANY($1) OR creado_por = ANY($2)', [FP, U]);
+    // Mis Cerdos: los lotes arrastran gastos, ventas, bajas, pesajes y aplicaciones; luego los corrales
+    if ((await q("SELECT to_regclass('public.cerdos_lotes') AS t")).rows[0].t) {
+      if ((await q("SELECT to_regclass('public.avisos_cerdos') AS t")).rows[0].t) {
+        await borrar('avisos_cerdos', 'DELETE FROM public.avisos_cerdos WHERE id_lote IN (SELECT id_lote FROM public.cerdos_lotes WHERE id_propietario = ANY($1) OR id_finca = ANY($2))', [U, F]);
+      }
+      await borrar('cerdos_lotes (+ gastos, ventas, bajas, pesajes, aplicaciones)', 'DELETE FROM public.cerdos_lotes WHERE id_propietario = ANY($1) OR id_finca = ANY($2)', [U, F]);
+      if ((await q("SELECT to_regclass('public.cerdos_corrales') AS t")).rows[0].t) {
+        await borrar('cerdos_corrales', 'DELETE FROM public.cerdos_corrales WHERE id_propietario = ANY($1) OR id_finca = ANY($2)', [U, F]);
+      }
+    }
     await borrar('fincas (+ potreros, pastos, agua, fotos, tarifas, productos)', 'DELETE FROM public.fincas WHERE id_finca = ANY($1)', [F]);
 
     // --- Anuncios, cuotas, avisos y cuenta

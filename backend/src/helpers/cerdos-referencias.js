@@ -16,7 +16,9 @@ export const REFERENCIAS = [
   { clave: 'ca_min', nombre: 'Conversión ideal, desde', valor: 2.6, grupo: 'alimento' },
   { clave: 'ca_max', nombre: 'Conversión ideal, hasta', valor: 2.9, grupo: 'alimento' },
   { clave: 'consumo_min_kg', nombre: 'Alimento por cerdo, mínimo (kg)', valor: 260, grupo: 'alimento' },
-  { clave: 'consumo_max_kg', nombre: 'Alimento por cerdo, máximo (kg)', valor: 290, grupo: 'alimento' }
+  { clave: 'consumo_max_kg', nombre: 'Alimento por cerdo, máximo (kg)', valor: 290, grupo: 'alimento' },
+  { clave: 'm2_por_cerdo', nombre: 'Espacio por cerdo en engorde (m²)', valor: 1, grupo: 'corrales' },
+  { clave: 'vacio_dias', nombre: 'Días de vacío sanitario', valor: 5, grupo: 'corrales' }
 ];
 
 export const ETAPAS = ['preinicio', 'inicio', 'crecimiento', 'engorde'];

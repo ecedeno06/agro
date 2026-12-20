@@ -9,6 +9,7 @@
       @if (esSuperadmin()) {
         <button type="button" class="mc-btn-sec" (click)="abrirReferencias()" title="Etapas, peso y días de venta para todos">⚙️ Referencias</button>
       }
+      <button type="button" class="mc-btn-sec" (click)="abrirCorrales()">🏠 Corrales</button>
       <button type="button" class="mc-btn-sec" (click)="nuevoLote('camada')">🐷 Registrar camada</button>
       <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar compra</button>
     </div>
@@ -42,11 +43,11 @@
 
       <div class="mc-lotes">
         <button type="button" *ngFor="let l of lista()" class="mc-lote" [class.sel]="seleccionado()?.id_lote === l.id_lote && !formLote()"
-                [class.cerrado]="l.estado === 'cerrado'" (click)="formLote.set(false); formRefs.set(false); abrir(l.id_lote)">
+                [class.cerrado]="l.estado === 'cerrado'" (click)="formLote.set(false); formRefs.set(false); formCorrales.set(false); abrir(l.id_lote)">
           <span class="mc-lote-ico" [class.camada]="l.origen === 'camada'" aria-hidden="true">{{ l.origen === 'camada' ? '🐷' : '🐖' }}</span>
           <span class="mc-lote-txt">
             <strong>{{ l.nombre }}</strong>
-            <small>{{ l.fecha_compra | date:'dd/MM/yy' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}{{ l.estado === 'activo' && l.crecimiento?.etapa ? ' · ' + etapaTxt(l.crecimiento?.etapa) : '' }}</small>
+            <small>{{ l.fecha_compra | date:'dd/MM/yy' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}{{ l.corral ? ' · 🏠 ' + l.corral.nombre : '' }}{{ l.estado === 'activo' && l.crecimiento?.etapa ? ' · ' + etapaTxt(l.crecimiento?.etapa) : '' }}</small>
             <small class="mc-listo" *ngIf="l.crecimiento?.listo">✅ Listo para vender</small>
             <small class="mc-alerta-txt" *ngIf="l.estado === 'activo' && (l.sanidad?.atrasadas || l.sanidad?.hoy)">💉 {{ l.sanidad?.hoy ? 'Hoy toca una aplicación' : l.sanidad?.atrasadas + ' aplicación(es) atrasada(s)' }}</small>
             <small class="mc-alerta-txt" *ngIf="l.sanidad?.retiro_hasta">⛔ En retiro hasta {{ l.sanidad?.retiro_hasta | date:'dd/MM' }}</small>
@@ -88,6 +89,11 @@
                   <option [ngValue]="null">Sin finca</option>
                   <option *ngFor="let f of fincas()" [ngValue]="f.id_finca">{{ f.nombre_finca }}</option>
                 </select></label>
+              <label class="mc-campo mc-doble"><span>Corral <em>(<button type="button" class="mc-enlace" (click)="abrirCorrales()">administrar</button>)</em></span>
+                <select [(ngModel)]="lCorral">
+                  <option [ngValue]="null">Sin corral</option>
+                  <option *ngFor="let c of corralesDeFinca()" [ngValue]="c.id_corral">{{ c.nombre }} · {{ c.area_m2 }} m² · {{ estadoCorral(c) }}</option>
+                </select></label>
             </div>
           </div>
 
@@ -100,11 +106,23 @@
                 <label class="mc-campo"><span>Nacidos muertos</span>
                   <input type="number" min="0" step="1" placeholder="0" [(ngModel)]="lMuertos" /></label>
               }
-              <label class="mc-campo"><span>{{ lOrigen === 'camada' ? 'Peso al nacer (kg)' : 'Peso total (kg)' }}</span>
-                <input type="number" min="0" step="0.01" [placeholder]="lOrigen === 'camada' ? 'Ej. 14' : 'Ej. 400'" [(ngModel)]="lPeso" /></label>
+              <label class="mc-campo"><span>{{ lOrigen === 'camada' ? 'Peso total al nacer (lb)' : 'Peso total (lb)' }}</span>
+                <input type="number" min="0" step="0.1" [placeholder]="lOrigen === 'camada' ? 'Ej. 30' : 'Ej. 900'" [(ngModel)]="lLibras" /></label>
+              <label class="mc-campo"><span>Machos</span><input type="number" min="0" step="1" [(ngModel)]="lMachos" /></label>
+              <label class="mc-campo"><span>Hembras</span><input type="number" min="0" step="1" [(ngModel)]="lHembras" /></label>
               @if (lOrigen === 'compra') {
-                <label class="mc-campo"><span>Costo de la compra *</span>
-                  <input type="text" appMonto placeholder="0.00" [(ngModel)]="lCosto" /></label>
+                <label class="mc-campo"><span>Edad al ingreso (días)</span><input type="number" min="0" step="1" placeholder="Ej. 60" [(ngModel)]="lEdad" /></label>
+                <div class="mc-campo mc-doble"><span>Precio de la compra *</span>
+                  <div class="mc-segmento mc-seg-lleno" role="tablist" aria-label="Cómo se pagó">
+                    <button type="button" role="tab" [class.active]="lModoCosto === 'total'" (click)="lModoCosto = 'total'">Total</button>
+                    <button type="button" role="tab" [class.active]="lModoCosto === 'cabeza'" (click)="lModoCosto = 'cabeza'">Por cerdo</button>
+                    <button type="button" role="tab" [class.active]="lModoCosto === 'lb'" (click)="lModoCosto = 'lb'">Por libra</button>
+                  </div></div>
+                @if (lModoCosto === 'total') {
+                  <label class="mc-campo"><span>Costo total *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="lCosto" /></label>
+                } @else {
+                  <label class="mc-campo"><span>{{ lModoCosto === 'cabeza' ? 'Precio por cerdo *' : 'Precio por libra *' }}</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="lPrecio" /></label>
+                }
                 <label class="mc-campo mc-doble"><span>Proveedor</span>
                   <input type="text" maxlength="120" placeholder="A quién se los compró" [(ngModel)]="lProveedor" /></label>
               } @else {
@@ -117,13 +135,72 @@
           </div>
 
           <p class="mc-ayuda" *ngIf="lOrigen === 'camada' && lCabezas">Camada de <strong>{{ lCabezas + (lMuertos || 0) }}</strong> lechones: {{ lCabezas }} vivos<ng-container *ngIf="lMuertos"> y {{ lMuertos }} muerto(s) al nacer</ng-container>. Los nacidos muertos no cuentan en la mortalidad del lote.</p>
-          <p class="mc-ayuda" *ngIf="lOrigen === 'compra' && lCabezas && lCosto">Costo por cerdo: <strong>{{ b(lCosto / lCabezas) }}</strong>
-            <ng-container *ngIf="lPeso"> · por kg: <strong>{{ b(lCosto / lPeso) }}</strong></ng-container></p>
+          @if (lOrigen === 'compra' && lCabezas && costoCompra(); as total) {
+            <p class="mc-ayuda">Costo total: <strong>{{ b(total) }}</strong> · por cerdo: <strong>{{ b(total / lCabezas) }}</strong>
+              <ng-container *ngIf="lLibras"> · por libra: <strong>{{ b(total / lLibras) }}</strong></ng-container></p>
+          }
+          @if (lCabezas && lLibras) {
+            <p class="mc-nota">Peso promedio: <b>{{ lLibras / lCabezas | number:'1.0-1' }} lb</b> ({{ lLibras / lCabezas / 2.20462 | number:'1.0-1' }} kg) por cerdo · {{ etapaTxt(etapaDePeso(lLibras / lCabezas / 2.20462)) }}</p>
+          }
+          @if ((lMachos || 0) + (lHembras || 0) > (lCabezas || 0)) { <p class="mc-mal-txt">Machos y hembras suman más que los cerdos del lote.</p> }
           <footer class="mc-pie">
             <button type="button" class="mc-btn-sec" (click)="formLote.set(false)" [disabled]="guardando()">Cancelar</button>
-            <button type="button" class="mc-btn-pri" (click)="guardarLote()" [disabled]="guardando() || !lNombre.trim() || !lCabezas">
+            <button type="button" class="mc-btn-pri" (click)="guardarLote()" [disabled]="guardando() || !lNombre.trim() || !lCabezas || (lOrigen === 'compra' && costoCompra() === null)">
               {{ guardando() ? 'Guardando…' : (editandoLote() ? '💾 Guardar cambios' : (lOrigen === 'camada' ? '🐷 Registrar camada' : '🐖 Registrar compra')) }}</button>
           </footer>
+        </section>
+      } @else if (formCorrales()) {
+        <section class="mc-card">
+          <header class="mc-head">
+            <div><h3>🏠 Corrales</h3>
+              <p>Los corrales de sus fincas. Al vaciarse, un corral queda {{ ref('vacio_dias') || 5 }} días en limpieza (vacío sanitario). En engorde cada cerdo necesita {{ ref('m2_por_cerdo') || 1 }} m².</p></div>
+            <div class="mc-botones">
+              <button type="button" class="mc-btn-sec" (click)="formCorrales.set(false)">Cerrar</button>
+              <button type="button" class="mc-btn-pri" (click)="nuevoCorral()" [disabled]="!fincas().length">➕ Nuevo corral</button>
+            </div>
+          </header>
+          @if (cEdit; as c) {
+            <div class="mc-bloque mc-bloque-form">
+              <h4 class="mc-sub">{{ c.id_corral ? 'Editar corral' : 'Nuevo corral' }}</h4>
+              <div class="mc-campos">
+                <label class="mc-campo"><span>Finca *</span>
+                  <select [(ngModel)]="c.id_finca"><option [ngValue]="null">Elija…</option><option *ngFor="let f of fincas()" [ngValue]="f.id_finca">{{ f.nombre_finca }}</option></select></label>
+                <label class="mc-campo"><span>Nombre *</span><input type="text" maxlength="60" placeholder="Ej. Corral 1" [(ngModel)]="c.nombre" /></label>
+                <label class="mc-campo"><span>Área (m²) *</span><input type="number" min="1" step="0.5" placeholder="Ej. 20" [(ngModel)]="c.area_m2" /></label>
+                <label class="mc-campo"><span>Notas</span><input type="text" maxlength="300" [(ngModel)]="c.notas" /></label>
+                @if (c.id_corral) { <label class="mc-campo mc-check"><input type="checkbox" [(ngModel)]="c.activo" /> <span>Activo</span></label> }
+              </div>
+              @if (c.area_m2) { <p class="mc-nota">Caben unos <b>{{ c.area_m2 / (ref('m2_por_cerdo') || 1) | number:'1.0-0' }}</b> cerdos en engorde.</p> }
+              <footer class="mc-pie">
+                <button type="button" class="mc-btn-sec" (click)="cEdit = null">Cancelar</button>
+                <button type="button" class="mc-btn-pri" (click)="guardarCorral()" [disabled]="guardando() || !c.id_finca || !c.nombre.trim() || !c.area_m2">💾 Guardar corral</button>
+              </footer>
+            </div>
+          }
+          @if (!fincas().length) { <p class="mc-vacio">Primero registre una finca: los corrales son parte de una finca.</p> }
+          @for (g of corralesPorFinca(); track g.finca) {
+            <h4 class="mc-sub">{{ g.finca }}</h4>
+            <div class="mc-corrales">
+              @for (c of g.lista; track c.id_corral) {
+                <article class="mc-corral" [ngClass]="'e-' + c.estado" [class.mc-inactiva]="!c.activo">
+                  <header><b>🏠 {{ c.nombre }}</b>
+                    <span class="mc-corral-estado">{{ !c.activo ? 'Inactivo' : c.estado === 'ocupado' ? '🐖 Ocupado' : c.estado === 'limpieza' ? '🧽 En limpieza' : '✅ Libre' }}</span></header>
+                  <small>{{ c.area_m2 }} m² · caben {{ c.capacidad }} en engorde</small>
+                  @if (c.estado === 'ocupado') {
+                    <small>{{ c.cerdos }} cerdo(s) · {{ c.m2_por_cerdo !== null ? (c.m2_por_cerdo | number:'1.0-2') + ' m² c/u' : '' }} · {{ nombresLotes(c) }}</small>
+                  } @else if (c.estado === 'limpieza') {
+                    <small>Vacío sanitario hasta el {{ c.limpieza_hasta | date:'dd/MM/yyyy' }}</small>
+                  }
+                  <div class="mc-acciones">
+                    <button type="button" class="mc-ico-btn" title="Editar corral" (click)="editarCorral(c)">✏️</button>
+                    <button type="button" class="mc-ico-btn rojo" title="Borrar corral" (click)="borrarCorral(c)">🗑️</button>
+                  </div>
+                </article>
+              }
+            </div>
+          } @empty {
+            @if (fincas().length && !cEdit) { <p class="mc-vacio">Aún no tiene corrales. Toque «➕ Nuevo corral».</p> }
+          }
         </section>
       } @else if (formRefs()) {
         <!-- Referencias (solo superadmin) -->
@@ -153,6 +230,13 @@
             <div class="mc-campos">
               <label class="mc-campo" *ngFor="let r of refsGrupo('alimento')"><span>{{ r.nombre }} <em>{{ r.clave.endsWith('_kg') && refsEdit[r.clave] ? '≈ ' + lb(refsEdit[r.clave]) + ' lb' : '' }}</em></span>
                 <input type="number" min="0" step="0.01" [(ngModel)]="refsEdit[r.clave]" /></label>
+            </div>
+          </div>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">Corrales</h4>
+            <div class="mc-campos">
+              <label class="mc-campo" *ngFor="let r of refsGrupo('corrales')"><span>{{ r.nombre }}</span>
+                <input type="number" min="0" step="0.1" [(ngModel)]="refsEdit[r.clave]" /></label>
             </div>
           </div>
           <p class="mc-nota">La conversión es kg de alimento por kg ganado: de «hasta» para abajo sale en verde; hasta 0.3 más, en amarillo; más arriba, en rojo.</p>
@@ -193,7 +277,10 @@
             @if (l.origen === 'camada') {
               <p>Nació el {{ l.fecha_compra | date:'dd/MM/yyyy' }} · {{ l.cabezas }} vivos{{ l.nacidos_muertos ? ' · ' + l.nacidos_muertos + ' muerto(s) al nacer' : '' }}{{ l.madre ? ' · Madre: ' + l.madre : '' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}</p>
             } @else {
-              <p>Comprado el {{ l.fecha_compra | date:'dd/MM/yyyy' }} · {{ l.cabezas }} cerdos{{ l.peso_compra_kg ? ' · ' + (l.peso_compra_kg | number:'1.0-2') + ' kg' : '' }} · {{ b(l.costo_compra) }}{{ l.proveedor ? ' · ' + l.proveedor : '' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}</p>
+              <p>Comprado el {{ l.fecha_compra | date:'dd/MM/yyyy' }} · {{ l.cabezas }} cerdos{{ l.peso_compra_kg ? ' · ' + peso(l.peso_compra_kg) : '' }}{{ l.edad_ingreso_dias ? ' · ' + l.edad_ingreso_dias + ' días de edad' : '' }} · {{ b(l.costo_compra) }}{{ l.proveedor ? ' · ' + l.proveedor : '' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}</p>
+            }
+            @if (l.corral || sexoTxt(l)) {
+              <p>{{ l.corral ? '🏠 ' + l.corral.nombre + ' (' + l.corral.area_m2 + ' m²' + (l.corral.m2_por_cerdo !== null ? ', ' + (l.corral.m2_por_cerdo | number:'1.0-2') + ' m² por cerdo' : '') + ')' : '' }}{{ l.corral && sexoTxt(l) ? ' · ' : '' }}{{ sexoTxt(l) }}</p>
             }
           </div>
           <div class="mc-acciones">
@@ -202,6 +289,9 @@
           </div>
         </section>
 
+        @if (l.corral?.apretado) {
+          <p class="mc-ayuda mc-ayuda-alerta">📏 Corral apretado: {{ l.corral?.m2_por_cerdo | number:'1.0-2' }} m² por cerdo; en engorde se recomienda {{ ref('m2_por_cerdo') }} m². Con poco espacio comen menos y crecen más lento.</p>
+        }
         @if (l.sanidad?.retiro_hasta) {
           <p class="mc-ayuda mc-ayuda-rojo">⛔ En días de retiro hasta el <strong>{{ l.sanidad?.retiro_hasta | date:'dd/MM/yyyy' }}</strong> por «{{ l.sanidad?.retiro_producto }}». No venda para carne cerdos tratados antes de esa fecha.</p>
         }

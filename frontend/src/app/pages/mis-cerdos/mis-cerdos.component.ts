@@ -34,6 +34,12 @@ interface Aplicacion {
   id_aplicacion: number; id_plan: number | null; fecha: string; producto: string; dosis: string | null; cerdos: number | null;
   dias_retiro: number; responsable: string | null; costo: number | null; id_gasto: number | null; notas: string | null; retiro_hasta: string;
 }
+interface Corral {
+  id_corral: number; id_finca: number; nombre_finca: string; nombre: string; area_m2: number; notas: string | null; activo: boolean;
+  estado: 'ocupado' | 'limpieza' | 'libre'; limpieza_hasta: string | null; lotes: { id_lote: number; nombre: string }[];
+  cerdos: number; m2_por_cerdo: number | null; capacidad: number;
+}
+interface CorralEdit { id_corral?: number; id_finca: number | null; nombre: string; area_m2: number | null; notas: string; activo: boolean }
 interface PlanItem { id_plan?: number; nombre: string; dia: number | null; aplica: 'camada' | 'compra' | 'ambos'; descripcion: string | null; activo: boolean }
 interface Pesaje { id_pesaje: number; fecha: string; cerdos: number; peso_total_kg: number; promedio_kg: number; notas: string | null }
 interface Referencia { clave: string; nombre: string; valor: number; inicial: number; grupo: string }
@@ -48,6 +54,8 @@ interface Lote {
   gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; gastos_venta: number; muertes: number; bajas: number;
   resumen: Resumen; crecimiento: Crecimiento | null; alimento: Alimento | null; sanidad?: Sanidad;
   aplicaciones_detalle?: Aplicacion[];
+  id_corral: number | null; corral: { nombre: string; area_m2: number; m2_por_cerdo: number | null; apretado?: boolean } | null;
+  machos: number | null; hembras: number | null; edad_ingreso_dias: number | null;
   gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[]; pesajes_detalle?: Pesaje[];
 }
 interface FincaOpcion { id_finca: number; nombre_finca: string }
@@ -80,6 +88,10 @@ export class MisCerdosComponent implements OnInit {
   referencias = signal<Referencia[]>([]);
   /** Calendario sanitario (lo edita el superadmin junto con las referencias). */
   plan = signal<PlanItem[]>([]);
+  /** Corrales de las fincas del usuario. */
+  corrales = signal<Corral[]>([]);
+  formCorrales = signal(false);
+  cEdit: CorralEdit | null = null;
   readonly aplicaOpciones = [{ v: 'camada', t: 'Camadas' }, { v: 'compra', t: 'Compras' }, { v: 'ambos', t: 'Ambos' }];
   /** Lote pedido en el enlace (?lote=N), por ejemplo desde un aviso. */
   private loteEnlace = Number(new URLSearchParams(window.location.search).get('lote')) || null;
@@ -105,6 +117,9 @@ export class MisCerdosComponent implements OnInit {
   lNombre = ''; lFecha = hoy(); lCabezas: number | null = null; lPeso: number | null = null;
   lCosto: number | null = null; lFinca: number | null = null; lProveedor = ''; lNotas = '';
   lOrigen: 'compra' | 'camada' = 'compra'; lMuertos: number | null = null; lMadre = '';
+  /** Ingreso: corral, sexo, edad; el peso se escribe en libras y el costo total, por cerdo o por libra. */
+  lCorral: number | null = null; lMachos: number | null = null; lHembras: number | null = null; lEdad: number | null = null;
+  lLibras: number | null = null; lModoCosto: 'total' | 'cabeza' | 'lb' = 'total'; lPrecio: number | null = null;
 
   // Formularios de movimientos
   gFecha = hoy(); gTipo = 'alimento'; gDescripcion = ''; gCantidad: number | null = null; gUnidad = ''; gMonto: number | null = null; gProveedor = '';
@@ -144,6 +159,7 @@ export class MisCerdosComponent implements OnInit {
     this.cargar();
     this.cargarFincas();
     this.cargarReferencias();
+    this.cargarCorrales();
     this.catalogoGastos.cargar().then(() => {
       const t = this.tiposGasto();
       if (t.length && !t.some(x => x.codigo === this.gTipo)) this.gTipo = t[0].codigo;
@@ -221,6 +237,7 @@ export class MisCerdosComponent implements OnInit {
   }
   ref(clave: string): number { return this.referencias().find(r => r.clave === clave)?.valor ?? 0; }
   abrirReferencias(): void {
+    this.formCorrales.set(false);
     this.refsEdit = Object.fromEntries(this.referencias().map(r => [r.clave, r.valor]));
     this.cargarPlan();
     this.formLote.set(false);
@@ -291,6 +308,8 @@ export class MisCerdosComponent implements OnInit {
     this.lOrigen = origen; this.lMuertos = null; this.lMadre = '';
     this.lNombre = ''; this.lFecha = hoy(); this.lCabezas = null; this.lPeso = null; this.lCosto = null;
     this.lFinca = this.fincas().length === 1 ? this.fincas()[0].id_finca : null; this.lProveedor = ''; this.lNotas = '';
+    this.lCorral = null; this.lMachos = null; this.lHembras = null; this.lEdad = null; this.lLibras = null; this.lModoCosto = 'total'; this.lPrecio = null;
+    this.formCorrales.set(false);
     this.formLote.set(true);
     if (window.innerWidth <= 1100) setTimeout(() => document.querySelector('.mc-detalle')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
   }
@@ -300,27 +319,96 @@ export class MisCerdosComponent implements OnInit {
     this.lNombre = l.nombre; this.lFecha = l.fecha_compra; this.lCabezas = l.cabezas; this.lPeso = l.peso_compra_kg;
     this.lCosto = l.costo_compra; this.lFinca = l.id_finca; this.lProveedor = l.proveedor || ''; this.lNotas = l.notas || '';
     this.lOrigen = l.origen || 'compra'; this.lMuertos = l.nacidos_muertos; this.lMadre = l.madre || '';
+    this.lCorral = l.id_corral; this.lMachos = l.machos; this.lHembras = l.hembras; this.lEdad = l.edad_ingreso_dias;
+    this.lLibras = l.peso_compra_kg ? Math.round(l.peso_compra_kg * LB * 10) / 10 : null; this.lModoCosto = 'total'; this.lPrecio = null;
+    this.formCorrales.set(false);
     this.formLote.set(true);
   }
 
-  async guardarLote(): Promise<void> {
+  /** Costo total de la compra según el modo elegido. */
+  costoCompra(): number | null {
+    if (this.lModoCosto === 'total') return this.lCosto;
+    const p = Number(this.lPrecio) || 0;
+    if (!p) return null;
+    const v = this.lModoCosto === 'cabeza' ? p * (Number(this.lCabezas) || 0) : p * (Number(this.lLibras) || 0);
+    return Math.round(v * 100) / 100;
+  }
+  corralesDeFinca(): Corral[] { return this.corrales().filter(c => c.activo && (!this.lFinca || c.id_finca === this.lFinca) || c.id_corral === this.lCorral); }
+  estadoCorral(c: Corral): string {
+    if (c.estado === 'ocupado') return 'ocupado: ' + c.lotes.map(x => x.nombre).join(', ');
+    if (c.estado === 'limpieza') return 'en limpieza hasta ' + c.limpieza_hasta!.split('-').reverse().join('/');
+    return 'libre';
+  }
+
+  async guardarLote(confirmarCorral = false): Promise<void> {
     const e = this.editandoLote();
     this.guardando.set(true);
     try {
       const data = await this.pedir(e ? `/lotes/${e.id_lote}` : '/lotes', e ? 'PUT' : 'POST', {
-        nombre: this.lNombre, fecha_compra: this.lFecha, cabezas: this.lCabezas, peso_compra_kg: this.lPeso,
-        costo_compra: this.lOrigen === 'camada' ? 0 : (this.lCosto ?? 0), id_finca: this.lFinca, proveedor: this.lProveedor, notas: this.lNotas,
-        origen: this.lOrigen, nacidos_muertos: this.lMuertos, madre: this.lMadre
+        nombre: this.lNombre, fecha_compra: this.lFecha, cabezas: this.lCabezas,
+        peso_compra_kg: this.lLibras ? Math.round((this.lLibras / LB) * 100) / 100 : null,
+        costo_compra: this.lOrigen === 'camada' ? 0 : (this.costoCompra() ?? 0), id_finca: this.lFinca, proveedor: this.lProveedor, notas: this.lNotas,
+        origen: this.lOrigen, nacidos_muertos: this.lMuertos, madre: this.lMadre,
+        id_corral: this.lCorral, machos: this.lMachos, hembras: this.lHembras, edad_ingreso_dias: this.lOrigen === 'compra' ? this.lEdad : null,
+        confirmar_corral: confirmarCorral
       });
       avisar(data?.message || 'Guardado.', 'exito');
       this.formLote.set(false);
       await this.cargar();
       if (!e && data?.lote) await this.abrir(data.lote.id_lote);
+      this.cargarCorrales();
     } catch (err: any) {
+      if (err.data?.codigo === 'corral' && !confirmarCorral) {
+        this.guardando.set(false);
+        const ok = await confirmar(err.message, { titulo: '🏠 Corral', aceptar: 'Asignar igual' });
+        if (ok) await this.guardarLote(true);
+        return;
+      }
       avisar(err.message, 'error');
     } finally {
       this.guardando.set(false);
     }
+  }
+
+  // ---- Corrales -----------------------------------------------------------
+  async cargarCorrales(): Promise<void> {
+    try { const r = await this.pedir('/corrales'); this.corrales.set(Array.isArray(r) ? r : []); } catch { /* sin corrales */ }
+  }
+  abrirCorrales(): void {
+    this.formLote.set(false); this.formRefs.set(false); this.cEdit = null;
+    this.cargarCorrales();
+    this.formCorrales.set(true);
+    if (window.innerWidth <= 1100) setTimeout(() => document.querySelector('.mc-detalle')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  }
+  nuevoCorral(): void { this.cEdit = { id_finca: this.fincas().length === 1 ? this.fincas()[0].id_finca : null, nombre: '', area_m2: null, notas: '', activo: true }; }
+  editarCorral(c: Corral): void { this.cEdit = { id_corral: c.id_corral, id_finca: c.id_finca, nombre: c.nombre, area_m2: c.area_m2, notas: c.notas || '', activo: c.activo }; }
+  async guardarCorral(): Promise<void> {
+    const c = this.cEdit;
+    if (!c) return;
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(c.id_corral ? `/corrales/${c.id_corral}` : '/corrales', c.id_corral ? 'PUT' : 'POST', c);
+      avisar(data?.message || 'Guardado.', 'exito');
+      this.cEdit = null;
+      await this.cargarCorrales();
+      await this.cargar();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarCorral(c: Corral): Promise<void> {
+    const ok = await confirmar(`¿Borrar el corral «${c.nombre}»? Solo se puede si nunca tuvo lotes.`, { titulo: 'Borrar corral', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const d = await this.pedir(`/corrales/${c.id_corral}`, 'DELETE'); avisar(d?.message || 'Borrado.', 'exito'); await this.cargarCorrales(); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+  corralesPorFinca(): { finca: string; lista: Corral[] }[] {
+    const m = new Map<string, Corral[]>();
+    for (const c of this.corrales()) m.set(c.nombre_finca || 'Sin finca', [...(m.get(c.nombre_finca || 'Sin finca') || []), c]);
+    return [...m.entries()].map(([finca, lista]) => ({ finca, lista }));
+  }
+  nombresLotes(c: Corral): string { return c.lotes.map(x => x.nombre).join(', '); }
+  sexoTxt(l: Lote): string {
+    const p = [l.machos ? l.machos + ' machos' : '', l.hembras ? l.hembras + ' hembras' : ''].filter(Boolean);
+    return p.join(' y ');
   }
 
   async eliminarLote(l: Lote): Promise<void> {
