@@ -42,6 +42,8 @@
 .rb-span4 { grid-column: span 4; } .rb-span8 { grid-column: span 8; } .rb-span12 { grid-column: 1 / -1; }
 @media (max-width: 1100px) { .rb-span4, .rb-span8 { grid-column: 1 / -1; } }
 .rb-pila { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.rb-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: stretch; min-width: 0; }
+@media (max-width: 900px) { .rb-par { grid-template-columns: 1fr; } }
 .rb-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
   h3 { margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--text-main); }
   p { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--text-muted); } }

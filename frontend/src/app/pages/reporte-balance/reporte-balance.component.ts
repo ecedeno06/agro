@@ -191,7 +191,7 @@ export class ReporteBalanceComponent implements OnInit {
   });
 
   // ---------- Gráfico ----------
-  readonly G = { w: 760, h: 260, izq: 58, der: 12, arr: 14, abj: 30 };
+  readonly G = { w: 1200, h: 280, izq: 58, der: 12, arr: 14, abj: 30 };
   hoverMes = signal<number | null>(null);
   grafico = computed(() => {
     const pts = this.serieCompleta();
