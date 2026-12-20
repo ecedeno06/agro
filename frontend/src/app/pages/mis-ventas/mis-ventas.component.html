@@ -241,7 +241,8 @@
               <div class="mv-detalle-caja">
                 <div class="mv-detalle-datos">
                   <span>Vendedor: <strong>{{ v.nombre_vendedor }}</strong></span>
-                  <span *ngIf="v.tipo === 'reses' || v.tipo === 'cerdos'">Modalidad: <strong>{{ v.modalidad === 'kg' ? 'por kg (B/. ' + dinero(v.precio_kg || 0) + '/kg)' : 'por cabeza' }}</strong></span>
+                  <span *ngIf="v.tipo === 'reses'">Modalidad: <strong>{{ v.modalidad === 'kg' ? 'por kg (B/. ' + dinero(v.precio_kg || 0) + '/kg)' : 'por cabeza' }}</strong></span>
+                  <span *ngIf="v.tipo === 'cerdos'">Modalidad: <strong>{{ v.modalidad === 'kg' ? 'por peso (B/. ' + dinero((v.precio_kg || 0) / 2.20462) + '/lb)' : 'por cabeza' }}</strong></span>
                   <span>Total: <strong>B/. {{ dinero(v.total_bruto) }}</strong></span>
                   <span>Gastos de venta: <strong>B/. {{ dinero(v.total_gastos) }}</strong></span>
                   <span>Neto: <strong>B/. {{ dinero(v.total_neto) }}</strong></span>

@@ -338,6 +338,13 @@ export const getVenta = async (req, res, next) => {
         [id]
       );
       productos.rows.push(...cerdos.rows);
+      const det = await query(
+        `SELECT modalidad, precio_lb::float AS precio_lb, SUM(peso_kg) OVER ()::float AS peso_pie_kg,
+                SUM(peso_canal_kg) OVER ()::float AS peso_canal_kg, SUM(peso_salida_kg) OVER ()::float AS peso_salida_kg
+         FROM public.cerdos_ventas WHERE venta_id = $1 LIMIT 1`,
+        [id]
+      );
+      venta.cerdos_venta = det.rows[0] || null;
     }
     return res.status(200).json({ ...venta, soy_comprador: esComprador, reses: reses.rows, productos: productos.rows });
   } catch (error) {

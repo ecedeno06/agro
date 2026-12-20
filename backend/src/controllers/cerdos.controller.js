@@ -109,6 +109,11 @@ export const ensureCerdos = async () => {
       ADD COLUMN IF NOT EXISTS precio_kg numeric(10,4),
       ADD COLUMN IF NOT EXISTS gasto numeric(12,2) NOT NULL DEFAULT 0,
       ADD COLUMN IF NOT EXISTS neto numeric(12,2)`);
+    // Venta en libras: en pie o en canal (con rendimiento) y merma por transporte
+    await query(`ALTER TABLE public.cerdos_ventas
+      ADD COLUMN IF NOT EXISTS precio_lb numeric(10,4),
+      ADD COLUMN IF NOT EXISTS peso_canal_kg numeric(10,2) CHECK (peso_canal_kg IS NULL OR peso_canal_kg > 0),
+      ADD COLUMN IF NOT EXISTS peso_salida_kg numeric(10,2) CHECK (peso_salida_kg IS NULL OR peso_salida_kg > 0)`);
     await query('CREATE INDEX IF NOT EXISTS cerdos_ventas_venta_idx ON public.cerdos_ventas (venta_id)');
     await query('CREATE INDEX IF NOT EXISTS cerdos_ventas_lote_idx ON public.cerdos_ventas (id_lote, fecha DESC)');
 
@@ -784,21 +789,43 @@ export const crearVenta = async (req, res, next) => {
     if (f.error) return res.status(400).json({ message: f.error });
     const cabezas = Number(b.cabezas);
     if (!Number.isInteger(cabezas) || cabezas <= 0) return res.status(400).json({ message: 'Indique cuántos cerdos vendió.' });
-    const modalidad = b.modalidad === 'cabeza' ? 'cabeza' : 'kg';
-    const peso = numOpc(b.peso_kg);
-    if (peso !== null && (!Number.isFinite(peso) || peso < 0 || peso > 99999999)) return res.status(400).json({ message: 'El peso vendido no es válido.' });
+    const modalidad = ['lb_pie', 'lb_canal', 'cabeza', 'kg'].includes(b.modalidad) ? b.modalidad : 'kg';
+    const pesoOpc = (v, nombre) => {
+      const n = numOpc(v);
+      if (n !== null && (!Number.isFinite(n) || n <= 0 || n > 99999999)) return { error: `El ${nombre} no es válido.` };
+      return { n };
+    };
+    // Pesos en libras (las versiones anteriores de la app mandan peso_kg)
+    const pie = b.peso_lb !== undefined ? pesoOpc(b.peso_lb, 'peso en pie') : pesoOpc(b.peso_kg != null && b.peso_kg !== '' ? Number(b.peso_kg) * LB_POR_KG : null, 'peso vendido');
+    const canal = pesoOpc(b.peso_canal_lb, 'peso en canal');
+    const salida = pesoOpc(b.peso_salida_lb, 'peso al salir');
+    for (const x of [pie, canal, salida]) if (x.error) return res.status(400).json({ message: x.error });
+    const lbPie = pie.n, lbCanal = canal.n, lbSalida = salida.n;
+    if (lbCanal && lbPie && lbCanal >= lbPie) return res.status(400).json({ message: 'El peso en canal tiene que ser menor que el peso en pie.' });
     let bruto;
-    let precioKg = null;
-    if (modalidad === 'kg') {
+    let precioKg = null, precioLb = null, kgCobrados = null;
+    if (modalidad === 'lb_pie' || modalidad === 'lb_canal') {
+      precioLb = Number(b.precio_lb);
+      if (!(precioLb > 0) || precioLb > 100000) return res.status(400).json({ message: 'Indique el precio por libra.' });
+      const lbCobradas = modalidad === 'lb_pie' ? lbPie : lbCanal;
+      if (!(lbCobradas > 0)) return res.status(400).json({ message: modalidad === 'lb_pie' ? 'Indique el peso en pie (lb).' : 'Indique el peso en canal (lb).' });
+      bruto = r2(lbCobradas * precioLb);
+      precioKg = Math.round(precioLb * LB_POR_KG * 10000) / 10000;
+      kgCobrados = r2(lbCobradas / LB_POR_KG);
+    } else if (modalidad === 'kg') {
       precioKg = Number(b.precio_kg);
-      if (!(peso > 0)) return res.status(400).json({ message: 'Indique el peso total vendido (kg).' });
+      if (!(lbPie > 0)) return res.status(400).json({ message: 'Indique el peso total vendido (kg).' });
       if (!(precioKg > 0) || precioKg > 100000) return res.status(400).json({ message: 'Indique el precio por kg.' });
-      bruto = r2(peso * precioKg);
+      kgCobrados = r2(lbPie / LB_POR_KG);
+      bruto = r2(kgCobrados * precioKg);
     } else {
       const precioCabeza = Number(b.precio_cabeza);
       if (!(precioCabeza > 0) || precioCabeza > 10000000) return res.status(400).json({ message: 'Indique el precio por cerdo.' });
       bruto = r2(cabezas * precioCabeza);
     }
+    const peso = lbPie ? r2(lbPie / LB_POR_KG) : null;
+    const pesoCanal = lbCanal ? r2(lbCanal / LB_POR_KG) : null;
+    const pesoSalida = lbSalida ? r2(lbSalida / LB_POR_KG) : null;
     if (!montoValido(bruto)) return res.status(400).json({ message: 'El total de la venta no es válido.' });
     const gastos = (Array.isArray(b.gastos) ? b.gastos : [])
       .map(g => ({ concepto: texto(g?.concepto, 80) || 'Gasto', monto: r2(Number(g?.monto) || 0) }))
@@ -845,15 +872,18 @@ export const crearVenta = async (req, res, next) => {
             forma_pago, fecha_vencimiento, saldo, guia_movilizacion, notas, creado_por)
          VALUES ('cerdos', $1, $2, $3, 'externo', NULL, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18, $19, $20)
          RETURNING id_venta`,
+        // En «Mis Ventas» queda como por kg (precio equivalente) o por cabeza; el detalle en libras va en cerdos_ventas
         [lote.id_finca, f.fecha, lote.id_propietario, comprador, texto(b.comprador_documento, 40), texto(b.comprador_telefono, 30),
-         modalidad, precioKg, cabezas, peso, bruto, JSON.stringify(gastos), totalGastos, neto, formaPago, vence,
+         modalidad === 'cabeza' ? 'cabeza' : 'kg', precioKg, cabezas, modalidad === 'cabeza' ? peso : kgCobrados, bruto, JSON.stringify(gastos), totalGastos, neto, formaPago, vence,
          formaPago === 'credito' ? neto : 0, texto(b.guia_movilizacion, 60), texto(b.notas, 1000), req.userId]
       );
       const idVenta = ins.rows[0].id_venta;
       await tx(
-        `INSERT INTO public.cerdos_ventas (id_lote, fecha, cabezas, peso_kg, monto, comprador, notas, creado_por, venta_id, modalidad, precio_kg, gasto, neto)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-        [lote.id_lote, f.fecha, cabezas, peso, bruto, comprador.slice(0, 120), texto(b.notas, 500), req.userId, idVenta, modalidad, precioKg, totalGastos, neto]
+        `INSERT INTO public.cerdos_ventas (id_lote, fecha, cabezas, peso_kg, monto, comprador, notas, creado_por, venta_id, modalidad, precio_kg, gasto, neto,
+                                           precio_lb, peso_canal_kg, peso_salida_kg)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        [lote.id_lote, f.fecha, cabezas, peso, bruto, comprador.slice(0, 120), texto(b.notas, 500), req.userId, idVenta, modalidad, precioKg, totalGastos, neto,
+         precioLb, pesoCanal, pesoSalida]
       );
       await ajustarEstado(tx, lote);
       return { idVenta, quedan: quedan - cabezas, nombre: lote.nombre };
@@ -988,6 +1018,8 @@ export const guardarReferencias = async (req, res, next) => {
     if (v.venta_min_kg > v.venta_max_kg) return res.status(400).json({ message: 'El peso de venta mínimo no puede pasar del máximo.' });
     if (v.dias_min > v.dias_max) return res.status(400).json({ message: 'Los días mínimos no pueden pasar de los máximos.' });
     if (!Number.isInteger(v.vacio_dias) || v.vacio_dias > 60) return res.status(400).json({ message: 'Los días de vacío sanitario deben ser un número entero entre 1 y 60.' });
+    if (v.rendimiento_min > v.rendimiento_max || v.rendimiento_max > 100) return res.status(400).json({ message: 'El rendimiento en canal va de menor a mayor y no pasa de 100 %.' });
+    if (v.merma_max_pct > 50) return res.status(400).json({ message: 'La merma aceptable no puede pasar de 50 %.' });
     if (v.ca_min > v.ca_max) return res.status(400).json({ message: 'La conversión «desde» no puede pasar de «hasta».' });
     if (v.consumo_min_kg > v.consumo_max_kg) return res.status(400).json({ message: 'El alimento mínimo por cerdo no puede pasar del máximo.' });
     await withTransaction(async (tx) => {

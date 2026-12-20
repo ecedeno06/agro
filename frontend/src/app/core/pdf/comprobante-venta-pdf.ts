@@ -29,6 +29,8 @@ export interface DatosVenta {
   estado: 'activa' | 'anulada';
   tipo?: 'reses' | 'productos' | 'cerdos';
   nombre_finca_venta?: string | null;
+  /** Venta de cerdos: modalidad en libras (en pie o en canal), pesos y merma. */
+  cerdos_venta?: { modalidad: string; precio_lb: number | null; peso_pie_kg: number | null; peso_canal_kg: number | null; peso_salida_kg: number | null } | null;
   productos?: { producto: string; unidad: string | null; cantidad: number; precio_unitario: number; total: number; gasto: number; neto: number }[];
   reses: { id_res: number; arete: string | null; nombre: string | null; sexo?: string | null; categoria?: string | null; peso: number | null; precio: number; gasto: number; neto: number }[];
 }
@@ -61,6 +63,35 @@ export async function verComprobanteVenta(d: DatosVenta): Promise<void> {
     nombreArchivo: `Venta-${numeroVenta(d.id_venta)}.pdf`,
     blob: await blobComprobanteVenta(d)
   });
+}
+
+const LB = 2.20462;
+const libras = (kg: number) => `${Math.round(kg * LB).toLocaleString('en-US')} lb`;
+
+/** Modalidad y pesos de una venta de cerdos (en libras; las ventas viejas, en kg). */
+function filasCerdos(d: DatosVenta, fila: (l: string, v: string, extra?: Partial<TableCell>) => TableCell[]): TableCell[][] {
+  const c = d.cerdos_venta;
+  const m = c?.modalidad;
+  if (m === 'lb_pie' || m === 'lb_canal') {
+    const filas = [
+      fila('Modalidad', `${m === 'lb_pie' ? 'En pie' : 'En canal'} por libra (${dinero(c!.precio_lb || 0)}/lb)`),
+      fila('Cerdos', `${d.total_reses}${c!.peso_pie_kg ? ' · ' + libras(c!.peso_pie_kg) + ' en pie' : ''}`)
+    ];
+    if (c!.peso_canal_kg) {
+      const rend = c!.peso_pie_kg ? ` · rendimiento ${((c!.peso_canal_kg / c!.peso_pie_kg) * 100).toFixed(1)} %` : '';
+      filas.push(fila('Peso en canal', libras(c!.peso_canal_kg) + rend));
+    }
+    if (c!.peso_salida_kg && c!.peso_pie_kg) {
+      const merma = c!.peso_salida_kg - c!.peso_pie_kg;
+      filas.push(fila('Peso al salir de la finca', `${libras(c!.peso_salida_kg)} · merma ${libras(merma)} (${((merma / c!.peso_salida_kg) * 100).toFixed(1)} %)`));
+    }
+    return filas;
+  }
+  const porKg = d.modalidad === 'kg';
+  return [
+    fila('Modalidad', porKg ? `En pie por kg (${dinero(d.precio_kg || 0)}/kg)` : 'Por cabeza'),
+    fila('Cerdos', `${d.total_reses}${d.total_kg ? ' · ' + (m === 'cabeza' ? libras(Number(d.total_kg)) : Number(d.total_kg).toLocaleString('en-US') + ' kg') : ''}`)
+  ];
 }
 
 function documento(d: DatosVenta): TDocumentDefinitions {
@@ -108,8 +139,7 @@ function documento(d: DatosVenta): TDocumentDefinitions {
           ...(d.comprador_documento ? [fila('Cédula / RUC', d.comprador_documento)] : []),
           ...(d.comprador_telefono ? [fila('Teléfono', d.comprador_telefono)] : []),
           ...(esCerdos
-            ? [fila('Modalidad', porKg ? `En pie por kg (${dinero(d.precio_kg || 0)}/kg)` : 'Por cabeza'),
-               fila('Cerdos', `${d.total_reses}${d.total_kg ? ' · ' + Number(d.total_kg).toLocaleString('en-US') + ' kg' : ''}`),
+            ? [...filasCerdos(d, fila),
                ...(d.nombre_finca_venta ? [fila('Finca', d.nombre_finca_venta)] : [])]
             : esProductos
             ? [fila('Finca', d.nombre_finca_venta || '')]

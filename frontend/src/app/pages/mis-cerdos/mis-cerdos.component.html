@@ -321,12 +321,12 @@
           <article class="mc-tile">
             <span>Costo por cerdo</span>
             <strong>{{ b(l.resumen.costo_por_cabeza) }}</strong>
-            <small>{{ l.resumen.costo_por_kg_vendido !== null ? b(l.resumen.costo_por_kg_vendido) + ' por kg vendido' : (l.origen === 'camada' ? 'Sobre los nacidos vivos' : 'Sobre los comprados') }}</small>
+            <small>{{ l.resumen.costo_por_kg_vendido !== null ? b(l.resumen.costo_por_kg_vendido / 2.20462) + ' por libra vendida' : (l.origen === 'camada' ? 'Sobre los nacidos vivos' : 'Sobre los comprados') }}</small>
           </article>
           <article class="mc-tile">
             <span>Precio de venta</span>
-            <strong>{{ l.resumen.precio_prom_kg !== null ? b(l.resumen.precio_prom_kg) : (l.resumen.precio_prom_cabeza !== null ? b(l.resumen.precio_prom_cabeza) : '—') }}</strong>
-            <small>{{ l.resumen.precio_prom_kg !== null ? 'Promedio por kg' : (l.resumen.precio_prom_cabeza !== null ? 'Promedio por cerdo' : 'Sin ventas') }}</small>
+            <strong>{{ l.resumen.precio_prom_cabeza !== null ? b(l.resumen.precio_prom_cabeza) : '—' }}</strong>
+            <small>{{ l.resumen.precio_prom_cabeza !== null ? 'Promedio por cerdo' + (l.resumen.precio_prom_kg !== null ? ' · ' + b(l.resumen.precio_prom_kg / 2.20462) + ' por libra en pie' : '') : 'Sin ventas' }}</small>
           </article>
           <article class="mc-tile">
             <span>Mortalidad</span>
@@ -570,13 +570,15 @@
             @if (l.ventas_detalle?.length) {
               <h4 class="mc-sub">Ventas del lote</h4>
               <table class="mc-tabla">
-                <thead><tr><th>Fecha</th><th>Comprador</th><th class="num">Cerdos</th><th class="num">Kg</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th><th></th></tr></thead>
+                <thead><tr><th>Fecha</th><th>Comprador</th><th class="num">Cerdos</th><th>Peso</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th><th></th></tr></thead>
                 <tbody>
                   <tr *ngFor="let v of l.ventas_detalle">
                     <td>{{ v.fecha | date:'dd/MM/yyyy' }}</td>
                     <td>{{ v.comprador || '—' }}</td>
                     <td class="num">{{ v.cabezas }}</td>
-                    <td class="num">{{ v.peso_kg ? (num(v.peso_kg) | number:'1.0-2') : '—' }}</td>
+                    <td>{{ modalidadTxt(v) }}{{ v.peso_kg ? ' · ' + (lb(v.peso_kg) | number) + ' lb en pie' : '' }}
+                      @if (v.peso_canal_kg) { <small> · canal {{ lb(v.peso_canal_kg) | number }} lb{{ rendimientoVenta(v) !== null ? ' (' + (rendimientoVenta(v) | number:'1.0-1') + ' %)' : '' }}</small> }
+                      @if (mermaVenta(v) !== null) { <small [class.rojo]="mermaVenta(v)! > ref('merma_max_pct')"> · merma {{ mermaVenta(v) | number:'1.0-1' }} %</small> }</td>
                     <td class="num">{{ b(num(v.monto)) }}</td>
                     <td class="num">{{ num(v.gasto) ? b(num(v.gasto)) : '—' }}</td>
                     <td class="num"><b>{{ b(num(v.monto) - num(v.gasto)) }}</b></td>
@@ -608,15 +610,29 @@
                         <small class="mc-mal-txt" *ngIf="excede(vCabezas)">Solo le quedan {{ l.resumen.cabezas_actuales }} en pie.</small></label>
                       <div class="mc-campo mc-doble"><span>Modalidad</span>
                         <div class="mc-segmento mc-seg-lleno" role="tablist" aria-label="Modalidad de venta">
-                          <button type="button" role="tab" [class.active]="vModalidad === 'kg'" (click)="vModalidad = 'kg'">Por kg</button>
+                          <button type="button" role="tab" [class.active]="vModalidad === 'lb_pie'" (click)="vModalidad = 'lb_pie'">Libra en pie</button>
+                          <button type="button" role="tab" [class.active]="vModalidad === 'lb_canal'" (click)="vModalidad = 'lb_canal'">Libra en canal</button>
                           <button type="button" role="tab" [class.active]="vModalidad === 'cabeza'" (click)="vModalidad = 'cabeza'">Por cabeza</button>
                         </div></div>
-                      <label class="mc-campo"><span>Peso total (kg){{ vModalidad === 'kg' ? ' *' : '' }}</span><input type="number" min="0" step="0.01" [(ngModel)]="vPeso" /></label>
-                      @if (vModalidad === 'kg') {
-                        <label class="mc-campo"><span>Precio por kg *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vPrecioKg" /></label>
-                      } @else {
-                        <label class="mc-campo"><span>Precio por cerdo *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vPrecioCabeza" /></label>
+                      <label class="mc-campo"><span>Peso en pie (lb){{ vModalidad === 'lb_pie' ? ' *' : '' }}</span><input type="number" min="0" step="0.1" placeholder="En la báscula del comprador" [(ngModel)]="vLibras" /></label>
+                      @if (vModalidad === 'lb_canal') {
+                        <label class="mc-campo"><span>Peso en canal (lb) *</span><input type="number" min="0" step="0.1" [(ngModel)]="vCanal" /></label>
                       }
+                      @if (vModalidad === 'cabeza') {
+                        <label class="mc-campo"><span>Precio por cerdo *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vPrecioCabeza" /></label>
+                      } @else {
+                        <label class="mc-campo"><span>Precio por libra *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vPrecioLb" /></label>
+                      }
+                      <label class="mc-campo"><span>Peso al salir de la finca (lb)</span><input type="number" min="0" step="0.1" placeholder="Opcional, para la merma" [(ngModel)]="vSalida" /></label>
+                    </div>
+                    @if (vCanal && vLibras && vCanal >= vLibras) { <p class="mc-mal-txt">El peso en canal tiene que ser menor que el peso en pie.</p> }
+                    @if (!(vCanal && vLibras && vCanal >= vLibras) && rendimiento(); as r) {
+                      <p class="mc-nota" [class.rojo]="r < ref('rendimiento_min') || r > ref('rendimiento_max')">Rendimiento en canal: <b>{{ r | number:'1.0-1' }} %</b> (normal {{ ref('rendimiento_min') }}–{{ ref('rendimiento_max') }} %)</p>
+                    }
+                    @if (merma(); as m) {
+                      <p class="mc-nota" [class.rojo]="m.pct > ref('merma_max_pct')">Merma por transporte: <b>{{ m.lb | number:'1.0-1' }} lb ({{ m.pct | number:'1.0-1' }} %)</b>{{ m.pct > ref('merma_max_pct') ? ' · más de lo normal (' + ref('merma_max_pct') + ' %): revise el viaje, el calor y el ayuno antes de cargar' : '' }}</p>
+                    }
+                    <div class="mc-campos">
                     </div>
                   </div>
                   <div class="mc-bloque">
@@ -662,7 +678,8 @@
                   <div class="mc-linea"><span>Total</span><b>{{ b(ventaBruto()) }}</b></div>
                   <div class="mc-linea"><span>Gastos de venta</span><b class="rojo">− {{ b(ventaGastos()) }}</b></div>
                   <div class="mc-linea mc-linea-neto"><span>Neto</span><b [class.verde]="ventaNeto() > 0" [class.rojo]="ventaNeto() < 0">{{ b(ventaNeto()) }}</b></div>
-                  <div class="mc-linea" *ngIf="precioKgPrevio() !== null"><span>Por kg</span><b>{{ b(precioKgPrevio()) }}</b></div>
+                  <div class="mc-linea" *ngIf="vModalidad !== 'lb_pie' && precioLbPrevio() !== null"><span>Por libra en pie</span><b>{{ b(precioLbPrevio()) }}</b></div>
+                  <div class="mc-linea" *ngIf="vModalidad !== 'cabeza' && vPrecioLb"><span>Equivale por kg</span><b>{{ b(vPrecioLb * 2.20462) }}</b></div>
                   <div class="mc-linea" *ngIf="vCabezas && ventaBruto()"><span>Por cerdo</span><b>{{ b(ventaBruto() / vCabezas) }}</b></div>
                   <button type="button" class="mc-btn-pri mc-btn-lleno" (click)="registrarVenta()" [disabled]="guardando() || !ventaLista()">
                     {{ guardando() ? 'Guardando…' : '💰 Registrar venta' }}</button>

@@ -123,8 +123,10 @@ export class MisCerdosComponent implements OnInit {
 
   // Formularios de movimientos
   gFecha = hoy(); gTipo = 'alimento'; gDescripcion = ''; gCantidad: number | null = null; gUnidad = ''; gMonto: number | null = null; gProveedor = '';
-  vFecha = hoy(); vCabezas: number | null = null; vPeso: number | null = null; vComprador = ''; vNotas = '';
-  vModalidad: 'kg' | 'cabeza' = 'kg'; vPrecioKg: number | null = null; vPrecioCabeza: number | null = null;
+  vFecha = hoy(); vCabezas: number | null = null; vComprador = ''; vNotas = '';
+  /** Venta en libras: en pie, en canal (con rendimiento) o por cabeza; peso al salir para la merma. */
+  vModalidad: 'lb_pie' | 'lb_canal' | 'cabeza' = 'lb_pie'; vPrecioLb: number | null = null; vPrecioCabeza: number | null = null;
+  vLibras: number | null = null; vCanal: number | null = null; vSalida: number | null = null;
   vDocumento = ''; vTelefono = ''; vGuia = ''; vFormaPago: 'contado' | 'credito' = 'contado'; vVence = '';
   vGastos: { concepto: string; monto: number | null }[] = [];
   /** Gastos típicos de una venta de cerdos (se agregan con un toque). */
@@ -476,12 +478,27 @@ export class MisCerdosComponent implements OnInit {
 
   // ---- Venta (como la de reses: queda en «Mis Ventas» con su comprobante) ----
   ventaBruto(): number {
-    if (this.vModalidad === 'kg') return (Number(this.vPeso) || 0) * (Number(this.vPrecioKg) || 0);
+    if (this.vModalidad === 'lb_pie') return (Number(this.vLibras) || 0) * (Number(this.vPrecioLb) || 0);
+    if (this.vModalidad === 'lb_canal') return (Number(this.vCanal) || 0) * (Number(this.vPrecioLb) || 0);
     return (Number(this.vCabezas) || 0) * (Number(this.vPrecioCabeza) || 0);
+  }
+  /** Rendimiento en canal (%) de la venta que se anota. */
+  rendimiento(): number | null { return this.vCanal && this.vLibras ? (this.vCanal / this.vLibras) * 100 : null; }
+  /** Merma por transporte: lo que pesaban al salir menos lo que pesaron donde el comprador. */
+  merma(): { lb: number; pct: number } | null {
+    if (!this.vSalida || !this.vLibras) return null;
+    const lb = this.vSalida - this.vLibras;
+    return { lb, pct: (lb / this.vSalida) * 100 };
+  }
+  rendimientoVenta(v: any): number | null { return v.peso_canal_kg && v.peso_kg ? (Number(v.peso_canal_kg) / Number(v.peso_kg)) * 100 : null; }
+  mermaVenta(v: any): number | null { return v.peso_salida_kg && v.peso_kg ? ((Number(v.peso_salida_kg) - Number(v.peso_kg)) / Number(v.peso_salida_kg)) * 100 : null; }
+  modalidadTxt(v: any): string {
+    return ({ lb_pie: 'En pie', lb_canal: 'En canal', cabeza: 'Por cabeza', kg: 'Por kg' } as Record<string, string>)[v.modalidad] || '—';
   }
   ventaGastos(): number { return this.vGastos.reduce((s, g) => s + (Number(g.monto) || 0), 0); }
   ventaNeto(): number { return this.ventaBruto() - this.ventaGastos(); }
   ventaLista(): boolean {
+    if (this.vCanal && this.vLibras && this.vCanal >= this.vLibras) return false;
     return !!this.vCabezas && !this.excede(this.vCabezas) && this.ventaBruto() > 0 && !!this.vComprador.trim() && this.ventaGastos() <= this.ventaBruto()
       && (this.vFormaPago === 'contado' || !!this.vVence);
   }
@@ -505,14 +522,15 @@ export class MisCerdosComponent implements OnInit {
     try {
       const data = await this.pedir(`/lotes/${l.id_lote}/ventas`, 'POST', {
         confirmar_retiro: confirmarRetiro,
-        fecha: this.vFecha, cabezas: this.vCabezas, modalidad: this.vModalidad, peso_kg: this.vPeso,
-        precio_kg: this.vPrecioKg, precio_cabeza: this.vPrecioCabeza,
+        fecha: this.vFecha, cabezas: this.vCabezas, modalidad: this.vModalidad,
+        peso_lb: this.vLibras, peso_canal_lb: this.vCanal, peso_salida_lb: this.vSalida,
+        precio_lb: this.vPrecioLb, precio_cabeza: this.vPrecioCabeza,
         comprador_nombre: this.vComprador, comprador_documento: this.vDocumento, comprador_telefono: this.vTelefono,
         gastos: this.vGastos.filter(g => Number(g.monto) > 0), forma_pago: this.vFormaPago,
         fecha_vencimiento: this.vFormaPago === 'credito' ? this.vVence : null, guia_movilizacion: this.vGuia, notas: this.vNotas
       });
       avisar(data?.message || 'Venta registrada.', 'exito');
-      this.vCabezas = null; this.vPeso = null; this.vPrecioKg = null; this.vPrecioCabeza = null; this.vGastos = [];
+      this.vCabezas = null; this.vLibras = null; this.vCanal = null; this.vSalida = null; this.vPrecioLb = null; this.vPrecioCabeza = null; this.vGastos = [];
       this.vNotas = ''; this.vGuia = ''; this.vFormaPago = 'contado'; this.vVence = '';
       await this.cargar();
       if (data?.id_venta) {
@@ -600,7 +618,7 @@ export class MisCerdosComponent implements OnInit {
     return (v < 0 ? '-' : '') + 'B/. ' + Math.round(Math.abs(v)).toLocaleString('en-US');
   }
   /** Precio por kg de la venta que se está anotando (si se vende por cabeza y hay peso). */
-  precioKgPrevio(): number | null { return this.vPeso && this.ventaBruto() ? this.ventaBruto() / this.vPeso : null; }
+  precioLbPrevio(): number | null { return this.vLibras && this.ventaBruto() ? this.ventaBruto() / this.vLibras : null; }
   /** Gastos del lote agrupados por tipo, para la barra de composición del costo. */
   composicion(l: Lote): { nombre: string; icono: string; monto: number; pct: number }[] {
     const total = l.resumen.costo_total;
