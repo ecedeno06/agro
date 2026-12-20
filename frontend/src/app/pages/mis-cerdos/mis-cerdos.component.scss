@@ -203,3 +203,6 @@
 /* Cantidad mayor que lo que queda en pie */
 .mc-campo input.mc-mal { border-color: #ef4444 !important; box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2); }
 .mc-mal-txt { color: #ef4444; font-size: 0.75rem; font-weight: 600; }
+
+.mc-nota-nueva { margin: -0.2rem 0 0.7rem; }
+.mc-tabla + .mc-nota { margin-bottom: 1.1rem; }

@@ -232,11 +232,38 @@
 
           <!-- Ventas -->
           @if (pestana() === 'ventas') {
+            @if (l.ventas_detalle?.length) {
+              <h4 class="mc-sub">Ventas del lote</h4>
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th>Comprador</th><th class="num">Cerdos</th><th class="num">Kg</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th><th></th></tr></thead>
+                <tbody>
+                  <tr *ngFor="let v of l.ventas_detalle">
+                    <td>{{ v.fecha | date:'dd/MM/yyyy' }}</td>
+                    <td>{{ v.comprador || '—' }}</td>
+                    <td class="num">{{ v.cabezas }}</td>
+                    <td class="num">{{ v.peso_kg ? (num(v.peso_kg) | number:'1.0-2') : '—' }}</td>
+                    <td class="num">{{ b(num(v.monto)) }}</td>
+                    <td class="num">{{ num(v.gasto) ? b(num(v.gasto)) : '—' }}</td>
+                    <td class="num"><b>{{ b(num(v.monto) - num(v.gasto)) }}</b></td>
+                    <td class="mc-acciones-fila">
+                      @if (v.venta_id) {
+                        <button type="button" class="mc-ico-btn" [title]="'Comprobante ' + numeroVenta(v.venta_id)" (click)="comprobante(v.venta_id)">📄</button>
+                      } @else {
+                        <button type="button" class="mc-ico-btn rojo" title="Borrar venta" (click)="borrar('ventas', v.id_venta)">🗑️</button>
+                      }
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="mc-nota">Para deshacer una venta, anúlela en «Mis Ventas»: los cerdos vuelven al lote.</p>
+            } @else { <p class="mc-vacio">Sin ventas registradas.</p> }
+
             @if (l.resumen.cabezas_actuales > 0) {
               <div class="mc-venta-grid">
                 <div class="mc-venta-form">
                   <div class="mc-bloque">
-                    <h4 class="mc-sub">Venta</h4>
+                    <h4 class="mc-sub">🆕 Nueva venta</h4>
+                    <p class="mc-nota mc-nota-nueva">Lo que anote aquí, gastos incluidos, es para una venta nueva y se guarda al tocar «💰 Registrar venta». Para cambiar una venta ya registrada, anúlela en «Mis Ventas» y regístrela de nuevo.</p>
                     <div class="mc-campos">
                       <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="vFecha" /></label>
                       <label class="mc-campo"><span>Cerdos * <em>(quedan {{ l.resumen.cabezas_actuales }})</em></span><input #vc type="number" min="1" [max]="l.resumen.cabezas_actuales" step="1" [(ngModel)]="vCabezas" [class.mc-mal]="excede(vCabezas)" (blur)="vCabezas = topar(vCabezas, vc)" />
@@ -293,7 +320,7 @@
 
                 <!-- Resumen de la venta -->
                 <aside class="mc-venta-resumen">
-                  <h4 class="mc-sub">Resumen</h4>
+                  <h4 class="mc-sub">Resumen de la nueva venta</h4>
                   <div class="mc-linea"><span>Total</span><b>{{ b(ventaBruto()) }}</b></div>
                   <div class="mc-linea"><span>Gastos de venta</span><b class="rojo">− {{ b(ventaGastos()) }}</b></div>
                   <div class="mc-linea mc-linea-neto"><span>Neto</span><b [class.verde]="ventaNeto() > 0" [class.rojo]="ventaNeto() < 0">{{ b(ventaNeto()) }}</b></div>
@@ -308,31 +335,6 @@
               <p class="mc-ayuda">El lote ya no tiene cerdos. Si anula una venta en «Mis Ventas» o borra una baja, los cerdos vuelven al lote.</p>
             }
 
-            @if (l.ventas_detalle?.length) {
-              <h4 class="mc-sub">Ventas del lote</h4>
-              <table class="mc-tabla">
-                <thead><tr><th>Fecha</th><th>Comprador</th><th class="num">Cerdos</th><th class="num">Kg</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th><th></th></tr></thead>
-                <tbody>
-                  <tr *ngFor="let v of l.ventas_detalle">
-                    <td>{{ v.fecha | date:'dd/MM/yyyy' }}</td>
-                    <td>{{ v.comprador || '—' }}</td>
-                    <td class="num">{{ v.cabezas }}</td>
-                    <td class="num">{{ v.peso_kg ? (num(v.peso_kg) | number:'1.0-2') : '—' }}</td>
-                    <td class="num">{{ b(num(v.monto)) }}</td>
-                    <td class="num">{{ num(v.gasto) ? b(num(v.gasto)) : '—' }}</td>
-                    <td class="num"><b>{{ b(num(v.monto) - num(v.gasto)) }}</b></td>
-                    <td class="mc-acciones-fila">
-                      @if (v.venta_id) {
-                        <button type="button" class="mc-ico-btn" [title]="'Comprobante ' + numeroVenta(v.venta_id)" (click)="comprobante(v.venta_id)">📄</button>
-                      } @else {
-                        <button type="button" class="mc-ico-btn rojo" title="Borrar venta" (click)="borrar('ventas', v.id_venta)">🗑️</button>
-                      }
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-              <p class="mc-nota">Para deshacer una venta, anúlela en «Mis Ventas»: los cerdos vuelven al lote.</p>
-            } @else { <p class="mc-vacio">Sin ventas registradas.</p> }
           }
 
           <!-- Bajas -->
