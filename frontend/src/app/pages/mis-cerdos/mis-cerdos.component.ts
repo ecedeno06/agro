@@ -121,6 +121,8 @@ export class MisCerdosComponent implements OnInit {
       this.lotes.set(Array.isArray(data) ? data : []);
       const sel = this.seleccionado();
       if (sel) await this.abrir(sel.id_lote, false);
+      // En pantalla ancha, abre el primer lote para que el panel no quede vacío
+      else if (this.lista().length && window.innerWidth > 1100) await this.abrir(this.lista()[0].id_lote, false);
     } catch (e: any) {
       avisar(e.message || 'Error de conexión.', 'error');
     } finally {
@@ -143,7 +145,7 @@ export class MisCerdosComponent implements OnInit {
     try {
       const data = await this.pedir(`/lotes/${id}`);
       this.seleccionado.set(data);
-      if (desplazar) setTimeout(() => document.querySelector('.mc-detalle')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+      if (desplazar && window.innerWidth <= 1100) setTimeout(() => document.querySelector('.mc-detalle')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
     } catch (e: any) {
       avisar(e.message, 'error');
       this.seleccionado.set(null);
@@ -152,6 +154,9 @@ export class MisCerdosComponent implements OnInit {
 
   cerrarDetalle(): void { this.seleccionado.set(null); }
 
+  /** Porcentaje de cerdos que siguen en pie (para la barra del lote). */
+  pctEnPie(l: Lote): number { return l.cabezas ? Math.max(0, Math.min(100, (l.resumen.cabezas_actuales / l.cabezas) * 100)) : 0; }
+
   // ---- Lote (compra) ------------------------------------------------------
   nuevoLote(origen: 'compra' | 'camada' = 'compra'): void {
     this.editandoLote.set(null);
@@ -159,6 +164,7 @@ export class MisCerdosComponent implements OnInit {
     this.lNombre = ''; this.lFecha = hoy(); this.lCabezas = null; this.lPeso = null; this.lCosto = null;
     this.lFinca = this.fincas().length === 1 ? this.fincas()[0].id_finca : null; this.lProveedor = ''; this.lNotas = '';
     this.formLote.set(true);
+    if (window.innerWidth <= 1100) setTimeout(() => document.querySelector('.mc-detalle')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
   }
 
   editarLote(l: Lote): void {
