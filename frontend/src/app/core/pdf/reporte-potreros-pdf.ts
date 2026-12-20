@@ -35,9 +35,11 @@ export async function verInformePotreros(d: DatosInformePotreros): Promise<void>
 
 export function documentoPotreros(d: DatosInformePotreros): TDocumentDefinitions {
   const ANCHO = 515;
+  const pie = piePdf({ etiqueta: /^mis\b/i.test(d.alcance) ? 'Asociado' : 'Preparado por' });
   const c: Content[] = [
     encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: `Informe ejecutivo · ${d.alcance}` }),
-    tituloPdf('Informe de potreros')
+    tituloPdf('Informe de potreros'),
+    pie.linea
   ];
   if (d.demo) {
     c.push({
@@ -135,7 +137,7 @@ export function documentoPotreros(d: DatosInformePotreros): TDocumentDefinitions
     pageMargins: [40, 40, 40, MARGEN_PIE_PDF],
     info: { title: 'Informe de potreros', author: 'AgroAzuero' },
     content: c,
-    footer: piePdf().footer,
+    footer: pie.footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9 }
   };

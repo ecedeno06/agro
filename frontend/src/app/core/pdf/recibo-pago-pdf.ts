@@ -57,6 +57,7 @@ export function descargarDataUrl(dataUrl: string, nombre: string): void {
 
 function documento(d: DatosRecibo): TDocumentDefinitions {
   const valido = d.estado === 'aprobado';
+  const pie = piePdf();
   const fila = (l: string, v: string, extra: Partial<TableCell> = {}): TableCell[] =>
     [{ text: l, style: 'label', fillColor: PDF_GREY }, { text: v || '—', style: 'valor', ...extra } as TableCell];
   const th = (t: string): TableCell => ({ text: t, style: 'th' });
@@ -64,6 +65,7 @@ function documento(d: DatosRecibo): TDocumentDefinitions {
   const contenido: Content[] = [
     encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: d.capitulo }),
     tituloPdf('Recibo de pago de cuota'),
+    pie.linea,
     {
       columns: [
         { text: [{ text: 'Recibo N.º ', color: 'grey' }, { text: numeroRecibo(d.id_pago), bold: true }], fontSize: 11 },
@@ -148,7 +150,7 @@ function documento(d: DatosRecibo): TDocumentDefinitions {
     info: { title: `Recibo ${numeroRecibo(d.id_pago)}`, author: 'AgroAzuero' },
     ...(valido ? {} : { watermark: { text: d.estadoTexto.toUpperCase(), color: PDF_ROJO, opacity: 0.12, bold: true } }),
     content: contenido,
-    footer: piePdf().footer,
+    footer: pie.footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9.5 },
   };

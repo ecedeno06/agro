@@ -47,9 +47,11 @@ export async function verInformeProduccion(d: DatosInformeProduccion): Promise<v
 
 export function documento(d: DatosInformeProduccion): TDocumentDefinitions {
   const ANCHO = 515; // A4 vertical con márgenes de 40
+  const pie = piePdf({ etiqueta: /^mis\b/i.test(d.alcance) ? 'Asociado' : 'Preparado por' });
   const contenido: Content[] = [
     encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: `Informe ejecutivo · ${d.alcance}` }),
     tituloPdf(d.titulo || 'Informe de producción'),
+    pie.linea,
   ];
 
   if (d.demo) {
@@ -161,7 +163,7 @@ export function documento(d: DatosInformeProduccion): TDocumentDefinitions {
     pageMargins: [40, 40, 40, MARGEN_PIE_PDF],
     info: { title: d.titulo || 'Informe de producción', author: 'AgroAzuero' },
     content: contenido,
-    footer: piePdf().footer,
+    footer: pie.footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9 }
   };

@@ -59,7 +59,7 @@ export const GUIA: SeccionGuia[] = [
           'Arriba a la derecha puede cambiar a tema oscuro y, tocando su nombre, cambiar su foto o cerrar sesión.',
           'La campana 🔔 muestra sus avisos (anuncios, cuotas, ventas, movimientos de ganado, cobros de alquiler). Con ✓ marca uno como leído sin abrirlo y con «Limpiar leídas» borra los ya leídos; se sincroniza con su teléfono.',
         ],
-        consejos: ['Al principio el tablero sale vacío: se llena a medida que registra fincas, producción y reses.', 'Todos los PDF (informes, recibos, comprobantes y la guía) llevan al pie de cada página quién lo generó, la fecha y hora, el número de página y un código propio de esa emisión, en negrilla y en un pequeño código QR. Si una página trae otro código, es de otra emisión.'],
+        consejos: ['Al principio el tablero sale vacío: se llena a medida que registra fincas, producción y reses.', 'Todos los PDF (informes, recibos y comprobantes) llevan bajo el título su nombre y el código de esa emisión; además, al pie de cada página, también en la guía, llevan quién lo generó, la fecha y hora, el número de página y un código propio de esa emisión, en negrilla y en un pequeño código QR. Si una página trae otro código, es de otra emisión.'],
         imagenes: [img('01-monitoreo', 'Monitoreo general: el resumen de todo lo suyo.')],
         ruta: '/dashboard/monitoreo',
       },

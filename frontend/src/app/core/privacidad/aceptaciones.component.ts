@@ -297,6 +297,7 @@ export class AceptacionesComponent implements OnInit {
     this.generando.set(true);
     try {
       const pdfMake = await cargarPdfMake();
+      const pie = piePdf({ margenX: 30 });
       const cap = d.global ? (d.capitulos.find(c => c.id_capitulo === this.capitulo())?.nombre_capitulo || 'Todos los capítulos') : (this.datos()?.filas[0]?.capitulos?.split(' · ')[0] || 'Su capítulo');
       const body: any[][] = [this.encabezados.map(t => ({ text: t, style: 'th' })), ...this.filasExportar().map(f => f.map(v => ({ text: v, style: 'td', fontSize: 7.5 })))];
       descargarPdf(pdfMake.createPdf({
@@ -304,10 +305,11 @@ export class AceptacionesComponent implements OnInit {
         content: [
           encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: cap }),
           tituloPdf('Aceptaciones de privacidad y términos'),
+          pie.linea,
           { text: `Versión vigente ${d.version} · ${d.totales.usuarios} usuarios · ${d.totales.vigente} aceptaron · ${d.totales.pendiente} pendientes · ${d.totales.anterior} con versión anterior`, style: 'nota', margin: [0, 6, 0, 8] },
           { table: { headerRows: 1, widths: ['14%', '16%', '15%', '8%', '9%', '9%', '12%', '9%', '8%'], body }, layout: lineasPdf },
         ],
-        footer: piePdf({ margenX: 30 }).footer, styles: ESTILOS_PDF,
+        footer: pie.footer, styles: ESTILOS_PDF,
       }), `Aceptaciones-${d.version}.pdf`);
     } catch (e: any) {
       avisar(e?.message || 'No se pudo generar el PDF.', 'error');

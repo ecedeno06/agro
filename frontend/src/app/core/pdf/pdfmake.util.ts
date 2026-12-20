@@ -73,14 +73,24 @@ function usuarioSesionPdf(): string {
  * fecha y hora, y «Página X de Y». Llamar una vez por documento: todas sus páginas
  * llevan el mismo código.
  */
-export function piePdf(opts: { quien?: string; margenX?: number } = {}): { codigo: string; footer: (pagina: number, total: number) => Content } {
+export function piePdf(opts: { quien?: string; etiqueta?: string; margenX?: number } = {}): { codigo: string; linea: Content; footer: (pagina: number, total: number) => Content } {
   const codigo = codigoEmisionPdf();
   const generado = new Intl.DateTimeFormat('es-PA', { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date());
   const nombre = usuarioSesionPdf();
-  const quien = opts.quien ?? (nombre ? `Generado por: ${nombre}` : 'AgroAzuero');
+  const etiqueta = opts.etiqueta || 'Generado por';
+  const quien = opts.quien ?? (nombre ? `${etiqueta}: ${nombre}` : 'AgroAzuero');
   const mx = opts.margenX ?? 40;
+  const fecha = generado.split(',')[0];
   return {
     codigo,
+    // Línea bajo el título: quién, fecha y código de la emisión.
+    linea: {
+      text: [
+        ...(nombre ? [{ text: `${etiqueta}: `, bold: true, color: '#334155' }, { text: nombre, bold: true, color: '#0f172a' }, { text: '   ·   ', color: '#475569' }] : []),
+        { text: `Generado el ${fecha}   ·   Código: `, color: '#475569' }, { text: codigo, bold: true, color: '#0f172a' }
+      ],
+      fontSize: 10, margin: [0, 6, 0, 0]
+    },
     footer: (pagina: number, total: number): Content => ({
       columns: [
         { text: quien, width: '*', bold: true },

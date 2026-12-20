@@ -65,6 +65,7 @@ export async function verComprobanteVenta(d: DatosVenta): Promise<void> {
 
 function documento(d: DatosVenta): TDocumentDefinitions {
   const valida = d.estado === 'activa';
+  const pie = piePdf();
   const fila = (l: string, v: string, extra: Partial<TableCell> = {}): TableCell[] =>
     [{ text: l, style: 'label', fillColor: PDF_GREY }, { text: v || '—', style: 'valor', ...extra } as TableCell];
   const th = (t: string): TableCell => ({ text: t, style: 'th' });
@@ -74,6 +75,7 @@ function documento(d: DatosVenta): TDocumentDefinitions {
   const contenido: Content[] = [
     encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: esProductos ? 'Comprobante de venta de productos' : 'Comprobante de venta de ganado' }),
     tituloPdf('Comprobante de venta'),
+    pie.linea,
     {
       columns: [
         { text: [{ text: 'Venta N.º ', color: 'grey' }, { text: numeroVenta(d.id_venta), bold: true }], fontSize: 11 },
@@ -181,7 +183,7 @@ function documento(d: DatosVenta): TDocumentDefinitions {
     info: { title: `Venta ${numeroVenta(d.id_venta)}`, author: 'AgroAzuero' },
     ...(valida ? {} : { watermark: { text: 'ANULADA', color: PDF_ROJO, opacity: 0.12, bold: true } }),
     content: contenido,
-    footer: piePdf().footer,
+    footer: pie.footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 9.5 },
   };

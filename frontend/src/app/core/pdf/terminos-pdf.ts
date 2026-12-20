@@ -20,6 +20,7 @@ const ESTADO = { publicada: 'Vigente', borrador: 'Borrador (no publicado)', arch
 
 export async function descargarTerminosPdf(t: TerminosPdf): Promise<void> {
   const pdfMake = await cargarPdfMake();
+  const pie = piePdf();
   const meta = [
     `Versión ${t.version} · ${ESTADO[t.estado]}`,
     t.publicado_en ? `Publicada el ${t.publicado_en}${t.publicado_por ? ' por ' + t.publicado_por : ''}` : null,
@@ -29,6 +30,7 @@ export async function descargarTerminosPdf(t: TerminosPdf): Promise<void> {
   const contenido: Content[] = [
     encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: 'Asociación de productores' }),
     tituloPdf(t.titulo),
+    pie.linea,
     { text: meta, style: 'nota', alignment: 'center', margin: [0, 6, 0, 10] },
     { text: t.introduccion, fontSize: 10.5, margin: [0, 0, 0, 6], lineHeight: 1.25 },
   ];
@@ -54,7 +56,7 @@ export async function descargarTerminosPdf(t: TerminosPdf): Promise<void> {
     info: { title: `${t.titulo} ${t.version}`, author: 'AgroAzuero' },
     ...(t.estado === 'publicada' ? {} : { watermark: { text: t.estado === 'borrador' ? 'BORRADOR' : 'ARCHIVADA', color: '#dc2626', opacity: 0.08, bold: true } }),
     content: contenido,
-    footer: piePdf().footer,
+    footer: pie.footer,
     styles: ESTILOS_PDF,
     defaultStyle: { fontSize: 10 },
   };
