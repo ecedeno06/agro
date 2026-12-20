@@ -110,3 +110,5 @@
   tr:last-child td { border-bottom: none; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } }
 .rb-pdf { border-color: var(--brand-600, #0d9488); }
+
+.rb-horizonte { display: flex; gap: 0.4rem; select { flex: 1; min-width: 0; } input { width: 4.5rem; } }

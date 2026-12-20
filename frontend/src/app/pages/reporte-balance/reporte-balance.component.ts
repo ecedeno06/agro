@@ -55,7 +55,9 @@ export class ReporteBalanceComponent implements OnInit {
     { v: '6', t: 'Últimos 6 meses' }, { v: '12', t: 'Últimos 12 meses' },
     { v: '24', t: 'Últimos 24 meses' }, { v: '36', t: 'Últimos 36 meses' }, { v: 'custom', t: 'Personalizado' }
   ];
-  readonly horizontes = [3, 6, 12, 18, 24];
+  readonly horizontes = [3, 4, 6, 12, 18, 24];
+  /** «Otro…»: el asociado escribe los meses (1 a 60). */
+  horizonteOtro = signal(false);
   periodo = signal('12');
   desde = signal('');
   hasta = signal('');
@@ -439,6 +441,15 @@ export class ReporteBalanceComponent implements OnInit {
     (c === 'desde' ? this.desde : this.hasta).set(v);
     this.periodo.set('custom');
     if (this.desde() && this.hasta() && this.desde() <= this.hasta()) this.cargar();
+  }
+  elegirHorizonte(v: string): void {
+    if (v === 'otro') { this.horizonteOtro.set(true); return; }
+    this.horizonteOtro.set(false);
+    this.horizonte.set(+v);
+  }
+  horizonteManual(v: number | string): void {
+    const n = Math.round(Number(v));
+    if (Number.isFinite(n) && n >= 1) this.horizonte.set(Math.min(60, n));
   }
   cambiarCapitulo(v: string): void { this.fCapitulo.set(v); this.cargar(); }
   cambiarProvincia(v: string): void { this.fProvincia.set(v); this.fDistrito.set(''); this.fCorregimiento.set(''); this.fFinca.set(''); this.fPotrero.set(''); }

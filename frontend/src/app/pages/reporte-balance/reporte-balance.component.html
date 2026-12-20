@@ -70,9 +70,15 @@
         @for (p of productos(); track p) { <option [value]="p">{{ p }}</option> }
       </select></label>
     <label class="rb-campo rb-destacado"><span>Proyección a</span>
-      <select [ngModel]="horizonte()" (ngModelChange)="horizonte.set(+$event)">
-        @for (h of horizontes; track h) { <option [value]="h">{{ h }} meses</option> }
-      </select></label>
+      <span class="rb-horizonte">
+        <select [ngModel]="horizonteOtro() ? 'otro' : '' + horizonte()" (ngModelChange)="elegirHorizonte($event)">
+          @for (h of horizontes; track h) { <option [value]="'' + h">{{ h }} meses</option> }
+          <option value="otro">Otro…</option>
+        </select>
+        @if (horizonteOtro()) {
+          <input type="number" min="1" max="60" step="1" [ngModel]="horizonte()" (ngModelChange)="horizonteManual($event)" aria-label="Meses de proyección" title="De 1 a 60 meses" />
+        }
+      </span></label>
     <button type="button" class="rb-btn rb-limpiar" (click)="limpiar()">Limpiar filtros</button>
   </div>
 
