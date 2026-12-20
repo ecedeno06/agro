@@ -1064,6 +1064,32 @@ export const ensureMenuReportePotreros = async () => {
 };
 
 /**
+ * Menú Reportes > Producción vs gastos (/reporte-balance). Al crearlo se da 'ver'
+ * a asociado (solo lo suyo, con detalle), administrador y tesorero (totales de su
+ * capítulo) y superadmin (todos).
+ */
+export const ensureMenuReporteBalance = async () => {
+  try {
+    const padre = await asegurarMenu({ nombre: 'Reportes', ruta: '/reportes', icono: '📈', padreId: null });
+    const balance = await asegurarMenu({ nombre: 'Producción vs gastos', ruta: '/reporte-balance', icono: '💹', padreId: padre.id });
+    if (balance.nuevo) {
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT cr.idrol, m.id, p.id
+         FROM public.catalogo_rol cr
+         CROSS JOIN (VALUES ($1::bigint), ($2::bigint)) AS m(id)
+         JOIN public.permisos p ON LOWER(p.codigo) = 'ver'
+         WHERE LOWER(cr.codigo) IN ('aso', 'asociado', 'adm', 'admin', 'tes', 'superadmin')
+           AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = m.id AND x.permiso_id = p.id)`,
+        [padre.id, balance.id]
+      );
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el menú de Producción vs gastos:', error.message);
+  }
+};
+
+/**
  * Menú Reportes > Lechería (/reporte-lecheria): fincas y potreros con pasto apto
  * para lechería y su estado. Lo ven todos los usuarios del capítulo: al crearlo
  * se da 'ver' (y 'ver' del menú padre Reportes) a todos los roles activos.

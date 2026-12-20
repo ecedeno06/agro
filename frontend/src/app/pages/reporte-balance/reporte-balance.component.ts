@@ -1,0 +1,357 @@
+import { Component, OnInit, computed, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { environment } from '../../../environments/environment';
+
+interface Fila {
+  mes: string; id_finca: number; nombre_finca: string; id_propietario: number;
+  provincia: string; distrito: string; corregimiento: string;
+  clase: 'cultivo' | 'ganado'; potrero: string | null; tipo: string; producto: string; unidad: string;
+  cantidad: number; ingreso: number; estimado: number; gasto: number; compra: number; gasto_venta: number; propio: number; demo: number;
+}
+type Agrupar = 'producto' | 'tipo' | 'finca' | 'potrero' | 'provincia' | 'distrito' | 'corregimiento';
+interface FilaTabla {
+  grupo: string; ingreso: number; estimado: number; gastos: number; resultado: number; margen: number | null;
+  proyIngreso: number; proyGasto: number; proyResultado: number;
+}
+interface Mes { mes: string; etiqueta: string; ingreso: number; gasto: number; proyectado: boolean; enCurso: boolean; }
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/**
+ * Producción vs gastos: ingresos (ventas reales + valor estimado de lo no
+ * vendido) frente a gastos, por región, finca, potrero (ganado) y producto, con
+ * proyección por tendencia lineal. El backend acota: asociado lo suyo; capítulo
+ * y superadmin, totales.
+ */
+@Component({
+  selector: 'app-reporte-balance',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './reporte-balance.component.html',
+  styleUrls: ['./reporte-balance.component.scss']
+})
+export class ReporteBalanceComponent implements OnInit {
+  private readonly api = environment.apiUrl;
+  readonly hoy = new Date().toISOString().slice(0, 10);
+
+  cargando = signal(true);
+  error = signal('');
+  filas = signal<Fila[]>([]);
+  modo = signal<'global' | 'capitulo' | 'propio'>('propio');
+  capitulos = signal<{ id_capitulo: number; nombre_capitulo: string }[]>([]);
+
+  readonly periodos = [
+    { v: '6', t: 'Últimos 6 meses' }, { v: '12', t: 'Últimos 12 meses' },
+    { v: '24', t: 'Últimos 24 meses' }, { v: '36', t: 'Últimos 36 meses' }, { v: 'custom', t: 'Personalizado' }
+  ];
+  readonly horizontes = [3, 6, 12, 18, 24];
+  periodo = signal('12');
+  desde = signal('');
+  hasta = signal('');
+  fCapitulo = signal('');
+  fProvincia = signal('');
+  fDistrito = signal('');
+  fCorregimiento = signal('');
+  fFinca = signal('');
+  fPotrero = signal('');
+  fTipo = signal('');
+  fProducto = signal('');
+  horizonte = signal(6);
+  agrupar = signal<Agrupar>('producto');
+  readonly agrupaciones: { v: Agrupar; t: string }[] = [
+    { v: 'producto', t: 'Producto' }, { v: 'tipo', t: 'Tipo' }, { v: 'finca', t: 'Finca' }, { v: 'potrero', t: 'Potrero' },
+    { v: 'provincia', t: 'Provincia' }, { v: 'distrito', t: 'Distrito' }, { v: 'corregimiento', t: 'Corregimiento' }
+  ];
+  nombreAgrupar = computed(() => this.agrupaciones.find(a => a.v === this.agrupar())?.t || 'Grupo');
+
+  // ---------- Opciones de los filtros (dependientes) ----------
+  private unicos(l: (string | null)[]): string[] {
+    return [...new Set(l.filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'es'));
+  }
+  provincias = computed(() => this.unicos(this.filas().map(f => f.provincia)));
+  distritos = computed(() => this.unicos(this.filas().filter(f => !this.fProvincia() || f.provincia === this.fProvincia()).map(f => f.distrito)));
+  corregimientos = computed(() => this.unicos(this.filas()
+    .filter(f => (!this.fProvincia() || f.provincia === this.fProvincia()) && (!this.fDistrito() || f.distrito === this.fDistrito()))
+    .map(f => f.corregimiento)));
+  private enRegion = computed(() => this.filas().filter(f =>
+    (!this.fProvincia() || f.provincia === this.fProvincia()) &&
+    (!this.fDistrito() || f.distrito === this.fDistrito()) &&
+    (!this.fCorregimiento() || f.corregimiento === this.fCorregimiento())));
+  fincas = computed(() => this.unicos(this.enRegion().map(f => f.nombre_finca)));
+  potreros = computed(() => this.unicos(this.enRegion()
+    .filter(f => f.clase === 'ganado' && (!this.fFinca() || f.nombre_finca === this.fFinca())).map(f => f.potrero)));
+  tipos = computed(() => this.unicos(this.enRegion().map(f => f.tipo)));
+  productos = computed(() => this.unicos(this.enRegion().filter(f => !this.fTipo() || f.tipo === this.fTipo()).map(f => f.producto)));
+
+  /** Filas con todos los filtros. Con un potrero elegido solo queda el ganado (los cultivos no tienen potrero). */
+  datos = computed(() => this.enRegion().filter(f =>
+    (!this.fFinca() || f.nombre_finca === this.fFinca()) &&
+    (!this.fPotrero() || (f.clase === 'ganado' && f.potrero === this.fPotrero())) &&
+    (!this.fTipo() || f.tipo === this.fTipo()) &&
+    (!this.fProducto() || f.producto === this.fProducto())));
+
+  private gastos(f: Pick<Fila, 'gasto' | 'compra' | 'gasto_venta'>): number { return f.gasto + f.compra + f.gasto_venta; }
+
+  // ---------- Serie mensual y proyección ----------
+  private mesesRango = computed(() => {
+    const [dy, dm] = (this.desde() || this.hoy).slice(0, 7).split('-').map(Number);
+    const [hy, hm] = (this.hasta() || this.hoy).slice(0, 7).split('-').map(Number);
+    const lista: string[] = [];
+    let y = dy, m = dm;
+    while ((y < hy || (y === hy && m <= hm)) && lista.length < 120) {
+      lista.push(`${y}-${String(m).padStart(2, '0')}`);
+      m++; if (m > 12) { m = 1; y++; }
+    }
+    return lista;
+  });
+
+  private serie(filas: Fila[]): { mes: string; ingreso: number; gasto: number; enCurso: boolean }[] {
+    const ing = new Map<string, number>();
+    const gas = new Map<string, number>();
+    for (const f of filas) {
+      ing.set(f.mes, (ing.get(f.mes) || 0) + f.ingreso + f.estimado);
+      gas.set(f.mes, (gas.get(f.mes) || 0) + this.gastos(f));
+    }
+    const actual = this.hoy.slice(0, 7);
+    return this.mesesRango().map(m => ({ mes: m, ingreso: ing.get(m) || 0, gasto: gas.get(m) || 0, enCurso: m === actual }));
+  }
+
+  /** Tendencia lineal sobre los meses completos, desde el primero con movimiento. */
+  private proyectar(valores: number[], h: number): number[] {
+    const i = valores.findIndex(v => v !== 0);
+    const v = i < 0 ? [] : valores.slice(i);
+    const n = v.length;
+    if (!n) return Array(h).fill(0);
+    let a = v[0], b = 0;
+    if (n > 1) {
+      const mx = (n - 1) / 2;
+      const my = v.reduce((s, x) => s + x, 0) / n;
+      let num = 0, den = 0;
+      v.forEach((x, k) => { num += (k - mx) * (x - my); den += (k - mx) ** 2; });
+      b = den ? num / den : 0;
+      a = my - b * mx;
+    }
+    return Array.from({ length: h }, (_, k) => Math.max(0, a + b * (n + k)));
+  }
+
+  private proyeccion(filas: Fila[]): { ingreso: number[]; gasto: number[] } {
+    const s = this.serie(filas).filter(x => !x.enCurso);
+    const h = this.horizonte();
+    return { ingreso: this.proyectar(s.map(x => x.ingreso), h), gasto: this.proyectar(s.map(x => x.gasto), h) };
+  }
+
+  serieCompleta = computed<Mes[]>(() => {
+    const hist = this.serie(this.datos());
+    const p = this.proyeccion(this.datos());
+    const puntos: Mes[] = hist.map(s => ({ mes: s.mes, etiqueta: this.etiquetaMes(s.mes), ingreso: s.ingreso, gasto: s.gasto, proyectado: false, enCurso: s.enCurso }));
+    let [y, m] = (hist.length ? hist[hist.length - 1].mes : this.hoy.slice(0, 7)).split('-').map(Number);
+    for (let k = 0; k < this.horizonte(); k++) {
+      m++; if (m > 12) { m = 1; y++; }
+      const mes = `${y}-${String(m).padStart(2, '0')}`;
+      puntos.push({ mes, etiqueta: this.etiquetaMes(mes), ingreso: p.ingreso[k], gasto: p.gasto[k], proyectado: true, enCurso: false });
+    }
+    return puntos;
+  });
+
+  kpis = computed(() => {
+    const d = this.datos();
+    const suma = (fn: (f: Fila) => number) => d.reduce((s, f) => s + fn(f), 0);
+    const ingreso = suma(f => f.ingreso);
+    const estimado = suma(f => f.estimado);
+    const operacion = suma(f => f.gasto);
+    const compra = suma(f => f.compra);
+    const venta = suma(f => f.gasto_venta);
+    const gastos = operacion + compra + venta;
+    const total = ingreso + estimado;
+    const proy = this.serieCompleta().filter(p => p.proyectado);
+    const proyIngreso = proy.reduce((s, p) => s + p.ingreso, 0);
+    const proyGasto = proy.reduce((s, p) => s + p.gasto, 0);
+    return {
+      ingreso, estimado, total, operacion, compra, venta, gastos,
+      propio: suma(f => f.propio),
+      resultado: total - gastos,
+      margen: total > 0 ? ((total - gastos) / total) * 100 : null,
+      proyIngreso, proyGasto, proyResultado: proyIngreso - proyGasto,
+      fincas: new Set(d.map(f => f.id_finca)).size,
+      demo: suma(f => f.demo)
+    };
+  });
+
+  // ---------- Gráfico ----------
+  readonly G = { w: 760, h: 260, izq: 58, der: 12, arr: 14, abj: 30 };
+  hoverMes = signal<number | null>(null);
+  grafico = computed(() => {
+    const pts = this.serieCompleta();
+    const G = this.G;
+    const max = Math.max(1, ...pts.map(p => Math.max(p.ingreso, p.gasto)));
+    const min = Math.min(0, ...pts.map(p => p.ingreso));
+    const alto = G.h - G.arr - G.abj;
+    const y = (v: number) => G.arr + ((max - v) / (max - min)) * alto;
+    const paso = (G.w - G.izq - G.der) / Math.max(1, pts.length);
+    const ancho = Math.max(2, Math.min(16, paso * 0.36));
+    const barras = pts.map((p, i) => {
+      const x = G.izq + i * paso + paso / 2;
+      const yi = y(Math.max(0, p.ingreso)), yg = y(p.gasto), y0 = y(0);
+      return { ...p, x, ancho, xi: x - ancho - 1, xg: x + 1, yi, hi: Math.max(0, y0 - yi), yg, hg: Math.max(0, y0 - yg), yr: y(p.ingreso - p.gasto) };
+    });
+    const linea = barras.map((b, i) => `${i ? 'L' : 'M'}${b.x.toFixed(1)},${b.yr.toFixed(1)}`).join(' ');
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map(t => { const v = min + (max - min) * t; return { v, y: y(v) }; });
+    const iCorte = pts.findIndex(p => p.proyectado);
+    return {
+      barras, linea, ticks, paso, y0: y(0),
+      xCorte: iCorte > 0 ? G.izq + iCorte * paso : null,
+      salto: Math.max(1, Math.ceil(pts.length / 12))
+    };
+  });
+
+  // ---------- Tabla agrupada ----------
+  private clave(f: Fila, a: Agrupar): string {
+    switch (a) {
+      case 'producto': return f.producto;
+      case 'tipo': return f.tipo;
+      case 'finca': return f.nombre_finca;
+      case 'potrero': return f.clase === 'ganado' ? `${f.nombre_finca} › ${f.potrero}` : `${f.nombre_finca} › (cultivos, sin potrero)`;
+      default: return f[a];
+    }
+  }
+
+  tabla = computed<FilaTabla[]>(() => {
+    const grupos = new Map<string, Fila[]>();
+    for (const f of this.datos()) {
+      const k = this.clave(f, this.agrupar());
+      if (!grupos.has(k)) grupos.set(k, []);
+      grupos.get(k)!.push(f);
+    }
+    return [...grupos.entries()].map(([grupo, fs]) => {
+      const ingreso = fs.reduce((s, f) => s + f.ingreso, 0);
+      const estimado = fs.reduce((s, f) => s + f.estimado, 0);
+      const gastos = fs.reduce((s, f) => s + this.gastos(f), 0);
+      const p = this.proyeccion(fs);
+      const proyIngreso = p.ingreso.reduce((s, v) => s + v, 0);
+      const proyGasto = p.gasto.reduce((s, v) => s + v, 0);
+      const total = ingreso + estimado;
+      return {
+        grupo, ingreso, estimado, gastos, resultado: total - gastos,
+        margen: total > 0 ? ((total - gastos) / total) * 100 : null,
+        proyIngreso, proyGasto, proyResultado: proyIngreso - proyGasto
+      };
+    });
+  });
+
+  readonly columnas: { clave: keyof FilaTabla; texto: string; num?: boolean }[] = [
+    { clave: 'grupo', texto: 'Grupo' },
+    { clave: 'ingreso', texto: 'Ventas', num: true }, { clave: 'estimado', texto: 'Estimado', num: true },
+    { clave: 'gastos', texto: 'Gastos', num: true }, { clave: 'resultado', texto: 'Resultado', num: true },
+    { clave: 'margen', texto: 'Margen', num: true },
+    { clave: 'proyIngreso', texto: 'Ingreso proy.', num: true }, { clave: 'proyGasto', texto: 'Gasto proy.', num: true },
+    { clave: 'proyResultado', texto: 'Resultado proy.', num: true }
+  ];
+  orden = signal<{ col: keyof FilaTabla; asc: boolean }>({ col: 'resultado', asc: false });
+  filtrosCol = signal<Partial<Record<keyof FilaTabla, string>>>({});
+
+  tablaVisible = computed(() => {
+    const { col, asc } = this.orden();
+    const fc = this.filtrosCol();
+    return this.tabla()
+      .filter(r => Object.entries(fc).every(([k, v]) => !v || this.celda(r, k as keyof FilaTabla).toLowerCase().includes(v.toLowerCase())))
+      .sort((a, b) => {
+        const x = a[col], y = b[col];
+        const c = typeof x === 'string' || typeof y === 'string'
+          ? String(x ?? '').localeCompare(String(y ?? ''), 'es')
+          : (Number(x ?? -Infinity) - Number(y ?? -Infinity));
+        return asc ? c : -c;
+      });
+  });
+
+  /** Los grupos que más dejan y los que pierden (para la tarjeta lateral). */
+  mejores = computed(() => [...this.tabla()].sort((a, b) => b.resultado - a.resultado).filter(r => r.resultado > 0).slice(0, 4));
+  peores = computed(() => [...this.tabla()].sort((a, b) => a.resultado - b.resultado).filter(r => r.resultado < 0).slice(0, 4));
+
+  ordenar(col: keyof FilaTabla): void {
+    const o = this.orden();
+    this.orden.set({ col, asc: o.col === col ? !o.asc : col === 'grupo' });
+  }
+  iconoOrden(col: keyof FilaTabla): string { const o = this.orden(); return o.col !== col ? '' : o.asc ? '▲' : '▼'; }
+  filtrarCol(col: keyof FilaTabla, v: string): void { this.filtrosCol.update(f => ({ ...f, [col]: v })); }
+
+  celda(r: FilaTabla, k: keyof FilaTabla): string {
+    if (k === 'grupo') return r.grupo;
+    if (k === 'margen') return r.margen === null ? '—' : `${this.num(r.margen)} %`;
+    return this.dinero(r[k] as number);
+  }
+
+  // ---------- Carga y filtros ----------
+  ngOnInit(): void {
+    this.aplicarPeriodo('12');
+  }
+
+  aplicarPeriodo(v: string): void {
+    this.periodo.set(v);
+    if (v === 'custom') return;
+    const d = new Date();
+    this.desde.set(new Date(d.getFullYear(), d.getMonth() - Number(v) + 1, 1).toISOString().slice(0, 10));
+    this.hasta.set(this.hoy);
+    this.cargar();
+  }
+  cambiarFechas(c: 'desde' | 'hasta', v: string): void {
+    (c === 'desde' ? this.desde : this.hasta).set(v);
+    this.periodo.set('custom');
+    if (this.desde() && this.hasta() && this.desde() <= this.hasta()) this.cargar();
+  }
+  cambiarCapitulo(v: string): void { this.fCapitulo.set(v); this.cargar(); }
+  cambiarProvincia(v: string): void { this.fProvincia.set(v); this.fDistrito.set(''); this.fCorregimiento.set(''); this.fFinca.set(''); this.fPotrero.set(''); }
+  cambiarDistrito(v: string): void { this.fDistrito.set(v); this.fCorregimiento.set(''); this.fFinca.set(''); this.fPotrero.set(''); }
+  cambiarCorregimiento(v: string): void { this.fCorregimiento.set(v); this.fFinca.set(''); this.fPotrero.set(''); }
+  cambiarFinca(v: string): void { this.fFinca.set(v); this.fPotrero.set(''); }
+  cambiarTipo(v: string): void { this.fTipo.set(v); this.fProducto.set(''); }
+  limpiar(): void {
+    for (const s of [this.fProvincia, this.fDistrito, this.fCorregimiento, this.fFinca, this.fPotrero, this.fTipo, this.fProducto]) s.set('');
+    this.filtrosCol.set({});
+  }
+
+  async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set('');
+    try {
+      const qs = new URLSearchParams({ desde: this.desde(), hasta: this.hasta() });
+      if (this.fCapitulo()) qs.set('capitulo', this.fCapitulo());
+      const r = await fetch(`${this.api}/reportes/balance?${qs}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('agro_session_token') || ''}` }
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.message || 'No se pudo cargar el reporte.');
+      this.filas.set(j.filas || []);
+      this.modo.set(j.modo || 'propio');
+      this.capitulos.set(j.capitulos || []);
+    } catch (e: any) {
+      this.error.set(e?.message || 'No se pudo cargar el reporte.');
+      this.filas.set([]);
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  exportar(): void {
+    const enc = this.columnas.map(c => c.clave === 'grupo' ? this.nombreAgrupar() : c.texto);
+    const filas = this.tablaVisible().map(r => this.columnas.map(c => {
+      const v = r[c.clave];
+      return c.clave === 'grupo' ? r.grupo : v === null ? '' : (v as number).toFixed(2);
+    }));
+    const csv = [enc, ...filas].map(f => f.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `produccion-vs-gastos-${this.hoy}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ---------- Formato ----------
+  num(v: number): string { return new Intl.NumberFormat('es-PA', { maximumFractionDigits: 1 }).format(v || 0); }
+  dinero(v: number): string { return `B/. ${new Intl.NumberFormat('es-PA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0)}`; }
+  corto(v: number): string {
+    const a = Math.abs(v);
+    return a >= 1e6 ? `${this.num(v / 1e6)} M` : a >= 1e3 ? `${this.num(v / 1e3)} k` : this.num(v);
+  }
+  etiquetaMes(m: string): string { const [y, mm] = m.split('-').map(Number); return `${MESES[mm - 1]} ${String(y).slice(2)}`; }
+  pct(v: number, total: number): number { return total > 0 ? Math.max(0, Math.min(100, (v / total) * 100)) : 0; }
+}

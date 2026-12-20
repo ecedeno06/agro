@@ -1,0 +1,247 @@
+<div class="rb animate-in">
+  <div class="rb-head">
+    <div>
+      <h1>💹 Producción vs gastos</h1>
+      <p>
+        Lo que produce cada finca frente a lo que cuesta, con proyección.
+        <span class="rb-alcance">{{ modo() === 'global' ? 'Todos los capítulos (totales)' : modo() === 'propio' ? 'Solo sus fincas y reses' : 'Totales de su capítulo' }}</span>
+      </p>
+    </div>
+    <div class="rb-acciones">
+      <button type="button" class="rb-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
+      <button type="button" class="rb-btn" (click)="exportar()" [disabled]="!tablaVisible().length">⬇ Exportar CSV</button>
+    </div>
+  </div>
+
+  @if (error()) { <div class="alert danger">{{ error() }}</div> }
+  @if (kpis().demo) {
+    <div class="rb-aviso">🧪 Incluye datos de prueba generados desde el reporte de producción.</div>
+  }
+
+  <!-- Filtros -->
+  <div class="rb-card rb-filtros">
+    <label class="rb-campo"><span>Período</span>
+      <select [ngModel]="periodo()" (ngModelChange)="aplicarPeriodo($event)">
+        @for (p of periodos; track p.v) { <option [value]="p.v">{{ p.t }}</option> }
+      </select></label>
+    <label class="rb-campo"><span>Desde</span><input type="date" [max]="hasta() || hoy" [ngModel]="desde()" (ngModelChange)="cambiarFechas('desde', $event)" /></label>
+    <label class="rb-campo"><span>Hasta</span><input type="date" [min]="desde()" [max]="hoy" [ngModel]="hasta()" (ngModelChange)="cambiarFechas('hasta', $event)" /></label>
+    @if (modo() === 'global') {
+      <label class="rb-campo"><span>Capítulo</span>
+        <select [ngModel]="fCapitulo()" (ngModelChange)="cambiarCapitulo($event)">
+          <option value="">Todos</option>
+          @for (c of capitulos(); track c.id_capitulo) { <option [value]="c.id_capitulo">{{ c.nombre_capitulo }}</option> }
+        </select></label>
+    }
+    <label class="rb-campo"><span>Provincia</span>
+      <select [ngModel]="fProvincia()" (ngModelChange)="cambiarProvincia($event)">
+        <option value="">Todas</option>
+        @for (p of provincias(); track p) { <option [value]="p">{{ p }}</option> }
+      </select></label>
+    <label class="rb-campo"><span>Distrito</span>
+      <select [ngModel]="fDistrito()" (ngModelChange)="cambiarDistrito($event)">
+        <option value="">Todos</option>
+        @for (d of distritos(); track d) { <option [value]="d">{{ d }}</option> }
+      </select></label>
+    <label class="rb-campo"><span>Corregimiento</span>
+      <select [ngModel]="fCorregimiento()" (ngModelChange)="cambiarCorregimiento($event)">
+        <option value="">Todos</option>
+        @for (c of corregimientos(); track c) { <option [value]="c">{{ c }}</option> }
+      </select></label>
+    <label class="rb-campo"><span>Finca</span>
+      <select [ngModel]="fFinca()" (ngModelChange)="cambiarFinca($event)">
+        <option value="">Todas</option>
+        @for (f of fincas(); track f) { <option [value]="f">{{ f }}</option> }
+      </select></label>
+    <label class="rb-campo" title="Solo el ganado está en potreros: al elegir uno, los cultivos no se cuentan"><span>Potrero (ganado)</span>
+      <select [ngModel]="fPotrero()" (ngModelChange)="fPotrero.set($event)">
+        <option value="">Todos</option>
+        @for (p of potreros(); track p) { <option [value]="p">{{ p }}</option> }
+      </select></label>
+    <label class="rb-campo"><span>Tipo</span>
+      <select [ngModel]="fTipo()" (ngModelChange)="cambiarTipo($event)">
+        <option value="">Todos</option>
+        @for (t of tipos(); track t) { <option [value]="t">{{ t }}</option> }
+      </select></label>
+    <label class="rb-campo"><span>Producto</span>
+      <select [ngModel]="fProducto()" (ngModelChange)="fProducto.set($event)">
+        <option value="">Todos</option>
+        @for (p of productos(); track p) { <option [value]="p">{{ p }}</option> }
+      </select></label>
+    <label class="rb-campo rb-destacado"><span>Proyección a</span>
+      <select [ngModel]="horizonte()" (ngModelChange)="horizonte.set(+$event)">
+        @for (h of horizontes; track h) { <option [value]="h">{{ h }} meses</option> }
+      </select></label>
+    <button type="button" class="rb-btn rb-limpiar" (click)="limpiar()">Limpiar filtros</button>
+  </div>
+
+  <!-- Indicadores -->
+  <div class="rb-kpis">
+    <div class="rb-kpi">
+      <div class="rb-kpi-top"><span>Producción</span><i class="tone-emerald">🌾</i></div>
+      <strong>{{ cargando() ? '—' : dinero(kpis().total) }}</strong>
+      <small>Ventas {{ dinero(kpis().ingreso) }} · estimado {{ dinero(kpis().estimado) }}</small>
+    </div>
+    <div class="rb-kpi">
+      <div class="rb-kpi-top"><span>Gastos</span><i class="tone-rose">💸</i></div>
+      <strong>{{ cargando() ? '—' : dinero(kpis().gastos) }}</strong>
+      <small>{{ kpis().fincas }} {{ kpis().fincas === 1 ? 'finca' : 'fincas' }} con movimiento</small>
+    </div>
+    <div class="rb-kpi" [class.rb-kpi-mal]="kpis().resultado < 0" [class.rb-kpi-bien]="kpis().resultado > 0">
+      <div class="rb-kpi-top"><span>{{ kpis().resultado < 0 ? 'Pérdida' : 'Ganancia' }}</span><i class="tone-brand">⚖️</i></div>
+      <strong>{{ cargando() ? '—' : dinero(kpis().resultado) }}</strong>
+      <small>{{ kpis().margen === null ? 'Sin producción en el período' : 'Margen ' + num(kpis().margen!) + ' %' }}</small>
+    </div>
+    <div class="rb-kpi">
+      <div class="rb-kpi-top"><span>Proyección {{ horizonte() }} meses</span><i class="tone-amber">🔮</i></div>
+      <strong [class.text-rose]="kpis().proyResultado < 0">{{ cargando() ? '—' : dinero(kpis().proyResultado) }}</strong>
+      <small>Produciría {{ dinero(kpis().proyIngreso) }} · gastaría {{ dinero(kpis().proyGasto) }}</small>
+    </div>
+  </div>
+
+  <div class="rb-grid">
+    <!-- Gráfico mensual -->
+    <section class="rb-card rb-span8">
+      <div class="rb-card-head">
+        <div><h3>Mes a mes</h3><p>Producción y gastos de cada mes; la línea es el resultado. A la derecha, la proyección.</p></div>
+        <ul class="rb-leyenda-h">
+          <li><i class="c-ing"></i>Producción</li><li><i class="c-gas"></i>Gastos</li><li><i class="c-res"></i>Resultado</li>
+        </ul>
+      </div>
+      @if (!cargando() && !datos().length) {
+        <p class="rb-vacio">No hay producción ni gastos con estos filtros.</p>
+      } @else {
+        <div class="rb-svg-caja">
+          <svg [attr.viewBox]="'0 0 ' + G.w + ' ' + G.h" class="rb-svg" role="img" aria-label="Producción y gastos por mes, con proyección">
+            @for (t of grafico().ticks; track $index) {
+              <line [attr.x1]="G.izq" [attr.x2]="G.w - G.der" [attr.y1]="t.y" [attr.y2]="t.y" class="rb-rejilla" />
+              <text [attr.x]="G.izq - 6" [attr.y]="t.y + 3" class="rb-eje" text-anchor="end">{{ corto(t.v) }}</text>
+            }
+            <line [attr.x1]="G.izq" [attr.x2]="G.w - G.der" [attr.y1]="grafico().y0" [attr.y2]="grafico().y0" class="rb-cero" />
+            @if (grafico().xCorte !== null) {
+              <line [attr.x1]="grafico().xCorte" [attr.x2]="grafico().xCorte" [attr.y1]="G.arr" [attr.y2]="G.h - G.abj" class="rb-corte" />
+              <text [attr.x]="grafico().xCorte! + 4" [attr.y]="G.arr + 8" class="rb-eje">proyección ›</text>
+            }
+            @for (b of grafico().barras; track b.mes; let i = $index) {
+              <rect [attr.x]="b.xi" [attr.y]="b.yi" [attr.width]="b.ancho" [attr.height]="b.hi" rx="2" class="c-ing" [class.proy]="b.proyectado" />
+              <rect [attr.x]="b.xg" [attr.y]="b.yg" [attr.width]="b.ancho" [attr.height]="b.hg" rx="2" class="c-gas" [class.proy]="b.proyectado" />
+              @if (i % grafico().salto === 0) {
+                <text [attr.x]="b.x" [attr.y]="G.h - G.abj + 14" class="rb-eje" text-anchor="middle">{{ b.etiqueta }}</text>
+              }
+              <rect [attr.x]="b.x - grafico().paso / 2" [attr.y]="G.arr" [attr.width]="grafico().paso" [attr.height]="G.h - G.arr - G.abj"
+                    class="rb-zona" (mouseenter)="hoverMes.set(i)" (mouseleave)="hoverMes.set(null)" />
+            }
+            <path [attr.d]="grafico().linea" class="rb-linea" />
+            @for (b of grafico().barras; track b.mes) {
+              <circle [attr.cx]="b.x" [attr.cy]="b.yr" r="2.6" class="rb-punto" [class.proy]="b.proyectado" />
+            }
+          </svg>
+          @if (hoverMes() !== null && grafico().barras[hoverMes()!]; as b) {
+            <div class="rb-tip">
+              <strong>{{ b.etiqueta }}{{ b.proyectado ? ' · proyectado' : b.enCurso ? ' · en curso' : '' }}</strong>
+              <span>Producción {{ dinero(b.ingreso) }}</span>
+              <span>Gastos {{ dinero(b.gasto) }}</span>
+              <span [class.text-rose]="b.ingreso - b.gasto < 0">Resultado {{ dinero(b.ingreso - b.gasto) }}</span>
+            </div>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- Lateral -->
+    <div class="rb-pila rb-span4">
+      <section class="rb-card">
+        <div class="rb-card-head"><div><h3>¿En qué se gasta?</h3><p>Del período y los filtros elegidos.</p></div><span class="rb-ico">💸</span></div>
+        <div class="rb-barras">
+          <div>
+            <div class="rb-barra-txt"><span>Insumos y trabajo</span><span>{{ dinero(kpis().operacion) }}</span></div>
+            <div class="rb-barra"><span [style.width.%]="pct(kpis().operacion, kpis().gastos)"></span></div>
+          </div>
+          <div>
+            <div class="rb-barra-txt"><span>Compra de animales</span><span>{{ dinero(kpis().compra) }}</span></div>
+            <div class="rb-barra"><span class="b-ambar" [style.width.%]="pct(kpis().compra, kpis().gastos)"></span></div>
+          </div>
+          <div>
+            <div class="rb-barra-txt"><span>Gastos de venta</span><span>{{ dinero(kpis().venta) }}</span></div>
+            <div class="rb-barra"><span class="b-gris" [style.width.%]="pct(kpis().venta, kpis().gastos)"></span></div>
+          </div>
+        </div>
+        @if (modo() === 'propio' && kpis().propio > 0) {
+          <p class="rb-nota">Trabajo propio o de la familia: <strong>{{ dinero(kpis().propio) }}</strong>. No se suma a los gastos.</p>
+        }
+      </section>
+
+      <section class="rb-card">
+        <div class="rb-card-head"><div><h3>Lo que más deja</h3><p>Por {{ nombreAgrupar().toLowerCase() }}.</p></div><span class="rb-ico">🏆</span></div>
+        @if (mejores().length) {
+          <ul class="rb-lista">
+            @for (r of mejores(); track r.grupo) {
+              <li><span class="rb-lista-txt">{{ r.grupo }}</span><span class="rb-monto rb-verde">{{ dinero(r.resultado) }}</span></li>
+            }
+          </ul>
+        } @else { <p class="rb-vacio">Nada con ganancia todavía.</p> }
+        @if (peores().length) {
+          <h4 class="rb-sub">Con pérdida</h4>
+          <ul class="rb-lista">
+            @for (r of peores(); track r.grupo) {
+              <li><span class="rb-lista-txt">{{ r.grupo }}</span><span class="rb-monto text-rose">{{ dinero(r.resultado) }}</span></li>
+            }
+          </ul>
+        }
+      </section>
+    </div>
+
+    <!-- Tabla -->
+    <section class="rb-card rb-span12">
+      <div class="rb-card-head">
+        <div><h3>Detalle con proyección</h3><p>Ventas reales, estimado de lo no vendido, gastos y lo que se espera en {{ horizonte() }} meses.</p></div>
+        <label class="rb-campo rb-agrupar"><span>Agrupar por</span>
+          <select [ngModel]="agrupar()" (ngModelChange)="agrupar.set($event)">
+            @for (a of agrupaciones; track a.v) { <option [value]="a.v">{{ a.t }}</option> }
+          </select></label>
+      </div>
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead>
+            <tr>
+              @for (c of columnas; track c.clave) {
+                <th class="sortable" [class.num]="c.num" (click)="ordenar(c.clave)">
+                  {{ c.clave === 'grupo' ? nombreAgrupar() : c.texto }} {{ iconoOrden(c.clave) }}
+                </th>
+              }
+            </tr>
+            <tr class="ui-filter-row">
+              @for (c of columnas; track c.clave) {
+                <th><input class="ui-col-filter" type="search" placeholder="Filtrar" [ngModel]="filtrosCol()[c.clave] || ''"
+                           (ngModelChange)="filtrarCol(c.clave, $event)" [attr.aria-label]="'Filtrar ' + c.texto" /></th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of tablaVisible(); track r.grupo) {
+              <tr>
+                @for (c of columnas; track c.clave) {
+                  <td [class.num]="c.num"
+                      [class.text-rose]="(c.clave === 'resultado' || c.clave === 'proyResultado') && $any(r[c.clave]) < 0"
+                      [class.rb-verde]="(c.clave === 'resultado' || c.clave === 'proyResultado') && $any(r[c.clave]) > 0">
+                    @if (c.clave === 'grupo') { <strong>{{ r.grupo }}</strong> } @else { {{ celda(r, c.clave) }} }
+                  </td>
+                }
+              </tr>
+            }
+            @if (!tablaVisible().length) {
+              <tr><td [attr.colspan]="columnas.length" class="rb-vacio-td">{{ cargando() ? 'Cargando…' : 'Sin datos con estos filtros.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <ul class="rb-ayuda">
+        <li><strong>Ventas:</strong> lo que se vendió de verdad (productos y reses).</li>
+        <li><strong>Estimado:</strong> lo cosechado que aún no se vende, al precio del producto en la finca. Si se vende lo de meses anteriores, puede salir en negativo. En el ganado solo cuentan las ventas.</li>
+        <li><strong>Gastos:</strong> los de cada ciclo de cultivo (la siembra de varios años cuenta solo su parte), los de las reses, la compra de animales y los gastos de venta.</li>
+        <li><strong>Potrero:</strong> solo aplica al ganado. Cada gasto o venta de una res cuenta en el potrero donde estaba ese día.</li>
+        <li><strong>Proyección:</strong> sigue la tendencia de los meses completos. Es una guía, no una promesa.</li>
+      </ul>
+    </section>
+  </div>
+</div>
