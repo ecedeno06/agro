@@ -478,7 +478,7 @@ export const GUIA: SeccionGuia[] = [
           'Arriba verá la producción, los gastos, la ganancia o pérdida con su margen y la proyección. Cambie los meses en «Proyección a»; si no está el que busca, elija «Otro…» y escriba los meses (hasta 60).',
           'El gráfico «Mes a mes» compara la producción y los gastos de cada mes; la parte clara de la derecha es la proyección.',
           'Debajo, «¿En qué se gasta?» muestra sus gastos por tipo y «Lo que más deja» muestra en barras la ganancia (verde) o la pérdida (roja) de cada uno; la raya marca el cero.',
-          'En la tabla, use «Agrupar por» para ver el resultado por producto, tipo, finca, potrero o región. Toque una línea para desplegar su detalle: el mes a mes, los gastos por tipo y el reparto por finca o por producto.',
+          'En la tabla, use «Agrupar por» para ver el resultado por producto, tipo, finca, potrero o región. Toque una línea para desplegar su detalle: el mes a mes, los gastos por tipo y el reparto por finca o por producto. Dentro, toque un mes, un tipo de gasto o una finca para abrir su desglose: un mes o una finca muestran la producción por producto y los gastos por tipo; un tipo de gasto muestra en qué mes y en qué finca se gastó.',
           'Pulse «🖨 Imprimir informe PDF» para el informe ejecutivo con el resumen, el gráfico, los gastos por tipo, lo que más deja y el detalle; cada página lleva al pie su nombre, un código propio de esa emisión (en negrilla y en un pequeño código QR, para comprobar que las páginas son del mismo informe), la fecha y hora en que se generó y el número de página, o «⬇ Exportar CSV» para llevarse la tabla.',
         ],
         consejos: [

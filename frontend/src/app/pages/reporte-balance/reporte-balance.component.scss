@@ -119,3 +119,13 @@
 .rb-pdf { border-color: var(--brand-600, #0d9488); }
 
 .rb-horizonte { display: flex; gap: 0.4rem; select { flex: 1; min-width: 0; } input { width: 4.5rem; } }
+
+/* Desglose dentro de las cajas del detalle: cada mes, tipo de gasto y finca/producto se abre */
+.rb-abre { cursor: pointer; }
+.rb-abre:hover td, .rb-abre:hover .rb-barra-txt { color: var(--primary-color, #14b8a6); }
+.rb-abre .rb-chevron { display: inline-block; width: 0.9rem; font-size: 0.7rem; color: var(--text-muted); }
+.rb-sub td { padding: 0.15rem 0 0.45rem 0.9rem !important; border-bottom: 1px dashed var(--border-color); }
+.rb-sub-caja { margin: 0.35rem 0 0.1rem 0.9rem; padding-left: 0.6rem; border-left: 2px solid var(--border-color); }
+.rb-sub-linea { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.74rem; color: var(--text-muted); padding: 0.12rem 0;
+  span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  b { font-weight: 600; white-space: nowrap; } }

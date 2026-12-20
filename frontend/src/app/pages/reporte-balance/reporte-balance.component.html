@@ -271,8 +271,18 @@
                           <thead><tr><th>Mes</th><th class="num">Producción</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead>
                           <tbody>
                             @for (m of d.meses; track m.etiqueta) {
-                              <tr><td>{{ m.etiqueta }}</td><td class="num">{{ dinero(m.produccion) }}</td><td class="num">{{ dinero(m.gastos) }}</td>
+                              <tr class="rb-abre" [class.abierta]="subAbierto(r.grupo, 'mes', m.mes)" (click)="alternarSub(r.grupo, 'mes', m.mes)">
+                                <td><span class="rb-chevron">{{ subAbierto(r.grupo, 'mes', m.mes) ? '▾' : '▸' }}</span>{{ m.etiqueta }}</td><td class="num">{{ dinero(m.produccion) }}</td><td class="num">{{ dinero(m.gastos) }}</td>
                                 <td class="num" [class.text-rose]="m.resultado < 0" [class.rb-verde]="m.resultado > 0">{{ dinero(m.resultado) }}</td></tr>
+                              @if (subAbierto(r.grupo, 'mes', m.mes)) {
+                                <tr class="rb-sub"><td colspan="4">
+                                  @for (x of sub(r.grupo, 'mes', m.mes); track x.nombre) {
+                                    <div class="rb-sub-linea"><span>{{ x.icono }} {{ x.nombre }}</span>
+                                      @if (x.produccion) { <b class="rb-verde">{{ dinero(x.produccion) }}</b> }
+                                      @if (x.gastos) { <b class="text-rose">− {{ dinero(x.gastos) }}</b> }</div>
+                                  } @empty { <div class="rb-sub-linea"><span>Sin detalle.</span></div> }
+                                </td></tr>
+                              }
                             }
                             @if (!d.meses.length) { <tr><td colspan="4" class="rb-vacio-td">Sin movimiento.</td></tr> }
                           </tbody>
@@ -283,9 +293,16 @@
                         @if (d.gastosTipo.length) {
                           <div class="rb-barras">
                             @for (g of d.gastosTipo; track g.nombre) {
-                              <div>
-                                <div class="rb-barra-txt"><span>{{ g.icono }} {{ g.nombre }}</span><span>{{ dinero(g.monto) }}</span></div>
+                              <div class="rb-abre" [class.abierta]="subAbierto(r.grupo, 'tipo', g.nombre)" (click)="alternarSub(r.grupo, 'tipo', g.nombre)">
+                                <div class="rb-barra-txt"><span><span class="rb-chevron">{{ subAbierto(r.grupo, 'tipo', g.nombre) ? '▾' : '▸' }}</span>{{ g.icono }} {{ g.nombre }}</span><span>{{ dinero(g.monto) }}</span></div>
                                 <div class="rb-barra"><span [style.width.%]="g.pct"></span></div>
+                                @if (subAbierto(r.grupo, 'tipo', g.nombre)) {
+                                  <div class="rb-sub rb-sub-caja">
+                                    @for (x of sub(r.grupo, 'tipo', g.nombre); track x.nombre) {
+                                      <div class="rb-sub-linea"><span>{{ x.icono }} {{ x.nombre }}</span><b class="text-rose">{{ dinero(x.gastos) }}</b></div>
+                                    }
+                                  </div>
+                                }
                               </div>
                             }
                           </div>
@@ -297,8 +314,18 @@
                           <thead><tr><th>{{ nombreParte() === 'producto' ? 'Producto' : 'Finca' }}</th><th class="num">Producción</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead>
                           <tbody>
                             @for (p of d.partes; track p.nombre) {
-                              <tr><td>{{ p.nombre }}</td><td class="num">{{ dinero(p.produccion) }}</td><td class="num">{{ dinero(p.gastos) }}</td>
+                              <tr class="rb-abre" [class.abierta]="subAbierto(r.grupo, 'parte', p.nombre)" (click)="alternarSub(r.grupo, 'parte', p.nombre)">
+                                <td><span class="rb-chevron">{{ subAbierto(r.grupo, 'parte', p.nombre) ? '▾' : '▸' }}</span>{{ p.nombre }}</td><td class="num">{{ dinero(p.produccion) }}</td><td class="num">{{ dinero(p.gastos) }}</td>
                                 <td class="num" [class.text-rose]="p.resultado < 0" [class.rb-verde]="p.resultado > 0">{{ dinero(p.resultado) }}</td></tr>
+                              @if (subAbierto(r.grupo, 'parte', p.nombre)) {
+                                <tr class="rb-sub"><td colspan="4">
+                                  @for (x of sub(r.grupo, 'parte', p.nombre); track x.nombre) {
+                                    <div class="rb-sub-linea"><span>{{ x.icono }} {{ x.nombre }}</span>
+                                      @if (x.produccion) { <b class="rb-verde">{{ dinero(x.produccion) }}</b> }
+                                      @if (x.gastos) { <b class="text-rose">− {{ dinero(x.gastos) }}</b> }</div>
+                                  } @empty { <div class="rb-sub-linea"><span>Sin detalle.</span></div> }
+                                </td></tr>
+                              }
                             }
                           </tbody>
                         </table>

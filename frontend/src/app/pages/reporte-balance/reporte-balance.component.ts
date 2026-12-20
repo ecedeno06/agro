@@ -13,8 +13,11 @@ interface Fila {
   clase: 'cultivo' | 'ganado' | 'cerdos'; potrero: string | null; tipo: string; producto: string; unidad: string;
   cantidad: number; ingreso: number; estimado: number; gasto: number; compra: number; gasto_venta: number; propio: number; demo: number; tipo_gasto: string | null;
 }
+/** Una línea del desglose que se abre dentro de las cajas del detalle. */
+interface LineaSub { icono: string; nombre: string; produccion: number; gastos: number; }
+type CajaSub = 'mes' | 'tipo' | 'parte';
 interface Detalle {
-  meses: { etiqueta: string; produccion: number; gastos: number; resultado: number }[];
+  meses: { mes: string; etiqueta: string; produccion: number; gastos: number; resultado: number }[];
   gastosTipo: { nombre: string; icono: string; monto: number; pct: number }[];
   partes: { nombre: string; produccion: number; gastos: number; resultado: number }[];
 }
@@ -350,19 +353,64 @@ export class ReporteBalanceComponent implements OnInit {
       const p = f.ingreso + f.estimado, g = this.gastos(f);
       const mm = meses.get(f.mes) || { produccion: 0, gastos: 0 };
       mm.produccion += p; mm.gastos += g; meses.set(f.mes, mm);
-      const k = parte === 'producto' ? f.producto : (f.clase === 'ganado' && f.potrero ? `${f.nombre_finca} › ${f.potrero}` : f.nombre_finca);
+      const k = this.parteDe(f, parte);
       const pp = partes.get(k) || { produccion: 0, gastos: 0 };
       pp.produccion += p; pp.gastos += g; partes.set(k, pp);
     }
     return {
       meses: [...meses.entries()].sort(([a], [b]) => a.localeCompare(b))
         .filter(([, v]) => Math.abs(v.produccion) > 0.004 || v.gastos > 0.004)
-        .map(([mes, v]) => ({ etiqueta: this.etiquetaMes(mes), ...v, resultado: v.produccion - v.gastos })),
+        .map(([mes, v]) => ({ mes, etiqueta: this.etiquetaMes(mes), ...v, resultado: v.produccion - v.gastos })),
       gastosTipo: this.gastosPorTipo(fs),
       partes: [...partes.entries()].map(([nombre, v]) => ({ nombre, ...v, resultado: v.produccion - v.gastos }))
         .sort((a, b) => b.resultado - a.resultado)
     };
   }
+  private parteDe(f: Fila, parte: string): string {
+    return parte === 'producto' ? f.producto : (f.clase === 'ganado' && f.potrero ? `${f.nombre_finca} › ${f.potrero}` : f.nombre_finca);
+  }
+
+  // ---------- Desglose dentro de cada caja del detalle (mes, tipo de gasto, finca o producto) ----------
+  subAbiertos = signal<Set<string>>(new Set());
+  claveSub(grupo: string, caja: CajaSub, clave: string): string { return `${grupo}|${caja}|${clave}`; }
+  alternarSub(grupo: string, caja: CajaSub, clave: string): void {
+    const k = this.claveSub(grupo, caja, clave);
+    this.subAbiertos.update(s => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
+  }
+  subAbierto(grupo: string, caja: CajaSub, clave: string): boolean { return this.subAbiertos().has(this.claveSub(grupo, caja, clave)); }
+  /** Desgloses de lo abierto: un mes y una finca/producto se abren en producción por producto y gastos por tipo; un tipo de gasto, por mes y finca. */
+  subDetalles = computed(() => {
+    const m = new Map<string, LineaSub[]>();
+    const parte = this.nombreParte();
+    for (const k of this.subAbiertos()) {
+      const [grupo, caja, clave] = k.split('|');
+      let fs = this.datos().filter(f => this.clave(f, this.agrupar()) === grupo);
+      if (caja === 'mes') fs = fs.filter(f => f.mes === clave);
+      else if (caja === 'parte') fs = fs.filter(f => this.parteDe(f, parte) === clave);
+      else fs = fs.filter(f => this.gastos(f) > 0 && this.tipoGasto(f).nombre === clave);
+      const lineas = new Map<string, LineaSub>();
+      const sumar = (id: string, icono: string, nombre: string, p: number, g: number) => {
+        const x = lineas.get(id) || { icono, nombre, produccion: 0, gastos: 0 };
+        x.produccion += p; x.gastos += g; lineas.set(id, x);
+      };
+      for (const f of fs) {
+        if (caja === 'tipo') {
+          const lugar = parte === 'producto' ? f.producto : this.parteDe(f, 'finca');
+          sumar(f.mes + lugar, '📅', `${this.etiquetaMes(f.mes)} · ${lugar}`, 0, this.gastos(f));
+        } else {
+          const p = f.ingreso + f.estimado, g = this.gastos(f);
+          if (Math.abs(p) > 0.004) sumar('p' + f.producto, '🌾', `${f.producto}${f.estimado ? ' (incl. estimado)' : ''}`, p, 0);
+          if (g > 0.004) { const t = this.tipoGasto(f); sumar('g' + t.nombre, t.icono, t.nombre, 0, g); }
+        }
+      }
+      const lista = [...lineas.entries()].sort(([a], [b]) => caja === 'tipo' ? a.localeCompare(b) : 0).map(([, v]) => v);
+      if (caja !== 'tipo') lista.sort((a, b) => (b.produccion - a.produccion) || (b.gastos - a.gastos));
+      m.set(k, lista);
+    }
+    return m;
+  });
+  sub(grupo: string, caja: CajaSub, clave: string): LineaSub[] { return this.subDetalles().get(this.claveSub(grupo, caja, clave)) || []; }
+
   /** Detalle solo de las líneas abiertas. */
   detalles = computed(() => {
     const m = new Map<string, Detalle>();
