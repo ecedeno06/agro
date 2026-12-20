@@ -135,6 +135,18 @@
             @for (b of grafico().barras; track b.mes) {
               <circle [attr.cx]="b.x" [attr.cy]="b.yr" r="2.6" class="rb-punto" [class.proy]="b.proyectado" />
             }
+            <!-- Valores de cada barra y del resultado (solo meses con movimiento) -->
+            @for (b of grafico().barras; track b.mes) {
+              @if (b.ingreso !== 0) {
+                <text [attr.x]="b.xi + b.ancho / 2" [attr.y]="b.yi - 4" text-anchor="middle" class="rb-dato d-ing" [class.proy]="b.proyectado">{{ corto(b.ingreso) }}</text>
+              }
+              @if (b.gasto !== 0) {
+                <text [attr.x]="b.xg + b.ancho / 2" [attr.y]="b.yg - 4" text-anchor="middle" class="rb-dato d-gas" [class.proy]="b.proyectado">{{ corto(b.gasto) }}</text>
+              }
+              @if (b.ingreso !== 0 || b.gasto !== 0) {
+                <text [attr.x]="b.x + b.ancho + 4" [attr.y]="b.yr + 3" text-anchor="start" class="rb-dato d-res" [class.proy]="b.proyectado">{{ corto(b.ingreso - b.gasto) }}</text>
+              }
+            }
           </svg>
           @if (hoverMes() !== null && grafico().barras[hoverMes()!]; as b) {
             <div class="rb-tip">

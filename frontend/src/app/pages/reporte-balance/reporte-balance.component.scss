@@ -54,7 +54,7 @@
 /* Gráfico */
 .c-ing { fill: #10b981; background: #10b981; }
 .c-gas { fill: #f43f5e; background: #f43f5e; }
-.c-res { background: var(--brand-600, #0d9488); }
+.c-res { background: #3b82f6; }
 .proy { opacity: 0.4; }
 .rb-leyenda-h { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.85rem; font-size: 0.78rem; color: var(--text-muted);
   li { display: flex; align-items: center; gap: 0.35rem; }
@@ -66,8 +66,10 @@
 .rb-corte { stroke: var(--text-muted); stroke-dasharray: 4 4; }
 .rb-eje { font-size: 10px; fill: var(--text-muted); }
 .rb-zona { fill: transparent; &:hover { fill: rgba(148, 163, 184, 0.12); } }
-.rb-linea { fill: none; stroke: var(--brand-600, #0d9488); stroke-width: 2; pointer-events: none; }
-.rb-punto { fill: var(--brand-600, #0d9488); pointer-events: none; }
+.rb-linea { fill: none; stroke: #3b82f6; stroke-width: 2; pointer-events: none; }
+.rb-punto { fill: #3b82f6; pointer-events: none; }
+.rb-dato { font-size: 10px; font-weight: 700; pointer-events: none; paint-order: stroke; stroke: var(--surface-color, #fff); stroke-width: 3px; stroke-linejoin: round; }
+.d-ing { fill: #059669; } .d-gas { fill: #e11d48; } .d-res { fill: #3b82f6; }
 .rb-tip { position: absolute; top: 0.5rem; right: 0.5rem; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.5rem 0.7rem;
   border-radius: 10px; font-size: 0.78rem; background: var(--surface-color); border: 1px solid var(--border-color); color: var(--text-main);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); pointer-events: none; }
