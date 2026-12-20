@@ -24,7 +24,18 @@ export interface DatosInformeBalance {
   agrupadoPor: string;
   columnas: { texto: string; num?: boolean }[];
   filas: string[][];
+  /** Detalle de cada línea, como en pantalla, con cada mes, tipo de gasto y finca/producto desglosado. */
+  desgloses?: DesgloseLinea[];
+  parteTitulo?: string;
   demo: number;
+}
+interface SubPdf { nombre: string; texto: string; }
+interface FilaDesglose { nombre: string; produccion: string; gastos: string; resultado: string; negativo: boolean; sub: SubPdf[]; }
+export interface DesgloseLinea {
+  grupo: string; resultado: string; negativo: boolean;
+  meses: FilaDesglose[];
+  tipos: { nombre: string; monto: string; sub: SubPdf[] }[];
+  partes: FilaDesglose[];
 }
 
 const VERDE = '#10b981';
@@ -153,6 +164,12 @@ export function documento(d: DatosInformeBalance): TDocumentDefinitions {
   });
   if (!d.filas.length) contenido.push({ text: 'Sin datos con estos filtros.', style: 'nota' });
 
+  if (d.desgloses?.length) {
+    contenido.push({ text: `Desglose por ${d.agrupadoPor.toLowerCase()}`, style: 'seccion', pageBreak: 'before' });
+    contenido.push({ text: 'Cada línea con su mes a mes, sus gastos por tipo y su reparto; debajo de cada fila, su desglose (verde: producción; rojo: gastos).', style: 'nota', margin: [0, 0, 0, 6] });
+    for (const g of d.desgloses) contenido.push(bloqueDesglose(g, d.parteTitulo || 'Por finca'));
+  }
+
   return {
     pageSize: 'A4',
     pageMargins: [40, 40, 40, MARGEN_PIE_PDF],
@@ -273,4 +290,62 @@ function barrasResultado(barras: { etiqueta: string; valor: number; texto: strin
     out.push(...pierden.map(item));
   }
   return out;
+}
+
+/** Subrenglones de un desglose: nombre a la izquierda y monto(s) a la derecha. */
+function subLineas(sub: SubPdf[]): Content[] {
+  return sub.map(x => ({
+    columns: [
+      { text: x.nombre, width: '*', fontSize: 6, color: TINTA_2 },
+      { text: x.texto, width: 'auto', fontSize: 6, alignment: 'right', color: x.texto.startsWith('-') ? '#be123c' : '#047857' }
+    ],
+    columnGap: 4, margin: [8, 0.5, 0, 0.5]
+  } as Content));
+}
+
+/** Tabla pequeña (mes a mes o por finca) con el desglose bajo cada fila. */
+function cajaFilas(titulo: string, filas: FilaDesglose[]): Content {
+  const cuerpo: Content[] = [{ text: titulo, bold: true, fontSize: 7.5, margin: [0, 0, 0, 3] }];
+  if (!filas.length) cuerpo.push({ text: 'Sin movimiento.', fontSize: 6.5, color: TINTA_2 });
+  for (const f of filas) {
+    cuerpo.push({
+      columns: [
+        { text: f.nombre, width: '*', fontSize: 7, bold: true },
+        { text: f.resultado, width: 'auto', fontSize: 7, bold: true, alignment: 'right', color: f.negativo ? '#e11d48' : '#047857' }
+      ],
+      columnGap: 4, margin: [0, 3, 0, 0]
+    } as Content);
+    cuerpo.push({ text: `Producción ${f.produccion}  ·  Gastos ${f.gastos}`, fontSize: 6, color: TINTA_2, margin: [0, 0, 0, 1] });
+    cuerpo.push(...subLineas(f.sub));
+  }
+  return { stack: cuerpo, width: '*' } as Content;
+}
+
+function bloqueDesglose(g: DesgloseLinea, parteTitulo: string): Content {
+  const tipos: Content[] = [{ text: 'Gastos por tipo', bold: true, fontSize: 7.5, margin: [0, 0, 0, 3] }];
+  if (!g.tipos.length) tipos.push({ text: 'Sin gastos en el período.', fontSize: 6.5, color: TINTA_2 });
+  for (const t of g.tipos) {
+    tipos.push({
+      columns: [{ text: t.nombre, width: '*', fontSize: 7, bold: true }, { text: t.monto, width: 'auto', fontSize: 7, bold: true, alignment: 'right', color: '#e11d48' }],
+      columnGap: 4, margin: [0, 3, 0, 1]
+    } as Content);
+    tipos.push(...subLineas(t.sub));
+  }
+  return {
+    margin: [0, 6, 0, 4],
+    table: {
+      widths: ['*'],
+      body: [
+        [{
+          columns: [
+            { text: g.grupo, bold: true, fontSize: 9, width: '*' },
+            { text: `Resultado ${g.resultado}`, bold: true, fontSize: 9, width: 'auto', color: g.negativo ? '#e11d48' : '#047857' }
+          ],
+          fillColor: '#f1f5f9', margin: [4, 3, 4, 3]
+        } as TableCell],
+        [{ columns: [cajaFilas('Mes a mes', g.meses), { stack: tipos, width: '*' }, cajaFilas(parteTitulo, g.partes)], columnGap: 12, margin: [4, 4, 4, 4] } as TableCell]
+      ]
+    },
+    layout: { hLineColor: () => GRIS_GRID, vLineColor: () => GRIS_GRID, hLineWidth: () => 0.6, vLineWidth: () => 0.6 }
+  } as Content;
 }

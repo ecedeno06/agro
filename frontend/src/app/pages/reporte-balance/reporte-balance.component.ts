@@ -381,9 +381,15 @@ export class ReporteBalanceComponent implements OnInit {
   /** Desgloses de lo abierto: un mes y una finca/producto se abren en producción por producto y gastos por tipo; un tipo de gasto, por mes y finca. */
   subDetalles = computed(() => {
     const m = new Map<string, LineaSub[]>();
-    const parte = this.nombreParte();
     for (const k of this.subAbiertos()) {
       const [grupo, caja, clave] = k.split('|');
+      m.set(k, this.lineasSub(grupo, caja as CajaSub, clave));
+    }
+    return m;
+  });
+  /** Desglose de un mes, un tipo de gasto o una finca/producto dentro de una línea de la tabla. */
+  lineasSub(grupo: string, caja: CajaSub, clave: string): LineaSub[] {
+      const parte = this.nombreParte();
       let fs = this.datos().filter(f => this.clave(f, this.agrupar()) === grupo);
       if (caja === 'mes') fs = fs.filter(f => f.mes === clave);
       else if (caja === 'parte') fs = fs.filter(f => this.parteDe(f, parte) === clave);
@@ -405,10 +411,26 @@ export class ReporteBalanceComponent implements OnInit {
       }
       const lista = [...lineas.entries()].sort(([a], [b]) => caja === 'tipo' ? a.localeCompare(b) : 0).map(([, v]) => v);
       if (caja !== 'tipo') lista.sort((a, b) => (b.produccion - a.produccion) || (b.gastos - a.gastos));
-      m.set(k, lista);
-    }
-    return m;
-  });
+      return lista;
+  }
+  /** Para el PDF: cada línea visible con su detalle completo y cada desglose ya abierto. */
+  private desglosesPdf() {
+    const txt = (l: LineaSub[]) => l.map(x => ({
+      nombre: x.nombre,
+      texto: [x.produccion ? this.dinero(x.produccion) : '', x.gastos ? '- ' + this.dinero(x.gastos) : ''].filter(Boolean).join('  ')
+    }));
+    return this.tablaVisible().map(r => {
+      const d = this.detalleDe(r.grupo);
+      const fila = (nombre: string, p: number, g: number, res: number, sub: LineaSub[]) =>
+        ({ nombre, produccion: this.dinero(p), gastos: this.dinero(g), resultado: this.dinero(res), negativo: res < 0, sub: txt(sub) });
+      return {
+        grupo: r.grupo, resultado: this.dinero(r.resultado), negativo: r.resultado < 0,
+        meses: d.meses.map(m => fila(m.etiqueta, m.produccion, m.gastos, m.resultado, this.lineasSub(r.grupo, 'mes', m.mes))),
+        tipos: d.gastosTipo.map(g => ({ nombre: g.nombre, monto: this.dinero(g.monto), sub: txt(this.lineasSub(r.grupo, 'tipo', g.nombre)) })),
+        partes: d.partes.map(p => fila(p.nombre, p.produccion, p.gastos, p.resultado, this.lineasSub(r.grupo, 'parte', p.nombre)))
+      };
+    });
+  }
   sub(grupo: string, caja: CajaSub, clave: string): LineaSub[] { return this.subDetalles().get(this.claveSub(grupo, caja, clave)) || []; }
 
   /** Detalle solo de las líneas abiertas. */
@@ -481,6 +503,8 @@ export class ReporteBalanceComponent implements OnInit {
         agrupadoPor: this.nombreAgrupar(),
         columnas: this.columnas.map(c => ({ texto: c.clave === 'grupo' ? this.nombreAgrupar() : c.texto, num: c.num })),
         filas: this.tablaVisible().map(r => this.columnas.map(c => this.celda(r, c.clave))),
+        desgloses: this.desglosesPdf(),
+        parteTitulo: this.nombreParte() === 'producto' ? 'Por producto' : 'Por finca',
         demo: k.demo
       });
     } catch (e: any) {
