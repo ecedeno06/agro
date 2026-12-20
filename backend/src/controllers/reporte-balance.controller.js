@@ -36,7 +36,7 @@ const estadia = (res, fecha, dueno = null) => `
  *    nacidas en la finca no tienen compra). Van a la finca del lote, o a
  *    «Sin finca»; no tienen potrero.
  * Alcance: superadmin todo (o un capítulo); asociado solo lo suyo; demás roles,
- * su capítulo. Solo devuelve totales por mes y grupo: nunca el detalle de un gasto.
+ * su capítulo. Solo devuelve totales por mes y grupo: nunca el detalle de un gasto. Los gastos de venta van por concepto (transporte, impuesto…).
  */
 export const getReporteBalance = async (req, res, next) => {
   try {
@@ -74,7 +74,8 @@ export const getReporteBalance = async (req, res, next) => {
       ? `(${dueno('f.id_propietario')} OR ${dueno('f.id_propietario_legal')})`
       : dueno('f.id_propietario');
     const rango = (c) => `${c} BETWEEN $1 AND $2`;
-    // Columnas: fecha, id_finca, id_potrero, id_fp, clase, cantidad, ingreso, estimado, gasto, compra, gasto_venta, propio, demo, tipo_gasto
+    // Columnas: fecha, id_finca, id_potrero, id_fp, clase, cantidad, ingreso, estimado, gasto, compra, gasto_venta, propio, demo, tipo_gasto, concepto
+    // (concepto: solo en los gastos de venta, p. ej. Transporte o Impuesto)
     // (tipo_gasto: código del catálogo, 'compra_animales' o 'gasto_venta'; solo totales por tipo, nunca un gasto suelto)
     const cultivo = (fecha, desdeTabla, extra, cols) => `
       SELECT ${fecha} AS fecha, f.id_finca, NULL::bigint AS id_potrero, fp.id AS id_fp, 'cultivo' AS clase, ${cols}
@@ -82,31 +83,46 @@ export const getReporteBalance = async (req, res, next) => {
       JOIN public.fincas f ON f.id_finca = fp.finca_id
       WHERE ${rango(fecha)} AND ${fincaPropia} ${extra}`;
     const precio = 'COALESCE(fp.precio, 0)';
+    // Gastos de una venta repartidos por concepto (transporte, impuesto…), en proporción a lo que le
+    // tocó a esta línea de la venta. Sin conceptos guardados, todo va a «Gastos de venta».
+    const conceptos = (gasto, venta) => `
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(NULLIF(TRIM(x->>'concepto'), ''), 'Otro')::text AS concepto,
+               (${gasto} * COALESCE((x->>'monto')::numeric, 0) / NULLIF(SUM(COALESCE((x->>'monto')::numeric, 0)) OVER (), 0))::float AS parte
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${venta}.gastos) = 'array' AND jsonb_array_length(${venta}.gastos) > 0
+                                       THEN ${venta}.gastos ELSE '[{"concepto": "Gastos de venta", "monto": 1}]'::jsonb END) x
+      ) gx`;
 
     const r = await query(
       `WITH mov AS (
          ${cultivo('pr.fecha', `FROM public.produccion_registros pr JOIN public.finca_productos fp ON fp.id = pr.id_finca_producto`, '',
            `pr.cantidad::float AS cantidad, 0::float AS ingreso, (pr.cantidad * ${precio})::float AS estimado,
-            0::float AS gasto, 0::float AS compra, 0::float AS gasto_venta, 0::float AS propio, pr.demo::int AS demo, NULL::text AS tipo_gasto`)}
+            0::float AS gasto, 0::float AS compra, 0::float AS gasto_venta, 0::float AS propio, pr.demo::int AS demo, NULL::text AS tipo_gasto, NULL::text AS concepto`)}
          UNION ALL
          ${cultivo('v.fecha', `FROM public.venta_productos vp
              JOIN public.ventas v ON v.id_venta = vp.id_venta AND v.estado = 'activa'
              JOIN public.finca_productos fp ON fp.id = vp.id_finca_producto`, '',
-           `0, vp.total::float, -(vp.cantidad * ${precio})::float, 0, 0, vp.gasto::float, 0, 0, CASE WHEN vp.gasto > 0 THEN 'gasto_venta' END`)}
+           `0, vp.total::float, -(vp.cantidad * ${precio})::float, 0, 0, 0, 0, 0, NULL, NULL`)}
+         UNION ALL
+         ${cultivo('v.fecha', `FROM public.venta_productos vp
+             JOIN public.ventas v ON v.id_venta = vp.id_venta AND v.estado = 'activa'
+             JOIN public.finca_productos fp ON fp.id = vp.id_finca_producto
+             ${conceptos('vp.gasto', 'v')}`, 'AND vp.gasto > 0 AND gx.parte > 0',
+           `0, 0, 0, 0, 0, gx.parte, 0, 0, 'gasto_venta', gx.concepto`)}
          UNION ALL
          ${cultivo('s.fecha', `FROM public.produccion_salidas s JOIN public.finca_productos fp ON fp.id = s.id_finca_producto`, '',
-           `0, 0, -(s.cantidad * ${precio})::float, 0, 0, 0, 0, 0, NULL`)}
+           `0, 0, -(s.cantidad * ${precio})::float, 0, 0, 0, 0, 0, NULL, NULL`)}
          UNION ALL
          ${cultivo('g.fecha', `FROM public.produccion_gastos g
              JOIN public.produccion_ciclos pc ON pc.id_ciclo = g.id_ciclo
              JOIN public.finca_productos fp ON fp.id = pc.id_finca_producto`, '',
            `0, 0, 0,
             CASE WHEN g.trabajo_propio THEN 0 ELSE g.monto / GREATEST(g.anios, 1) END::float, 0, 0,
-            CASE WHEN g.trabajo_propio THEN g.monto / GREATEST(g.anios, 1) ELSE 0 END::float, 0, g.tipo`)}
+            CASE WHEN g.trabajo_propio THEN g.monto / GREATEST(g.anios, 1) ELSE 0 END::float, 0, g.tipo, NULL`)}
          UNION ALL
          -- Gastos de reses (con su parte de los gastos compartidos activos)
          SELECT g.fecha, COALESCE(e.id_finca, r.id_finca), CASE WHEN e.id_finca IS NOT NULL THEN e.id_potrero ELSE r.id_potrero END,
-                NULL::int, 'ganado', 0, 0, 0, g.monto::float, 0, 0, 0, r.demo::int, g.tipo
+                NULL::int, 'ganado', 0, 0, 0, g.monto::float, 0, 0, 0, r.demo::int, g.tipo, NULL
          FROM public.res_gastos g
          JOIN public.reses r ON r.id_res = g.id_res
          LEFT JOIN public.gastos_compartidos gc ON gc.id_compra = g.id_compra
@@ -116,23 +132,33 @@ export const getReporteBalance = async (req, res, next) => {
          UNION ALL
          -- Ventas de reses (del vendedor)
          SELECT v.fecha, COALESCE(e.id_finca, r.id_finca), CASE WHEN e.id_finca IS NOT NULL THEN e.id_potrero ELSE r.id_potrero END,
-                NULL::int, 'ganado', 1, vr.precio::float, 0, 0, 0, vr.gasto::float, 0, r.demo::int, CASE WHEN vr.gasto > 0 THEN 'gasto_venta' END
+                NULL::int, 'ganado', 1, vr.precio::float, 0, 0, 0, 0, 0, r.demo::int, NULL, NULL
          FROM public.venta_reses vr
          JOIN public.ventas v ON v.id_venta = vr.id_venta AND v.estado = 'activa'
          JOIN public.reses r ON r.id_res = vr.id_res
          ${estadia('vr.id_res', 'v.fecha', 'COALESCE(vr.id_propietario_anterior, v.id_vendedor)')}
          WHERE ${rango('v.fecha')} AND ${dueno('COALESCE(vr.id_propietario_anterior, v.id_vendedor)')}
          UNION ALL
+         -- Gastos de la venta de reses, por concepto
+         SELECT v.fecha, COALESCE(e.id_finca, r.id_finca), CASE WHEN e.id_finca IS NOT NULL THEN e.id_potrero ELSE r.id_potrero END,
+                NULL::int, 'ganado', 0, 0, 0, 0, 0, gx.parte, 0, 0, 'gasto_venta', gx.concepto
+         FROM public.venta_reses vr
+         JOIN public.ventas v ON v.id_venta = vr.id_venta AND v.estado = 'activa'
+         JOIN public.reses r ON r.id_res = vr.id_res
+         ${estadia('vr.id_res', 'v.fecha', 'COALESCE(vr.id_propietario_anterior, v.id_vendedor)')}
+         ${conceptos('vr.gasto', 'v')}
+         WHERE ${rango('v.fecha')} AND ${dueno('COALESCE(vr.id_propietario_anterior, v.id_vendedor)')} AND vr.gasto > 0 AND gx.parte > 0
+         UNION ALL
          -- Compra de la res por su dueño actual
          SELECT r.fecha_ingreso, COALESCE(e.id_finca, r.id_finca), CASE WHEN e.id_finca IS NOT NULL THEN e.id_potrero ELSE r.id_potrero END,
-                NULL::int, 'ganado', 0, 0, 0, 0, r.precio_compra::float, 0, 0, r.demo::int, 'compra_animales'
+                NULL::int, 'ganado', 0, 0, 0, 0, r.precio_compra::float, 0, 0, r.demo::int, 'compra_animales', NULL
          FROM public.reses r
          ${estadia('r.id_res', 'r.fecha_ingreso', 'r.id_propietario')}
          WHERE r.origen = 'comprada' AND r.precio_compra > 0 AND ${rango('r.fecha_ingreso')} AND ${dueno('r.id_propietario')}
          UNION ALL
          -- Compra de la res por un dueño anterior que luego la vendió a otro asociado
          SELECT vr.fecha_ingreso_anterior, COALESCE(e.id_finca, r.id_finca), CASE WHEN e.id_finca IS NOT NULL THEN e.id_potrero ELSE r.id_potrero END,
-                NULL::int, 'ganado', 0, 0, 0, 0, vr.precio_compra::float, 0, 0, r.demo::int, 'compra_animales'
+                NULL::int, 'ganado', 0, 0, 0, 0, vr.precio_compra::float, 0, 0, r.demo::int, 'compra_animales', NULL
          FROM public.venta_reses vr
          JOIN public.ventas v ON v.id_venta = vr.id_venta AND v.estado = 'activa' AND v.comprador_tipo = 'asociado'
          JOIN public.reses r ON r.id_res = vr.id_res
@@ -141,22 +167,29 @@ export const getReporteBalance = async (req, res, next) => {
            AND ${dueno('vr.id_propietario_anterior')}
          UNION ALL
          -- Cerdos: gastos del lote
-         SELECT cg.fecha, l.id_finca, NULL::bigint, NULL::int, 'cerdos', 0, 0, 0, cg.monto::float, 0, 0, 0, 0, cg.tipo
+         SELECT cg.fecha, l.id_finca, NULL::bigint, NULL::int, 'cerdos', 0, 0, 0, cg.monto::float, 0, 0, 0, 0, cg.tipo, NULL
          FROM public.cerdos_gastos cg
          JOIN public.cerdos_lotes l ON l.id_lote = cg.id_lote
          WHERE ${rango('cg.fecha')} AND ${dueno('l.id_propietario')}
          UNION ALL
          -- Cerdos: compra del lote (las camadas no tienen compra)
-         SELECT l.fecha_compra, l.id_finca, NULL::bigint, NULL::int, 'cerdos', 0, 0, 0, 0, l.costo_compra::float, 0, 0, 0, 'compra_animales'
+         SELECT l.fecha_compra, l.id_finca, NULL::bigint, NULL::int, 'cerdos', 0, 0, 0, 0, l.costo_compra::float, 0, 0, 0, 'compra_animales', NULL
          FROM public.cerdos_lotes l
          WHERE COALESCE(l.origen, 'compra') = 'compra' AND l.costo_compra > 0 AND ${rango('l.fecha_compra')} AND ${dueno('l.id_propietario')}
          UNION ALL
          -- Cerdos: ventas del lote
-         SELECT cv.fecha, l.id_finca, NULL::bigint, NULL::int, 'cerdos', cv.cabezas::float, cv.monto::float, 0, 0, 0,
-                COALESCE(cv.gasto, 0)::float, 0, 0, CASE WHEN cv.gasto > 0 THEN 'gasto_venta' END
+         SELECT cv.fecha, l.id_finca, NULL::bigint, NULL::int, 'cerdos', cv.cabezas::float, cv.monto::float, 0, 0, 0, 0, 0, 0, NULL, NULL
          FROM public.cerdos_ventas cv
          JOIN public.cerdos_lotes l ON l.id_lote = cv.id_lote
          WHERE ${rango('cv.fecha')} AND ${dueno('l.id_propietario')}
+         UNION ALL
+         -- Cerdos: gastos de la venta, por concepto (las ventas viejas sin «Mis Ventas» van a «Gastos de venta»)
+         SELECT cv.fecha, l.id_finca, NULL::bigint, NULL::int, 'cerdos', 0, 0, 0, 0, 0, gx.parte, 0, 0, 'gasto_venta', gx.concepto
+         FROM public.cerdos_ventas cv
+         JOIN public.cerdos_lotes l ON l.id_lote = cv.id_lote
+         LEFT JOIN public.ventas v ON v.id_venta = cv.venta_id
+         ${conceptos('cv.gasto', 'v')}
+         WHERE ${rango('cv.fecha')} AND ${dueno('l.id_propietario')} AND cv.gasto > 0 AND gx.parte > 0
        )
        SELECT to_char(date_trunc('month', m.fecha), 'YYYY-MM') AS mes,
               f.id_finca, COALESCE(f.nombre_finca, 'Sin finca') AS nombre_finca, f.id_propietario,
@@ -176,7 +209,7 @@ export const getReporteBalance = async (req, res, next) => {
               SUM(m.gasto_venta)::float AS gasto_venta,
               SUM(m.propio)::float AS propio,
               SUM(m.demo)::int AS demo,
-              m.tipo_gasto
+              m.tipo_gasto, m.concepto
        FROM mov m
        -- Los lotes de cerdos pueden no tener finca («Sin finca»); el resto sigue exigiendo finca
        LEFT JOIN public.fincas f ON f.id_finca = m.id_finca
@@ -186,7 +219,7 @@ export const getReporteBalance = async (req, res, next) => {
        LEFT JOIN public.catalogo_productos cp ON cp.id = COALESCE(fp.subproducto_id, fp.producto_id)
        LEFT JOIN public.unidades_medida u ON u.id = cp.unidad_medida_id
        WHERE f.id_finca IS NOT NULL OR (m.clase = 'cerdos' AND m.id_finca IS NULL)
-       GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, m.tipo_gasto
+       GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, m.tipo_gasto, m.concepto
        ORDER BY 1
        LIMIT 50000`,
       params

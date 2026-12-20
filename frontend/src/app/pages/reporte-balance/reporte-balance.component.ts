@@ -12,6 +12,8 @@ interface Fila {
   provincia: string; distrito: string; corregimiento: string;
   clase: 'cultivo' | 'ganado' | 'cerdos'; potrero: string | null; tipo: string; producto: string; unidad: string;
   cantidad: number; ingreso: number; estimado: number; gasto: number; compra: number; gasto_venta: number; propio: number; demo: number; tipo_gasto: string | null;
+  /** Solo en los gastos de venta: Transporte, Impuesto… */
+  concepto?: string | null;
 }
 /** Una línea del desglose que se abre dentro de las cajas del detalle. */
 interface LineaSub { icono: string; nombre: string; produccion: number; gastos: number; }
@@ -402,11 +404,12 @@ export class ReporteBalanceComponent implements OnInit {
       for (const f of fs) {
         if (caja === 'tipo') {
           const lugar = parte === 'producto' ? f.producto : this.parteDe(f, 'finca');
-          sumar(f.mes + lugar, '📅', `${this.etiquetaMes(f.mes)} · ${lugar}`, 0, this.gastos(f));
+          const c = f.concepto ? `${f.concepto} · ` : '';
+          sumar(c + f.mes + lugar, f.concepto ? '🧾' : '📅', `${c}${this.etiquetaMes(f.mes)} · ${lugar}`, 0, this.gastos(f));
         } else {
           const p = f.ingreso + f.estimado, g = this.gastos(f);
           if (Math.abs(p) > 0.004) sumar('p' + f.producto, '🌾', `${f.producto}${f.estimado ? ' (incl. estimado)' : ''}`, p, 0);
-          if (g > 0.004) { const t = this.tipoGasto(f); sumar('g' + t.nombre, t.icono, t.nombre, 0, g); }
+          if (g > 0.004) { const t = this.tipoGasto(f); const n = f.concepto ? `${t.nombre}: ${f.concepto}` : t.nombre; sumar('g' + n, t.icono, n, 0, g); }
         }
       }
       const lista = [...lineas.entries()].sort(([a], [b]) => caja === 'tipo' ? a.localeCompare(b) : 0).map(([, v]) => v);
