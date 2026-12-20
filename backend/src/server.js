@@ -11,6 +11,7 @@ import { ensureSuperadminExists, ensureMenuCapitulos, ensureCapituloPais, ensure
 import { ensurePoliticaPassword } from './security/politica-password.js';
 import { ensureNotificaciones } from './notificaciones/notificaciones.service.js';
 import { ensureAvisosCuotas } from './notificaciones/avisos-cuotas.js';
+import { ensureAvisosCerdos } from './notificaciones/avisos-cerdos.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -59,6 +60,7 @@ app.listen(PORT, async () => {
   await ensureAnuncios();
   await ensureNotificaciones();
   await ensureAvisosCuotas();
+  await ensureAvisosCerdos();
   await ensureMenuGuia();
   await ensureDosFactor();
   await ensurePoliticaPassword();

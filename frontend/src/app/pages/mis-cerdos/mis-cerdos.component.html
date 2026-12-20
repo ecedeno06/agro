@@ -48,6 +48,8 @@
             <strong>{{ l.nombre }}</strong>
             <small>{{ l.fecha_compra | date:'dd/MM/yy' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}{{ l.estado === 'activo' && l.crecimiento?.etapa ? ' · ' + etapaTxt(l.crecimiento?.etapa) : '' }}</small>
             <small class="mc-listo" *ngIf="l.crecimiento?.listo">✅ Listo para vender</small>
+            <small class="mc-alerta-txt" *ngIf="l.estado === 'activo' && (l.sanidad?.atrasadas || l.sanidad?.hoy)">💉 {{ l.sanidad?.hoy ? 'Hoy toca una aplicación' : l.sanidad?.atrasadas + ' aplicación(es) atrasada(s)' }}</small>
+            <small class="mc-alerta-txt" *ngIf="l.sanidad?.retiro_hasta">⛔ En retiro hasta {{ l.sanidad?.retiro_hasta | date:'dd/MM' }}</small>
             <span class="mc-lote-barra" [title]="l.resumen.cabezas_actuales + ' de ' + l.cabezas + ' en pie'"><span [style.width.%]="pctEnPie(l)"></span></span>
           </span>
           <span class="mc-lote-num">
@@ -154,6 +156,24 @@
             </div>
           </div>
           <p class="mc-nota">La conversión es kg de alimento por kg ganado: de «hasta» para abajo sale en verde; hasta 0.3 más, en amarillo; más arriba, en rojo.</p>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">💉 Calendario sanitario</h4>
+            <p class="mc-nota">El día se cuenta desde el nacimiento (camadas) o desde el ingreso (compras). Cada lote ve lo que le toca y el dueño recibe un aviso ese día y otro a los 3 días si no lo anotó. Cada fila se guarda con su botón.</p>
+            <table class="mc-tabla mc-tabla-plan">
+              <thead><tr><th>Aplicación</th><th class="num">Día</th><th>Para</th><th>Nota</th><th>Activa</th><th></th></tr></thead>
+              <tbody>
+                <tr *ngFor="let p of plan()" [class.mc-inactiva]="!p.activo">
+                  <td><input type="text" maxlength="100" [(ngModel)]="p.nombre" placeholder="Ej. Vacuna de cólera" /></td>
+                  <td class="num"><input type="number" min="0" max="400" step="1" class="mc-dia" [(ngModel)]="p.dia" /></td>
+                  <td><select [(ngModel)]="p.aplica"><option *ngFor="let o of aplicaOpciones" [value]="o.v">{{ o.t }}</option></select></td>
+                  <td><input type="text" maxlength="200" [(ngModel)]="p.descripcion" /></td>
+                  <td><input type="checkbox" [(ngModel)]="p.activo" /></td>
+                  <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn" title="Guardar esta fila" (click)="guardarPlan(p)" [disabled]="guardando() || !p.nombre.trim() || p.dia === null">💾</button></td>
+                </tr>
+              </tbody>
+            </table>
+            <button type="button" class="mc-chip mc-chip-agregar" (click)="agregarPlan()">＋ Agregar aplicación</button>
+          </div>
           <p class="mc-nota">Los días al mercado se cuentan desde la compra y solo avisan en lotes comprados; en las camadas el aviso sale por peso.</p>
           <footer class="mc-pie">
             <button type="button" class="mc-btn-sec mc-izq" (click)="refsIniciales()" [disabled]="guardando()">↺ Valores iniciales</button>
@@ -181,6 +201,14 @@
             <button type="button" class="mc-ico-btn rojo" title="Eliminar lote" (click)="eliminarLote(l)">🗑️</button>
           </div>
         </section>
+
+        @if (l.sanidad?.retiro_hasta) {
+          <p class="mc-ayuda mc-ayuda-rojo">⛔ En días de retiro hasta el <strong>{{ l.sanidad?.retiro_hasta | date:'dd/MM/yyyy' }}</strong> por «{{ l.sanidad?.retiro_producto }}». No venda para carne cerdos tratados antes de esa fecha.</p>
+        }
+        @if (l.estado === 'activo' && (l.sanidad?.atrasadas || l.sanidad?.hoy)) {
+          <p class="mc-ayuda mc-ayuda-alerta">💉 {{ l.sanidad?.hoy ? 'Hoy toca una aplicación del calendario sanitario.' : 'Tiene ' + l.sanidad?.atrasadas + ' aplicación(es) del calendario sin anotar.' }}
+            <button type="button" class="mc-enlace" (click)="pestana.set('sanidad')">Ver «💉 Sanidad»</button></p>
+        }
 
         <!-- Bento de cifras -->
         <div class="mc-bento">
@@ -312,6 +340,7 @@
           <div class="mc-segmento mc-pestanas" role="tablist" aria-label="Movimientos del lote">
             <button type="button" role="tab" [class.active]="pestana() === 'gastos'" (click)="pestana.set('gastos')">🧾 Gastos <em>{{ l.gastos_detalle?.length || 0 }}</em></button>
             <button type="button" role="tab" [class.active]="pestana() === 'pesajes'" (click)="pestana.set('pesajes')">⚖️ Pesajes <em>{{ l.pesajes_detalle?.length || 0 }}</em></button>
+            <button type="button" role="tab" [class.active]="pestana() === 'sanidad'" (click)="pestana.set('sanidad')">💉 Sanidad <em>{{ l.aplicaciones_detalle?.length || 0 }}</em></button>
             <button type="button" role="tab" [class.active]="pestana() === 'ventas'" (click)="pestana.set('ventas')">💰 Ventas <em>{{ l.ventas_detalle?.length || 0 }}</em></button>
             <button type="button" role="tab" [class.active]="pestana() === 'bajas'" (click)="pestana.set('bajas')">✝️ Bajas <em>{{ l.bajas_detalle?.length || 0 }}</em></button>
           </div>
@@ -394,6 +423,58 @@
             } @else { <p class="mc-vacio">Sin pesajes anotados.</p> }
           }
 
+          <!-- Sanidad -->
+          @if (pestana() === 'sanidad') {
+            @if (l.sanidad?.calendario?.length) {
+              <h4 class="mc-sub">Calendario sugerido</h4>
+              <div class="mc-cal">
+                @for (c of l.sanidad?.calendario; track c.id_plan) {
+                  <div class="mc-cal-fila" [ngClass]="'e-' + c.estado">
+                    <span class="mc-cal-estado">{{ estadosCal[c.estado] }}</span>
+                    <span class="mc-cal-txt"><b>{{ c.nombre }}</b><small>Día {{ c.dia }} · {{ c.fecha | date:'dd/MM/yyyy' }}{{ c.descripcion ? ' · ' + c.descripcion : '' }}</small></span>
+                    @if (c.estado !== 'hecha' && l.estado === 'activo') {
+                      <button type="button" class="mc-btn-sec mc-btn-chico" (click)="anotarDelCalendario(c)">Anotar</button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+            <div class="mc-bloque mc-bloque-form" id="mc-form-aplicacion">
+              <h4 class="mc-sub">Anotar aplicación</h4>
+              @if (aPlan) {
+                <p class="mc-nota">Del calendario: <b>{{ nombrePlan(aPlan) }}</b> <button type="button" class="mc-enlace" (click)="limpiarPlan()">✖ Quitar</button></p>
+              }
+              <div class="mc-campos">
+                <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="aFecha" /></label>
+                <label class="mc-campo mc-doble"><span>Producto o vacuna *</span><input type="text" maxlength="120" placeholder="Ej. Ivermectina 1 %" [(ngModel)]="aProducto" /></label>
+                <label class="mc-campo"><span>Dosis</span><input type="text" maxlength="60" placeholder="Ej. 1 ml por cerdo" [(ngModel)]="aDosis" /></label>
+                <label class="mc-campo"><span>Cerdos tratados</span><input type="number" min="1" [max]="l.cabezas" step="1" [(ngModel)]="aCerdos" /></label>
+                <label class="mc-campo"><span>Días de retiro</span><input type="number" min="0" max="365" step="1" placeholder="0" [(ngModel)]="aRetiro" /></label>
+                <label class="mc-campo"><span>Costo</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="aCosto" /></label>
+                <label class="mc-campo"><span>Responsable</span><input type="text" maxlength="120" placeholder="Quién la aplicó" [(ngModel)]="aResponsable" /></label>
+                <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="aNotas" /></label>
+                <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarAplicacion()" [disabled]="guardando() || !aProducto.trim()">💉 Anotar aplicación</button>
+              </div>
+              <p class="mc-nota">Los días de retiro vienen en la etiqueta del producto. Si anota un costo, queda también en «🧾 Gastos».</p>
+            </div>
+            @if (l.aplicaciones_detalle?.length) {
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th>Producto</th><th class="num">Cerdos</th><th>Retiro</th><th>Responsable</th><th class="num">Costo</th><th></th></tr></thead>
+                <tbody>
+                  <tr *ngFor="let a of l.aplicaciones_detalle">
+                    <td>{{ a.fecha | date:'dd/MM/yyyy' }}</td>
+                    <td>{{ a.producto }}<small *ngIf="a.dosis"> · {{ a.dosis }}</small><small *ngIf="a.notas"> · {{ a.notas }}</small></td>
+                    <td class="num">{{ a.cerdos || '—' }}</td>
+                    <td>@if (a.dias_retiro) { <span [class.rojo]="a.retiro_hasta > hoy">{{ a.dias_retiro }} días · hasta {{ a.retiro_hasta | date:'dd/MM/yyyy' }}</span> } @else { — }</td>
+                    <td>{{ a.responsable || '—' }}</td>
+                    <td class="num">{{ a.costo ? b(a.costo) : '—' }}</td>
+                    <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar aplicación" (click)="borrar('aplicaciones', a.id_aplicacion, !!a.id_gasto)">🗑️</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            } @else { <p class="mc-vacio">Sin aplicaciones anotadas.</p> }
+          }
+
           <!-- Ventas -->
           @if (pestana() === 'ventas') {
             @if (l.ventas_detalle?.length) {
@@ -427,6 +508,9 @@
                 <div class="mc-venta-form">
                   <div class="mc-bloque">
                     <h4 class="mc-sub">🆕 Nueva venta</h4>
+                    @if (ventaEnRetiro()) {
+                      <p class="mc-ayuda mc-ayuda-rojo">⛔ El lote está en retiro hasta el {{ l.sanidad?.retiro_hasta | date:'dd/MM/yyyy' }} por «{{ l.sanidad?.retiro_producto }}». Venda solo cerdos que no fueron tratados.</p>
+                    }
                     <p class="mc-nota mc-nota-nueva">Lo que anote aquí, gastos incluidos, es para una venta nueva y se guarda al tocar «💰 Registrar venta». Para cambiar una venta ya registrada, anúlela en «Mis Ventas» y regístrela de nuevo.</p>
                     <div class="mc-campos">
                       <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="vFecha" /></label>
@@ -538,7 +622,7 @@
         <section class="mc-card mc-vacio-grande">
           <span aria-hidden="true">🐖</span>
           <h3>{{ lotes().length ? 'Elija un lote' : 'Empiece con su primer lote' }}</h3>
-          <p>{{ lotes().length ? 'Toque un lote de la lista para ver sus cifras, crecimiento, gastos, ventas y bajas.' : 'Registre una compra de cerdos o una camada nacida en su finca.' }}</p>
+          <p>{{ lotes().length ? 'Toque un lote de la lista para ver sus cifras, crecimiento, sanidad, gastos, ventas y bajas.' : 'Registre una compra de cerdos o una camada nacida en su finca.' }}</p>
           <div class="mc-botones" *ngIf="!lotes().length">
             <button type="button" class="mc-btn-sec" (click)="nuevoLote('camada')">🐷 Registrar camada</button>
             <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar compra</button>

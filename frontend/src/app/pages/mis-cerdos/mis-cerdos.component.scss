@@ -237,3 +237,23 @@
   span { color: var(--text-muted); white-space: nowrap; }
   strong { text-align: right; color: var(--text-main); font-variant-numeric: tabular-nums; }
   .mc-lote-barra { margin: 0; height: 0.45rem; b { display: block; height: 100%; border-radius: 999px; background: #f59e0b; } } }
+
+// ---------- Sanidad ----------
+.mc-alerta-txt { color: #d97706 !important; font-weight: 700; }
+.mc-ayuda-rojo { background: rgba(244, 63, 94, 0.1); border-color: rgba(244, 63, 94, 0.5); }
+.mc-enlace { border: none; background: none; padding: 0 0.25rem; color: var(--brand-600, #0d9488); font-weight: 700; cursor: pointer; text-decoration: underline; font-size: inherit; }
+.mc-cal { display: flex; flex-direction: column; gap: 0.35rem; }
+.mc-cal-fila { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border-radius: 10px; border: 1px solid var(--border-color); background: var(--surface-color);
+  &.e-hecha { opacity: 0.7; }
+  &.e-atrasada { border-color: rgba(245, 158, 11, 0.6); background: rgba(245, 158, 11, 0.08); }
+  &.e-hoy { border-color: var(--brand-600, #0d9488); background: rgba(13, 148, 136, 0.08); } }
+.mc-cal-estado { flex-shrink: 0; width: 7.5rem; font-size: 0.75rem; font-weight: 700; color: var(--text-muted); }
+.mc-cal-txt { flex: 1; min-width: 0; display: flex; flex-direction: column;
+  b { font-size: 0.85rem; color: var(--text-main); }
+  small { font-size: 0.72rem; color: var(--text-muted); } }
+.mc-btn-chico { padding: 0.3rem 0.75rem; font-size: 0.78rem; }
+.mc-tabla-plan { input[type='text'], input[type='number'], select { width: 100%; box-sizing: border-box; padding: 0.35rem 0.5rem; border-radius: 6px;
+  border: 1px solid var(--border-color); background: var(--input-bg, var(--surface-color)); color: var(--text-main); }
+  .mc-dia { width: 4.5rem; } }
+.mc-inactiva td { opacity: 0.55; }
+.mc-chip-agregar { align-self: flex-start; }

@@ -24,6 +24,17 @@ interface Alimento {
   semaforo: 'verde' | 'amarillo' | 'rojo' | null; por_cerdo_kg: number | null;
   por_etapa?: { etapa: string; kg: number }[];
 }
+type EstadoCal = 'hecha' | 'atrasada' | 'hoy' | 'proxima' | 'no_aplicada';
+interface CalItem { id_plan: number; nombre: string; dia: number; descripcion: string | null; fecha: string; estado: EstadoCal }
+interface Sanidad {
+  retiro_hasta: string | null; retiro_producto: string | null; atrasadas: number; hoy: number;
+  proxima: { nombre: string; fecha: string } | null; calendario?: CalItem[];
+}
+interface Aplicacion {
+  id_aplicacion: number; id_plan: number | null; fecha: string; producto: string; dosis: string | null; cerdos: number | null;
+  dias_retiro: number; responsable: string | null; costo: number | null; id_gasto: number | null; notas: string | null; retiro_hasta: string;
+}
+interface PlanItem { id_plan?: number; nombre: string; dia: number | null; aplica: 'camada' | 'compra' | 'ambos'; descripcion: string | null; activo: boolean }
 interface Pesaje { id_pesaje: number; fecha: string; cerdos: number; peso_total_kg: number; promedio_kg: number; notas: string | null }
 interface Referencia { clave: string; nombre: string; valor: number; inicial: number; grupo: string }
 /** Libras por kilo: el peso se escribe en libras y se guarda en kg. */
@@ -35,11 +46,13 @@ interface Lote {
   proveedor: string | null; estado: 'activo' | 'cerrado'; notas: string | null;
   origen: 'compra' | 'camada'; nacidos_muertos: number | null; madre: string | null;
   gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; gastos_venta: number; muertes: number; bajas: number;
-  resumen: Resumen; crecimiento: Crecimiento | null; alimento: Alimento | null;
+  resumen: Resumen; crecimiento: Crecimiento | null; alimento: Alimento | null; sanidad?: Sanidad;
+  aplicaciones_detalle?: Aplicacion[];
   gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[]; pesajes_detalle?: Pesaje[];
 }
 interface FincaOpcion { id_finca: number; nombre_finca: string }
-type Pestana = 'gastos' | 'pesajes' | 'ventas' | 'bajas';
+type Pestana = 'gastos' | 'pesajes' | 'sanidad' | 'ventas' | 'bajas';
+type Registro = 'gastos' | 'pesajes' | 'aplicaciones' | 'ventas' | 'bajas';
 
 const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 
@@ -65,6 +78,11 @@ export class MisCerdosComponent implements OnInit {
     { v: 'crecimiento', t: 'Crecimiento', icono: '📈' }, { v: 'engorde', t: 'Engorde', icono: '🐖' }
   ];
   referencias = signal<Referencia[]>([]);
+  /** Calendario sanitario (lo edita el superadmin junto con las referencias). */
+  plan = signal<PlanItem[]>([]);
+  readonly aplicaOpciones = [{ v: 'camada', t: 'Camadas' }, { v: 'compra', t: 'Compras' }, { v: 'ambos', t: 'Ambos' }];
+  /** Lote pedido en el enlace (?lote=N), por ejemplo desde un aviso. */
+  private loteEnlace = Number(new URLSearchParams(window.location.search).get('lote')) || null;
   formRefs = signal(false);
   refsEdit: Record<string, number | null> = {};
   readonly tiposGasto = computed(() => this.catalogoGastos.activos('cerdo'));
@@ -99,6 +117,8 @@ export class MisCerdosComponent implements OnInit {
   readonly numeroVenta = numeroVenta;
   bFecha = hoy(); bCabezas: number | null = null; bMotivo = 'muerte'; bNotas = '';
   pFecha = hoy(); pCerdos: number | null = null; pLibras: number | null = null; pNotas = '';
+  aFecha = hoy(); aProducto = ''; aPlan: number | null = null; aDosis = ''; aCerdos: number | null = null; aRetiro: number | null = null;
+  aCosto: number | null = null; aResponsable = ''; aNotas = '';
   /** Alimento: unidad, peso del saco (lb) y etapa del alimento. */
   gUnidadAli: 'saco' | 'quintal' | 'lb' | 'kg' = 'saco'; gPesoSaco: number | null = 100; gEtapa: Etapa | '' = '';
   readonly unidadesAli = [{ v: 'saco', t: 'Sacos' }, { v: 'quintal', t: 'Quintales (100 lb)' }, { v: 'lb', t: 'Libras' }, { v: 'kg', t: 'Kilos' }];
@@ -141,7 +161,7 @@ export class MisCerdosComponent implements OnInit {
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
     });
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.message || 'No se pudo completar la operación.');
+    if (!res.ok) { const err: any = new Error(data?.message || 'No se pudo completar la operación.'); err.data = data; throw err; }
     return data;
   }
 
@@ -151,7 +171,10 @@ export class MisCerdosComponent implements OnInit {
       const data = await this.pedir('/lotes');
       this.lotes.set(Array.isArray(data) ? data : []);
       const sel = this.seleccionado();
-      if (sel) await this.abrir(sel.id_lote, false);
+      const pedido = this.loteEnlace;
+      this.loteEnlace = null;
+      if (pedido && this.lotes().some(x => x.id_lote === pedido)) { this.pestana.set('sanidad'); await this.abrir(pedido); }
+      else if (sel) await this.abrir(sel.id_lote, false);
       // En pantalla ancha, abre el primer lote para que el panel no quede vacío
       else if (this.lista().length && window.innerWidth > 1100) await this.abrir(this.lista()[0].id_lote, false);
     } catch (e: any) {
@@ -199,6 +222,7 @@ export class MisCerdosComponent implements OnInit {
   ref(clave: string): number { return this.referencias().find(r => r.clave === clave)?.valor ?? 0; }
   abrirReferencias(): void {
     this.refsEdit = Object.fromEntries(this.referencias().map(r => [r.clave, r.valor]));
+    this.cargarPlan();
     this.formLote.set(false);
     this.formRefs.set(true);
   }
@@ -211,6 +235,18 @@ export class MisCerdosComponent implements OnInit {
       this.formRefs.set(false);
       await this.cargarReferencias();
       await this.cargar();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async cargarPlan(): Promise<void> {
+    try { const r = await this.pedir('/sanidad-plan'); this.plan.set(Array.isArray(r) ? r.map((p: PlanItem) => ({ ...p })) : []); } catch (e: any) { avisar(e.message, 'error'); }
+  }
+  agregarPlan(): void { this.plan.update(l => [...l, { nombre: '', dia: null, aplica: 'ambos', descripcion: '', activo: true }]); }
+  async guardarPlan(p: PlanItem): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(p.id_plan ? `/sanidad-plan/${p.id_plan}` : '/sanidad-plan', p.id_plan ? 'PUT' : 'POST', p);
+      avisar(data?.message || 'Guardado.', 'exito');
+      await this.cargarPlan();
     } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
   }
   refsGrupo(grupo: string): Referencia[] { return this.referencias().filter(r => r.grupo === grupo); }
@@ -374,12 +410,13 @@ export class MisCerdosComponent implements OnInit {
   agregarGastoVenta(concepto = ''): void { this.vGastos = [...this.vGastos, { concepto, monto: null }]; }
   quitarGastoVenta(i: number): void { this.vGastos = this.vGastos.filter((_, j) => j !== i); }
 
-  async registrarVenta(): Promise<void> {
+  async registrarVenta(confirmarRetiro = false): Promise<void> {
     const l = this.seleccionado();
     if (!l) return;
     this.guardando.set(true);
     try {
       const data = await this.pedir(`/lotes/${l.id_lote}/ventas`, 'POST', {
+        confirmar_retiro: confirmarRetiro,
         fecha: this.vFecha, cabezas: this.vCabezas, modalidad: this.vModalidad, peso_kg: this.vPeso,
         precio_kg: this.vPrecioKg, precio_cabeza: this.vPrecioCabeza,
         comprador_nombre: this.vComprador, comprador_documento: this.vDocumento, comprador_telefono: this.vTelefono,
@@ -397,6 +434,12 @@ export class MisCerdosComponent implements OnInit {
         if (ver) await this.comprobante(data.id_venta);
       }
     } catch (e: any) {
+      if (e.data?.codigo === 'retiro' && !confirmarRetiro) {
+        this.guardando.set(false);
+        const ok = await confirmar(e.message, { titulo: '⛔ Lote en días de retiro', aceptar: 'Sí, no fueron tratados: vender', peligro: true });
+        if (ok) await this.registrarVenta(true);
+        return;
+      }
       avisar(e.message, 'error');
     } finally {
       this.guardando.set(false);
@@ -413,17 +456,39 @@ export class MisCerdosComponent implements OnInit {
     }, () => { this.pLibras = null; this.pNotas = ''; });
   }
 
+  // ---- Sanidad ---------------------------------------------------------------
+  /** Prepara el formulario con una aplicación del calendario. */
+  anotarDelCalendario(c: CalItem): void {
+    this.aProducto = c.nombre; this.aPlan = c.id_plan; this.aFecha = this.hoy;
+    this.aCerdos = this.seleccionado()?.resumen.cabezas_actuales || null;
+    setTimeout(() => document.getElementById('mc-form-aplicacion')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+  }
+  limpiarPlan(): void { this.aPlan = null; }
+  registrarAplicacion(): Promise<void> {
+    return this.registrar('aplicaciones', {
+      fecha: this.aFecha, producto: this.aProducto, id_plan: this.aPlan, dosis: this.aDosis, cerdos: this.aCerdos,
+      dias_retiro: this.aRetiro, costo: this.aCosto, responsable: this.aResponsable, notas: this.aNotas
+    }, () => { this.aProducto = ''; this.aPlan = null; this.aDosis = ''; this.aRetiro = null; this.aCosto = null; this.aNotas = ''; });
+  }
+  nombrePlan(id: number | null): string { return this.seleccionado()?.sanidad?.calendario?.find(c => c.id_plan === id)?.nombre || ''; }
+  readonly estadosCal: Record<EstadoCal, string> = { hecha: '✅ Hecha', atrasada: '⚠️ Atrasada', hoy: '📌 Hoy', proxima: '🗓️ Próxima', no_aplicada: '— No anotada' };
+  /** ¿La venta que se anota cae dentro del retiro del lote? */
+  ventaEnRetiro(): boolean {
+    const r = this.seleccionado()?.sanidad?.retiro_hasta;
+    return !!r && r > (this.vFecha || this.hoy);
+  }
+
   registrarBaja(): Promise<void> {
     return this.registrar('bajas', {
       fecha: this.bFecha, cabezas: this.bCabezas, motivo: this.bMotivo, notas: this.bNotas
     }, () => { this.bCabezas = null; this.bNotas = ''; });
   }
 
-  async borrar(tipo: Pestana, id: number): Promise<void> {
+  async borrar(tipo: Registro, id: number, conGasto = false): Promise<void> {
     const l = this.seleccionado();
     if (!l) return;
-    const nombres = { gastos: 'el gasto', pesajes: 'el pesaje', ventas: 'la venta', bajas: 'la baja' };
-    const extra = tipo === 'gastos' || tipo === 'pesajes' ? '' : ' Los cerdos vuelven al lote.';
+    const nombres = { gastos: 'el gasto', pesajes: 'el pesaje', aplicaciones: 'la aplicación', ventas: 'la venta', bajas: 'la baja' };
+    const extra = tipo === 'ventas' || tipo === 'bajas' ? ' Los cerdos vuelven al lote.' : tipo === 'aplicaciones' && conGasto ? ' También se borra su gasto.' : '';
     const ok = await confirmar(`¿Borrar ${nombres[tipo]}?${extra}`, { titulo: 'Borrar registro', aceptar: 'Borrar', peligro: true });
     if (!ok) return;
     try {

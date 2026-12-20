@@ -5,6 +5,7 @@ import { fincaAccesible } from './reses.controller.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarVenta } from '../notificaciones/eventos.js';
 import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
+import { APLICA, ensureCerdosSanidad, planSanitario, olvidarPlanSanitario, calendarioLote } from '../helpers/cerdos-sanidad.js';
 import { REFERENCIAS, ETAPAS, LB_POR_KG, ensureCerdosReferencias, referenciasCerdos, olvidarReferenciasCerdos, etapaDe } from '../helpers/cerdos-referencias.js';
 
 /**
@@ -22,6 +23,9 @@ import { REFERENCIAS, ETAPAS, LB_POR_KG, ensureCerdosReferencias, referenciasCer
  *  - Alimento: el gasto «alimento» guarda los kilos (sacos con su peso, quintales,
  *    libras o kg) y la etapa del alimento. Con ellos sale la conversión alimenticia
  *    (kg de alimento ÷ kg ganados) y el consumo por cerdo.
+ *  - Sanidad: aplicaciones (producto, dosis, cerdos, costo → gasto, responsable y
+ *    días de retiro) y el calendario sugerido del superadmin. Al vender un lote en
+ *    retiro se avisa y se pide confirmación (no se bloquea).
  * El resumen da costo total, ingresos, utilidad, costo por cabeza y por kg.
  * Permisos: matriz del menú /mis-cerdos. Alcance: solo los lotes propios
  * (el superadmin ve todos).
@@ -129,7 +133,27 @@ export const ensureCerdos = async () => {
         creado_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS cerdos_pesajes_lote_idx ON public.cerdos_pesajes (id_lote, fecha DESC)');
+    await ensureCerdosSanidad();
     await ensureCerdosReferencias();
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.cerdos_aplicaciones (
+        id_aplicacion bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.cerdos_lotes(id_lote) ON DELETE CASCADE,
+        id_plan integer REFERENCES public.cerdos_sanidad_plan(id_plan) ON DELETE SET NULL,
+        fecha date NOT NULL,
+        producto varchar(120) NOT NULL,
+        dosis varchar(60),
+        cerdos integer CHECK (cerdos IS NULL OR cerdos > 0),
+        dias_retiro integer NOT NULL DEFAULT 0 CHECK (dias_retiro >= 0 AND dias_retiro <= 365),
+        responsable varchar(120),
+        costo numeric(12,2),
+        id_gasto bigint REFERENCES public.cerdos_gastos(id_gasto) ON DELETE SET NULL,
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS cerdos_aplicaciones_lote_idx ON public.cerdos_aplicaciones (id_lote, fecha DESC)');
 
     // Menú "Mis Cerdos" (raíz). Al crearse hereda los permisos que el rol asociado tiene en Mis Reses.
     let menu = await query('SELECT id FROM public.menus WHERE ruta = $1 ORDER BY id LIMIT 1', [MENU]);
@@ -211,7 +235,8 @@ const SELECT_LOTES = `
     g.ultima::text AS ultimo_gasto,
     pz.fecha::text AS pesaje_fecha, pz.promedio::float AS pesaje_prom_kg, pz.n::int AS pesajes,
     p0.fecha::text AS pesaje0_fecha, p0.promedio::float AS pesaje0_prom_kg,
-    v.ultima::text AS ultima_venta
+    v.ultima::text AS ultima_venta,
+    rt.hasta AS retiro_hasta, rt.producto AS retiro_producto
   FROM public.cerdos_lotes l
   LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
   LEFT JOIN public.usuarios u ON u."idUsuario" = l.id_propietario
@@ -221,6 +246,9 @@ const SELECT_LOTES = `
   LEFT JOIN LATERAL (SELECT SUM(cabezas) AS cabezas, SUM(peso_kg) AS kg, SUM(monto) AS total, SUM(gasto) AS gasto, MAX(fecha) AS ultima FROM public.cerdos_ventas WHERE id_lote = l.id_lote) v ON true
   LEFT JOIN LATERAL (SELECT fecha, peso_total_kg / cerdos AS promedio, COUNT(*) OVER () AS n FROM public.cerdos_pesajes WHERE id_lote = l.id_lote ORDER BY fecha DESC, id_pesaje DESC LIMIT 1) pz ON true
   LEFT JOIN LATERAL (SELECT fecha, peso_total_kg / cerdos AS promedio FROM public.cerdos_pesajes WHERE id_lote = l.id_lote ORDER BY fecha, id_pesaje LIMIT 1) p0 ON true
+  LEFT JOIN LATERAL (SELECT producto, (fecha + dias_retiro)::text AS hasta FROM public.cerdos_aplicaciones
+                     WHERE id_lote = l.id_lote AND dias_retiro > 0 AND fecha + dias_retiro > (now() AT TIME ZONE 'America/Panama')::date
+                     ORDER BY fecha + dias_retiro DESC LIMIT 1) rt ON true
   LEFT JOIN LATERAL (SELECT SUM(cabezas) AS cabezas, SUM(cabezas) FILTER (WHERE motivo = 'muerte') AS muertes FROM public.cerdos_bajas WHERE id_lote = l.id_lote) b ON true`;
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -358,7 +386,8 @@ async function movimientosAntesDe(tx, idLote, fecha) {
     `SELECT EXISTS (SELECT 1 FROM public.cerdos_gastos WHERE id_lote = $1 AND fecha < $2::date)
          OR EXISTS (SELECT 1 FROM public.cerdos_ventas WHERE id_lote = $1 AND fecha < $2::date)
          OR EXISTS (SELECT 1 FROM public.cerdos_bajas WHERE id_lote = $1 AND fecha < $2::date)
-         OR EXISTS (SELECT 1 FROM public.cerdos_pesajes WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
+         OR EXISTS (SELECT 1 FROM public.cerdos_pesajes WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.cerdos_aplicaciones WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
     [idLote, fecha]
   );
   return r.rows[0].hay === true;
@@ -381,6 +410,37 @@ async function ajustarEstado(tx, lote) {
     `UPDATE public.cerdos_lotes SET estado = $2, actualizado_en = now() WHERE id_lote = $1`,
     [lote.id_lote, quedan > 0 ? 'activo' : 'cerrado']
   );
+}
+
+/** Ids del plan ya anotados por lote. */
+async function planHecho(ids) {
+  if (!ids.length) return new Map();
+  const r = await query(
+    'SELECT id_lote, array_agg(DISTINCT id_plan) AS ids FROM public.cerdos_aplicaciones WHERE id_lote = ANY($1::bigint[]) AND id_plan IS NOT NULL GROUP BY id_lote',
+    [ids]
+  );
+  return new Map(r.rows.map(x => [Number(x.id_lote), x.ids.map(Number)]));
+}
+
+/** Agrega a cada lote su sanidad: retiro vigente y aplicaciones del calendario atrasadas, de hoy y la próxima. */
+async function conSanidad(lotes, { calendario = false } = {}) {
+  const [plan, hechas] = await Promise.all([planSanitario(), planHecho(lotes.map(l => l.id_lote))]);
+  const hoy = hoyISO();
+  return lotes.map(l => {
+    const cal = calendarioLote(l, plan, hechas.get(l.id_lote) || [], hoy);
+    const prox = cal.find(c => c.estado === 'proxima');
+    return {
+      ...l,
+      sanidad: {
+        retiro_hasta: l.retiro_hasta || null,
+        retiro_producto: l.retiro_producto || null,
+        atrasadas: cal.filter(c => c.estado === 'atrasada').length,
+        hoy: cal.filter(c => c.estado === 'hoy').length,
+        proxima: prox ? { nombre: prox.nombre, fecha: prox.fecha } : null,
+        ...(calendario ? { calendario: cal } : {})
+      }
+    };
+  });
 }
 
 async function cargarLote(id) {
@@ -419,7 +479,8 @@ export const getLotes = async (req, res, next) => {
       `${SELECT_LOTES} ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY l.estado, l.fecha_compra DESC, l.id_lote DESC`,
       params
     ), referenciasCerdos()]);
-    res.json(r.rows.map(l => conResumen(l, ref)));
+    const lotes = r.rows.map(l => conResumen(l, ref));
+    res.json(await conSanidad(lotes));
   } catch (e) { next(e); }
 };
 
@@ -428,7 +489,7 @@ export const getLote = async (req, res, next) => {
     if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: MSJ_PERMISO.ver });
     const lote = await loteAccesible(req, req.params.id);
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
-    const [datos, gastos, ventas, bajas, pesajes, porEtapa] = await Promise.all([
+    const [datos, gastos, ventas, bajas, pesajes, porEtapa, aplicaciones] = await Promise.all([
       cargarLote(lote.id_lote),
       query('SELECT g.*, g.fecha::text AS fecha FROM public.cerdos_gastos g WHERE g.id_lote = $1 ORDER BY g.fecha DESC, g.id_gasto DESC', [lote.id_lote]),
       query('SELECT v.*, v.fecha::text AS fecha FROM public.cerdos_ventas v WHERE v.id_lote = $1 ORDER BY v.fecha DESC, v.id_venta DESC', [lote.id_lote]),
@@ -436,10 +497,14 @@ export const getLote = async (req, res, next) => {
       query(`SELECT p.id_pesaje, p.fecha::text AS fecha, p.cerdos, p.peso_total_kg::float AS peso_total_kg,
                     (p.peso_total_kg / p.cerdos)::float AS promedio_kg, p.notas
              FROM public.cerdos_pesajes p WHERE p.id_lote = $1 ORDER BY p.fecha DESC, p.id_pesaje DESC`, [lote.id_lote]),
-      alimentoPorEtapa(lote.id_lote)
+      alimentoPorEtapa(lote.id_lote),
+      query(`SELECT a.id_aplicacion, a.id_plan, a.fecha::text AS fecha, a.producto, a.dosis, a.cerdos, a.dias_retiro, a.responsable,
+                    a.costo::float AS costo, a.id_gasto, a.notas, (a.fecha + a.dias_retiro)::text AS retiro_hasta
+             FROM public.cerdos_aplicaciones a WHERE a.id_lote = $1 ORDER BY a.fecha DESC, a.id_aplicacion DESC`, [lote.id_lote])
     ]);
+    const [conSan] = await conSanidad([datos], { calendario: true });
     res.json({
-      ...datos, alimento: datos.alimento ? { ...datos.alimento, por_etapa: porEtapa } : null,
+      ...conSan, aplicaciones_detalle: aplicaciones.rows, alimento: datos.alimento ? { ...datos.alimento, por_etapa: porEtapa } : null,
       gastos_detalle: gastos.rows, ventas_detalle: ventas.rows, bajas_detalle: bajas.rows, pesajes_detalle: pesajes.rows
     });
   } catch (e) { next(e); }
@@ -505,7 +570,7 @@ export const actualizarLote = async (req, res, next) => {
       const lote = await loteAccesible(req, req.params.id, tx);
       if (!lote) return { status: 404, message: 'Lote no encontrado.' };
       const salidas = lote.cabezas - (await cabezasDisponibles(tx, lote));
-      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos, ventas, bajas o pesajes anteriores a esa fecha: no puede moverla después de ellos.' };
+      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos, ventas, bajas, pesajes o aplicaciones anteriores a esa fecha: no puede moverla después de ellos.' };
       if (datos.cabezas < salidas) return { status: 400, message: `El lote ya tiene ${salidas} cerdo(s) vendidos o dados de baja: no puede tener menos cabezas.` };
       await tx(
         `UPDATE public.cerdos_lotes SET id_finca = $2, nombre = $3, fecha_compra = $4, cabezas = $5, peso_compra_kg = $6,
@@ -527,10 +592,11 @@ export const eliminarLote = async (req, res, next) => {
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
     const uso = await query(
       `SELECT (SELECT COUNT(*) FROM public.cerdos_gastos WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.cerdos_ventas WHERE id_lote = $1)
-            + (SELECT COUNT(*) FROM public.cerdos_bajas WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.cerdos_pesajes WHERE id_lote = $1) AS n`,
+            + (SELECT COUNT(*) FROM public.cerdos_bajas WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.cerdos_pesajes WHERE id_lote = $1)
+            + (SELECT COUNT(*) FROM public.cerdos_aplicaciones WHERE id_lote = $1) AS n`,
       [lote.id_lote]
     );
-    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, ventas, bajas o pesajes. Bórrelos primero.' });
+    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, ventas, bajas, pesajes o aplicaciones. Bórrelos primero.' });
     await query('DELETE FROM public.cerdos_lotes WHERE id_lote = $1', [lote.id_lote]);
     auditar(req, 'CERDOS_LOTE_ELIMINAR', `Lote de cerdos «${lote.nombre}»`);
     res.json({ message: 'Lote eliminado.' });
@@ -649,6 +715,21 @@ export const crearVenta = async (req, res, next) => {
       if (await anteriorACompra(tx, f.fecha, lote)) return { status: 400, message: 'La fecha no puede ser anterior a la compra del lote.' };
       const quedan = await cabezasDisponibles(tx, lote);
       if (cabezas > quedan) return { status: 400, message: `Al lote solo le quedan ${quedan} cerdo(s).` };
+      // Días de retiro: se avisa y se pide confirmación (no se bloquea)
+      if (b.confirmar_retiro !== true) {
+        const rt = await tx(
+          `SELECT producto, (fecha + dias_retiro)::text AS hasta FROM public.cerdos_aplicaciones
+           WHERE id_lote = $1 AND dias_retiro > 0 AND fecha + dias_retiro > $2::date ORDER BY fecha + dias_retiro DESC LIMIT 1`,
+          [lote.id_lote, f.fecha]
+        );
+        if (rt.rows[0]) {
+          const [y, m, d] = rt.rows[0].hasta.split('-');
+          return {
+            status: 409, codigo: 'retiro',
+            message: `Este lote está en retiro por «${rt.rows[0].producto}» hasta el ${d}/${m}/${y}. No venda para carne cerdos tratados antes de esa fecha. ¿Los cerdos que vende no fueron tratados?`
+          };
+        }
+      }
       const ins = await tx(
         `INSERT INTO public.ventas
            (tipo, id_finca, fecha, id_vendedor, comprador_tipo, id_comprador, comprador_nombre, comprador_documento, comprador_telefono,
@@ -669,7 +750,7 @@ export const crearVenta = async (req, res, next) => {
       await ajustarEstado(tx, lote);
       return { idVenta, quedan: quedan - cabezas, nombre: lote.nombre };
     });
-    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message, codigo: resultado.codigo });
     enSegundoPlano(() => avisarVenta(resultado.idVenta, req.userId));
     auditar(req, 'CERDOS_VENTA', `Venta #${resultado.idVenta}: ${cabezas} cerdo(s) del lote «${resultado.nombre}» a ${comprador} por ${neto} neto, ${formaPago}`);
     res.status(201).json({
@@ -812,5 +893,124 @@ export const guardarReferencias = async (req, res, next) => {
     olvidarReferenciasCerdos();
     auditar(req, 'CERDOS_REFERENCIAS', `Referencias de cerdos: ${JSON.stringify(v)}`);
     res.json({ message: 'Referencias guardadas.' });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Sanidad: aplicaciones del lote (el costo queda como gasto del lote)
+// ---------------------------------------------------------------------------
+export const crearAplicacion = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const b = req.body || {};
+    const f = fechaValida(b.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const producto = texto(b.producto, 120);
+    if (!producto) return res.status(400).json({ message: 'Escriba el producto o la vacuna que aplicó.' });
+    const cerdos = numOpc(b.cerdos);
+    if (cerdos !== null && (!Number.isInteger(cerdos) || cerdos <= 0)) return res.status(400).json({ message: 'Los cerdos tratados deben ser un número entero.' });
+    const retiro = numOpc(b.dias_retiro) ?? 0;
+    if (!Number.isInteger(retiro) || retiro < 0 || retiro > 365) return res.status(400).json({ message: 'Los días de retiro deben ser un número entero entre 0 y 365.' });
+    const costo = numOpc(b.costo);
+    if (costo !== null && costo !== 0 && !montoValido(costo)) return res.status(400).json({ message: 'El costo no es válido.' });
+    let idPlan = null;
+    if (b.id_plan) {
+      idPlan = entero(b.id_plan);
+      if (!idPlan || !(await planSanitario()).some(p => p.id_plan === idPlan)) return res.status(400).json({ message: 'La aplicación del calendario no existe.' });
+    }
+    // El costo va a los gastos del lote, con el primer tipo válido del catálogo
+    let tipoGasto = null;
+    if (costo > 0) {
+      for (const t of ['medicina', 'veterinario', 'otro']) if (await tipoGastoValido('cerdo', t)) { tipoGasto = t; break; }
+      if (!tipoGasto) return res.status(400).json({ message: 'No hay un tipo de gasto para medicinas: pida que lo agreguen.' });
+    }
+
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      if (await anteriorACompra(tx, f.fecha, lote)) return { status: 400, message: 'La fecha no puede ser anterior al inicio del lote.' };
+      if (cerdos !== null && cerdos > lote.cabezas) return { status: 400, message: `El lote tuvo ${lote.cabezas} cerdo(s): no pudo tratar más.` };
+      let idGasto = null;
+      if (costo > 0) {
+        const g = await tx(
+          `INSERT INTO public.cerdos_gastos (id_lote, fecha, tipo, descripcion, cantidad, unidad, monto, creado_por)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id_gasto`,
+          [lote.id_lote, f.fecha, tipoGasto, `Aplicación: ${producto}`.slice(0, 200), cerdos, cerdos ? 'cerdos' : null, costo, req.userId]
+        );
+        idGasto = g.rows[0].id_gasto;
+      }
+      await tx(
+        `INSERT INTO public.cerdos_aplicaciones (id_lote, id_plan, fecha, producto, dosis, cerdos, dias_retiro, responsable, costo, id_gasto, notas, creado_por)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [lote.id_lote, idPlan, f.fecha, producto, texto(b.dosis, 60), cerdos, retiro, texto(b.responsable, 120), costo || null, idGasto, texto(b.notas, 500), req.userId]
+      );
+      return { ok: true };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.status(201).json({ message: costo > 0 ? 'Aplicación registrada. Su costo quedó en los gastos del lote.' : 'Aplicación registrada.' });
+  } catch (e) { next(e); }
+};
+
+/** Borra la aplicación y, si tenía costo, también su gasto. */
+export const eliminarAplicacion = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      const r = await tx('DELETE FROM public.cerdos_aplicaciones WHERE id_aplicacion = $1 AND id_lote = $2 RETURNING id_gasto', [entero(req.params.idAplicacion), lote.id_lote]);
+      if (!r.rowCount) return { status: 404, message: 'Aplicación no encontrada.' };
+      if (r.rows[0].id_gasto) await tx('DELETE FROM public.cerdos_gastos WHERE id_gasto = $1 AND id_lote = $2', [r.rows[0].id_gasto, lote.id_lote]);
+      return { conGasto: !!r.rows[0].id_gasto };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.json({ message: resultado.conGasto ? 'Aplicación borrada, con su gasto.' : 'Aplicación borrada.' });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Calendario sanitario (global; lo cambia solo el superadmin, ver la ruta)
+// ---------------------------------------------------------------------------
+export const getPlanSanitario = async (req, res, next) => {
+  try { res.json(await planSanitario()); } catch (e) { next(e); }
+};
+
+function normalizarPlan(b) {
+  const nombre = texto(b.nombre, 100);
+  if (!nombre) return { error: 'Escriba el nombre de la aplicación.' };
+  const dia = Number(b.dia);
+  if (!Number.isInteger(dia) || dia < 0 || dia > 400) return { error: 'El día debe ser un número entero entre 0 y 400.' };
+  const aplica = APLICA.includes(b.aplica) ? b.aplica : null;
+  if (!aplica) return { error: 'Indique si aplica a camadas, a compras o a ambas.' };
+  return { d: { nombre, dia, aplica, descripcion: texto(b.descripcion, 200), activo: b.activo !== false } };
+}
+
+export const crearPlanSanitario = async (req, res, next) => {
+  try {
+    const { d, error } = normalizarPlan(req.body || {});
+    if (error) return res.status(400).json({ message: error });
+    await query(
+      'INSERT INTO public.cerdos_sanidad_plan (nombre, dia, aplica, descripcion, activo, actualizado_por) VALUES ($1, $2, $3, $4, $5, $6)',
+      [d.nombre, d.dia, d.aplica, d.descripcion, d.activo, req.userId]
+    );
+    olvidarPlanSanitario();
+    auditar(req, 'CERDOS_PLAN_SANITARIO', `Nueva aplicación del calendario: ${d.nombre} (día ${d.dia}, ${d.aplica})`);
+    res.status(201).json({ message: 'Aplicación agregada al calendario.' });
+  } catch (e) { next(e); }
+};
+
+export const editarPlanSanitario = async (req, res, next) => {
+  try {
+    const { d, error } = normalizarPlan(req.body || {});
+    if (error) return res.status(400).json({ message: error });
+    const r = await query(
+      `UPDATE public.cerdos_sanidad_plan SET nombre = $2, dia = $3, aplica = $4, descripcion = $5, activo = $6, actualizado_por = $7, actualizado_en = now()
+       WHERE id_plan = $1`,
+      [entero(req.params.idPlan), d.nombre, d.dia, d.aplica, d.descripcion, d.activo, req.userId]
+    );
+    if (!r.rowCount) return res.status(404).json({ message: 'Aplicación no encontrada.' });
+    olvidarPlanSanitario();
+    auditar(req, 'CERDOS_PLAN_SANITARIO', `Calendario: ${d.nombre} (día ${d.dia}, ${d.aplica}${d.activo ? '' : ', desactivada'})`);
+    res.json({ message: 'Calendario actualizado.' });
   } catch (e) { next(e); }
 };
