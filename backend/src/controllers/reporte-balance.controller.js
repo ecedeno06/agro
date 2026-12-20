@@ -71,7 +71,8 @@ export const getReporteBalance = async (req, res, next) => {
       ? `(${dueno('f.id_propietario')} OR ${dueno('f.id_propietario_legal')})`
       : dueno('f.id_propietario');
     const rango = (c) => `${c} BETWEEN $1 AND $2`;
-    // Columnas: fecha, id_finca, id_potrero, id_fp, clase, cantidad, ingreso, estimado, gasto, compra, gasto_venta, propio, demo
+    // Columnas: fecha, id_finca, id_potrero, id_fp, clase, cantidad, ingreso, estimado, gasto, compra, gasto_venta, propio, demo, tipo_gasto
+    // (tipo_gasto: código del catálogo, 'compra_animales' o 'gasto_venta'; solo totales por tipo, nunca un gasto suelto)
     const cultivo = (fecha, desdeTabla, extra, cols) => `
       SELECT ${fecha} AS fecha, f.id_finca, NULL::bigint AS id_potrero, fp.id AS id_fp, 'cultivo' AS clase, ${cols}
       ${desdeTabla}
@@ -83,26 +84,26 @@ export const getReporteBalance = async (req, res, next) => {
       `WITH mov AS (
          ${cultivo('pr.fecha', `FROM public.produccion_registros pr JOIN public.finca_productos fp ON fp.id = pr.id_finca_producto`, '',
            `pr.cantidad::float AS cantidad, 0::float AS ingreso, (pr.cantidad * ${precio})::float AS estimado,
-            0::float AS gasto, 0::float AS compra, 0::float AS gasto_venta, 0::float AS propio, pr.demo::int AS demo`)}
+            0::float AS gasto, 0::float AS compra, 0::float AS gasto_venta, 0::float AS propio, pr.demo::int AS demo, NULL::text AS tipo_gasto`)}
          UNION ALL
          ${cultivo('v.fecha', `FROM public.venta_productos vp
              JOIN public.ventas v ON v.id_venta = vp.id_venta AND v.estado = 'activa'
              JOIN public.finca_productos fp ON fp.id = vp.id_finca_producto`, '',
-           `0, vp.total::float, -(vp.cantidad * ${precio})::float, 0, 0, vp.gasto::float, 0, 0`)}
+           `0, vp.total::float, -(vp.cantidad * ${precio})::float, 0, 0, vp.gasto::float, 0, 0, CASE WHEN vp.gasto > 0 THEN 'gasto_venta' END`)}
          UNION ALL
          ${cultivo('s.fecha', `FROM public.produccion_salidas s JOIN public.finca_productos fp ON fp.id = s.id_finca_producto`, '',
-           `0, 0, -(s.cantidad * ${precio})::float, 0, 0, 0, 0, 0`)}
+           `0, 0, -(s.cantidad * ${precio})::float, 0, 0, 0, 0, 0, NULL`)}
          UNION ALL
          ${cultivo('g.fecha', `FROM public.produccion_gastos g
              JOIN public.produccion_ciclos pc ON pc.id_ciclo = g.id_ciclo
              JOIN public.finca_productos fp ON fp.id = pc.id_finca_producto`, '',
            `0, 0, 0,
             CASE WHEN g.trabajo_propio THEN 0 ELSE g.monto / GREATEST(g.anios, 1) END::float, 0, 0,
-            CASE WHEN g.trabajo_propio THEN g.monto / GREATEST(g.anios, 1) ELSE 0 END::float, 0`)}
+            CASE WHEN g.trabajo_propio THEN g.monto / GREATEST(g.anios, 1) ELSE 0 END::float, 0, g.tipo`)}
          UNION ALL
          -- Gastos de reses (con su parte de los gastos compartidos activos)
          SELECT g.fecha, COALESCE(e.id_finca, r.id_finca), CASE WHEN e.id_finca IS NOT NULL THEN e.id_potrero ELSE r.id_potrero END,
-                NULL::int, 'ganado', 0, 0, 0, g.monto::float, 0, 0, 0, r.demo::int
+                NULL::int, 'ganado', 0, 0, 0, g.monto::float, 0, 0, 0, r.demo::int, g.tipo
          FROM public.res_gastos g
          JOIN public.reses r ON r.id_res = g.id_res
          LEFT JOIN public.gastos_compartidos gc ON gc.id_compra = g.id_compra
@@ -112,7 +113,7 @@ export const getReporteBalance = async (req, res, next) => {
          UNION ALL
          -- Ventas de reses (del vendedor)
          SELECT v.fecha, COALESCE(e.id_finca, r.id_finca), CASE WHEN e.id_finca IS NOT NULL THEN e.id_potrero ELSE r.id_potrero END,
-                NULL::int, 'ganado', 1, vr.precio::float, 0, 0, 0, vr.gasto::float, 0, r.demo::int
+                NULL::int, 'ganado', 1, vr.precio::float, 0, 0, 0, vr.gasto::float, 0, r.demo::int, CASE WHEN vr.gasto > 0 THEN 'gasto_venta' END
          FROM public.venta_reses vr
          JOIN public.ventas v ON v.id_venta = vr.id_venta AND v.estado = 'activa'
          JOIN public.reses r ON r.id_res = vr.id_res
@@ -121,14 +122,14 @@ export const getReporteBalance = async (req, res, next) => {
          UNION ALL
          -- Compra de la res por su dueño actual
          SELECT r.fecha_ingreso, COALESCE(e.id_finca, r.id_finca), CASE WHEN e.id_finca IS NOT NULL THEN e.id_potrero ELSE r.id_potrero END,
-                NULL::int, 'ganado', 0, 0, 0, 0, r.precio_compra::float, 0, 0, r.demo::int
+                NULL::int, 'ganado', 0, 0, 0, 0, r.precio_compra::float, 0, 0, r.demo::int, 'compra_animales'
          FROM public.reses r
          ${estadia('r.id_res', 'r.fecha_ingreso', 'r.id_propietario')}
          WHERE r.origen = 'comprada' AND r.precio_compra > 0 AND ${rango('r.fecha_ingreso')} AND ${dueno('r.id_propietario')}
          UNION ALL
          -- Compra de la res por un dueño anterior que luego la vendió a otro asociado
          SELECT vr.fecha_ingreso_anterior, COALESCE(e.id_finca, r.id_finca), CASE WHEN e.id_finca IS NOT NULL THEN e.id_potrero ELSE r.id_potrero END,
-                NULL::int, 'ganado', 0, 0, 0, 0, vr.precio_compra::float, 0, 0, r.demo::int
+                NULL::int, 'ganado', 0, 0, 0, 0, vr.precio_compra::float, 0, 0, r.demo::int, 'compra_animales'
          FROM public.venta_reses vr
          JOIN public.ventas v ON v.id_venta = vr.id_venta AND v.estado = 'activa' AND v.comprador_tipo = 'asociado'
          JOIN public.reses r ON r.id_res = vr.id_res
@@ -153,7 +154,8 @@ export const getReporteBalance = async (req, res, next) => {
               SUM(m.compra)::float AS compra,
               SUM(m.gasto_venta)::float AS gasto_venta,
               SUM(m.propio)::float AS propio,
-              SUM(m.demo)::int AS demo
+              SUM(m.demo)::int AS demo,
+              m.tipo_gasto
        FROM mov m
        JOIN public.fincas f ON f.id_finca = m.id_finca
        LEFT JOIN public.potreros p ON p.id_potrero = m.id_potrero
@@ -161,7 +163,7 @@ export const getReporteBalance = async (req, res, next) => {
        LEFT JOIN public.categorias c ON c.id = fp.categoria_producto
        LEFT JOIN public.catalogo_productos cp ON cp.id = COALESCE(fp.subproducto_id, fp.producto_id)
        LEFT JOIN public.unidades_medida u ON u.id = cp.unidad_medida_id
-       GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
+       GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, m.tipo_gasto
        ORDER BY 1
        LIMIT 50000`,
       params

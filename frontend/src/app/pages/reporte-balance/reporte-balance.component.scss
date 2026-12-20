@@ -92,3 +92,21 @@
 .ui-table th.num, .ui-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rb-ayuda { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.78rem; color: var(--text-muted);
   strong { color: var(--text-main); } }
+
+/* Detalle desplegable */
+.rb-fila { cursor: pointer; }
+.rb-fila.abierta { background: rgba(13, 148, 136, 0.08); }
+.rb-chevron { display: inline-block; width: 1rem; color: var(--brand-600, #0d9488); font-size: 0.8rem; }
+.ui-table tbody tr.rb-det { border-top: none; &:hover { background: transparent; } }
+.rb-det > td { padding: 0.25rem 1rem 1rem; }
+.rb-det-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+@media (max-width: 1100px) { .rb-det-grid { grid-template-columns: 1fr; } }
+.rb-det-caja { min-width: 0; padding: 0.75rem 0.9rem; border-radius: 12px; border: 1px solid var(--border-color); background: var(--surface-color);
+  display: flex; flex-direction: column; gap: 0.6rem;
+  h4 { margin: 0; font-size: 0.85rem; font-weight: 700; color: var(--text-main); } }
+.rb-mini { width: 100%; border-collapse: collapse; font-size: 0.78rem;
+  th { text-align: left; font-size: 0.68rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; padding: 0.25rem 0.35rem; border-bottom: 1px solid var(--border-color); }
+  td { padding: 0.3rem 0.35rem; color: var(--text-main); border-bottom: 1px solid var(--border-color); }
+  tr:last-child td { border-bottom: none; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } }
+.rb-pdf { border-color: var(--brand-600, #0d9488); }

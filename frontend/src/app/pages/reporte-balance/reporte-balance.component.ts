@@ -1,13 +1,20 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
+import { avisar } from '../../core/avisos/avisos';
+import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 
 interface Fila {
   mes: string; id_finca: number; nombre_finca: string; id_propietario: number;
   provincia: string; distrito: string; corregimiento: string;
   clase: 'cultivo' | 'ganado'; potrero: string | null; tipo: string; producto: string; unidad: string;
-  cantidad: number; ingreso: number; estimado: number; gasto: number; compra: number; gasto_venta: number; propio: number; demo: number;
+  cantidad: number; ingreso: number; estimado: number; gasto: number; compra: number; gasto_venta: number; propio: number; demo: number; tipo_gasto: string | null;
+}
+interface Detalle {
+  meses: { etiqueta: string; produccion: number; gastos: number; resultado: number }[];
+  gastosTipo: { nombre: string; icono: string; monto: number; pct: number }[];
+  partes: { nombre: string; produccion: number; gastos: number; resultado: number }[];
 }
 type Agrupar = 'producto' | 'tipo' | 'finca' | 'potrero' | 'provincia' | 'distrito' | 'corregimiento';
 interface FilaTabla {
@@ -33,6 +40,7 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
 })
 export class ReporteBalanceComponent implements OnInit {
   private readonly api = environment.apiUrl;
+  private readonly tiposGasto = inject(TiposGastoService);
   readonly hoy = new Date().toISOString().slice(0, 10);
 
   cargando = signal(true);
@@ -281,8 +289,131 @@ export class ReporteBalanceComponent implements OnInit {
     return this.dinero(r[k] as number);
   }
 
+  // ---------- Detalle desplegable de cada línea ----------
+  abiertos = signal<Set<string>>(new Set());
+  alternar(grupo: string): void {
+    this.abiertos.update(s => { const n = new Set(s); n.has(grupo) ? n.delete(grupo) : n.add(grupo); return n; });
+  }
+  /** Con qué se reparte cada línea: por producto si está agrupada por finca o potrero; si no, por finca. */
+  nombreParte = computed(() => ['finca', 'potrero'].includes(this.agrupar()) ? 'producto' : 'finca');
+
+  /** Nombre e ícono de un tipo de gasto (del catálogo, o los dos propios del reporte). */
+  tipoGasto(f: Pick<Fila, 'clase' | 'tipo_gasto'>): { nombre: string; icono: string } {
+    if (f.tipo_gasto === 'compra_animales') return { nombre: 'Compra de animales', icono: '🐄' };
+    if (f.tipo_gasto === 'gasto_venta') return { nombre: 'Gastos de venta', icono: '🚚' };
+    if (!f.tipo_gasto) return { nombre: 'Otro', icono: '📦' };
+    const t = this.tiposGasto.tipo(f.clase === 'ganado' ? 'res' : 'produccion', f.tipo_gasto);
+    return { nombre: t.nombre, icono: t.icono || '📦' };
+  }
+
+  /** Gastos por tipo de un conjunto de filas, de mayor a menor. */
+  gastosPorTipo(filas: Fila[]): { nombre: string; icono: string; monto: number; pct: number }[] {
+    const m = new Map<string, { nombre: string; icono: string; monto: number }>();
+    for (const f of filas) {
+      const g = this.gastos(f);
+      if (!g) continue;
+      const t = this.tipoGasto(f);
+      const x = m.get(t.nombre) || { ...t, monto: 0 };
+      x.monto += g;
+      m.set(t.nombre, x);
+    }
+    const lista = [...m.values()].sort((a, b) => b.monto - a.monto);
+    const max = lista[0]?.monto || 0;
+    return lista.map(x => ({ ...x, pct: this.pct(x.monto, max) }));
+  }
+  gastosTipoTotal = computed(() => this.gastosPorTipo(this.datos()));
+
+  private detalleDe(grupo: string): Detalle {
+    const fs = this.datos().filter(f => this.clave(f, this.agrupar()) === grupo);
+    const meses = new Map<string, { produccion: number; gastos: number }>();
+    const partes = new Map<string, { produccion: number; gastos: number }>();
+    const parte = this.nombreParte();
+    for (const f of fs) {
+      const p = f.ingreso + f.estimado, g = this.gastos(f);
+      const mm = meses.get(f.mes) || { produccion: 0, gastos: 0 };
+      mm.produccion += p; mm.gastos += g; meses.set(f.mes, mm);
+      const k = parte === 'producto' ? f.producto : (f.clase === 'ganado' && f.potrero ? `${f.nombre_finca} › ${f.potrero}` : f.nombre_finca);
+      const pp = partes.get(k) || { produccion: 0, gastos: 0 };
+      pp.produccion += p; pp.gastos += g; partes.set(k, pp);
+    }
+    return {
+      meses: [...meses.entries()].sort(([a], [b]) => a.localeCompare(b))
+        .filter(([, v]) => Math.abs(v.produccion) > 0.004 || v.gastos > 0.004)
+        .map(([mes, v]) => ({ etiqueta: this.etiquetaMes(mes), ...v, resultado: v.produccion - v.gastos })),
+      gastosTipo: this.gastosPorTipo(fs),
+      partes: [...partes.entries()].map(([nombre, v]) => ({ nombre, ...v, resultado: v.produccion - v.gastos }))
+        .sort((a, b) => b.resultado - a.resultado)
+    };
+  }
+  /** Detalle solo de las líneas abiertas. */
+  detalles = computed(() => {
+    const m = new Map<string, Detalle>();
+    for (const g of this.abiertos()) m.set(g, this.detalleDe(g));
+    return m;
+  });
+
+  // ---------- Informe ejecutivo en PDF ----------
+  generandoPdf = signal(false);
+  async imprimirPdf(): Promise<void> {
+    this.generandoPdf.set(true);
+    try {
+      const k = this.kpis();
+      const h = this.horizonte();
+      const alcance = this.modo() === 'global'
+        ? (this.fCapitulo() ? (this.capitulos().find(c => String(c.id_capitulo) === this.fCapitulo())?.nombre_capitulo || 'Capítulo') : 'Todos los capítulos')
+        : this.modo() === 'propio' ? 'Mis fincas y reses' : 'Totales del capítulo';
+      const fecha = (iso: string) => iso ? iso.split('-').reverse().join('/') : '';
+      const filtros = [
+        { etiqueta: 'Período', valor: `${fecha(this.desde())} al ${fecha(this.hasta())}` },
+        { etiqueta: 'Alcance', valor: alcance },
+        { etiqueta: 'Provincia', valor: this.fProvincia() || 'Todas' },
+        { etiqueta: 'Distrito', valor: this.fDistrito() || 'Todos' },
+        { etiqueta: 'Corregimiento', valor: this.fCorregimiento() || 'Todos' },
+        { etiqueta: 'Finca', valor: this.fFinca() || 'Todas' },
+        { etiqueta: 'Potrero', valor: this.fPotrero() || 'Todos' },
+        { etiqueta: 'Tipo', valor: this.fTipo() || 'Todos' },
+        { etiqueta: 'Producto', valor: this.fProducto() || 'Todos' },
+        { etiqueta: 'Agrupado por', valor: this.nombreAgrupar() },
+        { etiqueta: 'Proyección', valor: `${h} meses` }
+      ];
+      const mejor = this.mejores()[0], peor = this.peores()[0], gt = this.gastosTipoTotal()[0];
+      const resumen = [
+        `Producción del período: ${this.dinero(k.total)} (ventas ${this.dinero(k.ingreso)} y estimado de lo no vendido ${this.dinero(k.estimado)}), en ${k.fincas} finca(s).`,
+        `Gastos: ${this.dinero(k.gastos)} (insumos y trabajo ${this.dinero(k.operacion)}, compra de animales ${this.dinero(k.compra)}, gastos de venta ${this.dinero(k.venta)}).`,
+        `${k.resultado < 0 ? 'Pérdida' : 'Ganancia'} del período: ${this.dinero(k.resultado)}${k.margen === null ? '' : `, margen de ${this.num(k.margen)} %`}.`,
+        `Proyección para los próximos ${h} meses: producción ${this.dinero(k.proyIngreso)}, gastos ${this.dinero(k.proyGasto)}, resultado ${this.dinero(k.proyResultado)}.`,
+        ...(gt ? [`El gasto principal es «${gt.nombre}»: ${this.dinero(gt.monto)}.`] : []),
+        ...(mejor ? [`Lo que más deja (por ${this.nombreAgrupar().toLowerCase()}): ${mejor.grupo}, ${this.dinero(mejor.resultado)}.`] : []),
+        ...(peor ? [`Con mayor pérdida: ${peor.grupo}, ${this.dinero(peor.resultado)}.`] : []),
+        ...(k.propio > 0 && this.modo() === 'propio' ? [`Trabajo propio o de la familia (no sumado a los gastos): ${this.dinero(k.propio)}.`] : [])
+      ];
+      const maxTipo = this.gastosTipoTotal()[0]?.monto || 0;
+      const { verInformeBalance } = await import('../../core/pdf/reporte-balance-pdf');
+      await verInformeBalance({
+        alcance, filtros, resumen,
+        kpis: [
+          { etiqueta: 'Producción', valor: this.dinero(k.total), sub: 'ventas + estimado', color: '#059669' },
+          { etiqueta: 'Gastos', valor: this.dinero(k.gastos), sub: `${k.fincas} finca(s)`, color: '#e11d48' },
+          { etiqueta: k.resultado < 0 ? 'Pérdida' : 'Ganancia', valor: this.dinero(k.resultado), sub: k.margen === null ? 'sin producción' : `margen ${this.num(k.margen)} %`, color: k.resultado < 0 ? '#e11d48' : '#2563eb' },
+          { etiqueta: `Proyección ${h} meses`, valor: this.dinero(k.proyResultado), sub: 'resultado esperado', color: '#2563eb' }
+        ],
+        serie: this.serieCompleta().map(p => ({ etiqueta: p.etiqueta, ingreso: p.ingreso, gasto: p.gasto, proyectado: p.proyectado })),
+        horizonte: h,
+        gastosTipo: this.gastosTipoTotal().map(g => ({ etiqueta: g.nombre, pct: this.pct(g.monto, maxTipo), texto: this.dinero(g.monto) })),
+        columnas: this.columnas.map(c => ({ texto: c.clave === 'grupo' ? this.nombreAgrupar() : c.texto, num: c.num })),
+        filas: this.tablaVisible().map(r => this.columnas.map(c => this.celda(r, c.clave))),
+        demo: k.demo
+      });
+    } catch (e: any) {
+      avisar(e?.message || 'No se pudo generar el PDF.', 'error');
+    } finally {
+      this.generandoPdf.set(false);
+    }
+  }
+
   // ---------- Carga y filtros ----------
   ngOnInit(): void {
+    this.tiposGasto.cargar();
     this.aplicarPeriodo('12');
   }
 

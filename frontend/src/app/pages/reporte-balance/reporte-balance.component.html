@@ -9,6 +9,7 @@
     </div>
     <div class="rb-acciones">
       <button type="button" class="rb-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
+      <button type="button" class="rb-btn rb-pdf" (click)="imprimirPdf()" [disabled]="generandoPdf() || cargando() || !datos().length" title="Informe ejecutivo en PDF con los datos y gráficos de esta pantalla">🖨 {{ generandoPdf() ? 'Generando…' : 'Imprimir informe PDF' }}</button>
       <button type="button" class="rb-btn" (click)="exportar()" [disabled]="!tablaVisible().length">⬇ Exportar CSV</button>
     </div>
   </div>
@@ -164,6 +165,18 @@
     <div class="rb-pila rb-span4">
       <section class="rb-card">
         <div class="rb-card-head"><div><h3>¿En qué se gasta?</h3><p>Del período y los filtros elegidos.</p></div><span class="rb-ico">💸</span></div>
+        @if (gastosTipoTotal().length) {
+          <div class="rb-barras">
+            @for (g of gastosTipoTotal().slice(0, 6); track g.nombre) {
+              <div>
+                <div class="rb-barra-txt"><span>{{ g.icono }} {{ g.nombre }}</span><span>{{ dinero(g.monto) }}</span></div>
+                <div class="rb-barra"><span [style.width.%]="g.pct"></span></div>
+              </div>
+            }
+          </div>
+          @if (gastosTipoTotal().length > 6) { <p class="rb-nota">… y {{ gastosTipoTotal().length - 6 }} tipo(s) más; abra una línea de la tabla para ver su detalle.</p> }
+        } @else { <p class="rb-vacio">Sin gastos en el período.</p> }
+        <h4 class="rb-sub">Resumen</h4>
         <div class="rb-barras">
           <div>
             <div class="rb-barra-txt"><span>Insumos y trabajo</span><span>{{ dinero(kpis().operacion) }}</span></div>
@@ -231,15 +244,61 @@
           </thead>
           <tbody>
             @for (r of tablaVisible(); track r.grupo) {
-              <tr>
+              <tr class="rb-fila" [class.abierta]="abiertos().has(r.grupo)" (click)="alternar(r.grupo)" [attr.aria-expanded]="abiertos().has(r.grupo)">
                 @for (c of columnas; track c.clave) {
                   <td [class.num]="c.num"
                       [class.text-rose]="(c.clave === 'resultado' || c.clave === 'proyResultado') && $any(r[c.clave]) < 0"
                       [class.rb-verde]="(c.clave === 'resultado' || c.clave === 'proyResultado') && $any(r[c.clave]) > 0">
-                    @if (c.clave === 'grupo') { <strong>{{ r.grupo }}</strong> } @else { {{ celda(r, c.clave) }} }
+                    @if (c.clave === 'grupo') { <span class="rb-chevron">{{ abiertos().has(r.grupo) ? '▾' : '▸' }}</span><strong>{{ r.grupo }}</strong> } @else { {{ celda(r, c.clave) }} }
                   </td>
                 }
               </tr>
+              @if (abiertos().has(r.grupo) && detalles().get(r.grupo); as d) {
+                <tr class="rb-det">
+                  <td [attr.colspan]="columnas.length">
+                    <div class="rb-det-grid">
+                      <div class="rb-det-caja">
+                        <h4>📅 Mes a mes</h4>
+                        <table class="rb-mini">
+                          <thead><tr><th>Mes</th><th class="num">Producción</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead>
+                          <tbody>
+                            @for (m of d.meses; track m.etiqueta) {
+                              <tr><td>{{ m.etiqueta }}</td><td class="num">{{ dinero(m.produccion) }}</td><td class="num">{{ dinero(m.gastos) }}</td>
+                                <td class="num" [class.text-rose]="m.resultado < 0" [class.rb-verde]="m.resultado > 0">{{ dinero(m.resultado) }}</td></tr>
+                            }
+                            @if (!d.meses.length) { <tr><td colspan="4" class="rb-vacio-td">Sin movimiento.</td></tr> }
+                          </tbody>
+                        </table>
+                      </div>
+                      <div class="rb-det-caja">
+                        <h4>💸 Gastos por tipo</h4>
+                        @if (d.gastosTipo.length) {
+                          <div class="rb-barras">
+                            @for (g of d.gastosTipo; track g.nombre) {
+                              <div>
+                                <div class="rb-barra-txt"><span>{{ g.icono }} {{ g.nombre }}</span><span>{{ dinero(g.monto) }}</span></div>
+                                <div class="rb-barra"><span [style.width.%]="g.pct"></span></div>
+                              </div>
+                            }
+                          </div>
+                        } @else { <p class="rb-vacio">Sin gastos en el período.</p> }
+                      </div>
+                      <div class="rb-det-caja">
+                        <h4>{{ nombreParte() === 'producto' ? '🌾 Por producto' : '🏡 Por finca' }}</h4>
+                        <table class="rb-mini">
+                          <thead><tr><th>{{ nombreParte() === 'producto' ? 'Producto' : 'Finca' }}</th><th class="num">Producción</th><th class="num">Gastos</th><th class="num">Resultado</th></tr></thead>
+                          <tbody>
+                            @for (p of d.partes; track p.nombre) {
+                              <tr><td>{{ p.nombre }}</td><td class="num">{{ dinero(p.produccion) }}</td><td class="num">{{ dinero(p.gastos) }}</td>
+                                <td class="num" [class.text-rose]="p.resultado < 0" [class.rb-verde]="p.resultado > 0">{{ dinero(p.resultado) }}</td></tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              }
             }
             @if (!tablaVisible().length) {
               <tr><td [attr.colspan]="columnas.length" class="rb-vacio-td">{{ cargando() ? 'Cargando…' : 'Sin datos con estos filtros.' }}</td></tr>
@@ -252,6 +311,7 @@
         <li><strong>Estimado:</strong> lo cosechado que aún no se vende, al precio del producto en la finca. Si se vende lo de meses anteriores, puede salir en negativo. En el ganado solo cuentan las ventas.</li>
         <li><strong>Gastos:</strong> los de cada ciclo de cultivo (la siembra de varios años cuenta solo su parte), los de las reses, la compra de animales y los gastos de venta.</li>
         <li><strong>Potrero:</strong> solo aplica al ganado. Cada gasto o venta de una res cuenta en el potrero donde estaba ese día.</li>
+        <li><strong>Detalle:</strong> toque una línea para ver su mes a mes, sus gastos por tipo y cómo se reparte.</li>
         <li><strong>Proyección:</strong> sigue la tendencia de los meses completos. Es una guía, no una promesa.</li>
       </ul>
     </section>

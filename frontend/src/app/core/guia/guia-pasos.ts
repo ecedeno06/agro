@@ -455,7 +455,8 @@ export const GUIA: SeccionGuia[] = [
           'Entre a «Reportes» › «Producción vs gastos». Elija el período y, si quiere, la provincia, el distrito, el corregimiento, la finca, el potrero, el tipo y el producto.',
           'Arriba verá la producción, los gastos, la ganancia o pérdida con su margen y la proyección. Cambie los meses en «Proyección a».',
           'El gráfico «Mes a mes» compara la producción y los gastos de cada mes; la parte clara de la derecha es la proyección.',
-          'En la tabla, use «Agrupar por» para ver el resultado por producto, tipo, finca, potrero o región. Pulse «⬇ Exportar CSV» para llevársela.',
+          'En la tabla, use «Agrupar por» para ver el resultado por producto, tipo, finca, potrero o región. Toque una línea para desplegar su detalle: el mes a mes, los gastos por tipo y el reparto por finca o por producto.',
+          'Pulse «🖨 Imprimir informe PDF» para el informe ejecutivo con el resumen, el gráfico y el detalle, o «⬇ Exportar CSV» para llevarse la tabla.',
         ],
         consejos: [
           'La producción suma las ventas reales más lo cosechado que aún no vende, valorado con el precio del producto en la finca.',
