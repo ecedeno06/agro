@@ -759,6 +759,7 @@
                 @if (mVivo && mPelado && mPelado >= mVivo) { <p class="mc-mal-txt">El peso pelado tiene que ser menor que el peso vivo.</p> }
                 @if (rendimientoMatanza(); as r) { <p class="mc-nota">Rendimiento: <b>{{ r | number:'1.0-1' }} %</b>{{ mAves ? ' · ' + ((mPelado || 0) / mAves | number:'1.0-2') + ' lb pelado por pollo' : '' }}</p> }
                 @if (l.retiro) { <p class="mc-ayuda mc-ayuda-rojo">⛔ En retiro hasta el {{ l.retiro.hasta | date:'dd/MM/yyyy' }} por «{{ l.retiro.producto }}». Mate solo aves que no fueron tratadas.</p> }
+                @if (avisoMatanza(l); as av) { <p class="mc-ayuda ma-ayuda-amarilla">⚠️ {{ av }} Al guardar le pediremos confirmar.</p> }
                 <footer class="mc-pie">
                   <button type="button" class="mc-btn-pri" (click)="guardarMatanza(l)" [disabled]="guardando() || !mAves || !mPelado || excedeMatanza(l) || (!!mVivo && mPelado >= mVivo)">{{ guardando() ? 'Guardando…' : '🔪 Registrar matanza' }}</button>
                 </footer>
@@ -883,6 +884,7 @@
                     @if (vClase === 'pie' && l.retiro) {
                       <p class="mc-ayuda mc-ayuda-rojo">⛔ El lote está en retiro hasta el {{ l.retiro.hasta | date:'dd/MM/yyyy' }} por «{{ l.retiro.producto }}». Venda solo aves que no fueron tratadas.</p>
                     }
+                    @if (avisoVentaPie(l); as av) { <p class="mc-ayuda ma-ayuda-amarilla">⚠️ {{ av }} Al guardar le pediremos confirmar.</p> }
                     <p class="mc-nota mc-nota-nueva">Se guarda al tocar «💰 Registrar venta». Para cambiar una venta ya registrada, anúlela en «Mis Ventas» y regístrela de nuevo.</p>
                     <div class="mc-campos">
                       <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_ingreso" [(ngModel)]="vFecha" /></label>

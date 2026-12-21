@@ -93,6 +93,7 @@ interface Lote {
   ventas_detalle?: VentaAve[];
   congelador?: Existencia[];
   numeros?: Numeros | null;
+  venta_minima?: { dias: number; peso_lb: number | null } | null;
   precio_proy_lb?: number | null;
   edad: { dias: number; semanas: number; dias_en_finca: number; etapa: Etapa; venta_desde: string | null; listo: boolean; pasado: boolean };
   gastos_detalle?: Gasto[];
@@ -796,18 +797,47 @@ export class MisAvesComponent implements OnInit {
   }
   rendimientoMatanza(): number | null { return this.mVivo && this.mPelado && this.mPelado < this.mVivo ? (this.mPelado / this.mVivo) * 100 : null; }
   excedeMatanza(l: Lote): boolean { return !!this.mAves && this.mAves > l.resumen.aves_actuales; }
-  async guardarMatanza(l: Lote, confirmarRetiro = false): Promise<void> {
+  /** Edad en una fecha y peso promedio: avisa si se vende o se mata antes de tiempo (liviano o muy joven). */
+  avisoTemprano(l: Lote, fecha: string, aves: number | null, pesoLb: number | null, verbo: 'vender' | 'matar'): string | null {
+    const vm = l.venta_minima;
+    if (!vm || !aves) return null;
+    const edad = (l.edad_ingreso_dias || 0) + Math.max(0, Math.round((Date.parse(fecha) - Date.parse(l.fecha_ingreso)) / 86400000));
+    const prom = pesoLb && pesoLb > 0 ? Math.round((pesoLb / aves) * 100) / 100 : null;
+    const liviano = prom !== null && vm.peso_lb !== null && prom < vm.peso_lb;
+    const joven = prom === null && edad < vm.dias - 7;
+    if (!liviano && !joven) return null;
+    return `Las aves tienen ${edad} día${edad === 1 ? '' : 's'}${prom !== null ? ` y pesan ${prom} lb en promedio` : ''}. Lo normal es ${verbo} desde el día ${vm.dias}${vm.peso_lb ? `, con ${vm.peso_lb} lb o más por ave` : ''}.`;
+  }
+  avisoMatanza(l: Lote): string | null {
+    const rend = (l.resumen.rendimiento_pct || this.ref('rendimiento_pct') || 75) / 100;
+    return this.avisoTemprano(l, this.mFecha, this.mAves, this.mVivo || (this.mPelado ? this.mPelado / rend : null), 'matar');
+  }
+  avisoVentaPie(l: Lote): string | null { return this.vClase === 'pie' ? this.avisoTemprano(l, this.vFecha, this.vAves, this.vLibras, 'vender') : null; }
+  /** Avisos que el servidor pide confirmar: días de retiro y venta o matanza antes de tiempo. */
+  /** Devuelve las confirmaciones a enviar de nuevo, o null si el asociado no confirma. */
+  private async confirmarAviso(e: any, ya: { retiro?: boolean; temprano?: boolean }, verbo: 'vender' | 'matar'): Promise<{ retiro?: boolean; temprano?: boolean } | null> {
+    if (e.data?.codigo === 'retiro') {
+      const ok = await confirmar(e.message, { titulo: '⛔ Lote en días de retiro', aceptar: `Sí, no fueron tratadas: ${verbo}`, peligro: true });
+      return ok ? { ...ya, retiro: true } : null;
+    }
+    const ok = await confirmar(e.message, { titulo: '⚠️ Antes de tiempo', aceptar: `Sí, ${verbo}`, peligro: true });
+    return ok ? { ...ya, temprano: true } : null;
+  }
+  private pideConfirmar(e: any, ya: { retiro?: boolean; temprano?: boolean }): boolean {
+    return (e.data?.codigo === 'retiro' && !ya.retiro) || (e.data?.codigo === 'temprano' && !ya.temprano);
+  }
+  async guardarMatanza(l: Lote, ya: { retiro?: boolean; temprano?: boolean } = {}): Promise<void> {
     this.guardando.set(true);
     try {
-      const data = await this.pedir(`/lotes/${l.id_lote}/matanzas`, 'POST', { fecha: this.mFecha, aves: this.mAves, peso_vivo_lb: this.mVivo, peso_pelado_lb: this.mPelado, notas: this.mNotas, confirmar_retiro: confirmarRetiro });
+      const data = await this.pedir(`/lotes/${l.id_lote}/matanzas`, 'POST', { fecha: this.mFecha, aves: this.mAves, peso_vivo_lb: this.mVivo, peso_pelado_lb: this.mPelado, notas: this.mNotas, confirmar_retiro: !!ya.retiro, confirmar_temprano: !!ya.temprano });
       avisar(data?.message || 'Matanza registrada.', 'exito');
       await this.alGuardar(data);
       this.mAves = null; this.mVivo = null; this.mPelado = null; this.mNotas = '';
     } catch (e: any) {
-      if (e.data?.codigo === 'retiro' && !confirmarRetiro) {
+      if (this.pideConfirmar(e, ya)) {
         this.guardando.set(false);
-        const ok = await confirmar(e.message, { titulo: '⛔ Lote en días de retiro', aceptar: 'Sí, no fueron tratadas: matar', peligro: true });
-        if (ok) await this.guardarMatanza(l, true);
+        const sigue = await this.confirmarAviso(e, ya, 'matar');
+        if (sigue) await this.guardarMatanza(l, sigue);
         return;
       }
       avisar(e.message, 'error');
@@ -906,11 +936,11 @@ export class MisAvesComponent implements OnInit {
   }
   agregarGastoVenta(concepto = ''): void { this.vGastos = [...this.vGastos, { concepto, monto: null }]; }
   quitarGastoVenta(i: number): void { this.vGastos = this.vGastos.filter((_, j) => j !== i); }
-  async registrarVenta(l: Lote, confirmarRetiro = false): Promise<void> {
+  async registrarVenta(l: Lote, ya: { retiro?: boolean; temprano?: boolean } = {}): Promise<void> {
     this.guardando.set(true);
     try {
       const cuerpo: Record<string, unknown> = {
-        confirmar_retiro: confirmarRetiro, fecha: this.vFecha, clase: this.vClase,
+        confirmar_retiro: !!ya.retiro, confirmar_temprano: !!ya.temprano, fecha: this.vFecha, clase: this.vClase,
         comprador_nombre: this.vComprador, comprador_documento: this.vDocumento, comprador_telefono: this.vTelefono,
         gastos: this.vGastos.filter(g => Number(g.monto) > 0), forma_pago: this.vFormaPago,
         fecha_vencimiento: this.vFormaPago === 'credito' ? this.vVence : null, notas: this.vNotas
@@ -928,10 +958,10 @@ export class MisAvesComponent implements OnInit {
         if (ver) await this.comprobante(data.id_venta);
       }
     } catch (e: any) {
-      if (e.data?.codigo === 'retiro' && !confirmarRetiro) {
+      if (this.pideConfirmar(e, ya)) {
         this.guardando.set(false);
-        const ok = await confirmar(e.message, { titulo: '⛔ Lote en días de retiro', aceptar: 'Sí, no fueron tratadas: vender', peligro: true });
-        if (ok) await this.registrarVenta(l, true);
+        const sigue = await this.confirmarAviso(e, ya, 'vender');
+        if (sigue) await this.registrarVenta(l, sigue);
         return;
       }
       avisar(e.message, 'error');

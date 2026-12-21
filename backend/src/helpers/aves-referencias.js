@@ -10,6 +10,7 @@ export const REFERENCIAS_AVES = [
   { clave: 'vacio_dias', nombre: 'Días de vacío sanitario de la galera', valor: 15, grupo: 'galpones' },
   { clave: 'dias_venta_min', nombre: 'Días a la venta, mínimo', valor: 42, grupo: 'engorde' },
   { clave: 'dias_venta_max', nombre: 'Días a la venta, máximo', valor: 49, grupo: 'engorde' },
+  { clave: 'peso_venta_min_pct', nombre: 'Peso mínimo para vender o matar (% del esperado al día de venta)', valor: 80, grupo: 'engorde' },
   { clave: 'mortalidad_semana_pct', nombre: 'Mortalidad alta en una semana (%)', valor: 1, grupo: 'mortalidad' },
   { clave: 'mortalidad_lote_pct', nombre: 'Mortalidad aceptable del lote (%)', valor: 5, grupo: 'mortalidad' },
   { clave: 'peso_atraso_pct', nombre: 'Atraso de peso que avisa (%)', valor: 10, grupo: 'crecimiento' },

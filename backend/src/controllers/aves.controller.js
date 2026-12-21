@@ -501,6 +501,7 @@ export const guardarReferencias = async (req, res, next) => {
     if (nuevos.ca_verde > nuevos.ca_amarilla) return res.status(400).json({ message: 'La conversión buena no puede pasar de la regular.' });
     if (nuevos.mortalidad_lote_pct > nuevos.mortalidad_regular_pct) return res.status(400).json({ message: 'La mortalidad aceptable no puede pasar de la regular.' });
     if (nuevos.iep_amarillo > nuevos.iep_verde) return res.status(400).json({ message: 'El índice regular no puede pasar del bueno.' });
+    if (nuevos.peso_venta_min_pct > 100) return res.status(400).json({ message: 'El peso mínimo para vender no puede pasar de 100 %.' });
     if (nuevos.rendimiento_pct >= 100) return res.status(400).json({ message: 'El rendimiento pelado tiene que ser menor que 100 %.' });
     await withTransaction(async (tx) => {
       for (const [clave, valor] of Object.entries(nuevos)) {
@@ -835,6 +836,8 @@ async function detalleLote(id) {
     crecimiento,
     sanidad,
     numeros: (await numerosDeLotes([datos], ref, tabla)).get(datos.id_lote) || null,
+    // Para avisar en pantalla si se vende o se mata antes de tiempo
+    venta_minima: datos.tipo === 'engorde' ? { dias: ref.dias_venta_min, peso_lb: pesoMinimoVenta(ref, tabla) } : null,
     ...(await detalleFase4(id))
   };
 }
@@ -1344,6 +1347,29 @@ async function retiroEn(tx, idLote, fecha) {
   return rt.rows[0] || null;
 }
 
+/** Peso mínimo por ave para vender o matar: el % de referencia del peso esperado al día de venta. */
+function pesoMinimoVenta(ref, tabla) {
+  const e = esperadoEnDia(tabla, ref.dias_venta_min);
+  return e ? r2(e * (ref.peso_venta_min_pct || 80) / 100) : null;
+}
+
+/**
+ * Venta en pie o matanza antes de tiempo: si las aves pesan menos del mínimo (o, sin peso,
+ * si les falta más de una semana para el día de venta), pide confirmar (no bloquea).
+ */
+async function avisoTemprano(lote, fecha, aves, pesoVivoLb, verbo) {
+  const [ref, tabla] = await Promise.all([referenciasAves(), pesoEsperado()]);
+  if (lote.tipo !== 'engorde' || !aves) return null;
+  const edad = (Number(lote.edad_ingreso_dias) || 0) + Math.max(0, diasEntre(lote.fecha_ingreso, fecha));
+  const minimo = pesoMinimoVenta(ref, tabla);
+  const prom = pesoVivoLb > 0 ? r2(pesoVivoLb / aves) : null;
+  const liviano = prom != null && minimo != null && prom < minimo;
+  const joven = prom == null && edad < ref.dias_venta_min - 7;
+  if (!liviano && !joven) return null;
+  return `Las aves tienen ${edad} día${edad === 1 ? '' : 's'}${prom != null ? ` y pesan ${prom} lb en promedio` : ''}. ` +
+    `Lo normal es ${verbo} desde el día ${ref.dias_venta_min}${minimo ? `, con ${minimo} lb o más por ave` : ''}. ¿Quiere ${verbo} de todos modos?`;
+}
+
 /** Datos de la fase 4 para el detalle del lote. */
 async function detalleFase4(id) {
   const [mat, mov, ven, ex, desp] = await Promise.all([
@@ -1391,6 +1417,11 @@ export const crearMatanza = async (req, res, next) => {
       if (b.confirmar_retiro !== true) {
         const rt = await retiroEn(tx, lote.id_lote, f.fecha);
         if (rt) return { status: 409, codigo: 'retiro', message: `El lote está en retiro por «${rt.producto}» hasta el ${fechaTxt(rt.hasta)}. No mate para consumo aves tratadas antes de esa fecha. ¿Las aves que mata no fueron tratadas?` };
+      }
+      if (b.confirmar_temprano !== true) {
+        const ref = await referenciasAves();
+        const t = await avisoTemprano(lote, f.fecha, aves, vivo ?? pelado / ((ref.rendimiento_pct || 75) / 100), 'matar');
+        if (t) return { status: 409, codigo: 'temprano', message: t };
       }
       const m = await tx(
         'INSERT INTO public.aves_matanzas (id_lote, fecha, aves, peso_vivo_lb, peso_pelado_lb, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id_matanza',
@@ -1614,6 +1645,10 @@ export const crearVentaAves = async (req, res, next) => {
         if (b.confirmar_retiro !== true) {
           const rt = await retiroEn(tx, lote.id_lote, f.fecha);
           if (rt) return { status: 409, codigo: 'retiro', message: `El lote está en retiro por «${rt.producto}» hasta el ${fechaTxt(rt.hasta)}. No venda para carne aves tratadas antes de esa fecha. ¿Las aves que vende no fueron tratadas?` };
+        }
+        if (b.confirmar_temprano !== true) {
+          const t = await avisoTemprano(lote, f.fecha, aves, pesoLb, 'vender');
+          if (t) return { status: 409, codigo: 'temprano', message: t };
         }
       } else {
         const v = validarLineas(b.lineas, await existencias(tx, lote.id_lote), { conPrecio: true });

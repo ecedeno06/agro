@@ -491,6 +491,7 @@ export const GUIA: SeccionGuia[] = [
           'Los números salen más exactos si pesa una muestra cada semana y anota todo el alimento con su costo. Sin pesaje, el peso de las aves vivas se estima con la tabla de peso esperado.',
           'Al final del ciclo cada libra que gana el pollo cuesta más alimento. Si el alimento sube o el precio baja, conviene vender antes.',
           'Lo que pague por matar o pelar, y las bolsas, anótelo en «Gastos»: así el costo y la ganancia del lote salen completos.',
+          'Si mata o vende en pie antes de tiempo (aves livianas o muy jóvenes), el sistema le avisa con lo normal para la venta: desde el día 42 y unas 4.8 lb o más por ave. Usted decide si sigue.',
           'No puede vender ni sacar más de lo que hay en el congelador. Si se equivocó en una venta, anúlela en «Mis Ventas»: lo vendido vuelve al lote o al congelador.',
           'Una matanza o un despresado se borra con 🗑️ solo si lo que produjo sigue en el congelador.',
           'Si borra una baja, esas aves vuelven al lote. Cuando ya no quedan aves vivas, la galera queda en limpieza. El lote se cierra cuando además el congelador queda vacío.',
