@@ -18,3 +18,15 @@
 .ma-semana.alta small { color: #ef4444; font-weight: 700; }
 .ma-causa { display: inline-block; margin: .15rem .35rem .15rem 0; padding: .15rem .55rem; border-radius: 99px; background: rgba(148, 163, 184, .14); font-size: .8rem; }
 .ma-etapas { display: flex; flex-wrap: wrap; }
+
+.ma-graf { width: 100%; height: auto; display: block; }
+.ma-g-linea { stroke: rgba(148, 163, 184, .25); stroke-width: 1; }
+.ma-g-txt { font-size: 10px; fill: var(--text-muted, #94a3b8); }
+.ma-g-hoy { stroke: rgba(245, 158, 11, .7); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.ma-g-esp { fill: none; stroke: #94a3b8; stroke-width: 2; stroke-dasharray: 6 4; }
+.ma-g-real { fill: none; stroke: #14b8a6; stroke-width: 2.5; }
+.ma-g-punto { fill: #14b8a6; stroke: #fff; stroke-width: 1.5; }
+.ma-leyenda { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; font-size: .78rem; color: var(--text-muted); margin: .4rem 0 0;
+  span { display: inline-block; width: 1.2rem; height: 0; margin-left: .6rem; }
+  .ma-l-esp { border-top: 2px dashed #94a3b8; } .ma-l-real { border-top: 3px solid #14b8a6; } .ma-l-hoy { border-top: 2px dashed rgba(245, 158, 11, .8); } }
+.ma-form-aplicacion { margin-top: 1rem; }

@@ -2,7 +2,9 @@ import { Router } from 'express';
 import {
   getReferencias, guardarReferencias, getLotes, getLote, crearLote, actualizarLote, eliminarLote,
   getGalpones, crearGalpon, editarGalpon, eliminarGalpon,
-  getTipos, crearGasto, editarGasto, eliminarGasto, crearBaja, eliminarBaja
+  getTipos, crearGasto, editarGasto, eliminarGasto, crearBaja, eliminarBaja,
+  crearPesaje, eliminarPesaje, crearAplicacion, eliminarAplicacion,
+  getPlanVacunas, crearPlanVacuna, editarPlanVacuna, eliminarPlanVacuna, getPesoEsperado, guardarPesoEsperado
 } from '../controllers/aves.controller.js';
 import { getRazas, crearRaza, editarRaza, eliminarRaza } from '../controllers/aves-razas.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
@@ -39,5 +41,15 @@ router.put('/lotes/:id/gastos/:idGasto', editarGasto);
 router.delete('/lotes/:id/gastos/:idGasto', eliminarGasto);
 router.post('/lotes/:id/bajas', crearBaja);
 router.delete('/lotes/:id/bajas/:idBaja', eliminarBaja);
+router.post('/lotes/:id/pesajes', crearPesaje);
+router.delete('/lotes/:id/pesajes/:idPesaje', eliminarPesaje);
+router.post('/lotes/:id/aplicaciones', crearAplicacion);
+router.delete('/lotes/:id/aplicaciones/:idAplicacion', eliminarAplicacion);
+router.get('/vacunas', getPlanVacunas);
+router.post('/vacunas', rolActivoSuperadmin, requireSuperadmin, crearPlanVacuna);
+router.put('/vacunas/:idPlan', rolActivoSuperadmin, requireSuperadmin, editarPlanVacuna);
+router.delete('/vacunas/:idPlan', rolActivoSuperadmin, requireSuperadmin, eliminarPlanVacuna);
+router.get('/peso-esperado', getPesoEsperado);
+router.put('/peso-esperado', rolActivoSuperadmin, requireSuperadmin, guardarPesoEsperado);
 
 export default router;

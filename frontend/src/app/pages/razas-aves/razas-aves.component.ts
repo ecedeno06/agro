@@ -50,9 +50,62 @@ export class RazasAvesComponent implements OnInit {
   refsMsg = signal('');
   refsError = signal('');
   guardandoRefs = signal(false);
-  readonly gruposRefs = [{ g: 'galpones', t: 'Galeras' }, { g: 'engorde', t: 'Engorde' }, { g: 'mortalidad', t: 'Mortalidad' }];
+  readonly gruposRefs = [{ g: 'galpones', t: 'Galeras' }, { g: 'engorde', t: 'Engorde' }, { g: 'mortalidad', t: 'Mortalidad' }, { g: 'crecimiento', t: 'Crecimiento' }];
 
-  ngOnInit(): void { this.cargar(); this.cargarReferencias(); }
+  // Peso esperado por semana de vida (lb)
+  pesos: { semana: number; peso_lb: number | null }[] = [];
+  pesoMsg = signal(''); pesoError = signal(''); guardandoPeso = signal(false);
+  // Plan de vacunas
+  readonly vias = [
+    { v: 'agua', t: '💧 En el agua' }, { v: 'ojo', t: '👁️ En el ojo' }, { v: 'inyeccion', t: '💉 Inyección' },
+    { v: 'alimento', t: '🌽 En el alimento' }, { v: 'aspersion', t: '🌫️ Aspersión' }, { v: 'otra', t: '📦 Otra' }
+  ];
+  vacunas = signal<{ id_plan: number; nombre: string; dia: number; via: string; descripcion: string | null; activo: boolean; usos: number }[]>([]);
+  vEdit: { id_plan?: number; nombre: string; dia: number | null; via: string; descripcion: string; activo: boolean } | null = null;
+  vacMsg = signal(''); vacError = signal(''); guardandoVac = signal(false);
+
+  ngOnInit(): void { this.cargar(); this.cargarReferencias(); this.cargarPesos(); this.cargarVacunas(); }
+
+  private async api(ruta: string, metodo = 'GET', cuerpo?: unknown): Promise<any> {
+    const res = await fetch(`${environment.apiUrl}/aves${ruta}`, { method: metodo, headers: this.headers(), cache: 'no-store', body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || 'No se pudo completar la operación.');
+    return data;
+  }
+  async cargarPesos(): Promise<void> {
+    try { const r = await this.api('/peso-esperado'); this.pesos = (Array.isArray(r) ? r : []).map((x: any) => ({ semana: x.semana, peso_lb: x.peso_lb })); }
+    catch (e: any) { this.pesoError.set(e.message); }
+  }
+  agregarSemana(): void { this.pesos = [...this.pesos, { semana: this.pesos.length + 1, peso_lb: null }]; }
+  quitarSemana(): void { if (this.pesos.length > 1) this.pesos = this.pesos.slice(0, -1); }
+  async guardarPesos(): Promise<void> {
+    this.guardandoPeso.set(true); this.pesoMsg.set(''); this.pesoError.set('');
+    try { const d = await this.api('/peso-esperado', 'PUT', this.pesos.map(p => ({ peso_lb: p.peso_lb }))); this.pesoMsg.set(d?.message || 'Guardado.'); await this.cargarPesos(); }
+    catch (e: any) { this.pesoError.set(e.message); } finally { this.guardandoPeso.set(false); }
+  }
+  async cargarVacunas(): Promise<void> {
+    try { const r = await this.api('/vacunas'); this.vacunas.set(Array.isArray(r) ? r : []); } catch (e: any) { this.vacError.set(e.message); }
+  }
+  viaTxt(v: string): string { return this.vias.find(x => x.v === v)?.t || v; }
+  nuevaVacuna(): void { this.vEdit = { nombre: '', dia: null, via: 'agua', descripcion: '', activo: true }; this.vacMsg.set(''); this.vacError.set(''); }
+  editarVacuna(v: { id_plan: number; nombre: string; dia: number; via: string; descripcion: string | null; activo: boolean }): void {
+    this.vEdit = { id_plan: v.id_plan, nombre: v.nombre, dia: v.dia, via: v.via, descripcion: v.descripcion || '', activo: v.activo }; this.vacMsg.set(''); this.vacError.set('');
+  }
+  async guardarVacuna(): Promise<void> {
+    const v = this.vEdit;
+    if (!v) return;
+    this.guardandoVac.set(true); this.vacMsg.set(''); this.vacError.set('');
+    try {
+      const d = await this.api(v.id_plan ? `/vacunas/${v.id_plan}` : '/vacunas', v.id_plan ? 'PUT' : 'POST', v);
+      this.vacMsg.set(d?.message || 'Guardado.'); this.vEdit = null; await this.cargarVacunas();
+    } catch (e: any) { this.vacError.set(e.message); } finally { this.guardandoVac.set(false); }
+  }
+  async quitarVacuna(v: { id_plan: number; nombre: string }): Promise<void> {
+    if (!await confirmar(`¿Quitar «${v.nombre}» del calendario? Si ya se anotó en algún lote, desactívela en su lugar.`, { titulo: 'Quitar vacuna', aceptar: 'Quitar', peligro: true })) return;
+    this.vacMsg.set(''); this.vacError.set('');
+    try { const d = await this.api(`/vacunas/${v.id_plan}`, 'DELETE'); this.vacMsg.set(d?.message || 'Quitada.'); await this.cargarVacunas(); }
+    catch (e: any) { this.vacError.set(e.message); }
+  }
 
   refsGrupo(g: string): Referencia[] { return this.referencias().filter(r => r.grupo === g); }
   async cargarReferencias(): Promise<void> {

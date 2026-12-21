@@ -87,6 +87,75 @@
     </form>
   </section>
 
+  <section class="ui-card" style="margin-top:1.25rem;padding:1.25rem">
+    <h2 style="margin:0 0 .25rem;font-size:1.1rem">⚖️ Peso esperado por semana</h2>
+    <p style="margin:0 0 1rem;opacity:.75;font-size:.88rem">Peso promedio (en libras) de un pollo de engorde al cumplir cada semana de vida. «Mis Aves» compara los pesajes con esta tabla.</p>
+    @if (pesoError()) { <div class="alert danger">{{ pesoError() }}</div> }
+    @if (pesoMsg()) { <div class="alert success">{{ pesoMsg() }}</div> }
+    <form class="cap-form" (submit)="$event.preventDefault(); guardarPesos()">
+      @for (p of pesos; track p.semana) {
+        <label class="cap-field"><span>Semana {{ p.semana }} (lb)</span>
+          <input type="number" min="0.1" step="0.1" [name]="'sem' + p.semana" [(ngModel)]="p.peso_lb" [disabled]="guardandoPeso()" /></label>
+      }
+      <div class="cap-actions full">
+        <button type="submit" class="ui-btn-brand" [disabled]="guardandoPeso() || !pesos.length">{{ guardandoPeso() ? 'Guardando...' : 'Guardar pesos' }}</button>
+        <button type="button" class="cap-cancel" (click)="agregarSemana()" [disabled]="guardandoPeso() || pesos.length >= 30">➕ Semana</button>
+        <button type="button" class="cap-cancel" (click)="quitarSemana()" [disabled]="guardandoPeso() || pesos.length <= 1">➖ Quitar la última</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="ui-card" style="margin-top:1.25rem;padding:1.25rem">
+    <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:flex-start">
+      <div>
+        <h2 style="margin:0 0 .25rem;font-size:1.1rem">💉 Plan de vacunas</h2>
+        <p style="margin:0 0 1rem;opacity:.75;font-size:.88rem">Cada vacuna se programa por día de vida. Los asociados la ven en la pestaña «Sanidad» de cada lote y en «Qué le toca».</p>
+      </div>
+      <button type="button" class="ui-btn-brand" (click)="nuevaVacuna()">Nueva vacuna</button>
+    </div>
+    @if (vacError()) { <div class="alert danger">{{ vacError() }}</div> }
+    @if (vacMsg()) { <div class="alert success">{{ vacMsg() }}</div> }
+    @if (vEdit; as v) {
+      <form class="cap-form" style="margin-bottom:1rem" (submit)="$event.preventDefault(); guardarVacuna()">
+        <label class="cap-field"><span>Vacuna *</span><input type="text" name="vnombre" maxlength="100" placeholder="Ej. Gumboro" [(ngModel)]="v.nombre" /></label>
+        <label class="cap-field"><span>Día de vida *</span><input type="number" name="vdia" min="0" max="600" step="1" [(ngModel)]="v.dia" /></label>
+        <label class="cap-field"><span>Cómo se aplica *</span>
+          <select name="vvia" [(ngModel)]="v.via">@for (x of vias; track x.v) { <option [value]="x.v">{{ x.t }}</option> }</select></label>
+        <label class="cap-field"><span>Indicación</span><input type="text" name="vdesc" maxlength="200" placeholder="Ej. En el agua, sin cloro" [(ngModel)]="v.descripcion" /></label>
+        @if (v.id_plan) { <label class="cap-check full"><input type="checkbox" name="vact" [(ngModel)]="v.activo" /><span>Activa (sale en el calendario de los lotes)</span></label> }
+        <div class="cap-actions full">
+          <button type="submit" class="ui-btn-brand" [disabled]="guardandoVac() || !v.nombre.trim() || v.dia === null">{{ guardandoVac() ? 'Guardando...' : 'Guardar vacuna' }}</button>
+          <button type="button" class="cap-cancel" (click)="vEdit = null">Cancelar</button>
+        </div>
+      </form>
+    }
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead><tr><th>Día</th><th>Vacuna</th><th>Cómo</th><th>Indicación</th><th>Lotes</th><th>Estado</th><th class="col-actions">Acciones</th></tr></thead>
+        <tbody>
+          @for (v of vacunas(); track v.id_plan) {
+            <tr class="clickable" (click)="editarVacuna(v)">
+              <td class="cell-num">{{ v.dia }}</td>
+              <td class="cell-strong">{{ v.nombre }}</td>
+              <td>{{ viaTxt(v.via) }}</td>
+              <td>{{ v.descripcion || '—' }}</td>
+              <td class="cell-num">{{ v.usos }}</td>
+              <td><span class="ui-badge" [class.b-emerald]="v.activo" [class.b-slate]="!v.activo"><span class="dot"></span>{{ v.activo ? 'Activa' : 'Inactiva' }}</span></td>
+              <td class="col-actions" (click)="$event.stopPropagation()">
+                <div class="ui-actions">
+                  <button type="button" class="ui-icon-btn h-brand" title="Editar" (click)="editarVacuna(v)">✏️</button>
+                  <button type="button" class="ui-icon-btn h-rose" title="Quitar" (click)="quitarVacuna(v)">🗑️</button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="empty">No hay vacunas en el calendario.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
   <div class="drawer-overlay" *ngIf="panelAbierto()" (click)="cerrarPanel()">
     <section class="drawer-panel drawer-sm" (click)="$event.stopPropagation()">
       <div class="drawer-header">

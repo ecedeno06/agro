@@ -199,6 +199,7 @@
               <span class="mc-estado" [class.activo]="l.estado === 'activo'">{{ l.estado === 'activo' ? 'Activo' : 'Cerrado' }}</span>
               <span class="mc-origen ma-tipo">{{ l.tipo === 'engorde' ? 'Engorde' : 'Postura' }}</span></h3>
             <p>Llegaron el {{ l.fecha_ingreso | date:'dd/MM/yyyy' }} · {{ l.aves | number }} pollitos{{ l.edad_ingreso_dias > 1 ? ' de ' + l.edad_ingreso_dias + ' días' : '' }}{{ l.peso_ingreso_g ? ' · ' + l.peso_ingreso_g + ' g c/u' : '' }} · {{ b(l.costo_compra) }}{{ l.raza ? ' · ' + l.raza : '' }}{{ l.proveedor ? ' · ' + l.proveedor : '' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}</p>
+            @if (l.retiro && l.estado === 'activo') { <p class="mc-alerta-txt">⛔ En retiro hasta el {{ l.retiro.hasta | date:'dd/MM/yyyy' }} ({{ l.retiro.producto }}): no venda ni mate</p> }
             @if (l.galpon; as g) {
               <p>🏠 {{ g.nombre }} ({{ g.area_m2 }} m²{{ g.aves_por_m2 !== null ? ', ' + g.aves_por_m2 + ' aves por m²' : '' }}{{ g.capacidad ? ', caben ' + (g.capacidad | number) : '' }})</p>
             }
@@ -260,9 +261,28 @@
         </div>
         @if (l.estado === 'activo') {
           <div class="mc-botones ma-rapidos">
+            <button type="button" class="mc-btn-sec" (click)="anotarPesaje()">⚖️ Anotar pesaje</button>
             <button type="button" class="mc-btn-sec" (click)="anotarAlimento(l)">🌽 Anotar alimento</button>
             <button type="button" class="mc-btn-sec" (click)="anotarBaja()">✝️ Anotar baja</button>
           </div>
+        }
+
+        <!-- Crecimiento: peso real contra el esperado -->
+        @if (grafica(l); as gr) {
+          <section class="mc-card">
+            <header class="mc-head"><div><h3>⚖️ Crecimiento</h3>
+              <p>@if (l.crecimiento?.ultimo; as u) { Último pesaje: {{ u.promedio_lb }} lb a los {{ u.edad }} días{{ u.esperado_lb ? ' · esperado ' + u.esperado_lb + ' lb (' + difTxt(u.dif_pct) + ')' : '' }} }
+                @else { Aún sin pesajes. A esta edad se esperan {{ l.crecimiento?.esperado_hoy ?? '—' }} lb. }</p></div></header>
+            <svg class="ma-graf" viewBox="0 0 600 200" role="img" aria-label="Peso real contra el esperado">
+              @for (e of gr.ejeY; track e.t) { <line [attr.x1]="36" [attr.x2]="594" [attr.y1]="e.y" [attr.y2]="e.y" class="ma-g-linea" /><text [attr.x]="2" [attr.y]="e.y + 3" class="ma-g-txt">{{ e.t }}</text> }
+              @for (e of gr.ejeX; track e.t) { <text [attr.x]="e.x" y="196" text-anchor="middle" class="ma-g-txt">{{ e.t }}</text> }
+              <line [attr.x1]="gr.hoyX" [attr.x2]="gr.hoyX" y1="8" y2="178" class="ma-g-hoy" />
+              <path [attr.d]="gr.esperado" class="ma-g-esp" />
+              @if (gr.real) { <path [attr.d]="gr.real" class="ma-g-real" /> }
+              @for (p of gr.puntos; track p.t) { <circle [attr.cx]="p.x" [attr.cy]="p.y" r="4.5" class="ma-g-punto"><title>{{ p.t }}</title></circle> }
+            </svg>
+            <p class="ma-leyenda"><span class="ma-l-esp"></span> Esperado <span class="ma-l-real"></span> Su lote <span class="ma-l-hoy"></span> Hoy</p>
+          </section>
         }
 
         <!-- Mortalidad por semana de vida -->
@@ -300,6 +320,106 @@
             </div>
           </section>
         }
+        }
+
+        <!-- Pesajes -->
+        @if (pestana() === 'pesajes') {
+          <section class="mc-card">
+            <div class="mc-bloque mc-bloque-form">
+              <h4 class="mc-sub">Pesar una muestra</h4>
+              <p class="mc-nota">Una vez por semana, pese de 10 a 20 pollos tomados de distintas partes de la galera y anote el peso total.</p>
+              <div class="mc-campos">
+                <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_ingreso" [(ngModel)]="pFecha" /></label>
+                <label class="mc-campo"><span>Pollos pesados *</span><input type="number" min="1" step="1" placeholder="Ej. 10" [(ngModel)]="pAves" /></label>
+                <label class="mc-campo"><span>Peso total (lb) *</span><input type="number" min="0.1" step="0.1" placeholder="Ej. 20" [(ngModel)]="pLibras" /></label>
+                <label class="mc-campo"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="pNotas" /></label>
+              </div>
+              @if (previaPesaje(l); as pv) {
+                <p class="mc-nota" [class.mc-alerta-txt]="pv.dif !== null && pv.dif < -ref('peso_atraso_pct')">Promedio: <b>{{ pv.prom | number:'1.0-2' }} lb</b> por pollo
+                  @if (pv.esperado) { · esperado a esta edad: <b>{{ pv.esperado | number:'1.0-2' }} lb</b> ({{ difTxt(pv.dif) }}) }</p>
+              }
+              <footer class="mc-pie">
+                <button type="button" class="mc-btn-pri" (click)="guardarPesaje(l)" [disabled]="guardando() || !pAves || !pLibras">{{ guardando() ? 'Guardando…' : '⚖️ Anotar pesaje' }}</button>
+              </footer>
+            </div>
+            @if (l.pesajes_detalle?.length) {
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th>Edad</th><th class="num">Pollos</th><th class="num">Promedio</th><th class="num">Esperado</th><th class="num">Diferencia</th><th></th></tr></thead>
+                <tbody>
+                  @for (p of l.pesajes_detalle; track p.id_pesaje) {
+                    <tr>
+                      <td>{{ p.fecha | date:'dd/MM/yyyy' }}</td>
+                      <td>{{ p.edad }} días</td>
+                      <td class="num">{{ p.aves }}</td>
+                      <td class="num">{{ p.promedio_lb }} lb</td>
+                      <td class="num">{{ p.esperado_lb !== null ? p.esperado_lb + ' lb' : '—' }}</td>
+                      <td class="num" [class.mc-alerta-txt]="p.dif_pct !== null && p.dif_pct < -ref('peso_atraso_pct')">{{ difTxt(p.dif_pct) }}</td>
+                      <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar pesaje" (click)="borrarPesaje(l, p)">🗑️</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            } @else { <p class="mc-vacio">Sin pesajes anotados.</p> }
+          </section>
+        }
+
+        <!-- Sanidad: calendario de vacunas y aplicaciones -->
+        @if (pestana() === 'sanidad') {
+          <section class="mc-card">
+            @if (l.retiro) { <p class="mc-ayuda mc-ayuda-rojo">⛔ En retiro hasta el {{ l.retiro.hasta | date:'dd/MM/yyyy' }} por «{{ l.retiro.producto }}». No venda ni mate estas aves antes de esa fecha.</p> }
+            <h4 class="mc-sub">Calendario de vacunas</h4>
+            @if (l.sanidad?.calendario?.length) {
+              <div class="mc-cal">
+                @for (c of l.sanidad?.calendario; track c.id_plan) {
+                  <div class="mc-cal-fila" [ngClass]="'e-' + c.estado">
+                    <span class="mc-cal-estado">{{ estadosVacuna[c.estado] }}</span>
+                    <span class="mc-cal-txt"><b>{{ c.nombre }}</b><small>Día {{ c.dia }} de vida · {{ c.fecha | date:'dd/MM/yyyy' }} · {{ viaTxt(c.via) }}{{ c.descripcion ? ' · ' + c.descripcion : '' }}</small></span>
+                    @if ((c.estado === 'atrasada' || c.estado === 'hoy' || c.estado === 'proxima') && l.estado === 'activo') {
+                      <button type="button" class="mc-btn-sec mc-btn-chico" (click)="anotarVacuna(l, c)">Anotar</button>
+                    }
+                  </div>
+                }
+              </div>
+            } @else { <p class="mc-vacio">No hay vacunas en el calendario.</p> }
+            <div class="mc-bloque mc-bloque-form ma-form-aplicacion">
+              <h4 class="mc-sub">{{ aIdPlan ? 'Anotar vacuna del calendario' : 'Anotar vacuna o medicina' }}</h4>
+              <div class="mc-campos">
+                <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_ingreso" [(ngModel)]="aFecha" /></label>
+                <label class="mc-campo mc-doble"><span>Vacuna o medicina *</span><input type="text" maxlength="120" placeholder="Ej. Newcastle, Enrofloxacina" [(ngModel)]="aProducto" /></label>
+                <label class="mc-campo"><span>Cómo se dio</span>
+                  <select [(ngModel)]="aVia">@for (v of vias; track v.v) { <option [value]="v.v">{{ v.t }}</option> }</select></label>
+                <label class="mc-campo"><span>Dosis</span><input type="text" maxlength="60" placeholder="Ej. 1 gota, 1 ml por litro" [(ngModel)]="aDosis" /></label>
+                <label class="mc-campo"><span>Aves tratadas</span><input type="number" min="1" step="1" [(ngModel)]="aAves" /></label>
+                <label class="mc-campo"><span>Días de retiro</span><input type="number" min="0" max="365" step="1" [(ngModel)]="aRetiro" /></label>
+                <label class="mc-campo"><span>Costo</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="aCosto" /></label>
+                <label class="mc-campo"><span>Responsable</span><input type="text" maxlength="120" [(ngModel)]="aResponsable" /></label>
+                <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="aNotas" /></label>
+              </div>
+              <p class="mc-nota">El costo pasa solo a «Gastos». Los días de retiro son los que indica la etiqueta: hasta que pasen, no venda ni mate las aves.</p>
+              <footer class="mc-pie">
+                @if (aIdPlan) { <button type="button" class="mc-btn-sec" (click)="limpiarAplicacion()" [disabled]="guardando()">Cancelar</button> }
+                <button type="button" class="mc-btn-pri" (click)="guardarAplicacion(l)" [disabled]="guardando() || !aProducto.trim()">{{ guardando() ? 'Guardando…' : '💉 Anotar aplicación' }}</button>
+              </footer>
+            </div>
+            @if (l.aplicaciones_detalle?.length) {
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th>Vacuna o medicina</th><th>Cómo</th><th class="num">Aves</th><th>Retiro</th><th class="num">Costo</th><th></th></tr></thead>
+                <tbody>
+                  @for (a of l.aplicaciones_detalle; track a.id_aplicacion) {
+                    <tr>
+                      <td>{{ a.fecha | date:'dd/MM/yyyy' }}</td>
+                      <td>{{ a.producto }}{{ a.id_plan ? ' 🗓️' : '' }}@if (a.dosis || a.responsable) { <small> · {{ a.dosis }}{{ a.dosis && a.responsable ? ' · ' : '' }}{{ a.responsable }}</small> }</td>
+                      <td>{{ viaTxt(a.via) }}</td>
+                      <td class="num">{{ a.aves ?? '—' }}</td>
+                      <td [class.mc-alerta-txt]="enRetiro(a)">{{ a.dias_retiro ? (enRetiro(a) ? '⛔ hasta ' : 'hasta ') + (a.retiro_hasta | date:'dd/MM') : '—' }}</td>
+                      <td class="num">{{ a.costo ? b(a.costo) : '—' }}</td>
+                      <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar aplicación" (click)="borrarAplicacion(l, a)">🗑️</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            } @else { <p class="mc-vacio">Sin vacunas ni medicinas anotadas.</p> }
+          </section>
         }
 
         <!-- Gastos -->

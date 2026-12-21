@@ -4,6 +4,7 @@ import { registrarAuditoria } from '../security/auditoria.service.js';
 import { fincaAccesible } from './reses.controller.js';
 import { ensureAvesRazas } from './aves-razas.controller.js';
 import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
+import { VIAS, ensureAvesSanidad, planAves, olvidarPlanAves, pesoEsperado, olvidarPesoEsperado, esperadoEnDia, calendarioAves } from '../helpers/aves-sanidad.js';
 import { REFERENCIAS_AVES, ensureAvesReferencias, referenciasAves, olvidarReferenciasAves } from '../helpers/aves-referencias.js';
 
 /**
@@ -107,6 +108,41 @@ export const ensureAves = async () => {
     await query('CREATE INDEX IF NOT EXISTS aves_bajas_lote_idx ON public.aves_bajas (id_lote, fecha DESC)');
     await ensureAvesReferencias();
     await ensureAvesRazas();
+    await ensureAvesSanidad();
+
+    // Pesajes semanales de una muestra (peso total en libras)
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_pesajes (
+        id_pesaje bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.aves_lotes(id_lote) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        aves integer NOT NULL CHECK (aves > 0),
+        peso_total_lb numeric(10,2) NOT NULL CHECK (peso_total_lb > 0),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_pesajes_lote_idx ON public.aves_pesajes (id_lote, fecha DESC)');
+    // Vacunas y medicinas aplicadas (el costo queda como gasto del lote)
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_aplicaciones (
+        id_aplicacion bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.aves_lotes(id_lote) ON DELETE CASCADE,
+        id_plan integer REFERENCES public.aves_sanidad_plan(id_plan) ON DELETE SET NULL,
+        fecha date NOT NULL,
+        producto varchar(120) NOT NULL,
+        dosis varchar(60),
+        via varchar(12) CHECK (via IS NULL OR via IN ('agua', 'ojo', 'inyeccion', 'alimento', 'aspersion', 'otra')),
+        aves integer CHECK (aves IS NULL OR aves > 0),
+        dias_retiro integer NOT NULL DEFAULT 0 CHECK (dias_retiro >= 0 AND dias_retiro <= 365),
+        responsable varchar(120),
+        costo numeric(12,2),
+        id_gasto bigint REFERENCES public.aves_gastos(id_gasto) ON DELETE SET NULL,
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_aplicaciones_lote_idx ON public.aves_aplicaciones (id_lote, fecha DESC)');
 
     // Menú "Mis Aves" (raíz). Al crearse hereda los permisos que el rol asociado tiene en Mis Reses.
     let menu = await query('SELECT id FROM public.menus WHERE ruta = $1 ORDER BY id LIMIT 1', [MENU]);
@@ -197,14 +233,17 @@ const SELECT_LOTES = `
     TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS propietario,
     COALESCE(g.total, 0)::float AS gastos,
     ga.nombre AS galpon_nombre, ga.area_m2::float AS galpon_area_m2,
-    COALESCE(b.aves, 0)::int AS bajas, COALESCE(g.alimento_kg, 0)::float AS alimento_kg, g.ultimo_alimento::text AS ultimo_alimento
+    COALESCE(b.aves, 0)::int AS bajas, rt.retiro_hasta, rt.retiro_producto, COALESCE(g.alimento_kg, 0)::float AS alimento_kg, g.ultimo_alimento::text AS ultimo_alimento
   FROM public.aves_lotes l
   LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
   LEFT JOIN public.aves_galpones ga ON ga.id_galpon = l.id_galpon
   LEFT JOIN public.usuarios u ON u."idUsuario" = l.id_propietario
   LEFT JOIN LATERAL (SELECT SUM(monto) AS total, SUM(alimento_kg) AS alimento_kg, MAX(fecha) FILTER (WHERE alimento_kg IS NOT NULL) AS ultimo_alimento
                      FROM public.aves_gastos WHERE id_lote = l.id_lote) g ON true
-  LEFT JOIN LATERAL (SELECT SUM(aves) AS aves FROM public.aves_bajas WHERE id_lote = l.id_lote) b ON true`;
+  LEFT JOIN LATERAL (SELECT SUM(aves) AS aves FROM public.aves_bajas WHERE id_lote = l.id_lote) b ON true
+  LEFT JOIN LATERAL (SELECT (a.fecha + a.dias_retiro)::text AS retiro_hasta, a.producto AS retiro_producto FROM public.aves_aplicaciones a
+                     WHERE a.id_lote = l.id_lote AND a.dias_retiro > 0 AND a.fecha + a.dias_retiro > (now() - interval '5 hours')::date
+                     ORDER BY a.fecha + a.dias_retiro DESC LIMIT 1) rt ON true`;
 
 /** Resumen del lote: aves vivas, edad, costo por ave y densidad del galpón. */
 function conResumen(l, ref) {
@@ -239,6 +278,7 @@ function conResumen(l, ref) {
       ultimo_alimento: l.ultimo_alimento || null,
       dias_sin_alimento: l.ultimo_alimento ? diasEntre(l.ultimo_alimento, hoyISO()) : diasLote
     },
+    retiro: l.retiro_hasta ? { hasta: l.retiro_hasta, producto: l.retiro_producto } : null,
     edad: {
       dias: edad,
       semanas: Math.floor(edad / 7),
@@ -274,7 +314,9 @@ async function loteAccesible(req, idLote, tx = null) {
 async function movimientosAntesDe(tx, idLote, fecha) {
   const r = await tx(
     `SELECT EXISTS (SELECT 1 FROM public.aves_gastos WHERE id_lote = $1 AND fecha < $2::date)
-         OR EXISTS (SELECT 1 FROM public.aves_bajas WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
+         OR EXISTS (SELECT 1 FROM public.aves_bajas WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.aves_pesajes WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.aves_aplicaciones WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
     [idLote, fecha]
   );
   return r.rows[0].hay === true;
@@ -444,7 +486,7 @@ export const actualizarLote = async (req, res, next) => {
       const { datos, error } = await normalizarLote(req, req.body || {}, lote);
       if (error) return { status: 400, message: error };
       if (datos.tipo !== lote.tipo) return { status: 400, message: 'No se puede cambiar el tipo de un lote.' };
-      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos o bajas anteriores a esa fecha: no puede moverla después de ellos.' };
+      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos, bajas, pesajes o vacunas anteriores a esa fecha: no puede moverla después de ellos.' };
       const nuevo = datos.galpon?.id_galpon ? Number(datos.galpon.id_galpon) : null;
       const viejo = lote.id_galpon ? Number(lote.id_galpon) : null;
       if (nuevo && nuevo !== viejo && req.body?.confirmar_galpon !== true) {
@@ -476,8 +518,9 @@ export const eliminarLote = async (req, res, next) => {
     if (!(await tienePermiso(req, 'eliminar'))) return res.status(403).json({ message: MSJ_PERMISO.eliminar });
     const lote = await loteAccesible(req, req.params.id);
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
-    const uso = await query('SELECT (SELECT COUNT(*) FROM public.aves_gastos WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_bajas WHERE id_lote = $1) AS n', [lote.id_lote]);
-    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos o bajas. Bórrelos primero.' });
+    const uso = await query(`SELECT (SELECT COUNT(*) FROM public.aves_gastos WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_bajas WHERE id_lote = $1)
+      + (SELECT COUNT(*) FROM public.aves_pesajes WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_aplicaciones WHERE id_lote = $1) AS n`, [lote.id_lote]);
+    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, bajas, pesajes o vacunas. Bórrelos primero.' });
     await query('DELETE FROM public.aves_lotes WHERE id_lote = $1', [lote.id_lote]);
     auditar(req, 'AVES_LOTE_ELIMINAR', `Lote de aves «${lote.nombre}»`);
     res.json({ message: 'Lote eliminado.' });
@@ -580,13 +623,45 @@ export const eliminarGalpon = async (req, res, next) => {
 const semanaDeVida = (l, fecha) => Math.floor(((Number(l.edad_ingreso_dias) || 0) + Math.max(0, diasEntre(l.fecha_ingreso, fecha))) / 7) + 1;
 
 async function detalleLote(id) {
-  const [datos, gastos, bajas, ref] = await Promise.all([
+  const [datos, gastos, bajas, ref, pesajes, aplicaciones, plan, tabla] = await Promise.all([
     cargarLote(id),
     query('SELECT g.*, g.fecha::text AS fecha, g.monto::float AS monto, g.cantidad::float AS cantidad, g.alimento_kg::float AS alimento_kg, g.peso_saco_lb::float AS peso_saco_lb FROM public.aves_gastos g WHERE g.id_lote = $1 ORDER BY g.fecha DESC, g.id_gasto DESC', [id]),
     query('SELECT b.id_baja, b.fecha::text AS fecha, b.aves, b.causa, b.notas FROM public.aves_bajas b WHERE b.id_lote = $1 ORDER BY b.fecha DESC, b.id_baja DESC', [id]),
-    referenciasAves()
+    referenciasAves(),
+    query('SELECT p.id_pesaje, p.fecha::text AS fecha, p.aves, p.peso_total_lb::float AS peso_total_lb, p.notas FROM public.aves_pesajes p WHERE p.id_lote = $1 ORDER BY p.fecha DESC, p.id_pesaje DESC', [id]),
+    query(`SELECT a.id_aplicacion, a.id_plan, a.fecha::text AS fecha, a.producto, a.dosis, a.via, a.aves, a.dias_retiro, a.responsable,
+                  a.costo::float AS costo, a.id_gasto, a.notas, (a.fecha + a.dias_retiro)::text AS retiro_hasta
+           FROM public.aves_aplicaciones a WHERE a.id_lote = $1 ORDER BY a.fecha DESC, a.id_aplicacion DESC`, [id]),
+    planAves(),
+    pesoEsperado()
   ]);
   if (!datos) return null;
+  // Crecimiento: cada pesaje con su promedio, el esperado a esa edad y la diferencia
+  const edadEn = (fecha) => (Number(datos.edad_ingreso_dias) || 0) + Math.max(0, diasEntre(datos.fecha_ingreso, fecha));
+  const pesajesDet = pesajes.rows.map(p => {
+    const edad = edadEn(p.fecha);
+    const promedio = r2(p.peso_total_lb / p.aves);
+    const esperado = esperadoEnDia(tabla, edad);
+    return { ...p, edad, promedio_lb: promedio, esperado_lb: esperado, dif_pct: esperado ? r2(((promedio - esperado) / esperado) * 100) : null };
+  });
+  const ultimo = pesajesDet[0] || null;
+  const crecimiento = {
+    ultimo,
+    atrasado: !!(ultimo && ultimo.dif_pct !== null && ultimo.dif_pct < -ref.peso_atraso_pct),
+    dias_sin_pesar: ultimo ? diasEntre(ultimo.fecha, hoyISO()) : null,
+    esperado_hoy: esperadoEnDia(tabla, datos.edad.dias),
+    tabla
+  };
+  // Calendario de vacunas
+  const hechas = [...new Set(aplicaciones.rows.filter(a => a.id_plan).map(a => Number(a.id_plan)))];
+  const calendario = calendarioAves(datos, plan, hechas, hoyISO());
+  const prox = calendario.find(c => c.estado === 'proxima');
+  const sanidad = {
+    calendario,
+    atrasadas: calendario.filter(c => c.estado === 'atrasada').length,
+    hoy: calendario.filter(c => c.estado === 'hoy').length,
+    proxima: prox ? { nombre: prox.nombre, fecha: prox.fecha } : null
+  };
   // Mortalidad por semana de vida: % sobre las aves vivas al empezar esa semana
   const porSemana = new Map();
   for (const b of bajas.rows) {
@@ -620,7 +695,11 @@ async function detalleLote(id) {
     gastos_detalle: gastos.rows,
     bajas_detalle: bajas.rows,
     mortalidad: { semanas, semana_actual: semanaActual, causas: orden(causas), causas_7_dias: orden(causas7) },
-    alimento_por_etapa: porEtapa
+    alimento_por_etapa: porEtapa,
+    pesajes_detalle: pesajesDet,
+    aplicaciones_detalle: aplicaciones.rows,
+    crecimiento,
+    sanidad
   };
 }
 
@@ -628,7 +707,7 @@ async function detalleLote(id) {
 export const getTipos = async (req, res, next) => {
   try {
     const gastos = (await tiposGasto()).filter(t => t.ambito === 'ave' && t.activo).map(t => ({ codigo: t.codigo, nombre: t.nombre, icono: t.icono, unidad: t.unidad_sugerida }));
-    res.json({ gastos, causas_baja: CAUSAS_BAJA, etapas_alimento: ETAPAS_ALIMENTO });
+    res.json({ gastos, causas_baja: CAUSAS_BAJA, etapas_alimento: ETAPAS_ALIMENTO, vias: VIAS });
   } catch (e) { next(e); }
 };
 
@@ -769,5 +848,202 @@ export const eliminarBaja = async (req, res, next) => {
     });
     if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
     res.json({ message: 'Baja borrada. Las aves vuelven al lote.', lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Pesajes: una muestra cada semana (cuántas aves y su peso total en libras)
+// ---------------------------------------------------------------------------
+export const crearPesaje = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const b = req.body || {};
+    const f = fechaValida(b.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const aves = Number(b.aves);
+    if (!Number.isInteger(aves) || aves <= 0) return res.status(400).json({ message: 'Indique cuántos pollos pesó.' });
+    const peso = Number(b.peso_total_lb);
+    if (!Number.isFinite(peso) || peso <= 0 || peso > 9999999) return res.status(400).json({ message: 'Indique cuántas libras pesaron en total.' });
+    if (peso / aves > 25) return res.status(400).json({ message: 'El promedio pasa de 25 lb por pollo: revise el peso total.' });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    if (f.fecha < lote.fecha_ingreso) return res.status(400).json({ message: 'La fecha no puede ser anterior a la llegada de los pollitos.' });
+    if (aves > lote.aves) return res.status(400).json({ message: `El lote tuvo ${lote.aves} aves: no pudo pesar más.` });
+    await query('INSERT INTO public.aves_pesajes (id_lote, fecha, aves, peso_total_lb, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6)',
+      [lote.id_lote, f.fecha, aves, r2(peso), texto(b.notas, 500), req.userId]);
+    res.status(201).json({ message: 'Pesaje registrado.', lote: await detalleLote(lote.id_lote) });
+  } catch (e) { next(e); }
+};
+
+export const eliminarPesaje = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const r = await query('DELETE FROM public.aves_pesajes WHERE id_pesaje = $1 AND id_lote = $2', [entero(req.params.idPesaje), lote.id_lote]);
+    if (!r.rowCount) return res.status(404).json({ message: 'Pesaje no encontrado.' });
+    res.json({ message: 'Pesaje borrado.', lote: await detalleLote(lote.id_lote) });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Vacunas y medicinas del lote (el costo queda como gasto «Vacunas y medicinas»)
+// ---------------------------------------------------------------------------
+export const crearAplicacion = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const b = req.body || {};
+    const f = fechaValida(b.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const producto = texto(b.producto, 120);
+    if (!producto) return res.status(400).json({ message: 'Escriba la vacuna o la medicina que aplicó.' });
+    const aves = numOpc(b.aves);
+    if (aves !== null && (!Number.isInteger(aves) || aves <= 0)) return res.status(400).json({ message: 'Las aves tratadas deben ser un número entero.' });
+    const via = b.via ? (VIAS.includes(b.via) ? b.via : undefined) : null;
+    if (via === undefined) return res.status(400).json({ message: 'Elija cómo se aplicó.' });
+    const retiro = numOpc(b.dias_retiro) ?? 0;
+    if (!Number.isInteger(retiro) || retiro < 0 || retiro > 365) return res.status(400).json({ message: 'Los días de retiro deben ser un número entero entre 0 y 365.' });
+    const costo = numOpc(b.costo);
+    if (costo !== null && costo !== 0 && !montoValido(costo)) return res.status(400).json({ message: 'El costo no es válido.' });
+    let idPlan = null;
+    if (b.id_plan) {
+      idPlan = entero(b.id_plan);
+      if (!idPlan || !(await planAves()).some(p => p.id_plan === idPlan)) return res.status(400).json({ message: 'La vacuna del calendario no existe.' });
+    }
+    let tipoGasto = null;
+    if (costo > 0) {
+      for (const t of ['medicina', 'veterinario', 'otro']) if (await tipoGastoValido('ave', t)) { tipoGasto = t; break; }
+      if (!tipoGasto) return res.status(400).json({ message: 'No hay un tipo de gasto para medicinas: pida que lo agreguen.' });
+    }
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      if (f.fecha < lote.fecha_ingreso) return { status: 400, message: 'La fecha no puede ser anterior a la llegada de los pollitos.' };
+      if (aves !== null && aves > lote.aves) return { status: 400, message: `El lote tuvo ${lote.aves} aves: no pudo tratar más.` };
+      let idGasto = null;
+      if (costo > 0) {
+        const g = await tx(
+          `INSERT INTO public.aves_gastos (id_lote, fecha, tipo, descripcion, cantidad, unidad, monto, creado_por)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id_gasto`,
+          [lote.id_lote, f.fecha, tipoGasto, `Aplicación: ${producto}`.slice(0, 200), aves, aves ? 'aves' : null, r2(costo), req.userId]
+        );
+        idGasto = g.rows[0].id_gasto;
+      }
+      await tx(
+        `INSERT INTO public.aves_aplicaciones (id_lote, id_plan, fecha, producto, dosis, via, aves, dias_retiro, responsable, costo, id_gasto, notas, creado_por)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        [lote.id_lote, idPlan, f.fecha, producto, texto(b.dosis, 60), via, aves, retiro, texto(b.responsable, 120), costo || null, idGasto, texto(b.notas, 500), req.userId]
+      );
+      return { id: lote.id_lote };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.status(201).json({ message: costo > 0 ? 'Aplicación registrada. Su costo quedó en los gastos del lote.' : 'Aplicación registrada.', lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+/** Borra la aplicación y, si tenía costo, también su gasto. */
+export const eliminarAplicacion = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      const r = await tx('DELETE FROM public.aves_aplicaciones WHERE id_aplicacion = $1 AND id_lote = $2 RETURNING id_gasto', [entero(req.params.idAplicacion), lote.id_lote]);
+      if (!r.rowCount) return { status: 404, message: 'Aplicación no encontrada.' };
+      if (r.rows[0].id_gasto) await tx('DELETE FROM public.aves_gastos WHERE id_gasto = $1 AND id_lote = $2', [r.rows[0].id_gasto, lote.id_lote]);
+      return { id: lote.id_lote, conGasto: !!r.rows[0].id_gasto };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.json({ message: resultado.conGasto ? 'Aplicación borrada, con su gasto.' : 'Aplicación borrada.', lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Plan de vacunas y peso esperado (globales; los cambia solo el superadmin, ver la ruta)
+// ---------------------------------------------------------------------------
+export const getPlanVacunas = async (req, res, next) => {
+  try {
+    const [plan, usos] = await Promise.all([planAves(), query('SELECT id_plan, COUNT(*)::int AS n FROM public.aves_aplicaciones WHERE id_plan IS NOT NULL GROUP BY id_plan')]);
+    const n = new Map(usos.rows.map(u => [Number(u.id_plan), u.n]));
+    res.json(plan.map(p => ({ ...p, usos: n.get(p.id_plan) || 0 })));
+  } catch (e) { next(e); }
+};
+
+function normalizarPlanVacuna(b) {
+  const nombre = texto(b.nombre, 100);
+  if (!nombre) return { error: 'Escriba el nombre de la vacuna.' };
+  const dia = Number(b.dia);
+  if (!Number.isInteger(dia) || dia < 0 || dia > 600) return { error: 'El día de vida debe ser un número entero entre 0 y 600.' };
+  const via = VIAS.includes(b.via) ? b.via : null;
+  if (!via) return { error: 'Elija cómo se aplica.' };
+  return { d: { nombre, dia, via, descripcion: texto(b.descripcion, 200), activo: b.activo !== false } };
+}
+
+export const crearPlanVacuna = async (req, res, next) => {
+  try {
+    const { d, error } = normalizarPlanVacuna(req.body || {});
+    if (error) return res.status(400).json({ message: error });
+    await query('INSERT INTO public.aves_sanidad_plan (nombre, dia, via, descripcion, activo, actualizado_por) VALUES ($1, $2, $3, $4, $5, $6)',
+      [d.nombre, d.dia, d.via, d.descripcion, d.activo, req.userId]);
+    olvidarPlanAves();
+    auditar(req, 'AVES_PLAN_VACUNAS', `Nueva vacuna: ${d.nombre} (día ${d.dia})`);
+    res.status(201).json({ message: 'Vacuna agregada al calendario.' });
+  } catch (e) { next(e); }
+};
+
+export const editarPlanVacuna = async (req, res, next) => {
+  try {
+    const { d, error } = normalizarPlanVacuna(req.body || {});
+    if (error) return res.status(400).json({ message: error });
+    const r = await query(
+      `UPDATE public.aves_sanidad_plan SET nombre = $2, dia = $3, via = $4, descripcion = $5, activo = $6, actualizado_por = $7, actualizado_en = now()
+       WHERE id_plan = $1`,
+      [entero(req.params.idPlan), d.nombre, d.dia, d.via, d.descripcion, d.activo, req.userId]
+    );
+    if (!r.rowCount) return res.status(404).json({ message: 'Vacuna no encontrada.' });
+    olvidarPlanAves();
+    auditar(req, 'AVES_PLAN_VACUNAS', `Calendario: ${d.nombre} (día ${d.dia}${d.activo ? '' : ', desactivada'})`);
+    res.json({ message: 'Calendario actualizado.' });
+  } catch (e) { next(e); }
+};
+
+/** Quita una vacuna del calendario; si ya se anotó en algún lote, hay que desactivarla. */
+export const eliminarPlanVacuna = async (req, res, next) => {
+  try {
+    const id = entero(req.params.idPlan);
+    if (!id) return res.status(404).json({ message: 'Vacuna no encontrada.' });
+    const usos = await query('SELECT COUNT(*)::int AS n FROM public.aves_aplicaciones WHERE id_plan = $1', [id]);
+    if (usos.rows[0].n) return res.status(409).json({ message: 'Esa vacuna ya se anotó en lotes. Desactívela en vez de quitarla.' });
+    const r = await query('DELETE FROM public.aves_sanidad_plan WHERE id_plan = $1 RETURNING nombre', [id]);
+    if (!r.rowCount) return res.status(404).json({ message: 'Vacuna no encontrada.' });
+    olvidarPlanAves();
+    auditar(req, 'AVES_PLAN_VACUNAS', `Vacuna quitada: ${r.rows[0].nombre}`);
+    res.json({ message: 'Vacuna quitada del calendario.' });
+  } catch (e) { next(e); }
+};
+
+export const getPesoEsperado = async (req, res, next) => {
+  try { res.json(await pesoEsperado()); } catch (e) { next(e); }
+};
+
+/** PUT /peso-esperado — la tabla completa: [{ semana, peso_lb }], semanas seguidas desde la 1 y pesos que suben. */
+export const guardarPesoEsperado = async (req, res, next) => {
+  try {
+    const filas = Array.isArray(req.body) ? req.body : req.body?.semanas;
+    if (!Array.isArray(filas) || !filas.length || filas.length > 30) return res.status(400).json({ message: 'Indique el peso de al menos una semana (hasta 30).' });
+    const limpias = [];
+    for (let i = 0; i < filas.length; i++) {
+      const lb = Number(filas[i]?.peso_lb);
+      if (!Number.isFinite(lb) || lb <= 0 || lb > 50) return res.status(400).json({ message: `El peso de la semana ${i + 1} no es válido.` });
+      if (i && lb <= limpias[i - 1].lb) return res.status(400).json({ message: `El peso de la semana ${i + 1} debe ser mayor que el de la semana ${i}.` });
+      limpias.push({ semana: i + 1, lb: r2(lb) });
+    }
+    await withTransaction(async (tx) => {
+      await tx('DELETE FROM public.aves_peso_esperado');
+      for (const f of limpias) await tx('INSERT INTO public.aves_peso_esperado (semana, peso_lb, actualizado_por) VALUES ($1, $2, $3)', [f.semana, f.lb, req.userId]);
+    });
+    olvidarPesoEsperado();
+    auditar(req, 'AVES_PESO_ESPERADO', `Peso esperado de aves: ${limpias.length} semanas`);
+    res.json({ message: 'Peso esperado guardado.' });
   } catch (e) { next(e); }
 };

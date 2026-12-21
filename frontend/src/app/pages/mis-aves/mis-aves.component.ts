@@ -8,7 +8,18 @@ import { SessionService } from '../../core/services/session.service';
 
 type TipoLote = 'engorde' | 'postura';
 type Etapa = 'inicio' | 'crecimiento' | 'final';
-type Pestana = 'resumen' | 'gastos' | 'bajas';
+type Pestana = 'resumen' | 'pesajes' | 'sanidad' | 'gastos' | 'bajas';
+interface Pesaje { id_pesaje: number; fecha: string; aves: number; peso_total_lb: number; notas: string | null; edad: number; promedio_lb: number; esperado_lb: number | null; dif_pct: number | null }
+interface Aplicacion {
+  id_aplicacion: number; id_plan: number | null; fecha: string; producto: string; dosis: string | null; via: string | null; aves: number | null;
+  dias_retiro: number; responsable: string | null; costo: number | null; id_gasto: number | null; notas: string | null; retiro_hasta: string;
+}
+interface Vacuna { id_plan: number; nombre: string; dia: number; via: string; descripcion: string | null; fecha: string; estado: 'hecha' | 'antes' | 'no_aplicada' | 'atrasada' | 'hoy' | 'proxima' }
+const VIAS: { v: string; t: string }[] = [
+  { v: 'agua', t: '💧 En el agua' }, { v: 'ojo', t: '👁️ En el ojo' }, { v: 'inyeccion', t: '💉 Inyección' },
+  { v: 'alimento', t: '🌽 En el alimento' }, { v: 'aspersion', t: '🌫️ Aspersión' }, { v: 'otra', t: '📦 Otra' }
+];
+const ESTADOS_VACUNA: Record<string, string> = { hecha: '✅ Hecha', antes: '➖ Antes de llegar', no_aplicada: '— No aplicada', atrasada: '⚠️ Atrasada', hoy: '📌 Hoy', proxima: '🗓️ Próxima' };
 interface Gasto {
   id_gasto: number; fecha: string; tipo: string; descripcion: string | null; cantidad: number | null; unidad: string | null; monto: number;
   proveedor: string | null; alimento_kg: number | null; peso_saco_lb: number | null; etapa_alimento: Etapa | null;
@@ -42,6 +53,11 @@ interface Lote {
   bajas_detalle?: Baja[];
   mortalidad?: { semanas: Semana[]; semana_actual: number; causas: { causa: string; aves: number }[]; causas_7_dias: { causa: string; aves: number }[] };
   alimento_por_etapa?: Record<string, number>;
+  retiro?: { hasta: string; producto: string } | null;
+  pesajes_detalle?: Pesaje[];
+  aplicaciones_detalle?: Aplicacion[];
+  crecimiento?: { ultimo: Pesaje | null; atrasado: boolean; dias_sin_pesar: number | null; esperado_hoy: number | null; tabla: { semana: number; peso_lb: number }[] };
+  sanidad?: { calendario: Vacuna[]; atrasadas: number; hoy: number; proxima: { nombre: string; fecha: string } | null };
   galpon: { nombre: string; area_m2: number; aves_por_m2: number | null; capacidad: number | null; apretado: boolean } | null;
 }
 interface Galpon {
@@ -56,7 +72,7 @@ interface Raza { id_raza: number; nombre: string; tipo: TipoRaza; descripcion: s
 const OTRA = '__otra__';
 interface FincaOpcion { id_finca: number; nombre_finca: string }
 /** Una tarea de «Qué le toca»: el aviso y, si aplica, el botón que lo resuelve. */
-interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' | 'alimento' | 'baja' | 'bajas' }
+interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' | 'alimento' | 'baja' | 'bajas' | 'pesar' | 'vacuna'; vacuna?: Vacuna }
 
 const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 
@@ -88,10 +104,18 @@ export class MisAvesComponent implements OnInit {
   seleccionado = signal<Lote | null>(null);
   pestana = signal<Pestana>('resumen');
   readonly secciones: { v: Pestana; t: string; icono: string }[] = [
-    { v: 'resumen', t: 'Resumen', icono: '📋' }, { v: 'gastos', t: 'Gastos', icono: '🧾' }, { v: 'bajas', t: 'Bajas', icono: '✝️' }
+    { v: 'resumen', t: 'Resumen', icono: '📋' }, { v: 'pesajes', t: 'Pesajes', icono: '⚖️' }, { v: 'sanidad', t: 'Sanidad', icono: '💉' },
+    { v: 'gastos', t: 'Gastos', icono: '🧾' }, { v: 'bajas', t: 'Bajas', icono: '✝️' }
   ];
   tiposGasto = signal<TipoGasto[]>([]);
   readonly causas = CAUSAS;
+  readonly vias = VIAS;
+  readonly estadosVacuna = ESTADOS_VACUNA;
+  // Pesaje
+  pFecha = hoy(); pAves: number | null = null; pLibras: number | null = null; pNotas = '';
+  // Aplicación (vacuna o medicina)
+  aIdPlan: number | null = null; aFecha = hoy(); aProducto = ''; aDosis = ''; aVia = 'agua'; aAves: number | null = null;
+  aRetiro: number | null = 0; aResponsable = ''; aCosto: number | null = null; aNotas = '';
   readonly etapas = ETAPAS;
   readonly unidadesAli = [{ v: 'saco', t: 'Sacos' }, { v: 'quintal', t: 'Quintales (100 lb)' }, { v: 'lb', t: 'Libras' }, { v: 'kg', t: 'Kilos' }];
 
@@ -196,7 +220,7 @@ export class MisAvesComponent implements OnInit {
 
   /** Toca un lote de la lista. */
   elegir(id: number): void {
-    if (this.seleccionado()?.id_lote !== id) { this.pestana.set('resumen'); this.limpiarGasto(); this.limpiarBaja(); }
+    if (this.seleccionado()?.id_lote !== id) { this.pestana.set('resumen'); this.limpiarGasto(); this.limpiarBaja(); this.limpiarPesaje(); this.limpiarAplicacion(); }
     this.cerrarPaneles();
     this.abrir(id);
   }
@@ -347,7 +371,13 @@ export class MisAvesComponent implements OnInit {
     }, 0);
   }
   cuenta(l: Lote, p: Pestana): number {
-    return p === 'gastos' ? l.gastos_detalle?.length || 0 : p === 'bajas' ? l.bajas_detalle?.length || 0 : 0;
+    switch (p) {
+      case 'gastos': return l.gastos_detalle?.length || 0;
+      case 'bajas': return l.bajas_detalle?.length || 0;
+      case 'pesajes': return l.pesajes_detalle?.length || 0;
+      case 'sanidad': return l.aplicaciones_detalle?.length || 0;
+      default: return 0;
+    }
   }
   /** Tras guardar un gasto o una baja: el lote ya viene recalculado; la lista se refresca aparte. */
   private async alGuardar(data: any): Promise<void> {
@@ -419,6 +449,101 @@ export class MisAvesComponent implements OnInit {
     return ETAPAS.filter(e => p[e.v]).map(e => ({ t: e.t, kg: p[e.v] }));
   }
 
+  // ---- Pesajes --------------------------------------------------------------
+  limpiarPesaje(): void { this.pFecha = hoy(); this.pAves = null; this.pLibras = null; this.pNotas = ''; }
+  anotarPesaje(): void { this.limpiarPesaje(); this.ir('pesajes'); }
+  /** Promedio del formulario y su comparación con el esperado a esa edad. */
+  previaPesaje(l: Lote): { prom: number; esperado: number | null; dif: number | null } | null {
+    const a = Number(this.pAves) || 0, lb = Number(this.pLibras) || 0;
+    if (!a || !lb) return null;
+    const prom = lb / a;
+    const dias = (l.edad_ingreso_dias || 0) + Math.max(0, Math.round((Date.parse(this.pFecha) - Date.parse(l.fecha_ingreso)) / 86400000));
+    const esperado = this.esperadoEn(l, dias);
+    return { prom, esperado, dif: esperado ? ((prom - esperado) / esperado) * 100 : null };
+  }
+  /** Peso esperado (lb) a una edad, interpolando la tabla por semana (día 0 ≈ 0.09 lb). */
+  esperadoEn(l: Lote, dias: number): number | null {
+    const pts = [[0, 0.09], ...(l.crecimiento?.tabla || []).map(t => [t.semana * 7, t.peso_lb])];
+    if (pts.length < 2) return null;
+    for (let i = 1; i < pts.length; i++) {
+      if (dias <= pts[i][0]) { const [d0, p0] = pts[i - 1], [d1, p1] = pts[i]; return p0 + ((p1 - p0) * (dias - d0)) / (d1 - d0); }
+    }
+    return null;
+  }
+  async guardarPesaje(l: Lote): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/pesajes`, 'POST', { fecha: this.pFecha, aves: this.pAves, peso_total_lb: this.pLibras, notas: this.pNotas });
+      avisar(data?.message || 'Pesaje registrado.', 'exito');
+      await this.alGuardar(data);
+      this.limpiarPesaje();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarPesaje(l: Lote, p: Pesaje): Promise<void> {
+    const ok = await confirmar(`¿Borrar el pesaje del ${p.fecha.split('-').reverse().join('/')}?`, { titulo: 'Borrar pesaje', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const data = await this.pedir(`/lotes/${l.id_lote}/pesajes/${p.id_pesaje}`, 'DELETE'); avisar(data?.message || 'Pesaje borrado.', 'exito'); await this.alGuardar(data); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+  difTxt(d: number | null): string { return d === null ? '—' : (d >= 0 ? '+' : '') + d.toFixed(0) + ' %'; }
+  /** Gráfica de crecimiento: curva esperada (punteada) y pesajes reales. */
+  grafica(l: Lote): { esperado: string; real: string; puntos: { x: number; y: number; t: string }[]; ejeX: { x: number; t: string }[]; ejeY: { y: number; t: string }[]; hoyX: number } | null {
+    const tabla = l.crecimiento?.tabla || [];
+    if (!tabla.length) return null;
+    const pes = [...(l.pesajes_detalle || [])].reverse();
+    const W = 600, H = 200, L = 36, B = 22, T = 8;
+    const maxDia = Math.max(tabla[tabla.length - 1].semana * 7, l.edad.dias, ...pes.map(p => p.edad));
+    const maxLb = Math.ceil(Math.max(tabla[tabla.length - 1].peso_lb, ...pes.map(p => p.promedio_lb)) + 0.5);
+    const x = (d: number) => L + (d / maxDia) * (W - L - 6);
+    const y = (lb: number) => T + (1 - lb / maxLb) * (H - T - B);
+    const esp = [[0, 0.09], ...tabla.map(t => [t.semana * 7, t.peso_lb])];
+    const camino = (pts: number[][]) => pts.map((p, i) => (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join(' ');
+    const ejeX = [];
+    for (let s = 0; s * 7 <= maxDia; s++) ejeX.push({ x: x(s * 7), t: s ? 'S' + s : '0' });
+    const ejeY = [];
+    const paso = maxLb > 8 ? 2 : 1;
+    for (let v = 0; v <= maxLb; v += paso) ejeY.push({ y: y(v), t: v + ' lb' });
+    return {
+      esperado: camino(esp),
+      real: pes.length > 1 ? camino(pes.map(p => [p.edad, p.promedio_lb])) : '',
+      puntos: pes.map(p => ({ x: x(p.edad), y: y(p.promedio_lb), t: `Día ${p.edad}: ${p.promedio_lb} lb${p.esperado_lb ? ' (esperado ' + p.esperado_lb + ')' : ''}` })),
+      ejeX, ejeY, hoyX: x(l.edad.dias)
+    };
+  }
+
+  // ---- Sanidad --------------------------------------------------------------
+  limpiarAplicacion(): void {
+    this.aIdPlan = null; this.aFecha = hoy(); this.aProducto = ''; this.aDosis = ''; this.aVia = 'agua'; this.aAves = null;
+    this.aRetiro = 0; this.aResponsable = ''; this.aCosto = null; this.aNotas = '';
+  }
+  /** «Anotar» desde el calendario: llena la vacuna, la vía y las aves vivas. */
+  anotarVacuna(l: Lote, v: Vacuna): void {
+    this.limpiarAplicacion();
+    this.aIdPlan = v.id_plan; this.aProducto = v.nombre; this.aVia = v.via; this.aAves = l.resumen.aves_actuales || null;
+    this.ir('sanidad');
+    setTimeout(() => document.querySelector('.ma-form-aplicacion')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  }
+  viaTxt(v: string | null): string { return VIAS.find(x => x.v === v)?.t || '—'; }
+  async guardarAplicacion(l: Lote): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/aplicaciones`, 'POST', {
+        id_plan: this.aIdPlan, fecha: this.aFecha, producto: this.aProducto, dosis: this.aDosis, via: this.aVia, aves: this.aAves,
+        dias_retiro: this.aRetiro || 0, responsable: this.aResponsable, costo: this.aCosto, notas: this.aNotas
+      });
+      avisar(data?.message || 'Aplicación registrada.', 'exito');
+      await this.alGuardar(data);
+      this.limpiarAplicacion();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarAplicacion(l: Lote, a: Aplicacion): Promise<void> {
+    const ok = await confirmar(`¿Borrar «${a.producto}» del ${a.fecha.split('-').reverse().join('/')}?${a.id_gasto ? ' También se borra su gasto.' : ''}`, { titulo: 'Borrar aplicación', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const data = await this.pedir(`/lotes/${l.id_lote}/aplicaciones/${a.id_aplicacion}`, 'DELETE'); avisar(data?.message || 'Aplicación borrada.', 'exito'); await this.alGuardar(data); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+  enRetiro(a: Aplicacion): boolean { return a.dias_retiro > 0 && a.retiro_hasta > this.hoy; }
+
   // ---- Bajas ----------------------------------------------------------------
   limpiarBaja(): void { this.bFecha = hoy(); this.bAves = null; this.bCausa = ''; this.bNotas = ''; }
   anotarBaja(): void { this.limpiarBaja(); this.ir('bajas'); }
@@ -456,6 +581,21 @@ export class MisAvesComponent implements OnInit {
     if (activo && l.edad.pasado) t.push({ icono: '⚠️', tipo: 'alerta', texto: `Tiene ${l.edad.dias} días: pasa de los ${this.ref('dias_venta_max')} días del ciclo. Cada día de más come alimento y gana poco: conviene vender.` });
     else if (activo && l.edad.listo) t.push({ icono: '✅', tipo: 'ok', texto: `Ya está en edad de venta (${l.edad.dias} días). Pese una muestra para confirmar.` });
     if (activo && l.galpon?.apretado) t.push({ icono: '📏', tipo: 'alerta', texto: `Galera apretada: ${l.galpon.aves_por_m2} aves por m² (hasta ${this.ref('aves_por_m2')}). Con poco espacio crecen menos y se enferman más.` });
+    if (activo && l.retiro) t.push({ icono: '⛔', tipo: 'rojo', texto: `En retiro hasta el ${l.retiro.hasta.split('-').reverse().join('/')} por «${l.retiro.producto}»: no venda ni mate estas aves antes de esa fecha.` });
+    if (activo && l.sanidad) {
+      for (const v of l.sanidad.calendario.filter(c => c.estado === 'atrasada' || c.estado === 'hoy')) {
+        t.push({ icono: '💉', tipo: v.estado === 'hoy' ? 'ok' : 'alerta', boton: '💉 Anotar', accion: 'vacuna', vacuna: v,
+          texto: v.estado === 'hoy' ? `Hoy le toca: ${v.nombre} (día ${v.dia} de vida, ${this.viaTxt(v.via).replace(/^\S+ /, '').toLowerCase()}).`
+            : `Vacuna atrasada: ${v.nombre}, tocaba el ${v.fecha.split('-').reverse().join('/')} (día ${v.dia} de vida).` });
+      }
+    }
+    if (activo && l.crecimiento) {
+      const c = l.crecimiento;
+      const cada = this.ref('dias_entre_pesajes') || 7;
+      if (c.atrasado && c.ultimo) t.push({ icono: '🐢', tipo: 'alerta', texto: `Van atrasados: pesaron ${c.ultimo.promedio_lb} lb y a esa edad se esperan ${c.ultimo.esperado_lb} lb (${this.difTxt(c.ultimo.dif_pct)}). Revise el alimento, el agua y el calor de la galera.` });
+      if (c.dias_sin_pesar === null ? l.edad.dias_en_finca >= cada : c.dias_sin_pesar >= cada) t.push({ icono: '⚖️', tipo: 'info', boton: '⚖️ Anotar pesaje', accion: 'pesar',
+        texto: c.dias_sin_pesar === null ? 'Aún no ha pesado este lote. Pese una muestra de 10 a 20 pollos.' : `Hace ${c.dias_sin_pesar} días del último pesaje. Pese una muestra de 10 a 20 pollos.` });
+    }
     if (activo && l.mortalidad) {
       const sem = l.mortalidad.semanas;
       const actual = sem[sem.length - 1];
@@ -471,6 +611,7 @@ export class MisAvesComponent implements OnInit {
       ? `Hace ${l.resumen.dias_sin_alimento} días que no anota alimento. Anótelo para saber cuánto comen y cuánto cuesta cada ave.`
       : 'Aún no ha anotado alimento. Anótelo para saber cuánto comen y cuánto cuesta cada ave.' });
     if (activo && !l.galpon) t.push({ icono: '🏠', tipo: 'info', boton: 'Elegir galera', accion: 'editar', texto: 'El lote no tiene galera. Elíjala para ver el espacio por ave.' });
+    if (activo && l.sanidad?.proxima && !l.sanidad.hoy && !l.sanidad.atrasadas) t.push({ icono: '🗓️', tipo: 'info', texto: `Próxima vacuna: ${l.sanidad.proxima.nombre}, el ${l.sanidad.proxima.fecha.split('-').reverse().join('/')}.` });
     if (activo && !l.edad.listo && l.edad.venta_desde) t.push({ icono: '🗓️', tipo: 'info', texto: `Edad de venta desde el ${l.edad.venta_desde.split('-').reverse().join('/')} (día ${this.ref('dias_venta_min')}).` });
     if (!t.length) t.push({ icono: '👍', tipo: 'ok', texto: 'Todo al día.' });
     return t;
@@ -481,6 +622,8 @@ export class MisAvesComponent implements OnInit {
     else if (t.accion === 'alimento') this.anotarAlimento(l);
     else if (t.accion === 'baja') this.anotarBaja();
     else if (t.accion === 'bajas') this.ir('bajas');
+    else if (t.accion === 'pesar') this.anotarPesaje();
+    else if (t.accion === 'vacuna' && t.vacuna) this.anotarVacuna(l, t.vacuna);
   }
   /** Avance de la edad hacia el día de venta (0–100). */
   avanceEdad(l: Lote): number {
