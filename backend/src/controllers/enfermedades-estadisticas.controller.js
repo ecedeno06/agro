@@ -27,21 +27,27 @@ async function puedeVer(req) {
   return tienePermisoMenu(req.userRolId, req.userId, m.rows[0].id, 'ver');
 }
 
-/** Casos y muertes: especie, tipo, estado, animales, fecha, enfermedad, finca y dueño. */
+/** Casos y muertes: especie, tipo, estado, animales, fecha, enfermedad, finca, dueño, y dónde estaban (galera, corral o potrero) con su lote o res. */
 const SQL_EVENTOS = `
-  SELECT 'ave' AS especie, 'muerte' AS tipo, NULL::text AS estado, b.aves AS animales, b.fecha, b.id_enfermedad, l.id_finca, l.id_propietario
+  SELECT 'ave' AS especie, 'muerte' AS tipo, NULL::text AS estado, b.aves AS animales, b.fecha, b.id_enfermedad, l.id_finca, l.id_propietario,
+      'galera' AS lugar_tipo, (SELECT g.nombre FROM public.aves_galpones g WHERE g.id_galpon = l.id_galpon) AS lugar, l.nombre AS grupo
     FROM public.aves_bajas b JOIN public.aves_lotes l ON l.id_lote = b.id_lote
     WHERE b.id_enfermedad IS NOT NULL OR b.causa = 'enfermedad'
-  UNION ALL SELECT 'ave', 'caso', c.estado, c.aves, c.fecha, c.id_enfermedad, l.id_finca, l.id_propietario
+  UNION ALL SELECT 'ave', 'caso', c.estado, c.aves, c.fecha, c.id_enfermedad, l.id_finca, l.id_propietario,
+      'galera', (SELECT g.nombre FROM public.aves_galpones g WHERE g.id_galpon = l.id_galpon), l.nombre
     FROM public.aves_casos c JOIN public.aves_lotes l ON l.id_lote = c.id_lote
-  UNION ALL SELECT 'cerdo', 'muerte', NULL, b.cabezas, b.fecha, b.id_enfermedad, l.id_finca, l.id_propietario
+  UNION ALL SELECT 'cerdo', 'muerte', NULL, b.cabezas, b.fecha, b.id_enfermedad, l.id_finca, l.id_propietario,
+      'corral', (SELECT co.nombre FROM public.cerdos_corrales co WHERE co.id_corral = l.id_corral), l.nombre
     FROM public.cerdos_bajas b JOIN public.cerdos_lotes l ON l.id_lote = b.id_lote
     WHERE b.id_enfermedad IS NOT NULL
-  UNION ALL SELECT 'cerdo', 'caso', c.estado, c.cerdos, c.fecha, c.id_enfermedad, l.id_finca, l.id_propietario
+  UNION ALL SELECT 'cerdo', 'caso', c.estado, c.cerdos, c.fecha, c.id_enfermedad, l.id_finca, l.id_propietario,
+      'corral', (SELECT co.nombre FROM public.cerdos_corrales co WHERE co.id_corral = l.id_corral), l.nombre
     FROM public.cerdos_casos c JOIN public.cerdos_lotes l ON l.id_lote = c.id_lote
-  UNION ALL SELECT 'res', 'muerte', NULL, 1, COALESCE(r.fecha_baja, r.actualizado_en::date), r.id_enfermedad, r.id_finca, r.id_propietario
+  UNION ALL SELECT 'res', 'muerte', NULL, 1, COALESCE(r.fecha_baja, r.actualizado_en::date), r.id_enfermedad, r.id_finca, r.id_propietario,
+      'potrero', (SELECT po.nombre FROM public.potreros po WHERE po.id_potrero = r.id_potrero), NULLIF(TRIM(CONCAT_WS(' · ', r.arete, r.nombre)), '')
     FROM public.reses r WHERE r.id_enfermedad IS NOT NULL AND r.estado = 'muerta'
-  UNION ALL SELECT 'res', 'caso', c.estado, 1, c.fecha, c.id_enfermedad, r.id_finca, r.id_propietario
+  UNION ALL SELECT 'res', 'caso', c.estado, 1, c.fecha, c.id_enfermedad, r.id_finca, r.id_propietario,
+      'potrero', (SELECT po.nombre FROM public.potreros po WHERE po.id_potrero = r.id_potrero), NULLIF(TRIM(CONCAT_WS(' · ', r.arete, r.nombre)), '')
     FROM public.res_casos c JOIN public.reses r ON r.id_res = c.id_res`;
 
 /** Tratamientos con enfermedad: especie, animales, producto, fecha, enfermedad, finca y dueño. */
@@ -213,6 +219,7 @@ export const getEstadisticas = async (req, res, next) => {
       respuesta.detalle = eventos.slice(0, 300).map(r => ({
         fecha: r.dia, especie: r.especie, tipo: r.tipo, estado: r.estado, animales: Number(r.animales) || 0,
         enfermedad: nombreEnf(r), notificable: r.notificable, finca: r.nombre_finca || null,
+        lugar_tipo: r.lugar_tipo, lugar: r.lugar || null, grupo: r.grupo || null,
         provincia: r.provincia, distrito: r.distrito, ...(modo === 'global' ? { asociado: r.asociado || null } : {}),
       }));
     }

@@ -594,9 +594,9 @@ export const GUIA: SeccionGuia[] = [
         resumen: 'Vea los casos de enfermos, las muertes y los tratamientos que anotó en sus aves, cerdos y reses, por enfermedad, zona y semana.',
         pasos: [
           'Entre a «Reportes» › «Enfermedades». Elija el período y, si quiere, la especie y la enfermedad.',
-          'Arriba verá los casos de enfermos (en sospecha y confirmados), los animales enfermos, las muertes por enfermedad, los tratamientos y las fincas con registros. «⚠️ De notificación obligatoria» cuenta los registros de enfermedades que se reportan al MIDA.',
+          'Arriba verá los casos de enfermos (en sospecha y confirmados), los animales enfermos, las muertes por enfermedad, los tratamientos y las fincas con registros. «⚠️ Notificación obligatoria» cuenta los registros de enfermedades que se reportan al MIDA.',
           '«Por enfermedad» muestra cada enfermedad con sus casos, enfermos, muertes, tratamientos y fincas. «Por semana» muestra en barras los casos (naranja) y las muertes (rojo) de cada semana.',
-          '«Por zona» agrupa por provincia y distrito. «💊 Productos más usados» muestra las medicinas que anotó para cada enfermedad, y «Registros» la lista de lo anotado, con la finca.',
+          '«Por zona» agrupa por provincia y distrito. «💊 Productos más usados» muestra las medicinas que anotó para cada enfermedad, y «Registros» la lista de lo anotado, con la finca y dónde estaban los animales: la galera (aves), el corral (cerdos) o el potrero (reses), con el lote o la res.',
           'Si aparece «🚨 Posibles brotes», la misma enfermedad se anotó en 3 o más fincas de un distrito en las últimas 2 semanas.',
         ],
         consejos: [

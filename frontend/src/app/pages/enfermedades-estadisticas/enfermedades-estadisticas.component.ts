@@ -10,7 +10,7 @@ interface Zona { provincia: string; distrito: string; enfermedad: string; notifi
 interface Semana { semana: string; casos: number; enfermos: number; muertes: number }
 interface Producto { enfermedad: string; producto: string; veces: number; animales: number }
 interface Brote { enfermedad: string; notificable: boolean; provincia: string; distrito: string; fincas: number }
-interface Detalle { fecha: string; especie: string; tipo: 'caso' | 'muerte'; estado: string | null; animales: number; enfermedad: string; notificable: boolean; finca: string | null; provincia: string | null; distrito: string | null; asociado?: string | null }
+interface Detalle { fecha: string; especie: string; tipo: 'caso' | 'muerte'; estado: string | null; animales: number; enfermedad: string; notificable: boolean; finca: string | null; lugar_tipo?: 'galera' | 'corral' | 'potrero'; lugar?: string | null; grupo?: string | null; provincia: string | null; distrito: string | null; asociado?: string | null }
 interface Datos {
   modo: Modo; desde: string; hasta: string; vacio?: boolean; brote: { dias: number; fincas: number };
   totales: { casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; fincas: number; notificables: number };
@@ -126,6 +126,13 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
   fecha(s: string): string { return s.split('-').reverse().join('/'); }
   semanaTxt(s: string): string { return s.slice(8, 10) + '/' + s.slice(5, 7); }
   pct(v: number, max: number): number { return Math.max(2, Math.round((v / max) * 100)); }
+  /** «🏠 Galera Norte» / «🐖 Corral 1» / «🌿 Potrero X»; sin nombre, dice que no tiene. */
+  lugarTxt(r: Detalle): string {
+    const ico: Record<string, string> = { galera: '🏠', corral: '🐖', potrero: '🌿' };
+    const sin: Record<string, string> = { galera: 'Sin galera', corral: 'Sin corral', potrero: 'Sin potrero' };
+    const t = r.lugar_tipo || '';
+    return r.lugar ? (ico[t] || '') + ' ' + r.lugar : (sin[t] || '—');
+  }
   especiesTxt(e: string[]): string { return e.map(x => this.iconoEsp[x] || x).join(' '); }
   /** Alto de una barra semanal (de 0 a 100). */
   alto(v: number): number { return Math.round((v / this.maxSemana()) * 100); }

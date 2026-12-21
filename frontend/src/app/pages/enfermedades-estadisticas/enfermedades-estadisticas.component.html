@@ -180,7 +180,7 @@
                 <span class="ee-pill">{{ d.detalle?.length }}</span></div>
               <div class="ui-table-wrap">
                 <table class="ui-table">
-                  <thead><tr><th>Fecha</th><th></th><th>Qué</th><th>Enfermedad</th><th class="num">Animales</th><th>Finca</th><th>Zona</th>@if (d.modo === 'global') { <th>Asociado</th> }</tr></thead>
+                  <thead><tr><th>Fecha</th><th></th><th>Qué</th><th>Enfermedad</th><th class="num">Animales</th><th>Finca</th><th>Galera / corral / potrero</th><th>Zona</th>@if (d.modo === 'global') { <th>Asociado</th> }</tr></thead>
                   <tbody>
                     @for (r of d.detalle; track $index) {
                       <tr>
@@ -194,6 +194,7 @@
                         <td>{{ r.enfermedad }}{{ r.notificable ? ' ⚠️' : '' }}</td>
                         <td class="num">{{ r.animales }}</td>
                         <td>{{ r.finca || '—' }}</td>
+                        <td><span [class.ee-sin]="!r.lugar">{{ lugarTxt(r) }}</span>@if (r.grupo) { <small class="ee-grupo">{{ r.especie === 'res' ? 'Res ' : 'Lote ' }}{{ r.grupo }}</small> }</td>
                         <td>{{ r.distrito || '—' }}{{ r.provincia ? ', ' + r.provincia : '' }}</td>
                         @if (d.modo === 'global') { <td>{{ r.asociado || '—' }}</td> }
                       </tr>

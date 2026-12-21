@@ -87,3 +87,10 @@ i.c { background: var(--ee-amber); } i.m { background: var(--ee-rose); }
 .ee-leyenda { font-size: 0.75rem; color: var(--text-muted); margin: 0; display: flex; align-items: center; gap: 0.35rem;
   i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 0.5rem; } }
 tr.ee-fila-brote td { background: var(--ee-rose-bg); }
+
+/* Las etiquetas de color mandan sobre el gris de .ee-pill */
+.ee-pill.t-rose { background: var(--ee-rose-bg); color: var(--ee-rose); } .ee-pill.t-amber { background: var(--ee-amber-bg); color: var(--ee-amber); }
+.ee-pill.t-sky { background: var(--ee-sky-bg); color: var(--ee-sky); } .ee-pill.t-violet { background: var(--ee-violet-bg); color: var(--ee-violet); }
+.ee-pill.t-teal { background: var(--ee-teal-bg); color: var(--ee-teal); }
+.ee-grupo { display: block; font-size: 0.75rem; color: var(--text-muted); margin-top: 0.1rem; }
+.ee-sin { color: var(--text-muted); }
