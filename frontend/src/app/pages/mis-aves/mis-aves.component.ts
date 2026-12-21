@@ -7,12 +7,41 @@ import { MontoDirective } from '../../core/directives/monto.directive';
 import { SessionService } from '../../core/services/session.service';
 
 type TipoLote = 'engorde' | 'postura';
+type Etapa = 'inicio' | 'crecimiento' | 'final';
+type Pestana = 'resumen' | 'gastos' | 'bajas';
+interface Gasto {
+  id_gasto: number; fecha: string; tipo: string; descripcion: string | null; cantidad: number | null; unidad: string | null; monto: number;
+  proveedor: string | null; alimento_kg: number | null; peso_saco_lb: number | null; etapa_alimento: Etapa | null;
+}
+interface Baja { id_baja: number; fecha: string; aves: number; causa: string | null; notas: string | null }
+interface Semana { semana: number; bajas: number; vivas_al_inicio: number; pct: number; alta: boolean }
+interface TipoGasto { codigo: string; nombre: string; icono: string | null; unidad: string | null }
+/** Causas de una baja, con el consejo que se da si la causa se repite. */
+const CAUSAS: { v: string; t: string; consejo: string }[] = [
+  { v: 'enfermedad', t: '🦠 Enfermedad', consejo: 'Aparte las aves decaídas, revise el plan de vacunas y consulte al veterinario si siguen muriendo.' },
+  { v: 'calor', t: '🔥 Calor', consejo: 'Abra cortinas, revise la ventilación y que nunca falte agua fresca. Evite moverlas en las horas de calor.' },
+  { v: 'ahogo', t: '😮‍💨 Ahogo o amontonamiento', consejo: 'Se amontonan por frío, miedo o poco espacio: revise la calefacción de noche, la luz y cuántas aves hay por m².' },
+  { v: 'depredador', t: '🦊 Depredador', consejo: 'Revise mallas, huecos y puertas de la galera, sobre todo de noche (zarigüeyas, gatos, culebras).' },
+  { v: 'descarte', t: '🩼 Descarte (débil o coja)', consejo: 'Muchas aves débiles o cojas pueden ser señal de mala calidad del pollito o del alimento: hable con el proveedor.' },
+  { v: 'desconocida', t: '❓ Desconocida', consejo: '' }
+];
+const ETAPAS: { v: Etapa; t: string; dias: string }[] = [
+  { v: 'inicio', t: '🐣 Inicio', dias: '0 a 10 días' }, { v: 'crecimiento', t: '🐥 Crecimiento', dias: '11 a 24 días' }, { v: 'final', t: '🐔 Final', dias: '25 días a la venta' }
+];
+const LB_POR_KG = 2.20462;
 interface Lote {
   id_lote: number; tipo: TipoLote; nombre: string; id_finca: number | null; nombre_finca: string | null; propietario: string;
   id_galpon: number | null; fecha_ingreso: string; aves: number; edad_ingreso_dias: number; peso_ingreso_g: number | null;
   costo_compra: number; raza: string | null; proveedor: string | null; estado: 'activo' | 'cerrado'; notas: string | null;
-  resumen: { aves_actuales: number; costo_total: number; costo_por_ave: number; costo_por_pollito: number };
-  edad: { dias: number; semanas: number; dias_en_finca: number; venta_desde: string | null; listo: boolean; pasado: boolean };
+  resumen: {
+    aves_actuales: number; bajas: number; mortalidad_pct: number; mortalidad_alta: boolean; costo_total: number; gastos: number;
+    costo_por_ave: number; costo_por_pollito: number; alimento_kg: number; ultimo_alimento: string | null; dias_sin_alimento: number;
+  };
+  edad: { dias: number; semanas: number; dias_en_finca: number; etapa: Etapa; venta_desde: string | null; listo: boolean; pasado: boolean };
+  gastos_detalle?: Gasto[];
+  bajas_detalle?: Baja[];
+  mortalidad?: { semanas: Semana[]; semana_actual: number; causas: { causa: string; aves: number }[]; causas_7_dias: { causa: string; aves: number }[] };
+  alimento_por_etapa?: Record<string, number>;
   galpon: { nombre: string; area_m2: number; aves_por_m2: number | null; capacidad: number | null; apretado: boolean } | null;
 }
 interface Galpon {
@@ -27,7 +56,7 @@ interface Raza { id_raza: number; nombre: string; tipo: TipoRaza; descripcion: s
 const OTRA = '__otra__';
 interface FincaOpcion { id_finca: number; nombre_finca: string }
 /** Una tarea de «Qué le toca»: el aviso y, si aplica, el botón que lo resuelve. */
-interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' }
+interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' | 'alimento' | 'baja' | 'bajas' }
 
 const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 
@@ -57,6 +86,21 @@ export class MisAvesComponent implements OnInit {
   guardando = signal(false);
   filtro = signal<'activo' | 'cerrado' | 'todos'>('activo');
   seleccionado = signal<Lote | null>(null);
+  pestana = signal<Pestana>('resumen');
+  readonly secciones: { v: Pestana; t: string; icono: string }[] = [
+    { v: 'resumen', t: 'Resumen', icono: '📋' }, { v: 'gastos', t: 'Gastos', icono: '🧾' }, { v: 'bajas', t: 'Bajas', icono: '✝️' }
+  ];
+  tiposGasto = signal<TipoGasto[]>([]);
+  readonly causas = CAUSAS;
+  readonly etapas = ETAPAS;
+  readonly unidadesAli = [{ v: 'saco', t: 'Sacos' }, { v: 'quintal', t: 'Quintales (100 lb)' }, { v: 'lb', t: 'Libras' }, { v: 'kg', t: 'Kilos' }];
+
+  // Gasto (nuevo o en edición)
+  gEditId: number | null = null;
+  gFecha = hoy(); gTipo = 'alimento'; gDescripcion = ''; gCantidad: number | null = null; gUnidadAli = 'saco'; gPesoSaco: number | null = 100;
+  gEtapa: Etapa | '' = ''; gUnidad = ''; gMonto: number | null = null; gProveedor = '';
+  // Baja
+  bFecha = hoy(); bAves: number | null = null; bCausa = ''; bNotas = '';
 
   formLote = signal(false);
   formGalpones = signal(false);
@@ -93,6 +137,7 @@ export class MisAvesComponent implements OnInit {
     this.cargarFincas();
     this.cargarReferencias();
     this.cargarRazas();
+    this.cargarTipos();
     this.cargarGalpones();
   }
 
@@ -146,6 +191,7 @@ export class MisAvesComponent implements OnInit {
 
   /** Toca un lote de la lista. */
   elegir(id: number): void {
+    if (this.seleccionado()?.id_lote !== id) { this.pestana.set('resumen'); this.limpiarGasto(); this.limpiarBaja(); }
     this.cerrarPaneles();
     this.abrir(id);
   }
@@ -287,6 +333,117 @@ export class MisAvesComponent implements OnInit {
   }
   nombresLotes(g: Galpon): string { return g.lotes.map(x => x.nombre).join(', '); }
 
+  // ---- Pestañas del lote ----------------------------------------------------
+  ir(p: Pestana): void {
+    this.pestana.set(p);
+    setTimeout(() => {
+      const nav = document.querySelector('.mc-secciones');
+      if (nav && nav.getBoundingClientRect().top < 0) nav.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
+  }
+  cuenta(l: Lote, p: Pestana): number {
+    return p === 'gastos' ? l.gastos_detalle?.length || 0 : p === 'bajas' ? l.bajas_detalle?.length || 0 : 0;
+  }
+  /** Tras guardar un gasto o una baja: el lote ya viene recalculado; la lista se refresca aparte. */
+  private async alGuardar(data: any): Promise<void> {
+    if (data?.lote) this.seleccionado.set(data.lote);
+    const sel = this.seleccionado();
+    this.lotes.update(ls => ls.map(x => (sel && x.id_lote === sel.id_lote ? { ...x, ...sel } : x)));
+    this.cargarGalpones();
+  }
+
+  // ---- Gastos ---------------------------------------------------------------
+  private async cargarTipos(): Promise<void> {
+    try { const r = await this.pedir('/tipos'); this.tiposGasto.set(Array.isArray(r?.gastos) ? r.gastos : []); } catch { /* sin tipos */ }
+  }
+  tipoGasto(codigo: string): { icono: string; nombre: string } {
+    const t = this.tiposGasto().find(x => x.codigo === codigo);
+    return { icono: t?.icono || '📦', nombre: t?.nombre || codigo };
+  }
+  etapaTxt(e: string | null): string { return ETAPAS.find(x => x.v === e)?.t || 'Sin etapa'; }
+  causaTxt(c: string | null): string { return CAUSAS.find(x => x.v === c)?.t || 'Sin indicar'; }
+  limpiarGasto(): void {
+    const l = this.seleccionado();
+    this.gEditId = null; this.gFecha = hoy(); this.gTipo = 'alimento'; this.gDescripcion = ''; this.gCantidad = null;
+    this.gUnidadAli = 'saco'; this.gPesoSaco = 100; this.gEtapa = l ? l.edad.etapa : ''; this.gUnidad = ''; this.gMonto = null; this.gProveedor = '';
+  }
+  /** Botón «Anotar alimento»: abre Gastos con alimento y la etapa según la edad. */
+  anotarAlimento(l: Lote): void { this.limpiarGasto(); this.gEtapa = l.edad.etapa; this.ir('gastos'); }
+  editarGasto(g: Gasto): void {
+    this.gEditId = g.id_gasto; this.gFecha = g.fecha; this.gTipo = g.tipo; this.gDescripcion = g.descripcion || '';
+    this.gCantidad = g.cantidad; this.gMonto = g.monto; this.gProveedor = g.proveedor || '';
+    if (g.tipo === 'alimento') { this.gUnidadAli = g.unidad || 'saco'; this.gPesoSaco = g.peso_saco_lb || 100; this.gEtapa = g.etapa_alimento || ''; this.gUnidad = ''; }
+    else { this.gUnidad = g.unidad || ''; }
+    setTimeout(() => document.querySelector('.ma-form-gasto')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+  }
+  /** Libras de alimento que da el formulario. */
+  alimentoLb(): number {
+    const c = Number(this.gCantidad) || 0;
+    if (!c) return 0;
+    return this.gUnidadAli === 'saco' ? c * (Number(this.gPesoSaco) || 0) : this.gUnidadAli === 'quintal' ? c * 100 : this.gUnidadAli === 'lb' ? c : c * LB_POR_KG;
+  }
+  gastoListo(): boolean {
+    if (!this.gTipo || !(Number(this.gMonto) > 0)) return false;
+    if (this.gTipo === 'alimento') return this.alimentoLb() > 0 && !!this.gEtapa;
+    return true;
+  }
+  async guardarGasto(l: Lote): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const ali = this.gTipo === 'alimento';
+      const cuerpo = {
+        fecha: this.gFecha, tipo: this.gTipo, descripcion: this.gDescripcion, cantidad: this.gCantidad,
+        unidad: ali ? this.gUnidadAli : this.gUnidad, peso_saco_lb: ali && this.gUnidadAli === 'saco' ? this.gPesoSaco : null,
+        etapa_alimento: ali ? this.gEtapa : null, monto: this.gMonto, proveedor: this.gProveedor
+      };
+      const data = await this.pedir(this.gEditId ? `/lotes/${l.id_lote}/gastos/${this.gEditId}` : `/lotes/${l.id_lote}/gastos`, this.gEditId ? 'PUT' : 'POST', cuerpo);
+      avisar(data?.message || 'Gasto guardado.', 'exito');
+      await this.alGuardar(data);
+      this.limpiarGasto();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarGasto(l: Lote, g: Gasto): Promise<void> {
+    const ok = await confirmar(`¿Borrar el gasto de ${this.b(g.monto)} (${this.tipoGasto(g.tipo).nombre})?`, { titulo: 'Borrar gasto', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const data = await this.pedir(`/lotes/${l.id_lote}/gastos/${g.id_gasto}`, 'DELETE'); avisar(data?.message || 'Gasto borrado.', 'exito'); await this.alGuardar(data); if (this.gEditId === g.id_gasto) this.limpiarGasto(); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+  /** Kilos de alimento por etapa, para la tarjeta del resumen. */
+  alimentoEtapas(l: Lote): { t: string; kg: number }[] {
+    const p = l.alimento_por_etapa || {};
+    return ETAPAS.filter(e => p[e.v]).map(e => ({ t: e.t, kg: p[e.v] }));
+  }
+
+  // ---- Bajas ----------------------------------------------------------------
+  limpiarBaja(): void { this.bFecha = hoy(); this.bAves = null; this.bCausa = ''; this.bNotas = ''; }
+  anotarBaja(): void { this.limpiarBaja(); this.ir('bajas'); }
+  excedeBaja(l: Lote): boolean { return !!this.bAves && this.bAves > l.resumen.aves_actuales; }
+  async guardarBaja(l: Lote): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/bajas`, 'POST', { fecha: this.bFecha, aves: this.bAves, causa: this.bCausa || null, notas: this.bNotas });
+      avisar(data?.message || 'Baja registrada.', 'exito');
+      await this.alGuardar(data);
+      this.limpiarBaja();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarBaja(l: Lote, x: Baja): Promise<void> {
+    const ok = await confirmar(`¿Borrar la baja de ${x.aves} ave${x.aves === 1 ? '' : 's'} del ${x.fecha.split('-').reverse().join('/')}? Vuelven al lote.`, { titulo: 'Borrar baja', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const data = await this.pedir(`/lotes/${l.id_lote}/bajas/${x.id_baja}`, 'DELETE'); avisar(data?.message || 'Baja borrada.', 'exito'); await this.alGuardar(data); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+  /** Semana de vida (1, 2, 3…) en una fecha. */
+  semanaDe(l: Lote, fecha: string): number {
+    const dias = Math.max(0, Math.round((Date.parse(fecha) - Date.parse(l.fecha_ingreso)) / 86400000));
+    return Math.floor(((l.edad_ingreso_dias || 0) + dias) / 7) + 1;
+  }
+  /** Ancho de la barra de una semana: la referencia semanal ocupa la mitad. */
+  anchoSemana(s: Semana): number {
+    const ref = this.ref('mortalidad_semana_pct') || 1;
+    return Math.min(100, (s.pct / (ref * 2)) * 100);
+  }
+
   // ---- Qué le toca ----------------------------------------------------------
   tareas(l: Lote): Tarea[] {
     const t: Tarea[] = [];
@@ -294,6 +451,20 @@ export class MisAvesComponent implements OnInit {
     if (activo && l.edad.pasado) t.push({ icono: '⚠️', tipo: 'alerta', texto: `Tiene ${l.edad.dias} días: pasa de los ${this.ref('dias_venta_max')} días del ciclo. Cada día de más come alimento y gana poco: conviene vender.` });
     else if (activo && l.edad.listo) t.push({ icono: '✅', tipo: 'ok', texto: `Ya está en edad de venta (${l.edad.dias} días). Pese una muestra para confirmar.` });
     if (activo && l.galpon?.apretado) t.push({ icono: '📏', tipo: 'alerta', texto: `Galera apretada: ${l.galpon.aves_por_m2} aves por m² (hasta ${this.ref('aves_por_m2')}). Con poco espacio crecen menos y se enferman más.` });
+    if (activo && l.mortalidad) {
+      const sem = l.mortalidad.semanas;
+      const actual = sem[sem.length - 1];
+      const pasada = sem.length > 1 ? sem[sem.length - 2] : null;
+      const alta = actual?.alta ? actual : pasada?.alta ? pasada : null;
+      if (alta) t.push({ icono: '🚨', tipo: 'rojo', boton: 'Ver bajas', accion: 'bajas', texto: `Mortalidad alta en la semana ${alta.semana} de vida: murieron ${alta.bajas} (${alta.pct} %). Lo normal es menos de ${this.ref('mortalidad_semana_pct')} % por semana.` });
+      const top = l.mortalidad.causas_7_dias.find(c => c.causa !== 'sin' && c.causa !== 'desconocida');
+      const consejo = top ? CAUSAS.find(c => c.v === top.causa)?.consejo : '';
+      if (top && consejo && top.aves >= 2) t.push({ icono: '💡', tipo: 'info', texto: `Esta semana ${top.aves} por ${this.causaTxt(top.causa).replace(/^\S+ /, '').toLowerCase()}. ${consejo}` });
+    }
+    if (activo && l.resumen.mortalidad_alta) t.push({ icono: '📉', tipo: 'alerta', texto: `El lote lleva ${l.resumen.mortalidad_pct} % de mortalidad (${l.resumen.bajas} aves). Lo aceptable es hasta ${this.ref('mortalidad_lote_pct')} %.` });
+    if (activo && l.resumen.dias_sin_alimento > 7) t.push({ icono: '🌽', tipo: 'alerta', boton: '🌽 Anotar alimento', accion: 'alimento', texto: l.resumen.ultimo_alimento
+      ? `Hace ${l.resumen.dias_sin_alimento} días que no anota alimento. Anótelo para saber cuánto comen y cuánto cuesta cada ave.`
+      : 'Aún no ha anotado alimento. Anótelo para saber cuánto comen y cuánto cuesta cada ave.' });
     if (activo && !l.galpon) t.push({ icono: '🏠', tipo: 'info', boton: 'Elegir galera', accion: 'editar', texto: 'El lote no tiene galera. Elíjala para ver el espacio por ave.' });
     if (activo && !l.edad.listo && l.edad.venta_desde) t.push({ icono: '🗓️', tipo: 'info', texto: `Edad de venta desde el ${l.edad.venta_desde.split('-').reverse().join('/')} (día ${this.ref('dias_venta_min')}).` });
     if (!t.length) t.push({ icono: '👍', tipo: 'ok', texto: 'Todo al día.' });
@@ -302,6 +473,9 @@ export class MisAvesComponent implements OnInit {
   hacer(l: Lote, t: Tarea): void {
     if (t.accion === 'editar') this.editarLote(l);
     else if (t.accion === 'galpones') this.abrirGalpones();
+    else if (t.accion === 'alimento') this.anotarAlimento(l);
+    else if (t.accion === 'baja') this.anotarBaja();
+    else if (t.accion === 'bajas') this.ir('bajas');
   }
   /** Avance de la edad hacia el día de venta (0–100). */
   avanceEdad(l: Lote): number {

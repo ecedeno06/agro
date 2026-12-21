@@ -6,3 +6,15 @@
 .ma-tipo { background: rgba(245, 158, 11, 0.15); color: #b45309; }
 .ma-bento { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 800px) { .ma-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.ma-rapidos { margin: 0 0 1rem; }
+.ma-semanas { display: grid; gap: .45rem; }
+.ma-semana { display: grid; grid-template-columns: 4rem minmax(0, 1fr) 6.5rem; align-items: center; gap: .6rem; font-size: .85rem; }
+.ma-semana small { color: var(--text-muted); text-align: right; }
+.ma-barra { position: relative; height: .6rem; border-radius: 99px; background: rgba(148, 163, 184, .18); overflow: hidden; }
+.ma-barra i { position: absolute; inset: 0 auto 0 0; background: #14b8a6; border-radius: 99px; }
+.ma-barra b { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(148, 163, 184, .6); }
+.ma-semana.alta .ma-barra i { background: #ef4444; }
+.ma-semana.alta small { color: #ef4444; font-weight: 700; }
+.ma-causa { display: inline-block; margin: .15rem .35rem .15rem 0; padding: .15rem .55rem; border-radius: 99px; background: rgba(148, 163, 184, .14); font-size: .8rem; }
+.ma-etapas { display: flex; flex-wrap: wrap; }

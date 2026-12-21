@@ -50,7 +50,7 @@ export class RazasAvesComponent implements OnInit {
   refsMsg = signal('');
   refsError = signal('');
   guardandoRefs = signal(false);
-  readonly gruposRefs = [{ g: 'galpones', t: 'Galeras' }, { g: 'engorde', t: 'Engorde' }];
+  readonly gruposRefs = [{ g: 'galpones', t: 'Galeras' }, { g: 'engorde', t: 'Engorde' }, { g: 'mortalidad', t: 'Mortalidad' }];
 
   ngOnInit(): void { this.cargar(); this.cargarReferencias(); }
 

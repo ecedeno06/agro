@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import {
   getReferencias, guardarReferencias, getLotes, getLote, crearLote, actualizarLote, eliminarLote,
-  getGalpones, crearGalpon, editarGalpon, eliminarGalpon
+  getGalpones, crearGalpon, editarGalpon, eliminarGalpon,
+  getTipos, crearGasto, editarGasto, eliminarGasto, crearBaja, eliminarBaja
 } from '../controllers/aves.controller.js';
 import { getRazas, crearRaza, editarRaza, eliminarRaza } from '../controllers/aves-razas.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
@@ -32,5 +33,11 @@ router.post('/lotes', crearLote);
 router.get('/lotes/:id', getLote);
 router.put('/lotes/:id', actualizarLote);
 router.delete('/lotes/:id', eliminarLote);
+router.get('/tipos', getTipos);
+router.post('/lotes/:id/gastos', crearGasto);
+router.put('/lotes/:id/gastos/:idGasto', editarGasto);
+router.delete('/lotes/:id/gastos/:idGasto', eliminarGasto);
+router.post('/lotes/:id/bajas', crearBaja);
+router.delete('/lotes/:id/bajas/:idBaja', eliminarBaja);
 
 export default router;

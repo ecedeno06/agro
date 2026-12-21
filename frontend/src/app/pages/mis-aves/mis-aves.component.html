@@ -209,6 +209,17 @@
           </div>
         </section>
 
+        <!-- Secciones del lote -->
+        <nav class="mc-secciones" role="tablist" aria-label="Secciones del lote">
+          @for (s of secciones; track s.v) {
+            <button type="button" role="tab" [class.active]="pestana() === s.v" (click)="ir(s.v)">
+              <span aria-hidden="true">{{ s.icono }}</span> {{ s.t }}
+              @if (cuenta(l, s.v); as n) { <em>{{ n }}</em> }
+            </button>
+          }
+        </nav>
+
+        @if (pestana() === 'resumen') {
         <!-- Qué le toca -->
         <section class="mc-card mc-tareas">
           <header class="mc-head"><div><h3>📌 Qué le toca</h3>
@@ -228,7 +239,7 @@
             <span>Aves vivas</span>
             <strong>{{ l.resumen.aves_actuales | number }}<small> de {{ l.aves | number }}</small></strong>
             <div class="mc-lote-barra"><span [style.width.%]="pctVivas(l)"></span></div>
-            <small>{{ l.aves | number }} al llegar</small>
+            <small>{{ l.aves | number }} al llegar{{ l.resumen.bajas ? ' · murieron ' + l.resumen.bajas + ' (' + l.resumen.mortalidad_pct + ' %)' : '' }}</small>
           </article>
           <article class="mc-tile">
             <span>Edad</span>
@@ -242,17 +253,165 @@
             <small>Compra: {{ b(l.costo_compra) }}</small>
           </article>
           <article class="mc-tile">
-            <span>Costo por ave</span>
+            <span>Costo por ave viva</span>
             <strong>{{ b(l.resumen.costo_por_ave) }}</strong>
-            <small>Total {{ b(l.resumen.costo_total) }}</small>
+            <small>Total {{ b(l.resumen.costo_total) }}{{ l.resumen.gastos ? ' (gastos ' + b(l.resumen.gastos) + ')' : '' }}</small>
           </article>
         </div>
-        <p class="mc-nota">Pronto podrá anotar aquí el alimento y los demás gastos, las bajas, los pesajes, las vacunas, la matanza y las ventas.</p>
+        @if (l.estado === 'activo') {
+          <div class="mc-botones ma-rapidos">
+            <button type="button" class="mc-btn-sec" (click)="anotarAlimento(l)">🌽 Anotar alimento</button>
+            <button type="button" class="mc-btn-sec" (click)="anotarBaja()">✝️ Anotar baja</button>
+          </div>
+        }
+
+        <!-- Mortalidad por semana de vida -->
+        @if (l.mortalidad; as m) {
+          <section class="mc-card">
+            <header class="mc-head"><div><h3>✝️ Mortalidad por semana</h3>
+              <p>{{ l.resumen.bajas | number }} aves en total ({{ l.resumen.mortalidad_pct }} %). Alta si pasa de {{ ref('mortalidad_semana_pct') }} % en una semana.</p></div></header>
+            @if (l.resumen.bajas) {
+              <div class="ma-semanas">
+                @for (s of m.semanas; track s.semana) {
+                  <div class="ma-semana" [class.alta]="s.alta">
+                    <span>Sem. {{ s.semana }}</span>
+                    <div class="ma-barra"><i [style.width.%]="anchoSemana(s)"></i><b [style.left.%]="50"></b></div>
+                    <small>{{ s.bajas }} · {{ s.pct }} %</small>
+                  </div>
+                }
+              </div>
+              @if (m.causas.length) {
+                <p class="mc-nota">Causas: @for (c of m.causas; track c.causa) { <span class="ma-causa">{{ causaTxt(c.causa === 'sin' ? null : c.causa) }} {{ c.aves }}</span> }</p>
+              }
+            } @else {
+              <p class="mc-vacio">Sin bajas anotadas. 👍</p>
+            }
+          </section>
+        }
+
+        <!-- Alimento -->
+        @if (l.resumen.alimento_kg) {
+          <section class="mc-card">
+            <header class="mc-head"><div><h3>🌽 Alimento</h3>
+              <p>{{ l.resumen.alimento_kg | number:'1.0-1' }} kg ({{ l.resumen.alimento_kg * 2.20462 | number:'1.0-0' }} lb) en total
+                @if (l.resumen.aves_actuales) { · {{ l.resumen.alimento_kg / l.resumen.aves_actuales | number:'1.0-2' }} kg por ave viva }</p></div></header>
+            <div class="ma-etapas">
+              @for (e of alimentoEtapas(l); track e.t) { <span class="ma-causa">{{ e.t }}: {{ e.kg | number:'1.0-1' }} kg</span> }
+            </div>
+          </section>
+        }
+        }
+
+        <!-- Gastos -->
+        @if (pestana() === 'gastos') {
+          <section class="mc-card">
+            <div class="mc-bloque mc-bloque-form ma-form-gasto">
+              <h4 class="mc-sub">{{ gEditId ? 'Editar gasto' : 'Nuevo gasto' }}</h4>
+              <div class="mc-campos">
+                <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_ingreso" [(ngModel)]="gFecha" /></label>
+                <label class="mc-campo"><span>Tipo *</span>
+                  <select [(ngModel)]="gTipo">
+                    @for (t of tiposGasto(); track t.codigo) { <option [value]="t.codigo">{{ t.icono || '📦' }} {{ t.nombre }}</option> }
+                  </select></label>
+                @if (gTipo === 'alimento') {
+                  <label class="mc-campo"><span>Cantidad *</span><input type="number" min="0" step="0.5" placeholder="Ej. 10" [(ngModel)]="gCantidad" /></label>
+                  <label class="mc-campo"><span>Unidad *</span>
+                    <select [(ngModel)]="gUnidadAli">@for (u of unidadesAli; track u.v) { <option [value]="u.v">{{ u.t }}</option> }</select></label>
+                  @if (gUnidadAli === 'saco') {
+                    <label class="mc-campo"><span>Peso del saco (lb) *</span><input type="number" min="1" step="1" [(ngModel)]="gPesoSaco" /></label>
+                  }
+                  <label class="mc-campo"><span>Etapa *</span>
+                    <select [(ngModel)]="gEtapa"><option value="">Elija…</option>
+                      @for (e of etapas; track e.v) { <option [value]="e.v">{{ e.t }} ({{ e.dias }})</option> }</select></label>
+                } @else {
+                  <label class="mc-campo"><span>Cantidad</span><input type="number" min="0" step="0.01" [(ngModel)]="gCantidad" /></label>
+                  <label class="mc-campo"><span>Unidad</span><input type="text" maxlength="20" placeholder="Ej. sacos, cilindros" [(ngModel)]="gUnidad" /></label>
+                }
+                <label class="mc-campo"><span>Monto *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="gMonto" /></label>
+                <label class="mc-campo"><span>Proveedor</span><input type="text" maxlength="120" [(ngModel)]="gProveedor" /></label>
+                <label class="mc-campo mc-doble"><span>Detalle</span><input type="text" maxlength="200" placeholder="Ej. Concentrado de inicio" [(ngModel)]="gDescripcion" /></label>
+              </div>
+              @if (gTipo === 'alimento' && alimentoLb(); as alb) {
+                <p class="mc-nota">= <b>{{ alb | number:'1.0-1' }} lb</b> ({{ alb / 2.20462 | number:'1.0-1' }} kg) de alimento{{ gMonto ? ' · ' + b(gMonto / alb) + ' por libra' : '' }}
+                  · a esta edad le toca <b>{{ etapaTxt(l.edad.etapa) }}</b></p>
+              }
+              <footer class="mc-pie">
+                @if (gEditId) { <button type="button" class="mc-btn-sec" (click)="limpiarGasto()" [disabled]="guardando()">Cancelar</button> }
+                <button type="button" class="mc-btn-pri" (click)="guardarGasto(l)" [disabled]="guardando() || !gastoListo()">{{ guardando() ? 'Guardando…' : (gEditId ? '💾 Guardar cambios' : '➕ Anotar gasto') }}</button>
+              </footer>
+            </div>
+            @if (l.gastos_detalle?.length) {
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th class="num">Monto</th><th></th></tr></thead>
+                <tbody>
+                  @for (g of l.gastos_detalle; track g.id_gasto) {
+                    <tr [class.sel]="gEditId === g.id_gasto">
+                      <td>{{ g.fecha | date:'dd/MM/yyyy' }}</td>
+                      <td>{{ tipoGasto(g.tipo).icono }} {{ tipoGasto(g.tipo).nombre }}</td>
+                      <td>{{ g.descripcion || '' }}
+                        @if (g.alimento_kg) { <small>{{ g.cantidad }} {{ g.unidad === 'saco' ? 'sacos de ' + g.peso_saco_lb + ' lb' : g.unidad }} · {{ g.alimento_kg | number:'1.0-1' }} kg · {{ etapaTxt(g.etapa_alimento) }}</small> }
+                        @else if (g.cantidad) { <small>{{ g.cantidad }} {{ g.unidad }}</small> }
+                        @if (!g.descripcion && !g.alimento_kg && !g.cantidad) { — }</td>
+                      <td class="num">{{ b(g.monto) }}</td>
+                      <td class="mc-acciones-fila">
+                        <button type="button" class="mc-ico-btn" title="Editar gasto" (click)="editarGasto(g)">✏️</button>
+                        <button type="button" class="mc-ico-btn rojo" title="Borrar gasto" (click)="borrarGasto(l, g)">🗑️</button></td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot><tr><td colspan="3">Total de gastos</td><td class="num">{{ b(l.resumen.gastos) }}</td><td></td></tr></tfoot>
+              </table>
+            } @else { <p class="mc-vacio">Sin gastos anotados.</p> }
+          </section>
+        }
+
+        <!-- Bajas -->
+        @if (pestana() === 'bajas') {
+          <section class="mc-card">
+            @if (l.resumen.aves_actuales > 0) {
+              <div class="mc-bloque mc-bloque-form">
+                <h4 class="mc-sub">Anotar aves muertas o descartadas</h4>
+                <div class="mc-campos">
+                  <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_ingreso" [(ngModel)]="bFecha" /></label>
+                  <label class="mc-campo"><span>Aves *</span><input type="number" min="1" [max]="l.resumen.aves_actuales" step="1" [(ngModel)]="bAves" [class.mc-mal]="excedeBaja(l)" />
+                    @if (excedeBaja(l)) { <small class="mc-mal-txt">Solo le quedan {{ l.resumen.aves_actuales | number }} vivas.</small> }</label>
+                  <label class="mc-campo"><span>Causa</span>
+                    <select [(ngModel)]="bCausa"><option value="">No sé / sin indicar</option>
+                      @for (c of causas; track c.v) { <option [value]="c.v">{{ c.t }}</option> }</select></label>
+                  <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="bNotas" /></label>
+                </div>
+                <footer class="mc-pie">
+                  <button type="button" class="mc-btn-pri" (click)="guardarBaja(l)" [disabled]="guardando() || !bAves || excedeBaja(l)">{{ guardando() ? 'Guardando…' : '✝️ Registrar baja' }}</button>
+                </footer>
+              </div>
+            } @else {
+              <p class="mc-ayuda">El lote ya no tiene aves vivas. Si borra una baja, las aves vuelven al lote.</p>
+            }
+            @if (l.bajas_detalle?.length) {
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th>Semana</th><th class="num">Aves</th><th>Causa</th><th>Notas</th><th></th></tr></thead>
+                <tbody>
+                  @for (x of l.bajas_detalle; track x.id_baja) {
+                    <tr>
+                      <td>{{ x.fecha | date:'dd/MM/yyyy' }}</td>
+                      <td>{{ semanaDe(l, x.fecha) }}</td>
+                      <td class="num">{{ x.aves }}</td>
+                      <td>{{ causaTxt(x.causa) }}</td>
+                      <td>{{ x.notas || '—' }}</td>
+                      <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar baja" (click)="borrarBaja(l, x)">🗑️</button></td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot><tr><td colspan="2">Total</td><td class="num">{{ l.resumen.bajas | number }}</td><td colspan="3">{{ l.resumen.mortalidad_pct }} % del lote</td></tr></tfoot>
+              </table>
+            } @else { <p class="mc-vacio">Sin bajas registradas.</p> }
+          </section>
+        }
       } @else {
         <section class="mc-card mc-vacio-grande">
           <span aria-hidden="true">🐔</span>
           <h3>{{ lotes().length ? 'Elija un lote' : 'Empiece con su primer lote' }}</h3>
-          <p>{{ lotes().length ? 'Toque un lote de la lista para ver su edad, su galera y su costo.' : 'Cree sus galeras y registre la compra de pollitos.' }}</p>
+          <p>{{ lotes().length ? 'Toque un lote de la lista para ver su edad, su galera, sus gastos y sus bajas.' : 'Cree sus galeras y registre la compra de pollitos.' }}</p>
           @if (!lotes().length) {
             <div class="mc-botones">
               <button type="button" class="mc-btn-sec" (click)="abrirGalpones()">🏠 Galeras</button>

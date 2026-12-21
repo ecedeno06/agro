@@ -2,14 +2,16 @@ import { query } from '../db.js';
 
 /**
  * Referencias técnicas de aves (globales; las ajusta el superadmin).
- * Fase 1: galpones (densidad y vacío sanitario) y el ciclo de engorde.
+ * Fase 1: galpones (densidad y vacío sanitario) y el ciclo de engorde. Fase 2: mortalidad.
  * Las fases siguientes agregan pesos por semana, conversión, mortalidad y presupuesto.
  */
 export const REFERENCIAS_AVES = [
   { clave: 'aves_por_m2', nombre: 'Aves de engorde por m², hasta', valor: 10, grupo: 'galpones' },
   { clave: 'vacio_dias', nombre: 'Días de vacío sanitario de la galera', valor: 15, grupo: 'galpones' },
   { clave: 'dias_venta_min', nombre: 'Días a la venta, mínimo', valor: 42, grupo: 'engorde' },
-  { clave: 'dias_venta_max', nombre: 'Días a la venta, máximo', valor: 49, grupo: 'engorde' }
+  { clave: 'dias_venta_max', nombre: 'Días a la venta, máximo', valor: 49, grupo: 'engorde' },
+  { clave: 'mortalidad_semana_pct', nombre: 'Mortalidad alta en una semana (%)', valor: 1, grupo: 'mortalidad' },
+  { clave: 'mortalidad_lote_pct', nombre: 'Mortalidad aceptable del lote (%)', valor: 5, grupo: 'mortalidad' }
 ];
 
 let cache = null;

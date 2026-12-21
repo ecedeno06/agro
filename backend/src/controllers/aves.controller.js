@@ -3,6 +3,7 @@ import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { fincaAccesible } from './reses.controller.js';
 import { ensureAvesRazas } from './aves-razas.controller.js';
+import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
 import { REFERENCIAS_AVES, ensureAvesReferencias, referenciasAves, olvidarReferenciasAves } from '../helpers/aves-referencias.js';
 
 /**
@@ -22,6 +23,12 @@ const MENU = '/mis-aves';
 const TIPOS_LOTE = ['engorde', 'postura'];
 /** Tipos de lote que ya se pueden crear (postura llega en la fase 7). */
 const TIPOS_HABILITADOS = ['engorde'];
+/** Causas de una baja (opcional). */
+const CAUSAS_BAJA = ['enfermedad', 'calor', 'ahogo', 'depredador', 'descarte', 'desconocida'];
+/** Etapas del alimento de engorde: inicio (0-10 días), crecimiento (11-24) y final (25 a la venta). */
+const ETAPAS_ALIMENTO = ['inicio', 'crecimiento', 'final'];
+const etapaDeEdad = (dias) => (dias <= 10 ? 'inicio' : dias <= 24 ? 'crecimiento' : 'final');
+const LB_POR_KG = 2.20462;
 
 // ---------------------------------------------------------------------------
 // Tablas y menú (idempotente; se llama al arrancar el servidor)
@@ -84,6 +91,20 @@ export const ensureAves = async () => {
         creado_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS aves_gastos_lote_idx ON public.aves_gastos (id_lote, fecha DESC)');
+
+    // Bajas: aves que mueren o se descartan (se anotan el día que pasa, con la causa si se sabe)
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_bajas (
+        id_baja bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.aves_lotes(id_lote) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        aves integer NOT NULL CHECK (aves > 0),
+        causa varchar(20) CHECK (causa IS NULL OR causa IN ('enfermedad', 'calor', 'ahogo', 'depredador', 'descarte', 'desconocida')),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_bajas_lote_idx ON public.aves_bajas (id_lote, fecha DESC)');
     await ensureAvesReferencias();
     await ensureAvesRazas();
 
@@ -175,19 +196,23 @@ const SELECT_LOTES = `
   SELECT l.*, l.fecha_ingreso::text AS fecha_ingreso, f.nombre_finca,
     TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS propietario,
     COALESCE(g.total, 0)::float AS gastos,
-    ga.nombre AS galpon_nombre, ga.area_m2::float AS galpon_area_m2
+    ga.nombre AS galpon_nombre, ga.area_m2::float AS galpon_area_m2,
+    COALESCE(b.aves, 0)::int AS bajas, COALESCE(g.alimento_kg, 0)::float AS alimento_kg, g.ultimo_alimento::text AS ultimo_alimento
   FROM public.aves_lotes l
   LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
   LEFT JOIN public.aves_galpones ga ON ga.id_galpon = l.id_galpon
   LEFT JOIN public.usuarios u ON u."idUsuario" = l.id_propietario
-  LEFT JOIN LATERAL (SELECT SUM(monto) AS total FROM public.aves_gastos WHERE id_lote = l.id_lote) g ON true`;
+  LEFT JOIN LATERAL (SELECT SUM(monto) AS total, SUM(alimento_kg) AS alimento_kg, MAX(fecha) FILTER (WHERE alimento_kg IS NOT NULL) AS ultimo_alimento
+                     FROM public.aves_gastos WHERE id_lote = l.id_lote) g ON true
+  LEFT JOIN LATERAL (SELECT SUM(aves) AS aves FROM public.aves_bajas WHERE id_lote = l.id_lote) b ON true`;
 
 /** Resumen del lote: aves vivas, edad, costo por ave y densidad del galpón. */
 function conResumen(l, ref) {
   const costoCompra = Number(l.costo_compra) || 0;
   const costoTotal = costoCompra + (l.gastos || 0);
-  // Las salidas (bajas, matanza y ventas) llegan en las fases 2 a 4
-  const actuales = l.aves;
+  // Salidas: bajas (la matanza y las ventas llegan en la fase 4)
+  const bajas = Number(l.bajas) || 0;
+  const actuales = Math.max(0, l.aves - bajas);
   const diasLote = Math.max(0, diasEntre(l.fecha_ingreso, hoyISO()));
   const edad = (Number(l.edad_ingreso_dias) || 0) + diasLote;
   const area = l.galpon_area_m2 || null;
@@ -202,14 +227,23 @@ function conResumen(l, ref) {
     peso_ingreso_g: l.peso_ingreso_g == null ? null : Number(l.peso_ingreso_g),
     resumen: {
       aves_actuales: actuales,
+      bajas,
+      mortalidad_pct: r2((bajas / l.aves) * 100),
+      mortalidad_alta: bajas / l.aves * 100 > ref.mortalidad_lote_pct,
       costo_total: r2(costoTotal),
-      costo_por_ave: r2(costoTotal / l.aves),
-      costo_por_pollito: r2(costoCompra / l.aves)
+      gastos: r2(l.gastos || 0),
+      // Costo real por ave viva: todo lo invertido entre las que quedan
+      costo_por_ave: actuales ? r2(costoTotal / actuales) : r2(costoTotal / l.aves),
+      costo_por_pollito: r2(costoCompra / l.aves),
+      alimento_kg: r2(Number(l.alimento_kg) || 0),
+      ultimo_alimento: l.ultimo_alimento || null,
+      dias_sin_alimento: l.ultimo_alimento ? diasEntre(l.ultimo_alimento, hoyISO()) : diasLote
     },
     edad: {
       dias: edad,
       semanas: Math.floor(edad / 7),
       dias_en_finca: diasLote,
+      etapa: etapaDeEdad(edad),
       // Ciclo de engorde: desde qué día conviene vender
       venta_desde: l.tipo === 'engorde' ? sumarDias(l.fecha_ingreso, Math.max(0, ref.dias_venta_min - (Number(l.edad_ingreso_dias) || 0))) : null,
       listo: l.tipo === 'engorde' && activo && edad >= ref.dias_venta_min,
@@ -236,9 +270,13 @@ async function loteAccesible(req, idLote, tx = null) {
   return r.rows[0] || null;
 }
 
-/** ¿El lote tiene movimientos anteriores a esta fecha? (gastos por ahora; las fases siguientes suman los suyos) */
+/** ¿El lote tiene gastos o bajas anteriores a esta fecha? (las fases siguientes suman los suyos) */
 async function movimientosAntesDe(tx, idLote, fecha) {
-  const r = await tx('SELECT EXISTS (SELECT 1 FROM public.aves_gastos WHERE id_lote = $1 AND fecha < $2::date) AS hay', [idLote, fecha]);
+  const r = await tx(
+    `SELECT EXISTS (SELECT 1 FROM public.aves_gastos WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.aves_bajas WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
+    [idLote, fecha]
+  );
   return r.rows[0].hay === true;
 }
 
@@ -335,7 +373,7 @@ export const getLote = async (req, res, next) => {
     const [permiso, lote] = await Promise.all([tienePermiso(req, 'ver'), loteAccesible(req, req.params.id)]);
     if (!permiso) return res.status(403).json({ message: MSJ_PERMISO.ver });
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
-    res.json(await cargarLote(lote.id_lote));
+    res.json(await detalleLote(lote.id_lote));
   } catch (e) { next(e); }
 };
 
@@ -406,7 +444,7 @@ export const actualizarLote = async (req, res, next) => {
       const { datos, error } = await normalizarLote(req, req.body || {}, lote);
       if (error) return { status: 400, message: error };
       if (datos.tipo !== lote.tipo) return { status: 400, message: 'No se puede cambiar el tipo de un lote.' };
-      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos anteriores a esa fecha: no puede moverla después de ellos.' };
+      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos o bajas anteriores a esa fecha: no puede moverla después de ellos.' };
       const nuevo = datos.galpon?.id_galpon ? Number(datos.galpon.id_galpon) : null;
       const viejo = lote.id_galpon ? Number(lote.id_galpon) : null;
       if (nuevo && nuevo !== viejo && req.body?.confirmar_galpon !== true) {
@@ -438,8 +476,8 @@ export const eliminarLote = async (req, res, next) => {
     if (!(await tienePermiso(req, 'eliminar'))) return res.status(403).json({ message: MSJ_PERMISO.eliminar });
     const lote = await loteAccesible(req, req.params.id);
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
-    const uso = await query('SELECT COUNT(*)::int AS n FROM public.aves_gastos WHERE id_lote = $1', [lote.id_lote]);
-    if (uso.rows[0].n > 0) return res.status(409).json({ message: 'El lote tiene gastos. Bórrelos primero.' });
+    const uso = await query('SELECT (SELECT COUNT(*) FROM public.aves_gastos WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_bajas WHERE id_lote = $1) AS n', [lote.id_lote]);
+    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos o bajas. Bórrelos primero.' });
     await query('DELETE FROM public.aves_lotes WHERE id_lote = $1', [lote.id_lote]);
     auditar(req, 'AVES_LOTE_ELIMINAR', `Lote de aves «${lote.nombre}»`);
     res.json({ message: 'Lote eliminado.' });
@@ -462,7 +500,8 @@ export const getGalpones = async (req, res, next) => {
        FROM public.aves_galpones g
        LEFT JOIN public.fincas f ON f.id_finca = g.id_finca
        LEFT JOIN LATERAL (
-         SELECT json_agg(json_build_object('id_lote', l.id_lote, 'nombre', l.nombre)) AS lotes, SUM(l.aves) AS aves
+         SELECT json_agg(json_build_object('id_lote', l.id_lote, 'nombre', l.nombre)) AS lotes,
+                SUM(l.aves - COALESCE((SELECT SUM(b.aves) FROM public.aves_bajas b WHERE b.id_lote = l.id_lote), 0)) AS aves
          FROM public.aves_lotes l WHERE l.id_galpon = g.id_galpon AND l.estado = 'activo') oc ON true
        WHERE ${cond}
        ORDER BY f.nombre_finca, g.nombre`, params), referenciasAves()]);
@@ -531,5 +570,204 @@ export const eliminarGalpon = async (req, res, next) => {
     if (usados.rows[0].n) return res.status(409).json({ message: 'La galera tiene lotes. Desactívela en vez de borrarla.' });
     await query('DELETE FROM public.aves_galpones WHERE id_galpon = $1', [galpon.id_galpon]);
     res.json({ message: 'Galera borrada.' });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Detalle del lote: gastos, bajas, mortalidad por semana de vida y alimento por etapa
+// ---------------------------------------------------------------------------
+/** Semana de vida (1, 2, 3…) en una fecha, según la edad con la que llegaron. */
+const semanaDeVida = (l, fecha) => Math.floor(((Number(l.edad_ingreso_dias) || 0) + Math.max(0, diasEntre(l.fecha_ingreso, fecha))) / 7) + 1;
+
+async function detalleLote(id) {
+  const [datos, gastos, bajas, ref] = await Promise.all([
+    cargarLote(id),
+    query('SELECT g.*, g.fecha::text AS fecha, g.monto::float AS monto, g.cantidad::float AS cantidad, g.alimento_kg::float AS alimento_kg, g.peso_saco_lb::float AS peso_saco_lb FROM public.aves_gastos g WHERE g.id_lote = $1 ORDER BY g.fecha DESC, g.id_gasto DESC', [id]),
+    query('SELECT b.id_baja, b.fecha::text AS fecha, b.aves, b.causa, b.notas FROM public.aves_bajas b WHERE b.id_lote = $1 ORDER BY b.fecha DESC, b.id_baja DESC', [id]),
+    referenciasAves()
+  ]);
+  if (!datos) return null;
+  // Mortalidad por semana de vida: % sobre las aves vivas al empezar esa semana
+  const porSemana = new Map();
+  for (const b of bajas.rows) {
+    const s = semanaDeVida(datos, b.fecha);
+    porSemana.set(s, (porSemana.get(s) || 0) + b.aves);
+  }
+  const semanaActual = semanaDeVida(datos, hoyISO());
+  const primera = semanaDeVida(datos, datos.fecha_ingreso);
+  const semanas = [];
+  let vivas = datos.aves;
+  for (let s = primera; s <= semanaActual; s++) {
+    const n = porSemana.get(s) || 0;
+    const pct = vivas ? r2((n / vivas) * 100) : 0;
+    semanas.push({ semana: s, bajas: n, vivas_al_inicio: vivas, pct, alta: pct > ref.mortalidad_semana_pct });
+    vivas -= n;
+  }
+  // Causas: total del lote y de los últimos 7 días
+  const desde7 = sumarDias(hoyISO(), -6);
+  const causas = {};
+  const causas7 = {};
+  for (const b of bajas.rows) {
+    const c = b.causa || 'sin';
+    causas[c] = (causas[c] || 0) + b.aves;
+    if (b.fecha >= desde7) causas7[c] = (causas7[c] || 0) + b.aves;
+  }
+  const orden = (o) => Object.entries(o).map(([causa, aves]) => ({ causa, aves })).sort((a, b) => b.aves - a.aves);
+  const porEtapa = {};
+  for (const g of gastos.rows) if (g.alimento_kg) { const e = g.etapa_alimento || 'sin'; porEtapa[e] = r2((porEtapa[e] || 0) + g.alimento_kg); }
+  return {
+    ...datos,
+    gastos_detalle: gastos.rows,
+    bajas_detalle: bajas.rows,
+    mortalidad: { semanas, semana_actual: semanaActual, causas: orden(causas), causas_7_dias: orden(causas7) },
+    alimento_por_etapa: porEtapa
+  };
+}
+
+/** GET /tipos — tipos de gasto de aves, causas de baja y etapas del alimento. */
+export const getTipos = async (req, res, next) => {
+  try {
+    const gastos = (await tiposGasto()).filter(t => t.ambito === 'ave' && t.activo).map(t => ({ codigo: t.codigo, nombre: t.nombre, icono: t.icono, unidad: t.unidad_sugerida }));
+    res.json({ gastos, causas_baja: CAUSAS_BAJA, etapas_alimento: ETAPAS_ALIMENTO });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Gastos del lote (el alimento, por sacos con su etapa, guarda los kilos)
+// ---------------------------------------------------------------------------
+async function normalizarGasto(b, lote, tipoActual = null) {
+  const f = fechaValida(b.fecha);
+  if (f.error) return { error: f.error };
+  if (f.fecha < lote.fecha_ingreso) return { error: 'El gasto no puede ser anterior a la llegada de los pollitos.' };
+  const tipo = String(b.tipo || '').trim().toLowerCase();
+  if (!(await tipoGastoValido('ave', tipo, tipoActual))) return { error: 'Seleccione un tipo de gasto válido.' };
+  const monto = Number(b.monto);
+  if (!montoValido(monto)) return { error: 'Indique un monto mayor que 0.' };
+  const cantidad = numOpc(b.cantidad);
+  if (cantidad !== null && (!Number.isFinite(cantidad) || cantidad < 0 || cantidad > 99999999)) return { error: 'La cantidad no es válida.' };
+  let unidad = texto(b.unidad, 20);
+  let alimentoKg = null, pesoSaco = null, etapa = null;
+  if (tipo === 'alimento') {
+    // Sacos (con su peso en lb), quintales de 100 lb, libras o kg → kilos
+    unidad = ['saco', 'quintal', 'lb', 'kg'].includes(unidad) ? unidad : null;
+    if (!unidad || !(cantidad > 0)) return { error: 'Indique cuánto alimento (sacos, quintales, libras o kg).' };
+    if (unidad === 'saco') {
+      pesoSaco = Number(b.peso_saco_lb);
+      if (!(pesoSaco > 0) || pesoSaco > 500) return { error: 'Indique cuántas libras pesa cada saco.' };
+    }
+    const lb = unidad === 'saco' ? cantidad * pesoSaco : unidad === 'quintal' ? cantidad * 100 : unidad === 'lb' ? cantidad : cantidad * LB_POR_KG;
+    alimentoKg = r2(lb / LB_POR_KG);
+    if (!(alimentoKg > 0) || alimentoKg > 99999999) return { error: 'La cantidad de alimento no es válida.' };
+    etapa = ETAPAS_ALIMENTO.includes(b.etapa_alimento) ? b.etapa_alimento : null;
+    if (!etapa) return { error: 'Elija la etapa del alimento: inicio, crecimiento o final.' };
+  }
+  return { d: { fecha: f.fecha, tipo, descripcion: texto(b.descripcion, 200), cantidad, unidad, monto: r2(monto), proveedor: texto(b.proveedor, 120), alimentoKg, pesoSaco, etapa } };
+}
+
+export const crearGasto = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const { d, error } = await normalizarGasto(req.body || {}, lote);
+    if (error) return res.status(400).json({ message: error });
+    await query(
+      `INSERT INTO public.aves_gastos (id_lote, fecha, tipo, descripcion, cantidad, unidad, monto, proveedor, alimento_kg, peso_saco_lb, etapa_alimento, creado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [lote.id_lote, d.fecha, d.tipo, d.descripcion, d.cantidad, d.unidad, d.monto, d.proveedor, d.alimentoKg, d.pesoSaco, d.etapa, req.userId]
+    );
+    res.status(201).json({ message: 'Gasto registrado.', lote: await detalleLote(lote.id_lote) });
+  } catch (e) { next(e); }
+};
+
+export const editarGasto = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const actual = await query('SELECT tipo FROM public.aves_gastos WHERE id_gasto = $1 AND id_lote = $2', [entero(req.params.idGasto), lote.id_lote]);
+    if (!actual.rowCount) return res.status(404).json({ message: 'Gasto no encontrado.' });
+    const { d, error } = await normalizarGasto(req.body || {}, lote, actual.rows[0].tipo);
+    if (error) return res.status(400).json({ message: error });
+    await query(
+      `UPDATE public.aves_gastos SET fecha = $3, tipo = $4, descripcion = $5, cantidad = $6, unidad = $7, monto = $8, proveedor = $9,
+         alimento_kg = $10, peso_saco_lb = $11, etapa_alimento = $12 WHERE id_gasto = $1 AND id_lote = $2`,
+      [entero(req.params.idGasto), lote.id_lote, d.fecha, d.tipo, d.descripcion, d.cantidad, d.unidad, d.monto, d.proveedor, d.alimentoKg, d.pesoSaco, d.etapa]
+    );
+    res.json({ message: 'Gasto actualizado.', lote: await detalleLote(lote.id_lote) });
+  } catch (e) { next(e); }
+};
+
+export const eliminarGasto = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const r = await query('DELETE FROM public.aves_gastos WHERE id_gasto = $1 AND id_lote = $2', [entero(req.params.idGasto), lote.id_lote]);
+    if (!r.rowCount) return res.status(404).json({ message: 'Gasto no encontrado.' });
+    res.json({ message: 'Gasto borrado.', lote: await detalleLote(lote.id_lote) });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Bajas (bajan las aves vivas; sin aves, el lote se cierra y la galera entra en limpieza)
+// ---------------------------------------------------------------------------
+async function avesDisponibles(tx, lote) {
+  const r = await tx('SELECT $2::int - COALESCE((SELECT SUM(aves) FROM public.aves_bajas WHERE id_lote = $1), 0) AS quedan', [lote.id_lote, lote.aves]);
+  return Number(r.rows[0].quedan);
+}
+
+/** Cierra el lote cuando no le quedan aves y lo reabre si vuelven a quedar. */
+async function ajustarEstado(tx, lote) {
+  const quedan = await avesDisponibles(tx, lote);
+  await tx('UPDATE public.aves_lotes SET estado = $2, actualizado_en = now() WHERE id_lote = $1', [lote.id_lote, quedan > 0 ? 'activo' : 'cerrado']);
+  if (quedan <= 0 && lote.id_galpon) {
+    await tx(
+      `UPDATE public.aves_galpones SET vaciado_en = (SELECT MAX(fecha) FROM public.aves_bajas WHERE id_lote = $2) WHERE id_galpon = $1
+         AND NOT EXISTS (SELECT 1 FROM public.aves_lotes WHERE id_galpon = $1 AND estado = 'activo' AND id_lote <> $2)`,
+      [lote.id_galpon, lote.id_lote]
+    );
+  }
+}
+
+export const crearBaja = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const b = req.body || {};
+    const f = fechaValida(b.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const aves = Number(b.aves);
+    if (!Number.isInteger(aves) || aves <= 0) return res.status(400).json({ message: 'Indique cuántas aves murieron o salieron.' });
+    const causa = b.causa ? (CAUSAS_BAJA.includes(b.causa) ? b.causa : undefined) : null;
+    if (causa === undefined) return res.status(400).json({ message: 'La causa no es válida.' });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      if (f.fecha < lote.fecha_ingreso) return { status: 400, message: 'La fecha no puede ser anterior a la llegada de los pollitos.' };
+      const quedan = await avesDisponibles(tx, lote);
+      if (aves > quedan) return { status: 400, message: `Al lote solo le quedan ${quedan} ave${quedan === 1 ? '' : 's'}.` };
+      await tx('INSERT INTO public.aves_bajas (id_lote, fecha, aves, causa, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6)',
+        [lote.id_lote, f.fecha, aves, causa, texto(b.notas, 500), req.userId]);
+      await ajustarEstado(tx, lote);
+      return { id: lote.id_lote };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.status(201).json({ message: 'Baja registrada.', lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+export const eliminarBaja = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      const r = await tx('DELETE FROM public.aves_bajas WHERE id_baja = $1 AND id_lote = $2', [entero(req.params.idBaja), lote.id_lote]);
+      if (!r.rowCount) return { status: 404, message: 'Baja no encontrada.' };
+      await ajustarEstado(tx, lote);
+      return { id: lote.id_lote };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.json({ message: 'Baja borrada. Las aves vuelven al lote.', lote: await detalleLote(resultado.id) });
   } catch (e) { next(e); }
 };
