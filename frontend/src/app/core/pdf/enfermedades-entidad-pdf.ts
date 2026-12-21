@@ -7,6 +7,7 @@
 // Lo preparan el superadmin y la administración de cada capítulo.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+import { graficaSemanalPdf } from './enfermedades-grafica-pdf';
 import { cargarPdfMake, encabezadoPdf, tituloPdf, piePdf, MARGEN_PIE_PDF, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformeEntidad {
@@ -228,22 +229,15 @@ export function documento(d: DatosInformeEntidad): TDocumentDefinitions {
     if (d.zonas.some(z => z.fincas >= d.brote.fincas)) c.push({ text: 'Las filas en rojo son posibles brotes.', style: 'nota', margin: [0, 3, 0, 0] });
   }
 
-  // Evolución semanal
-  const semanas = d.semanas;
-  if (semanas.some(s => s.casos || s.muertes)) {
-    c.push({ text: 'Evolución semanal', style: 'seccion' });
-    const max = Math.max(1, ...semanas.map(s => Math.max(s.casos, s.muertes)));
-    const ancho = 200;
-    c.push(tabla(
-      [{ t: 'Semana del', w: 'auto' }, { t: 'Casos (naranja) y muertes (rojo)' }, { t: 'Casos', num: true }, { t: 'Enfermos', num: true }, { t: 'Muertes', num: true }],
-      semanas.map(s => {
-        const barras = [
-          { type: 'rect', x: 0, y: 1, w: s.casos ? Math.max(2, Math.round((s.casos / max) * ancho)) : 0, h: 4, color: '#f59e0b' },
-          { type: 'rect', x: 0, y: 6, w: s.muertes ? Math.max(2, Math.round((s.muertes / max) * ancho)) : 0, h: 4, color: '#e11d48' }
-        ].filter(r => r.w > 0) as any[];
-        return [fecha(s.semana), barras.length ? { canvas: barras } : '', n(s.casos), n(s.enfermos), s.muertes ? { text: n(s.muertes), color: ROJO, bold: true } : '0'];
-      })
-    ));
+  // Evolución semanal: columnas por semana (todas las semanas del período) y la tabla de las semanas con registros.
+  const grafica = graficaSemanalPdf(d.semanas, d.desde, d.hasta, 515);
+  if (grafica.length) {
+    c.push({ stack: [{ text: 'Evolución semanal', style: 'seccion' }, ...grafica], unbreakable: true } as any);
+    const conDatos = d.semanas.filter(s => s.casos || s.enfermos || s.muertes);
+    if (conDatos.length <= 12) c.push({ ...(tabla(
+      [{ t: 'Semana del', w: 'auto' }, { t: 'Casos anotados', num: true, w: '*' }, { t: 'Animales enfermos', num: true, w: '*' }, { t: 'Animales muertos', num: true, w: '*' }],
+      conDatos.map(s => [fecha(s.semana), n(s.casos), n(s.enfermos), s.muertes ? { text: n(s.muertes), color: ROJO, bold: true } : '0'])
+    ) as any), margin: [0, 8, 0, 0] });
   }
 
   // Notificación obligatoria: identificado

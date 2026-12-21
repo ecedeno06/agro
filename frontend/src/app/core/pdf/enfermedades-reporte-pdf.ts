@@ -5,10 +5,12 @@
 // con su finca, galera, corral o potrero. Respeta el alcance de cada perfil.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+import { graficaSemanalPdf } from './enfermedades-grafica-pdf';
 import { cargarPdfMake, encabezadoPdf, tituloPdf, piePdf, MARGEN_PIE_PDF, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformeEnfermedades {
   alcance: string;
+  desde?: string; hasta?: string;
   filtros: { etiqueta: string; valor: string }[];
   totales: { casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; fincas: number; notificables: number };
   brotes: { enfermedad: string; notificable: boolean; fincas: number; distrito: string; provincia: string }[];
@@ -126,24 +128,9 @@ export function documento(d: DatosInformeEnfermedades): TDocumentDefinitions {
       ])
     ));
 
-    const semanas = d.semanas.filter(s => s.casos || s.muertes || s.enfermos);
-    if (semanas.length) {
-      c.push({ text: 'Por semana', style: 'seccion' });
-      c.push(tabla(
-        [{ t: 'Semana del', w: 'auto' }, { t: '' }, { t: 'Casos', num: true }, { t: 'Enfermos', num: true }, { t: 'Muertes', num: true }],
-        semanas.map(s => {
-          const max = Math.max(1, ...semanas.map(x => x.casos + x.muertes));
-          const ancho = 160;
-          const wc = Math.max(1, Math.round((s.casos / max) * ancho)), wm = Math.max(s.muertes ? 1 : 0, Math.round((s.muertes / max) * ancho));
-          return [fecha(s.semana), {
-            canvas: [
-              ...(s.casos ? [{ type: 'rect' as const, x: 0, y: 2, w: wc, h: 5, color: '#f59e0b' }] : []),
-              ...(s.muertes ? [{ type: 'rect' as const, x: s.casos ? wc + 1 : 0, y: 2, w: wm, h: 5, color: '#e11d48' }] : [])
-            ]
-          }, n(s.casos), n(s.enfermos), s.muertes ? { text: n(s.muertes), color: ROJO, bold: true } : '0'];
-        })
-      ));
-      c.push({ text: [{ text: '■ ', color: '#f59e0b' }, 'Casos de enfermos   ', { text: '■ ', color: '#e11d48' }, 'Animales muertos'], style: 'nota', margin: [0, 3, 0, 0] });
+    const grafica = graficaSemanalPdf(d.semanas, d.desde || '', d.hasta || '', 770);
+    if (grafica.length) {
+      c.push({ stack: [{ text: 'Por semana', style: 'seccion' }, ...grafica], unbreakable: true } as any);
     }
 
     c.push({ text: 'Por zona', style: 'seccion' });

@@ -40,6 +40,11 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
   generando = signal(false);
   readonly generandoPdf = signal(false);
   readonly generandoEntidad = signal(false);
+  /** Ventana para escribir a quién va el informe para la entidad antes de descargarlo. */
+  readonly pidiendoPara = signal(false);
+  static readonly PARA_DEFECTO = 'Ministerio de Desarrollo Agropecuario (MIDA) · Dirección Nacional de Salud Animal';
+  readonly paraDefecto = EnfermedadesEstadisticasComponent.PARA_DEFECTO;
+  para = '';
   catalogo = signal<EnfCatalogo[]>([]);
   periodo = 90;
   desde = ''; hasta = '';
@@ -111,6 +116,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
       const { verInformeEnfermedades } = await import('../../core/pdf/enfermedades-reporte-pdf');
       await verInformeEnfermedades({
         alcance: this.modoTexto(),
+        desde: d.desde, hasta: d.hasta,
         filtros: [
           { etiqueta: 'Período', valor: `${this.fecha(d.desde)} al ${this.fecha(d.hasta)}` },
           { etiqueta: 'Especie', valor: this.especies.find(e => e.v === (this.especie || ''))?.t.replace(/^\S+ /, '') || 'Todas' },
@@ -128,7 +134,15 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
    * Informe ejecutivo para la entidad que vigila las enfermedades (MIDA, Salud Animal): superadmin y administración del capítulo.
    * Totales anónimos; solo las de notificación obligatoria llevan finca, responsable y ubicación.
    */
+  abrirInformeEntidad(): void {
+    this.para = localStorage.getItem('ee-informe-para') || EnfermedadesEstadisticasComponent.PARA_DEFECTO;
+    this.pidiendoPara.set(true);
+  }
+
   async informeEntidad(): Promise<void> {
+    const para = this.para.trim() || EnfermedadesEstadisticasComponent.PARA_DEFECTO;
+    localStorage.setItem('ee-informe-para', para);
+    this.pidiendoPara.set(false);
     this.generandoEntidad.set(true);
     try {
       const r = await fetch(this.url('entidad'), { headers: this.headers(), cache: 'no-store' });
@@ -139,7 +153,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
       const alcance = d.capitulo ? 'Capítulo ' + d.capitulo : (this.datos()?.modo === 'global' ? 'Todos los capítulos' : 'Su capítulo');
       await verInformeEntidad({
         alcance,
-        destinatario: 'Ministerio de Desarrollo Agropecuario (MIDA) · Dirección Nacional de Salud Animal',
+        destinatario: para,
         desde: d.desde, hasta: d.hasta,
         filtros: [
           { etiqueta: 'Período', valor: `${this.fecha(d.desde)} al ${this.fecha(d.hasta)}` },

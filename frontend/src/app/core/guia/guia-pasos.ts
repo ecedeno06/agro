@@ -598,7 +598,7 @@ export const GUIA: SeccionGuia[] = [
           '«Por enfermedad» muestra cada enfermedad con sus casos, enfermos, muertes, tratamientos y fincas. «Por semana» muestra en barras los casos (naranja) y las muertes (rojo) de cada semana.',
           '«Por zona» agrupa por provincia y distrito. «💊 Productos más usados» muestra las medicinas que anotó para cada enfermedad, y «Registros» la lista de lo anotado, con la finca y dónde estaban los animales: la galera (aves), el corral (cerdos) o el potrero (reses), con el lote o la res.',
           'Si aparece «🚨 Posibles brotes», la misma enfermedad se anotó en 3 o más fincas de un distrito en las últimas 2 semanas.',
-          'Pulse «📄 Descargar PDF» para tener el informe con los filtros que eligió: las cifras, los posibles brotes, las tablas por enfermedad, semana y zona, los productos más usados y los registros. Puede guardarlo o imprimirlo.',
+          'Pulse «📄 Descargar PDF» para tener el informe con los filtros que eligió: las cifras, los posibles brotes, la gráfica por semana (animales enfermos y muertos, con todas las semanas del período), las tablas por enfermedad y zona, los productos más usados y los registros. Puede guardarlo o imprimirlo.',
         ],
         consejos: [
           'Los datos salen de lo que anota en «Mis Aves», «Mis Cerdos» y «Mis Reses»: las bajas o la muerte con su enfermedad, las medicinas con «Para qué enfermedad» y los casos de enfermos.',

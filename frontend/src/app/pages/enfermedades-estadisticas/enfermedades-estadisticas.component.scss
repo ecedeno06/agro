@@ -98,3 +98,14 @@ tr.ee-fila-brote td { background: var(--ee-rose-bg); }
 .ee-btn-sec { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.55rem 1rem; border-radius: 10px; cursor: pointer; font: inherit; font-weight: 600; font-size: 0.875rem;
   border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main);
   &:hover:not(:disabled) { border-color: var(--primary-color); } &:disabled { opacity: 0.6; cursor: default; } }
+
+/* Ventana «Para» del informe para la entidad */
+.ee-velo { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42, 0.55); display: grid; place-items: center; padding: 1rem; }
+.ee-ventana { width: min(100%, 32rem); background: var(--surface-color); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 16px; padding: 1.25rem; box-shadow: var(--shadow-sm);
+  h2 { margin: 0 0 0.9rem; font-size: 1.1rem; }
+  label { display: grid; gap: 0.35rem; font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
+  textarea { font: inherit; font-size: 0.95rem; padding: 0.6rem 0.75rem; border-radius: 10px; border: 1px solid var(--border-color); background: var(--input-bg, var(--surface-raised)); color: var(--text-main); resize: vertical; }
+}
+.ee-ventana-nota { margin: 0.4rem 0 1rem; font-size: 0.8rem; color: var(--text-muted); }
+.ee-ventana-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.ee-sep { flex: 1; }

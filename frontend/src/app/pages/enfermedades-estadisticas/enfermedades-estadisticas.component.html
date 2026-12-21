@@ -12,7 +12,7 @@
         </button>
       }
       @if (datos()?.modo === 'global' || datos()?.modo === 'capitulo') {
-        <button type="button" class="ee-btn-sec" (click)="informeEntidad()" [disabled]="generandoEntidad() || cargando()"
+        <button type="button" class="ee-btn-sec" (click)="abrirInformeEntidad()" [disabled]="generandoEntidad() || cargando()"
           title="Informe ejecutivo para el MIDA (Salud Animal). Solo las enfermedades de notificación obligatoria llevan finca, responsable y ubicación.">
           <span>{{ generandoEntidad() ? 'Preparando…' : '🏛️ Informe para el MIDA' }}</span>
         </button>
@@ -24,6 +24,23 @@
       }
     </div>
   </section>
+
+  @if (pidiendoPara()) {
+    <div class="ee-velo" (click)="pidiendoPara.set(false)">
+      <div class="ee-ventana" role="dialog" aria-labelledby="ee-para-t" (click)="$event.stopPropagation()">
+        <h2 id="ee-para-t">🏛️ Informe para la entidad</h2>
+        <label><span>Para</span>
+          <textarea rows="3" [(ngModel)]="para" maxlength="200" placeholder="Entidad, oficina o persona"></textarea></label>
+        <p class="ee-ventana-nota">Así sale en el encabezado del informe. Se recuerda para la próxima vez.</p>
+        <div class="ee-ventana-acciones">
+          <button type="button" class="ee-btn-sec" (click)="para = paraDefecto">Usar el del MIDA</button>
+          <span class="ee-sep"></span>
+          <button type="button" class="ee-btn-sec" (click)="pidiendoPara.set(false)">Cancelar</button>
+          <button type="button" class="ui-btn-brand" (click)="informeEntidad()">📄 Descargar</button>
+        </div>
+      </div>
+    </div>
+  }
 
   <!-- Filtros -->
   <section class="ee-card ee-filtros">
