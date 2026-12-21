@@ -5,10 +5,24 @@ import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { SessionService } from '../../core/services/session.service';
+import { adjuntarComprobanteVenta, verComprobanteAdjunto, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 
 type TipoLote = 'engorde' | 'postura';
 type Etapa = 'inicio' | 'crecimiento' | 'final';
-type Pestana = 'resumen' | 'pesajes' | 'sanidad' | 'gastos' | 'bajas';
+type Pestana = 'resumen' | 'pesajes' | 'sanidad' | 'gastos' | 'bajas' | 'matanza' | 'ventas';
+interface Producto { codigo: string; nombre: string }
+interface Existencia { producto: string; nombre: string; pollos: number; lb: number }
+interface Matanza { id_matanza: number; fecha: string; aves: number; peso_vivo_lb: number | null; peso_pelado_lb: number; notas: string | null }
+interface Despresado { id_despresado: number; fecha: string; pollos: number; lb_enteros: number; notas: string | null; piezas: { producto: string; lb: number }[] }
+interface Salida { id_mov: number; fecha: string; producto: string; pollos: number; lb: number; motivo: string; notas: string | null }
+interface LineaVenta { producto: string; nombre?: string; pollos: number | null; lb: number | null; modalidad: 'lb' | 'pollo' | 'ave'; precio: number | null; total?: number; aves?: number }
+interface VentaAve {
+  id_venta_ave: number; venta_id: number; fecha: string; clase: 'pie' | 'pelado'; aves: number; pollos: number; peso_lb: number | null;
+  modalidad: string; detalle: LineaVenta[]; monto: number; gasto: number; neto: number; comprador: string | null; forma_pago: string | null; saldo: number | null;
+}
+const MOTIVOS: { v: string; t: string }[] = [
+  { v: 'consumo', t: '🍽️ Consumo de la casa' }, { v: 'regalo', t: '🎁 Regalo' }, { v: 'danado', t: '🗑️ Dañado o vencido' }, { v: 'otro', t: '📦 Otro' }
+];
 interface Pesaje { id_pesaje: number; fecha: string; aves: number; peso_total_lb: number; notas: string | null; edad: number; promedio_lb: number; esperado_lb: number | null; dif_pct: number | null }
 interface Aplicacion {
   id_aplicacion: number; id_plan: number | null; fecha: string; producto: string; dosis: string | null; via: string | null; aves: number | null;
@@ -50,7 +64,14 @@ interface Lote {
   resumen: {
     aves_actuales: number; bajas: number; mortalidad_pct: number; mortalidad_alta: boolean; costo_total: number; gastos: number;
     costo_por_ave: number; costo_por_pollito: number; alimento_kg: number; ultimo_alimento: string | null; dias_sin_alimento: number;
+    matadas: number; vendidas_pie: number; congelador: { pollos: number; lb: number }; rendimiento_pct: number | null;
+    lb_pelado_por_pollo: number | null; ingresos: number; ventas: number; utilidad: number;
   };
+  matanzas_detalle?: Matanza[];
+  despresados_detalle?: Despresado[];
+  salidas_detalle?: Salida[];
+  ventas_detalle?: VentaAve[];
+  congelador?: Existencia[];
   edad: { dias: number; semanas: number; dias_en_finca: number; etapa: Etapa; venta_desde: string | null; listo: boolean; pasado: boolean };
   gastos_detalle?: Gasto[];
   bajas_detalle?: Baja[];
@@ -76,7 +97,7 @@ interface Raza { id_raza: number; nombre: string; tipo: TipoRaza; descripcion: s
 const OTRA = '__otra__';
 interface FincaOpcion { id_finca: number; nombre_finca: string }
 /** Una tarea de «Qué le toca»: el aviso y, si aplica, el botón que lo resuelve. */
-interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' | 'alimento' | 'baja' | 'bajas' | 'pesar' | 'vacuna' | 'caso'; vacuna?: Vacuna }
+interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' | 'alimento' | 'baja' | 'bajas' | 'pesar' | 'vacuna' | 'caso' | 'matanza' | 'ventas'; vacuna?: Vacuna }
 
 const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 
@@ -109,8 +130,25 @@ export class MisAvesComponent implements OnInit {
   pestana = signal<Pestana>('resumen');
   readonly secciones: { v: Pestana; t: string; icono: string }[] = [
     { v: 'resumen', t: 'Resumen', icono: '📋' }, { v: 'pesajes', t: 'Pesajes', icono: '⚖️' }, { v: 'sanidad', t: 'Sanidad', icono: '💉' },
-    { v: 'gastos', t: 'Gastos', icono: '🧾' }, { v: 'bajas', t: 'Bajas', icono: '✝️' }
+    { v: 'gastos', t: 'Gastos', icono: '🧾' }, { v: 'bajas', t: 'Bajas', icono: '✝️' },
+    { v: 'matanza', t: 'Matanza', icono: '🔪' }, { v: 'ventas', t: 'Ventas', icono: '💰' }
   ];
+  productos = signal<Producto[]>([]);
+  readonly motivos = MOTIVOS;
+  readonly numeroVenta = numeroVenta;
+  // Matanza
+  mFecha = hoy(); mAves: number | null = null; mVivo: number | null = null; mPelado: number | null = null; mNotas = '';
+  // Despresar
+  dFecha = hoy(); dPollos: number | null = null; dPiezas: Record<string, number | null> = {}; dNotas = '';
+  // Salida sin venta
+  sFecha = hoy(); sProducto = 'entero'; sPollos: number | null = null; sLb: number | null = null; sMotivo = 'consumo'; sNotas = '';
+  // Venta
+  vClase: 'pie' | 'pelado' = 'pie';
+  vFecha = hoy(); vAves: number | null = null; vModalidad: 'lb' | 'ave' = 'lb'; vLibras: number | null = null; vPrecioLb: number | null = null; vPrecioAve: number | null = null;
+  vLineas: LineaVenta[] = [];
+  vComprador = ''; vDocumento = ''; vTelefono = ''; vNotas = ''; vFormaPago: 'contado' | 'credito' = 'contado'; vVence = '';
+  vGastos: { concepto: string; monto: number | null }[] = [];
+  readonly conceptosVenta = ['Transporte', 'Entrega', 'Comisión', 'Bolsas y hielo', 'Impuesto / tasa'];
   tiposGasto = signal<TipoGasto[]>([]);
   readonly causas = CAUSAS;
   readonly vias = VIAS;
@@ -387,6 +425,8 @@ export class MisAvesComponent implements OnInit {
       case 'bajas': return l.bajas_detalle?.length || 0;
       case 'pesajes': return l.pesajes_detalle?.length || 0;
       case 'sanidad': return (l.aplicaciones_detalle?.length || 0) + (l.casos_detalle?.length || 0);
+      case 'matanza': return l.matanzas_detalle?.length || 0;
+      case 'ventas': return l.ventas_detalle?.length || 0;
       default: return 0;
     }
   }
@@ -400,7 +440,11 @@ export class MisAvesComponent implements OnInit {
 
   // ---- Gastos ---------------------------------------------------------------
   private async cargarTipos(): Promise<void> {
-    try { const r = await this.pedir('/tipos'); this.tiposGasto.set(Array.isArray(r?.gastos) ? r.gastos : []); } catch { /* sin tipos */ }
+    try {
+      const r = await this.pedir('/tipos');
+      this.tiposGasto.set(Array.isArray(r?.gastos) ? r.gastos : []);
+      this.productos.set(Array.isArray(r?.productos_pelados) ? r.productos_pelados : []);
+    } catch { /* sin tipos */ }
   }
   tipoGasto(codigo: string): { icono: string; nombre: string } {
     const t = this.tiposGasto().find(x => x.codigo === codigo);
@@ -680,6 +724,9 @@ export class MisAvesComponent implements OnInit {
     if (activo && !l.galpon) t.push({ icono: '🏠', tipo: 'info', boton: 'Elegir galera', accion: 'editar', texto: 'El lote no tiene galera. Elíjala para ver el espacio por ave.' });
     if (activo && l.sanidad?.proxima && !l.sanidad.hoy && !l.sanidad.atrasadas) t.push({ icono: '🗓️', tipo: 'info', texto: `Próxima vacuna: ${l.sanidad.proxima.nombre}, el ${l.sanidad.proxima.fecha.split('-').reverse().join('/')}.` });
     if (activo && !l.edad.listo && l.edad.venta_desde) t.push({ icono: '🗓️', tipo: 'info', texto: `Edad de venta desde el ${l.edad.venta_desde.split('-').reverse().join('/')} (día ${this.ref('dias_venta_min')}).` });
+    const c = l.resumen.congelador;
+    if (c && (c.pollos > 0 || c.lb > 0.005)) t.push({ icono: '🧊', tipo: 'info', boton: 'Vender', accion: 'ventas', texto: `En el congelador: ${c.pollos ? c.pollos + ' pollo' + (c.pollos === 1 ? '' : 's') + ' entero' + (c.pollos === 1 ? '' : 's') + ' · ' : ''}${c.lb} lb en total.` });
+    if (activo && l.edad.listo) t.push({ icono: '🔪', tipo: 'info', boton: 'Matar o vender', accion: 'matanza', texto: 'Cuando mate o venda, anótelo: las aves salen del lote y lo pelado queda en el congelador.' });
     if (!t.length) t.push({ icono: '👍', tipo: 'ok', texto: 'Todo al día.' });
     return t;
   }
@@ -691,12 +738,176 @@ export class MisAvesComponent implements OnInit {
     else if (t.accion === 'bajas') this.ir('bajas');
     else if (t.accion === 'pesar') this.anotarPesaje();
     else if (t.accion === 'caso') this.ir('sanidad');
+    else if (t.accion === 'matanza') this.ir('matanza');
+    else if (t.accion === 'ventas') this.ir('ventas');
     else if (t.accion === 'vacuna' && t.vacuna) this.anotarVacuna(l, t.vacuna);
   }
   /** Avance de la edad hacia el día de venta (0–100). */
   avanceEdad(l: Lote): number {
     const meta = this.ref('dias_venta_min');
     return meta ? Math.max(0, Math.min(100, (l.edad.dias / meta) * 100)) : 0;
+  }
+
+  // ---- Matanza, congelador y salidas ---------------------------------------
+  nombreProducto(c: string): string { return this.productos().find(p => p.codigo === c)?.nombre || (c === 'entero' ? 'Pollo entero' : c); }
+  motivoTxt(m: string): string { return MOTIVOS.find(x => x.v === m)?.t || m; }
+  piezas(): Producto[] { return this.productos().filter(p => p.codigo !== 'entero'); }
+  existencia(l: Lote, producto: string): Existencia { return l.congelador?.find(e => e.producto === producto) || { producto, nombre: this.nombreProducto(producto), pollos: 0, lb: 0 }; }
+  /** Libras que pesan n pollos enteros del congelador (promedio; todas si son todos). */
+  lbDeEnteros(l: Lote, n: number | null): number {
+    const e = this.existencia(l, 'entero');
+    if (!n || !e.pollos) return 0;
+    return n >= e.pollos ? e.lb : Math.round((e.lb / e.pollos) * n * 100) / 100;
+  }
+  rendimientoMatanza(): number | null { return this.mVivo && this.mPelado && this.mPelado < this.mVivo ? (this.mPelado / this.mVivo) * 100 : null; }
+  excedeMatanza(l: Lote): boolean { return !!this.mAves && this.mAves > l.resumen.aves_actuales; }
+  async guardarMatanza(l: Lote, confirmarRetiro = false): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/matanzas`, 'POST', { fecha: this.mFecha, aves: this.mAves, peso_vivo_lb: this.mVivo, peso_pelado_lb: this.mPelado, notas: this.mNotas, confirmar_retiro: confirmarRetiro });
+      avisar(data?.message || 'Matanza registrada.', 'exito');
+      await this.alGuardar(data);
+      this.mAves = null; this.mVivo = null; this.mPelado = null; this.mNotas = '';
+    } catch (e: any) {
+      if (e.data?.codigo === 'retiro' && !confirmarRetiro) {
+        this.guardando.set(false);
+        const ok = await confirmar(e.message, { titulo: '⛔ Lote en días de retiro', aceptar: 'Sí, no fueron tratadas: matar', peligro: true });
+        if (ok) await this.guardarMatanza(l, true);
+        return;
+      }
+      avisar(e.message, 'error');
+    } finally { this.guardando.set(false); }
+  }
+  async borrarMatanza(l: Lote, m: Matanza): Promise<void> {
+    const ok = await confirmar(`¿Borrar la matanza de ${m.aves} pollo${m.aves === 1 ? '' : 's'} del ${m.fecha.split('-').reverse().join('/')}? Las aves vuelven a estar vivas en el lote.`, { titulo: 'Borrar matanza', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const data = await this.pedir(`/lotes/${l.id_lote}/matanzas/${m.id_matanza}`, 'DELETE'); avisar(data?.message || 'Matanza borrada.', 'exito'); await this.alGuardar(data); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+
+  totalPiezas(): number { return Math.round(Object.values(this.dPiezas).reduce((a: number, x) => a + (Number(x) || 0), 0) * 100) / 100; }
+  excedeDespresado(l: Lote): boolean { return !!this.dPollos && this.dPollos > this.existencia(l, 'entero').pollos; }
+  despresadoListo(l: Lote): boolean {
+    const lb = this.lbDeEnteros(l, this.dPollos);
+    return !!this.dPollos && !this.excedeDespresado(l) && this.totalPiezas() > 0 && this.totalPiezas() <= lb * 1.02;
+  }
+  async guardarDespresado(l: Lote): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const piezas = Object.entries(this.dPiezas).filter(([, lb]) => Number(lb) > 0).map(([producto, lb]) => ({ producto, lb: Number(lb) }));
+      const data = await this.pedir(`/lotes/${l.id_lote}/despresados`, 'POST', { fecha: this.dFecha, pollos: this.dPollos, piezas, notas: this.dNotas });
+      avisar(data?.message || 'Despresado registrado.', 'exito');
+      await this.alGuardar(data);
+      this.dPollos = null; this.dPiezas = {}; this.dNotas = '';
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarDespresado(l: Lote, d: Despresado): Promise<void> {
+    const ok = await confirmar(`¿Borrar el despresado de ${d.pollos} pollo${d.pollos === 1 ? '' : 's'}? Vuelven a estar enteros en el congelador.`, { titulo: 'Borrar despresado', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const data = await this.pedir(`/lotes/${l.id_lote}/despresados/${d.id_despresado}`, 'DELETE'); avisar(data?.message || 'Despresado borrado.', 'exito'); await this.alGuardar(data); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+  piezasTxt(d: Despresado): string { return (d.piezas || []).map(p => `${this.nombreProducto(p.producto)} ${p.lb} lb`).join(' · '); }
+
+  /** Al cambiar los pollos enteros de una salida o una línea, propone sus libras. */
+  sugerirLb(l: Lote, x: { producto: string; pollos: number | null; lb: number | null }): void {
+    if (x.producto === 'entero' && x.pollos) x.lb = this.lbDeEnteros(l, x.pollos);
+  }
+  salidaPollos(l: Lote): void { const x = { producto: this.sProducto, pollos: this.sPollos, lb: this.sLb }; this.sugerirLb(l, x); this.sLb = x.lb; }
+  excedeSalida(l: Lote): boolean {
+    const e = this.existencia(l, this.sProducto);
+    return (this.sProducto === 'entero' && !!this.sPollos && this.sPollos > e.pollos) || (!!this.sLb && this.sLb > e.lb + 0.005);
+  }
+  salidaLista(l: Lote): boolean { return !!this.sLb && (this.sProducto !== 'entero' || !!this.sPollos) && !this.excedeSalida(l); }
+  async guardarSalida(l: Lote): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/salidas`, 'POST', { fecha: this.sFecha, producto: this.sProducto, pollos: this.sProducto === 'entero' ? this.sPollos : 0, lb: this.sLb, motivo: this.sMotivo, notas: this.sNotas });
+      avisar(data?.message || 'Salida registrada.', 'exito');
+      await this.alGuardar(data);
+      this.sPollos = null; this.sLb = null; this.sNotas = '';
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarSalida(l: Lote, x: Salida): Promise<void> {
+    const ok = await confirmar(`¿Borrar la salida de ${-x.lb} lb de «${this.nombreProducto(x.producto)}»? Vuelve al congelador.`, { titulo: 'Borrar salida', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const data = await this.pedir(`/lotes/${l.id_lote}/salidas/${x.id_mov}`, 'DELETE'); avisar(data?.message || 'Salida borrada.', 'exito'); await this.alGuardar(data); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+
+  // ---- Ventas ---------------------------------------------------------------
+  nuevaVenta(l: Lote, clase: 'pie' | 'pelado'): void {
+    this.vClase = clase;
+    if (clase === 'pelado' && !this.vLineas.length) this.agregarLinea(l);
+  }
+  agregarLinea(l: Lote): void {
+    const usados = new Set(this.vLineas.map(x => x.producto));
+    const libre = (l.congelador || []).find(e => !usados.has(e.producto));
+    this.vLineas = [...this.vLineas, { producto: libre?.producto || 'entero', pollos: null, lb: null, modalidad: 'lb', precio: null }];
+  }
+  quitarLinea(i: number): void { this.vLineas = this.vLineas.filter((_, j) => j !== i); }
+  totalLinea(x: LineaVenta): number {
+    const p = Number(x.precio) || 0;
+    return Math.round((x.producto === 'entero' && x.modalidad === 'pollo' ? (Number(x.pollos) || 0) * p : (Number(x.lb) || 0) * p) * 100) / 100;
+  }
+  excedeLinea(l: Lote, x: LineaVenta): boolean {
+    const usado = this.vLineas.filter(y => y.producto === x.producto);
+    const e = this.existencia(l, x.producto);
+    const pollos = usado.reduce((a, y) => a + (Number(y.pollos) || 0), 0), lb = usado.reduce((a, y) => a + (Number(y.lb) || 0), 0);
+    return (x.producto === 'entero' && pollos > e.pollos) || lb > e.lb + 0.005;
+  }
+  excedeVentaPie(l: Lote): boolean { return !!this.vAves && this.vAves > l.resumen.aves_actuales; }
+  ventaBruto(): number {
+    if (this.vClase === 'pie') return Math.round((this.vModalidad === 'lb' ? (Number(this.vLibras) || 0) * (Number(this.vPrecioLb) || 0) : (Number(this.vAves) || 0) * (Number(this.vPrecioAve) || 0)) * 100) / 100;
+    return Math.round(this.vLineas.reduce((a, x) => a + this.totalLinea(x), 0) * 100) / 100;
+  }
+  ventaGastos(): number { return this.vGastos.reduce((s, g) => s + (Number(g.monto) || 0), 0); }
+  ventaNeto(): number { return Math.round((this.ventaBruto() - this.ventaGastos()) * 100) / 100; }
+  ventaLista(l: Lote): boolean {
+    const base = this.ventaBruto() > 0 && !!this.vComprador.trim() && this.ventaGastos() <= this.ventaBruto() && (this.vFormaPago === 'contado' || !!this.vVence);
+    if (!base) return false;
+    if (this.vClase === 'pie') return !!this.vAves && !this.excedeVentaPie(l) && (this.vModalidad === 'ave' || !!this.vLibras);
+    return this.vLineas.length > 0 && this.vLineas.every(x => !!x.lb && !!x.precio && (x.producto !== 'entero' || !!x.pollos) && !this.excedeLinea(l, x));
+  }
+  agregarGastoVenta(concepto = ''): void { this.vGastos = [...this.vGastos, { concepto, monto: null }]; }
+  quitarGastoVenta(i: number): void { this.vGastos = this.vGastos.filter((_, j) => j !== i); }
+  async registrarVenta(l: Lote, confirmarRetiro = false): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const cuerpo: Record<string, unknown> = {
+        confirmar_retiro: confirmarRetiro, fecha: this.vFecha, clase: this.vClase,
+        comprador_nombre: this.vComprador, comprador_documento: this.vDocumento, comprador_telefono: this.vTelefono,
+        gastos: this.vGastos.filter(g => Number(g.monto) > 0), forma_pago: this.vFormaPago,
+        fecha_vencimiento: this.vFormaPago === 'credito' ? this.vVence : null, notas: this.vNotas
+      };
+      if (this.vClase === 'pie') Object.assign(cuerpo, { aves: this.vAves, modalidad: this.vModalidad, peso_lb: this.vLibras, precio_lb: this.vPrecioLb, precio_ave: this.vPrecioAve });
+      else cuerpo['lineas'] = this.vLineas.map(x => ({ producto: x.producto, pollos: x.producto === 'entero' ? x.pollos : 0, lb: x.lb, modalidad: x.producto === 'entero' ? x.modalidad : 'lb', precio: x.precio }));
+      const data = await this.pedir(`/lotes/${l.id_lote}/ventas`, 'POST', cuerpo);
+      avisar(data?.message || 'Venta registrada.', 'exito');
+      await this.alGuardar(data);
+      this.vAves = null; this.vLibras = null; this.vPrecioLb = null; this.vPrecioAve = null; this.vLineas = []; this.vGastos = [];
+      this.vNotas = ''; this.vFormaPago = 'contado'; this.vVence = '';
+      if (data?.id_venta) {
+        await adjuntarComprobanteVenta(environment.apiUrl, data.id_venta);
+        const ver = await confirmar(`Venta ${numeroVenta(data.id_venta)} registrada. ¿Quiere ver el comprobante?`, { titulo: 'Comprobante de venta', aceptar: '📄 Ver comprobante' });
+        if (ver) await this.comprobante(data.id_venta);
+      }
+    } catch (e: any) {
+      if (e.data?.codigo === 'retiro' && !confirmarRetiro) {
+        this.guardando.set(false);
+        const ok = await confirmar(e.message, { titulo: '⛔ Lote en días de retiro', aceptar: 'Sí, no fueron tratadas: vender', peligro: true });
+        if (ok) await this.registrarVenta(l, true);
+        return;
+      }
+      avisar(e.message, 'error');
+    } finally { this.guardando.set(false); }
+  }
+  async comprobante(idVenta: number): Promise<void> {
+    try { await verComprobanteAdjunto(environment.apiUrl, idVenta); } catch (e: any) { avisar(e.message || 'No se pudo abrir el comprobante.', 'error'); }
+  }
+  ventaTxt(v: VentaAve): string {
+    if (v.clase === 'pie') return `${v.aves} en pie${v.peso_lb ? ' · ' + v.peso_lb + ' lb' : ''}`;
+    return (v.detalle || []).map(x => `${x.nombre || this.nombreProducto(x.producto)} ${x.pollos ? x.pollos + ' · ' : ''}${x.lb} lb`).join(' · ');
   }
 
   // ---- Ayudas de vista ------------------------------------------------------

@@ -5,6 +5,7 @@ import {
   getTipos, crearGasto, editarGasto, eliminarGasto, crearBaja, eliminarBaja,
   crearPesaje, eliminarPesaje, crearAplicacion, eliminarAplicacion, crearCaso, editarCaso, eliminarCaso,
   getPlanVacunas, crearPlanVacuna, editarPlanVacuna, eliminarPlanVacuna, getPesoEsperado, guardarPesoEsperado
+  , crearMatanza, eliminarMatanza, crearDespresado, eliminarDespresado, crearSalida, eliminarSalida, crearVentaAves
 } from '../controllers/aves.controller.js';
 import { getRazas, crearRaza, editarRaza, eliminarRaza } from '../controllers/aves-razas.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
@@ -48,6 +49,14 @@ router.delete('/lotes/:id/aplicaciones/:idAplicacion', eliminarAplicacion);
 router.post('/lotes/:id/casos', crearCaso);
 router.put('/lotes/:id/casos/:idCaso', editarCaso);
 router.delete('/lotes/:id/casos/:idCaso', eliminarCaso);
+// Fase 4: matanza, congelador y ventas (las ventas se anulan en «Mis Ventas»)
+router.post('/lotes/:id/matanzas', crearMatanza);
+router.delete('/lotes/:id/matanzas/:idMatanza', eliminarMatanza);
+router.post('/lotes/:id/despresados', crearDespresado);
+router.delete('/lotes/:id/despresados/:idDespresado', eliminarDespresado);
+router.post('/lotes/:id/salidas', crearSalida);
+router.delete('/lotes/:id/salidas/:idSalida', eliminarSalida);
+router.post('/lotes/:id/ventas', crearVentaAves);
 router.get('/vacunas', getPlanVacunas);
 router.post('/vacunas', rolActivoSuperadmin, requireSuperadmin, crearPlanVacuna);
 router.put('/vacunas/:idPlan', rolActivoSuperadmin, requireSuperadmin, editarPlanVacuna);

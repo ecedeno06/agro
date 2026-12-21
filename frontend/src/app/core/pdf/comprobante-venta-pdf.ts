@@ -27,7 +27,7 @@ export interface DatosVenta {
   guia_movilizacion: string | null;
   notas: string | null;
   estado: 'activa' | 'anulada';
-  tipo?: 'reses' | 'productos' | 'cerdos';
+  tipo?: 'reses' | 'productos' | 'cerdos' | 'aves';
   nombre_finca_venta?: string | null;
   /** Venta de cerdos: modalidad en libras (en pie o en canal), pesos y merma. */
   cerdos_venta?: { modalidad: string; precio_lb: number | null; peso_pie_kg: number | null; peso_canal_kg: number | null; peso_salida_kg: number | null } | null;
@@ -103,9 +103,10 @@ function documento(d: DatosVenta): TDocumentDefinitions {
   const porKg = d.modalidad === 'kg';
   const esProductos = d.tipo === 'productos';
   const esCerdos = d.tipo === 'cerdos';
+  const esAves = d.tipo === 'aves';
 
   const contenido: Content[] = [
-    encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: esProductos ? 'Comprobante de venta de productos' : esCerdos ? 'Comprobante de venta de cerdos' : 'Comprobante de venta de ganado' }),
+    encabezadoPdf({ nombre: 'AgroAzuero', subtitulo: esProductos ? 'Comprobante de venta de productos' : esAves ? 'Comprobante de venta de aves' : esCerdos ? 'Comprobante de venta de cerdos' : 'Comprobante de venta de ganado' }),
     tituloPdf('Comprobante de venta'),
     pie.linea,
     {
@@ -141,7 +142,7 @@ function documento(d: DatosVenta): TDocumentDefinitions {
           ...(esCerdos
             ? [...filasCerdos(d, fila),
                ...(d.nombre_finca_venta ? [fila('Finca', d.nombre_finca_venta)] : [])]
-            : esProductos
+            : esProductos || esAves
             ? [fila('Finca', d.nombre_finca_venta || '')]
             : [fila('Modalidad', porKg ? `En pie por kg (${dinero(d.precio_kg || 0)}/kg)` : 'Por cabeza'),
                fila('Reses', `${d.total_reses}${d.total_kg ? ' · ' + Number(d.total_kg).toLocaleString('en-US') + ' kg' : ''}`)]),
@@ -153,8 +154,8 @@ function documento(d: DatosVenta): TDocumentDefinitions {
       },
       layout: lineasPdf,
     },
-    { text: esProductos ? 'Detalle de productos' : esCerdos ? 'Detalle de cerdos' : 'Detalle de reses', style: 'seccion' },
-    esProductos || esCerdos ? tablaProductos(d) : {
+    { text: esProductos ? 'Detalle de productos' : esAves ? 'Detalle de aves' : esCerdos ? 'Detalle de cerdos' : 'Detalle de reses', style: 'seccion' },
+    esProductos || esCerdos || esAves ? tablaProductos(d) : {
       table: {
         headerRows: 1,
         widths: ['*', 55, 70, 60, 70],
@@ -194,7 +195,7 @@ function documento(d: DatosVenta): TDocumentDefinitions {
         },
         layout: lineasPdf,
       },
-      { text: esCerdos ? 'Los gastos de la venta se descuentan del total.' : esProductos ? 'Los gastos se reparten entre los productos según el total de cada uno.' : 'Los gastos se reparten entre las reses según el precio de cada una.', style: 'nota', margin: [0, 4, 0, 0] },
+      { text: esCerdos ? 'Los gastos de la venta se descuentan del total.' : esProductos || esAves ? 'Los gastos se reparten entre los productos según el total de cada uno.' : 'Los gastos se reparten entre las reses según el precio de cada una.', style: 'nota', margin: [0, 4, 0, 0] },
     );
   }
 

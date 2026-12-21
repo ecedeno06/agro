@@ -240,7 +240,7 @@
             <span>Aves vivas</span>
             <strong>{{ l.resumen.aves_actuales | number }}<small> de {{ l.aves | number }}</small></strong>
             <div class="mc-lote-barra"><span [style.width.%]="pctVivas(l)"></span></div>
-            <small>{{ l.aves | number }} al llegar{{ l.resumen.bajas ? ' · murieron ' + l.resumen.bajas + ' (' + l.resumen.mortalidad_pct + ' %)' : '' }}</small>
+            <small>{{ l.aves | number }} al llegar{{ l.resumen.bajas ? ' · murieron ' + l.resumen.bajas + ' (' + l.resumen.mortalidad_pct + ' %)' : '' }}{{ l.resumen.matadas ? ' · matadas ' + l.resumen.matadas : '' }}{{ l.resumen.vendidas_pie ? ' · vendidas en pie ' + l.resumen.vendidas_pie : '' }}</small>
           </article>
           <article class="mc-tile">
             <span>Edad</span>
@@ -259,12 +259,38 @@
             <small>Total {{ b(l.resumen.costo_total) }}{{ l.resumen.gastos ? ' (gastos ' + b(l.resumen.gastos) + ')' : '' }}</small>
           </article>
         </div>
+        @if (l.resumen.matadas || l.resumen.ventas || l.resumen.congelador.lb) {
+          <div class="mc-bento ma-bento">
+            <article class="mc-tile">
+              <span>🧊 En el congelador</span>
+              <strong>{{ l.resumen.congelador.lb | number:'1.0-2' }}<small> lb</small></strong>
+              <small>{{ l.resumen.congelador.pollos ? l.resumen.congelador.pollos + ' pollos enteros' : 'Sin pollos enteros' }}</small>
+            </article>
+            <article class="mc-tile">
+              <span>Rendimiento pelado</span>
+              <strong>{{ l.resumen.rendimiento_pct !== null ? (l.resumen.rendimiento_pct | number:'1.0-1') + ' %' : '—' }}</strong>
+              <small>{{ l.resumen.lb_pelado_por_pollo ? l.resumen.lb_pelado_por_pollo + ' lb pelado por pollo' : 'Anote el peso vivo al matar' }}</small>
+            </article>
+            <article class="mc-tile">
+              <span>Ventas (neto)</span>
+              <strong>{{ b(l.resumen.ingresos) }}</strong>
+              <small>{{ l.resumen.ventas }} venta{{ l.resumen.ventas === 1 ? '' : 's' }}</small>
+            </article>
+            <article class="mc-tile">
+              <span>{{ l.resumen.utilidad >= 0 ? 'Ganancia' : 'Falta para cubrir costos' }}</span>
+              <strong [class.verde]="l.resumen.utilidad > 0" [class.rojo]="l.resumen.utilidad < 0">{{ b(l.resumen.utilidad) }}</strong>
+              <small>Ventas menos compra y gastos</small>
+            </article>
+          </div>
+        }
         @if (l.estado === 'activo') {
           <div class="mc-botones ma-rapidos">
             <button type="button" class="mc-btn-sec" (click)="anotarPesaje()">⚖️ Anotar pesaje</button>
             <button type="button" class="mc-btn-sec" (click)="anotarAlimento(l)">🌽 Anotar alimento</button>
             <button type="button" class="mc-btn-sec" (click)="anotarBaja()">✝️ Anotar baja</button>
             <button type="button" class="mc-btn-sec" (click)="anotarCaso()">🤒 Anotar enfermos</button>
+            <button type="button" class="mc-btn-sec" (click)="ir('matanza')">🔪 Matanza</button>
+            <button type="button" class="mc-btn-sec" (click)="ir('ventas')">💰 Vender</button>
           </div>
         }
 
@@ -581,6 +607,283 @@
                 <tfoot><tr><td colspan="2">Total</td><td class="num">{{ l.resumen.bajas | number }}</td><td colspan="3">{{ l.resumen.mortalidad_pct }} % del lote</td></tr></tfoot>
               </table>
             } @else { <p class="mc-vacio">Sin bajas registradas.</p> }
+          </section>
+        }
+
+        <!-- Matanza y congelador -->
+        @if (pestana() === 'matanza') {
+          <section class="mc-card">
+            <header class="mc-head"><div><h3>🧊 Congelador</h3>
+              <p>Lo pelado que tiene guardado de este lote.</p></div></header>
+            @if (l.congelador?.length) {
+              <div class="ma-congelador">
+                @for (e of l.congelador; track e.producto) {
+                  <article class="mc-tile"><span>{{ e.nombre }}</span><strong>{{ e.lb | number:'1.0-2' }}<small> lb</small></strong>
+                    @if (e.pollos) { <small>{{ e.pollos }} pollo{{ e.pollos === 1 ? '' : 's' }} · {{ e.lb / e.pollos | number:'1.0-2' }} lb c/u</small> }</article>
+                }
+              </div>
+            } @else { <p class="mc-vacio">El congelador está vacío.</p> }
+          </section>
+
+          <section class="mc-card">
+            @if (l.resumen.aves_actuales > 0) {
+              <div class="mc-bloque mc-bloque-form">
+                <h4 class="mc-sub">🔪 Anotar una matanza</h4>
+                <p class="mc-nota">Los pollos salen del lote y quedan pelados en el congelador. Lo que pague por matar o pelar anótelo en «Gastos».</p>
+                <div class="mc-campos">
+                  <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_ingreso" [(ngModel)]="mFecha" /></label>
+                  <label class="mc-campo"><span>Pollos * <em>(quedan {{ l.resumen.aves_actuales | number }})</em></span><input type="number" min="1" [max]="l.resumen.aves_actuales" step="1" [(ngModel)]="mAves" [class.mc-mal]="excedeMatanza(l)" />
+                    @if (excedeMatanza(l)) { <small class="mc-mal-txt">Solo le quedan {{ l.resumen.aves_actuales | number }} vivas.</small> }</label>
+                  <label class="mc-campo"><span>Peso vivo (lb)</span><input type="number" min="0" step="0.1" placeholder="Opcional, para el rendimiento" [(ngModel)]="mVivo" /></label>
+                  <label class="mc-campo"><span>Peso pelado (lb) *</span><input type="number" min="0" step="0.1" [(ngModel)]="mPelado" /></label>
+                  <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="mNotas" /></label>
+                </div>
+                @if (mVivo && mPelado && mPelado >= mVivo) { <p class="mc-mal-txt">El peso pelado tiene que ser menor que el peso vivo.</p> }
+                @if (rendimientoMatanza(); as r) { <p class="mc-nota">Rendimiento: <b>{{ r | number:'1.0-1' }} %</b>{{ mAves ? ' · ' + ((mPelado || 0) / mAves | number:'1.0-2') + ' lb pelado por pollo' : '' }}</p> }
+                @if (l.retiro) { <p class="mc-ayuda mc-ayuda-rojo">⛔ En retiro hasta el {{ l.retiro.hasta | date:'dd/MM/yyyy' }} por «{{ l.retiro.producto }}». Mate solo aves que no fueron tratadas.</p> }
+                <footer class="mc-pie">
+                  <button type="button" class="mc-btn-pri" (click)="guardarMatanza(l)" [disabled]="guardando() || !mAves || !mPelado || excedeMatanza(l) || (!!mVivo && mPelado >= mVivo)">{{ guardando() ? 'Guardando…' : '🔪 Registrar matanza' }}</button>
+                </footer>
+              </div>
+            }
+            @if (existencia(l, 'entero').pollos > 0) {
+              <div class="mc-bloque mc-bloque-form">
+                <h4 class="mc-sub">🍗 Despresar pollos enteros</h4>
+                <p class="mc-nota">Pase pollos enteros a piezas. Anote las libras de cada pieza que sacó.</p>
+                <div class="mc-campos">
+                  <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_ingreso" [(ngModel)]="dFecha" /></label>
+                  <label class="mc-campo"><span>Pollos enteros * <em>(hay {{ existencia(l, 'entero').pollos }})</em></span><input type="number" min="1" [max]="existencia(l, 'entero').pollos" step="1" [(ngModel)]="dPollos" [class.mc-mal]="excedeDespresado(l)" /></label>
+                  @for (p of piezas(); track p.codigo) {
+                    <label class="mc-campo"><span>{{ p.nombre }} (lb)</span><input type="number" min="0" step="0.1" [(ngModel)]="dPiezas[p.codigo]" /></label>
+                  }
+                  <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="dNotas" /></label>
+                </div>
+                @if (dPollos && !excedeDespresado(l)) {
+                  <p class="mc-nota" [class.rojo]="totalPiezas() > lbDeEnteros(l, dPollos) * 1.02">Esos pollos pesan {{ lbDeEnteros(l, dPollos) | number:'1.0-2' }} lb · piezas {{ totalPiezas() | number:'1.0-2' }} lb
+                    {{ totalPiezas() > lbDeEnteros(l, dPollos) * 1.02 ? '· las piezas pesan más que los pollos' : totalPiezas() ? '· merma ' + (lbDeEnteros(l, dPollos) - totalPiezas() | number:'1.0-2') + ' lb' : '' }}</p>
+                }
+                <footer class="mc-pie">
+                  <button type="button" class="mc-btn-pri" (click)="guardarDespresado(l)" [disabled]="guardando() || !despresadoListo(l)">{{ guardando() ? 'Guardando…' : '🍗 Registrar despresado' }}</button>
+                </footer>
+              </div>
+            }
+            @if (l.congelador?.length) {
+              <div class="mc-bloque mc-bloque-form">
+                <h4 class="mc-sub">📦 Salida sin venta</h4>
+                <p class="mc-nota">Lo que sale del congelador sin venderse: consumo de la casa, regalo o producto dañado.</p>
+                <div class="mc-campos">
+                  <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_ingreso" [(ngModel)]="sFecha" /></label>
+                  <label class="mc-campo"><span>Producto</span>
+                    <select [(ngModel)]="sProducto" (ngModelChange)="sPollos = null; sLb = null">
+                      @for (e of l.congelador; track e.producto) { <option [value]="e.producto">{{ e.nombre }} ({{ e.lb | number:'1.0-2' }} lb)</option> }</select></label>
+                  @if (sProducto === 'entero') {
+                    <label class="mc-campo"><span>Pollos *</span><input type="number" min="1" step="1" [(ngModel)]="sPollos" (ngModelChange)="salidaPollos(l)" /></label>
+                  }
+                  <label class="mc-campo"><span>Libras *</span><input type="number" min="0" step="0.1" [(ngModel)]="sLb" [class.mc-mal]="excedeSalida(l)" />
+                    @if (excedeSalida(l)) { <small class="mc-mal-txt">Hay {{ existencia(l, sProducto).lb | number:'1.0-2' }} lb{{ sProducto === 'entero' ? ' en ' + existencia(l, 'entero').pollos + ' pollos' : '' }}.</small> }</label>
+                  <label class="mc-campo"><span>Motivo</span>
+                    <select [(ngModel)]="sMotivo">@for (m of motivos; track m.v) { <option [value]="m.v">{{ m.t }}</option> }</select></label>
+                  <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="sNotas" /></label>
+                </div>
+                <footer class="mc-pie">
+                  <button type="button" class="mc-btn-pri" (click)="guardarSalida(l)" [disabled]="guardando() || !salidaLista(l)">{{ guardando() ? 'Guardando…' : '📦 Registrar salida' }}</button>
+                </footer>
+              </div>
+            }
+            @if (!l.resumen.aves_actuales && !l.congelador?.length) { <p class="mc-ayuda">El lote ya no tiene aves vivas ni nada en el congelador.</p> }
+
+            @if (l.matanzas_detalle?.length) {
+              <h4 class="mc-sub">Matanzas</h4>
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th class="num">Pollos</th><th class="num">Vivo (lb)</th><th class="num">Pelado (lb)</th><th class="num">Rendimiento</th><th>Notas</th><th></th></tr></thead>
+                <tbody>
+                  @for (m of l.matanzas_detalle; track m.id_matanza) {
+                    <tr>
+                      <td>{{ m.fecha | date:'dd/MM/yyyy' }}</td>
+                      <td class="num">{{ m.aves }}</td>
+                      <td class="num">{{ m.peso_vivo_lb ? (m.peso_vivo_lb | number:'1.0-2') : '—' }}</td>
+                      <td class="num">{{ m.peso_pelado_lb | number:'1.0-2' }}</td>
+                      <td class="num">{{ m.peso_vivo_lb ? (m.peso_pelado_lb / m.peso_vivo_lb * 100 | number:'1.0-1') + ' %' : '—' }}</td>
+                      <td>{{ m.notas || '—' }}</td>
+                      <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar matanza" (click)="borrarMatanza(l, m)">🗑️</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            @if (l.despresados_detalle?.length) {
+              <h4 class="mc-sub">Despresados</h4>
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th class="num">Pollos</th><th class="num">Pesaban (lb)</th><th>Piezas</th><th></th></tr></thead>
+                <tbody>
+                  @for (d of l.despresados_detalle; track d.id_despresado) {
+                    <tr>
+                      <td>{{ d.fecha | date:'dd/MM/yyyy' }}</td>
+                      <td class="num">{{ d.pollos }}</td>
+                      <td class="num">{{ d.lb_enteros | number:'1.0-2' }}</td>
+                      <td>{{ piezasTxt(d) }}</td>
+                      <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar despresado" (click)="borrarDespresado(l, d)">🗑️</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            @if (l.salidas_detalle?.length) {
+              <h4 class="mc-sub">Salidas sin venta</h4>
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th>Producto</th><th class="num">Libras</th><th>Motivo</th><th>Notas</th><th></th></tr></thead>
+                <tbody>
+                  @for (x of l.salidas_detalle; track x.id_mov) {
+                    <tr>
+                      <td>{{ x.fecha | date:'dd/MM/yyyy' }}</td>
+                      <td>{{ nombreProducto(x.producto) }}{{ x.pollos ? ' · ' + (-x.pollos) + ' pollos' : '' }}</td>
+                      <td class="num">{{ -x.lb | number:'1.0-2' }}</td>
+                      <td>{{ motivoTxt(x.motivo) }}</td>
+                      <td>{{ x.notas || '—' }}</td>
+                      <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar salida" (click)="borrarSalida(l, x)">🗑️</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          </section>
+        }
+
+        <!-- Ventas -->
+        @if (pestana() === 'ventas') {
+          <section class="mc-card">
+            @if (l.resumen.aves_actuales > 0 || l.congelador?.length) {
+              <div class="mc-segmento mc-seg-lleno ma-clase" role="tablist" aria-label="Qué vende">
+                <button type="button" role="tab" [class.active]="vClase === 'pie'" [disabled]="!l.resumen.aves_actuales" (click)="nuevaVenta(l, 'pie')">🐔 Aves en pie</button>
+                <button type="button" role="tab" [class.active]="vClase === 'pelado'" [disabled]="!l.congelador?.length" (click)="nuevaVenta(l, 'pelado')">🧊 Pelados del congelador</button>
+              </div>
+              @if ((vClase === 'pie' && l.resumen.aves_actuales > 0) || (vClase === 'pelado' && l.congelador?.length)) {
+              <div class="mc-venta-grid">
+                <div class="mc-venta-form">
+                  <div class="mc-bloque">
+                    <h4 class="mc-sub">🆕 Nueva venta</h4>
+                    @if (vClase === 'pie' && l.retiro) {
+                      <p class="mc-ayuda mc-ayuda-rojo">⛔ El lote está en retiro hasta el {{ l.retiro.hasta | date:'dd/MM/yyyy' }} por «{{ l.retiro.producto }}». Venda solo aves que no fueron tratadas.</p>
+                    }
+                    <p class="mc-nota mc-nota-nueva">Se guarda al tocar «💰 Registrar venta». Para cambiar una venta ya registrada, anúlela en «Mis Ventas» y regístrela de nuevo.</p>
+                    <div class="mc-campos">
+                      <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_ingreso" [(ngModel)]="vFecha" /></label>
+                      @if (vClase === 'pie') {
+                        <label class="mc-campo"><span>Aves * <em>(quedan {{ l.resumen.aves_actuales | number }})</em></span><input type="number" min="1" [max]="l.resumen.aves_actuales" step="1" [(ngModel)]="vAves" [class.mc-mal]="excedeVentaPie(l)" />
+                          @if (excedeVentaPie(l)) { <small class="mc-mal-txt">Solo le quedan {{ l.resumen.aves_actuales | number }} vivas.</small> }</label>
+                        <div class="mc-campo mc-doble"><span>Precio</span>
+                          <div class="mc-segmento mc-seg-lleno" role="tablist" aria-label="Forma de cobrar">
+                            <button type="button" role="tab" [class.active]="vModalidad === 'lb'" (click)="vModalidad = 'lb'">Por libra en pie</button>
+                            <button type="button" role="tab" [class.active]="vModalidad === 'ave'" (click)="vModalidad = 'ave'">Por ave</button>
+                          </div></div>
+                        <label class="mc-campo"><span>Peso en pie (lb){{ vModalidad === 'lb' ? ' *' : '' }}</span><input type="number" min="0" step="0.1" [(ngModel)]="vLibras" /></label>
+                        @if (vModalidad === 'lb') {
+                          <label class="mc-campo"><span>Precio por libra *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vPrecioLb" /></label>
+                        } @else {
+                          <label class="mc-campo"><span>Precio por ave *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="vPrecioAve" /></label>
+                        }
+                      }
+                    </div>
+                    @if (vClase === 'pelado') {
+                      @for (x of vLineas; track $index; let i = $index) {
+                        <div class="ma-linea-venta">
+                          <label class="mc-campo"><span>Producto</span>
+                            <select [(ngModel)]="x.producto" (ngModelChange)="x.pollos = null; x.lb = null; x.modalidad = 'lb'">
+                              @for (e of l.congelador; track e.producto) { <option [value]="e.producto">{{ e.nombre }}</option> }</select>
+                            <small>Hay {{ existencia(l, x.producto).lb | number:'1.0-2' }} lb{{ x.producto === 'entero' ? ' en ' + existencia(l, 'entero').pollos + ' pollos' : '' }}</small></label>
+                          @if (x.producto === 'entero') {
+                            <label class="mc-campo"><span>Pollos *</span><input type="number" min="1" step="1" [(ngModel)]="x.pollos" (ngModelChange)="sugerirLb(l, x)" /></label>
+                          }
+                          <label class="mc-campo"><span>Libras *</span><input type="number" min="0" step="0.1" [(ngModel)]="x.lb" [class.mc-mal]="excedeLinea(l, x)" /></label>
+                          @if (x.producto === 'entero') {
+                            <label class="mc-campo"><span>Cobra</span>
+                              <select [(ngModel)]="x.modalidad"><option value="lb">Por libra</option><option value="pollo">Por pollo</option></select></label>
+                          }
+                          <label class="mc-campo"><span>Precio {{ x.modalidad === 'pollo' ? 'por pollo' : 'por libra' }} *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="x.precio" /></label>
+                          <div class="ma-linea-total"><b>{{ b(totalLinea(x)) }}</b>
+                            <button type="button" class="mc-ico-btn rojo" title="Quitar producto" (click)="quitarLinea(i)">✖</button></div>
+                          @if (excedeLinea(l, x)) { <small class="mc-mal-txt ma-linea-error">Pasa de lo que hay en el congelador.</small> }
+                        </div>
+                      }
+                      @if (vLineas.length < (l.congelador?.length || 0)) {
+                        <button type="button" class="mc-chip" (click)="agregarLinea(l)">＋ Otro producto</button>
+                      }
+                    }
+                  </div>
+                  <div class="mc-bloque">
+                    <h4 class="mc-sub">Comprador</h4>
+                    <div class="mc-campos">
+                      <label class="mc-campo mc-doble"><span>Nombre *</span><input type="text" maxlength="160" placeholder="Persona, tienda o restaurante" [(ngModel)]="vComprador" /></label>
+                      <label class="mc-campo"><span>Cédula / RUC</span><input type="text" maxlength="40" [(ngModel)]="vDocumento" /></label>
+                      <label class="mc-campo"><span>Teléfono</span><input type="tel" maxlength="30" [(ngModel)]="vTelefono" /></label>
+                    </div>
+                  </div>
+                  <div class="mc-bloque">
+                    <h4 class="mc-sub">Gastos de la venta</h4>
+                    <div class="mc-chips">
+                      @for (c of conceptosVenta; track c) { <button type="button" class="mc-chip" (click)="agregarGastoVenta(c)">＋ {{ c }}</button> }
+                      <button type="button" class="mc-chip" (click)="agregarGastoVenta()">＋ Otro</button>
+                    </div>
+                    @for (g of vGastos; track $index; let i = $index) {
+                      <div class="mc-gasto-venta">
+                        <input type="text" maxlength="80" placeholder="Concepto" [(ngModel)]="g.concepto" />
+                        <input type="text" appMonto placeholder="0.00" [(ngModel)]="g.monto" />
+                        <button type="button" class="mc-ico-btn rojo" title="Quitar gasto" (click)="quitarGastoVenta(i)">✖</button>
+                      </div>
+                    }
+                  </div>
+                  <div class="mc-bloque">
+                    <h4 class="mc-sub">Pago</h4>
+                    <div class="mc-campos">
+                      <div class="mc-campo mc-doble"><span>Forma de pago</span>
+                        <div class="mc-segmento mc-seg-lleno" role="tablist" aria-label="Forma de pago">
+                          <button type="button" role="tab" [class.active]="vFormaPago === 'contado'" (click)="vFormaPago = 'contado'">Contado</button>
+                          <button type="button" role="tab" [class.active]="vFormaPago === 'credito'" (click)="vFormaPago = 'credito'">Crédito</button>
+                        </div></div>
+                      @if (vFormaPago === 'credito') {
+                        <label class="mc-campo"><span>Vence *</span><input type="date" [min]="vFecha" [(ngModel)]="vVence" /></label>
+                      }
+                      <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="vNotas" /></label>
+                    </div>
+                  </div>
+                </div>
+                <aside class="mc-venta-resumen">
+                  <h4 class="mc-sub">Resumen de la nueva venta</h4>
+                  <div class="mc-linea"><span>Total</span><b>{{ b(ventaBruto()) }}</b></div>
+                  <div class="mc-linea"><span>Gastos de venta</span><b class="rojo">− {{ b(ventaGastos()) }}</b></div>
+                  <div class="mc-linea mc-linea-neto"><span>Neto</span><b [class.verde]="ventaNeto() > 0" [class.rojo]="ventaNeto() < 0">{{ b(ventaNeto()) }}</b></div>
+                  @if (vClase === 'pie' && vAves && ventaBruto()) { <div class="mc-linea"><span>Por ave</span><b>{{ b(ventaBruto() / vAves) }}</b></div> }
+                  <button type="button" class="mc-btn-pri mc-btn-lleno" (click)="registrarVenta(l)" [disabled]="guardando() || !ventaLista(l)">
+                    {{ guardando() ? 'Guardando…' : '💰 Registrar venta' }}</button>
+                  <small>Queda en «Mis Ventas» con su comprobante.</small>
+                </aside>
+              </div>
+              }
+            } @else {
+              <p class="mc-ayuda">El lote no tiene aves vivas ni nada en el congelador. Si anula una venta en «Mis Ventas», lo vendido vuelve al lote.</p>
+            }
+            @if (l.ventas_detalle?.length) {
+              <h4 class="mc-sub">Ventas del lote</h4>
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th>Comprador</th><th>Qué vendió</th><th>Pago</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th><th></th></tr></thead>
+                <tbody>
+                  @for (v of l.ventas_detalle; track v.id_venta_ave) {
+                    <tr>
+                      <td>{{ v.fecha | date:'dd/MM/yyyy' }}</td>
+                      <td>{{ v.comprador || '—' }}</td>
+                      <td>{{ ventaTxt(v) }}</td>
+                      <td>{{ v.forma_pago === 'credito' ? 'Crédito' + (v.saldo ? ' · debe ' + b(v.saldo) : ' · pagado') : 'Contado' }}</td>
+                      <td class="num">{{ b(v.monto) }}</td>
+                      <td class="num">{{ v.gasto ? b(v.gasto) : '—' }}</td>
+                      <td class="num"><b>{{ b(v.neto) }}</b></td>
+                      <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn" [title]="'Comprobante ' + numeroVenta(v.venta_id)" (click)="comprobante(v.venta_id)">📄</button></td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot><tr><td colspan="6">Total neto</td><td class="num"><b>{{ b(l.resumen.ingresos) }}</b></td><td></td></tr></tfoot>
+              </table>
+              <p class="mc-nota">Para anular una venta, búsquela en «Mis Ventas». Lo vendido vuelve al lote.</p>
+            }
           </section>
         }
       } @else {

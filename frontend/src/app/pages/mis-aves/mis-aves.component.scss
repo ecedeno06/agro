@@ -30,3 +30,13 @@
   span { display: inline-block; width: 1.2rem; height: 0; margin-left: .6rem; }
   .ma-l-esp { border-top: 2px dashed #94a3b8; } .ma-l-real { border-top: 3px solid #14b8a6; } .ma-l-hoy { border-top: 2px dashed rgba(245, 158, 11, .8); } }
 .ma-form-aplicacion { margin-top: 1rem; }
+
+// Fase 4: matanza, congelador y ventas
+.ma-congelador { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem; }
+.ma-clase { margin: 0 0 1rem; max-width: 32rem; }
+.ma-clase button:disabled { opacity: .45; cursor: not-allowed; }
+.ma-linea-venta { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .6rem; align-items: end;
+  padding: .75rem; margin: .6rem 0; border: 1px solid var(--border-color); border-radius: 12px; }
+.ma-linea-venta .mc-campo small { color: var(--text-muted); font-size: .75rem; }
+.ma-linea-total { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding-bottom: .35rem; }
+.ma-linea-error { grid-column: 1 / -1; }

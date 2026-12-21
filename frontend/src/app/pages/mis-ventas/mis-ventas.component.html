@@ -228,7 +228,7 @@
           <tr class="mv-fila" [class.abierta]="abierta() === v.id_venta" [class.anulada]="v.estado === 'anulada'" (click)="alternar(v)">
             <td>{{ v.fecha }}</td>
             <td class="mv-mono">{{ numeroVenta(v.id_venta) }}</td>
-            <td><span class="mv-badge" [class.b-azul]="v.tipo === 'reses'" [class.b-teal]="v.tipo === 'productos'" [class.b-rosa]="v.tipo === 'cerdos'">{{ v.tipo === 'reses' ? '🐄 Reses' : v.tipo === 'cerdos' ? '🐖 Cerdos' : '📦 Productos' }}</span></td>
+            <td><span class="mv-badge" [class.b-azul]="v.tipo === 'reses'" [class.b-teal]="v.tipo === 'productos'" [class.b-rosa]="v.tipo === 'cerdos'" [class.b-ambar]="v.tipo === 'aves'">{{ v.tipo === 'reses' ? '🐄 Reses' : v.tipo === 'cerdos' ? '🐖 Cerdos' : v.tipo === 'aves' ? '🐔 Aves' : '📦 Productos' }}</span></td>
             <td>{{ v.comprador_nombre }}<small *ngIf="v.comprador_tipo === 'asociado'" class="mv-sub-linea">asociado</small></td>
             <td class="mv-productos">{{ resumenItems(v) }}</td>
             <td>{{ v.region }}<small *ngIf="v.nombre_finca" class="mv-sub-linea">{{ v.nombre_finca }}</small></td>

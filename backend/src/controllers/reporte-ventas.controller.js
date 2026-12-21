@@ -49,7 +49,7 @@ export const getReporteVentas = async (req, res, next) => {
     const ids = ventas.rows.map(v => Number(v.id_venta));
     if (!ids.length) return res.status(200).json({ desde, hasta, ventas: [] });
 
-    const [reses, productos, cerdos] = await Promise.all([
+    const [reses, productos, cerdos, aves] = await Promise.all([
       query(
         `SELECT vr.id_venta, vr.id_res, r.arete, r.nombre, r.sexo, r.categoria, vr.peso_venta::float AS peso,
                 vr.precio::float AS precio, vr.gasto::float AS gasto, vr.neto::float AS neto,
@@ -72,6 +72,16 @@ export const getReporteVentas = async (req, res, next) => {
                   / l.cabezas * cv.cabezas)::float AS costo
          FROM public.cerdos_ventas cv JOIN public.cerdos_lotes l ON l.id_lote = cv.id_lote
          WHERE cv.venta_id = ANY($1::bigint[])`,
+        [ids]
+      ),
+      // Aves: costo de lo vendido = (compra + gastos del lote) / aves del lote × aves equivalentes vendidas
+      query(
+        `SELECT av.venta_id AS id_venta, l.nombre AS lote, av.clase, av.aves, av.pollos, av.peso_lb::float AS peso_lb,
+                av.monto::float AS total, av.gasto::float AS gasto, av.neto::float AS neto,
+                ((l.costo_compra + COALESCE((SELECT SUM(g.monto) FROM public.aves_gastos g WHERE g.id_lote = l.id_lote), 0))
+                  / l.aves * av.aves_equiv)::float AS costo
+         FROM public.aves_ventas av JOIN public.aves_lotes l ON l.id_lote = av.id_lote
+         WHERE av.venta_id = ANY($1::bigint[])`,
         [ids]
       )
     ]);
@@ -101,6 +111,17 @@ export const getReporteVentas = async (req, res, next) => {
         tipo: 'cerdo', producto: 'Cerdos', descripcion: `Cerdos · ${c.lote}`, cantidad: c.cantidad, unidad: 'cerdos', peso: c.peso,
         precio_unitario: c.cantidad ? Math.round((c.total / c.cantidad) * 100) / 100 : 0, total: c.total, gasto: c.gasto, neto: c.neto,
         costo, ganancia: Math.round((c.neto - costo) * 100) / 100
+      });
+    }
+    for (const a of aves.rows) {
+      const costo = Math.round(a.costo * 100) / 100;
+      const pie = a.clase === 'pie';
+      const cantidad = pie ? a.aves : (a.pollos || a.peso_lb);
+      porVenta.get(Number(a.id_venta))?.items.push({
+        tipo: 'ave', producto: pie ? 'Aves en pie' : 'Pollos pelados', descripcion: `${pie ? 'Aves en pie' : 'Pollos pelados'} · ${a.lote}`,
+        cantidad, unidad: pie ? 'aves' : a.pollos ? 'pollos' : 'lb', peso: a.peso_lb ? Math.round((a.peso_lb / 2.20462) * 100) / 100 : null,
+        precio_unitario: cantidad ? Math.round((a.total / cantidad) * 100) / 100 : 0, total: a.total, gasto: a.gasto, neto: a.neto,
+        costo, ganancia: Math.round((a.neto - costo) * 100) / 100
       });
     }
     return res.status(200).json({ desde, hasta, ventas: [...porVenta.values()] });

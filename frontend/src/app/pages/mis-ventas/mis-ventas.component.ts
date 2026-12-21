@@ -15,7 +15,7 @@ interface Item {
   con_costo?: number; provisional?: boolean;
 }
 interface Venta {
-  id_venta: number; tipo: 'reses' | 'productos' | 'cerdos'; fecha: string; estado: 'activa' | 'anulada';
+  id_venta: number; tipo: 'reses' | 'productos' | 'cerdos' | 'aves'; fecha: string; estado: 'activa' | 'anulada';
   comprador_tipo: string; comprador_nombre: string; modalidad: string; precio_kg: number | null;
   total_reses: number; total_kg: number | null; total_bruto: number; total_gastos: number; total_neto: number;
   forma_pago: 'contado' | 'credito'; fecha_vencimiento: string | null; saldo: number;
@@ -67,7 +67,7 @@ export class MisVentasComponent implements OnInit, OnDestroy {
   periodo = signal('12m');
   desde = signal('');
   hasta = signal('');
-  fTipo = signal<'' | 'reses' | 'productos' | 'cerdos'>('');
+  fTipo = signal<'' | 'reses' | 'productos' | 'cerdos' | 'aves'>('');
   fProducto = signal('');
   fRegion = signal('');
   fComprador = signal('');
@@ -213,7 +213,7 @@ export class MisVentasComponent implements OnInit, OnDestroy {
     switch (c) {
       case 'fecha': return v.fecha;
       case 'numero': return numeroVenta(v.id_venta);
-      case 'tipo': return v.tipo === 'reses' ? 'Reses' : v.tipo === 'cerdos' ? 'Cerdos' : 'Productos';
+      case 'tipo': return v.tipo === 'reses' ? 'Reses' : v.tipo === 'cerdos' ? 'Cerdos' : v.tipo === 'aves' ? 'Aves' : 'Productos';
       case 'comprador': return v.comprador_nombre + (v.comprador_tipo === 'asociado' ? ' (asociado)' : '');
       case 'productos': return this.resumenItems(v);
       case 'region': return v.region + (v.nombre_finca ? ' · ' + v.nombre_finca : '');
@@ -304,6 +304,7 @@ export class MisVentasComponent implements OnInit, OnDestroy {
       { k: 'reses', t: '🐄 Reses', n: activas.filter(v => v.tipo === 'reses').length, on: this.fTipo() === 'reses', c: 'p-azul' },
       { k: 'productos', t: '📦 Productos', n: activas.filter(v => v.tipo === 'productos').length, on: this.fTipo() === 'productos', c: 'p-teal' },
       { k: 'cerdos', t: '🐖 Cerdos', n: activas.filter(v => v.tipo === 'cerdos').length, on: this.fTipo() === 'cerdos', c: 'p-rosa' },
+      { k: 'aves', t: '🐔 Aves', n: activas.filter(v => v.tipo === 'aves').length, on: this.fTipo() === 'aves', c: 'p-ambar' },
       { k: 'pendiente', t: '🕓 Por cobrar', n: activas.filter(v => v.saldo > 0).length, on: this.fPago() === 'pendiente', c: 'p-ambar' },
       { k: 'vencido', t: '⚠️ Crédito vencido', n: activas.filter(v => this.vencida(v)).length, on: this.fPago() === 'vencido', c: 'p-rojo' },
       { k: 'anulada', t: 'Anuladas', n: vs.filter(v => v.estado === 'anulada').length, on: this.fEstado() === 'anulada', c: 'p-gris' }
@@ -311,7 +312,7 @@ export class MisVentasComponent implements OnInit, OnDestroy {
   });
 
   elegirPastilla(k: string): void {
-    if (k === 'reses' || k === 'productos' || k === 'cerdos') this.fTipo.set(this.fTipo() === k ? '' : k);
+    if (k === 'reses' || k === 'productos' || k === 'cerdos' || k === 'aves') this.fTipo.set(this.fTipo() === k ? '' : k);
     else if (k === 'pendiente' || k === 'vencido') { this.fPago.set(this.fPago() === k ? '' : k); this.fEstado.set('activa'); }
     else if (k === 'anulada') this.fEstado.set(this.fEstado() === 'anulada' ? 'activa' : 'anulada');
   }

@@ -7,6 +7,7 @@ import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
 import { enfermedadValida } from './enfermedades.controller.js';
 import { avisarEnfermedad } from '../notificaciones/avisos-enfermedades.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
+import { avisarVenta } from '../notificaciones/eventos.js';
 import { VIAS, ensureAvesSanidad, planAves, olvidarPlanAves, pesoEsperado, olvidarPesoEsperado, esperadoEnDia, calendarioAves } from '../helpers/aves-sanidad.js';
 import { REFERENCIAS_AVES, ensureAvesReferencias, referenciasAves, olvidarReferenciasAves } from '../helpers/aves-referencias.js';
 
@@ -166,6 +167,76 @@ export const ensureAves = async () => {
     await query('CREATE INDEX IF NOT EXISTS aves_casos_lote_idx ON public.aves_casos (id_lote, fecha DESC)');
     await query('CREATE INDEX IF NOT EXISTS aves_casos_enf_idx ON public.aves_casos (id_enfermedad, fecha)');
 
+    // Fase 4: matanza, congelador (pelados enteros y piezas) y ventas
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_matanzas (
+        id_matanza bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.aves_lotes(id_lote) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        aves integer NOT NULL CHECK (aves > 0),
+        peso_vivo_lb numeric(12,2) CHECK (peso_vivo_lb IS NULL OR peso_vivo_lb > 0),
+        peso_pelado_lb numeric(12,2) NOT NULL CHECK (peso_pelado_lb > 0),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_matanzas_lote_idx ON public.aves_matanzas (id_lote, fecha DESC)');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_despresados (
+        id_despresado bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.aves_lotes(id_lote) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        pollos integer NOT NULL CHECK (pollos > 0),
+        lb_enteros numeric(12,2) NOT NULL,
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    // Movimientos del congelador: + matanza y piezas al despresar; − enteros al despresar, ventas y salidas sin venta
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_congelador (
+        id_mov bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.aves_lotes(id_lote) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        tipo varchar(12) NOT NULL CHECK (tipo IN ('matanza', 'despresado', 'venta', 'salida')),
+        producto varchar(20) NOT NULL,
+        pollos integer NOT NULL DEFAULT 0,
+        lb numeric(12,2) NOT NULL,
+        id_matanza bigint REFERENCES public.aves_matanzas(id_matanza) ON DELETE CASCADE,
+        id_despresado bigint REFERENCES public.aves_despresados(id_despresado) ON DELETE CASCADE,
+        venta_id bigint,
+        motivo varchar(12),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_congelador_lote_idx ON public.aves_congelador (id_lote, producto)');
+    await query('CREATE INDEX IF NOT EXISTS aves_congelador_venta_idx ON public.aves_congelador (venta_id) WHERE venta_id IS NOT NULL');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_ventas (
+        id_venta_ave bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.aves_lotes(id_lote) ON DELETE CASCADE,
+        venta_id bigint NOT NULL,
+        fecha date NOT NULL,
+        clase varchar(8) NOT NULL CHECK (clase IN ('pie', 'pelado')),
+        aves integer NOT NULL DEFAULT 0,
+        pollos integer NOT NULL DEFAULT 0,
+        peso_lb numeric(12,2),
+        aves_equiv numeric(12,2) NOT NULL DEFAULT 0,
+        modalidad varchar(8),
+        precio_lb numeric(10,4),
+        precio_ave numeric(12,2),
+        detalle jsonb NOT NULL DEFAULT '[]',
+        monto numeric(12,2) NOT NULL,
+        gasto numeric(12,2) NOT NULL DEFAULT 0,
+        neto numeric(12,2) NOT NULL,
+        comprador varchar(160),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_ventas_lote_idx ON public.aves_ventas (id_lote, fecha DESC)');
+    await query('CREATE INDEX IF NOT EXISTS aves_ventas_venta_idx ON public.aves_ventas (venta_id)');
+
     // Menú "Mis Aves" (raíz). Al crearse hereda los permisos que el rol asociado tiene en Mis Reses.
     let menu = await query('SELECT id FROM public.menus WHERE ruta = $1 ORDER BY id LIMIT 1', [MENU]);
     if (menu.rowCount === 0) {
@@ -255,7 +326,10 @@ const SELECT_LOTES = `
     TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS propietario,
     COALESCE(g.total, 0)::float AS gastos,
     ga.nombre AS galpon_nombre, ga.area_m2::float AS galpon_area_m2,
-    COALESCE(b.aves, 0)::int AS bajas, rt.retiro_hasta, rt.retiro_producto, COALESCE(g.alimento_kg, 0)::float AS alimento_kg, g.ultimo_alimento::text AS ultimo_alimento
+    COALESCE(b.aves, 0)::int AS bajas, COALESCE(mt.aves, 0)::int AS matadas, COALESCE(mt.vivo, 0)::float AS matanza_vivo_lb, COALESCE(mt.pelado, 0)::float AS matanza_pelado_lb,
+    COALESCE(mt.vivo_aves, 0)::int AS matanza_aves_con_vivo, COALESCE(mt.pelado_con_vivo, 0)::float AS matanza_pelado_con_vivo,
+    COALESCE(vt.pie, 0)::int AS vendidas_pie, COALESCE(vt.ingresos, 0)::float AS ingresos, COALESCE(vt.bruto, 0)::float AS ventas_bruto, COALESCE(vt.n, 0)::int AS ventas,
+    COALESCE(cg.pollos, 0)::int AS congelador_pollos, COALESCE(cg.lb, 0)::float AS congelador_lb, rt.retiro_hasta, rt.retiro_producto, COALESCE(g.alimento_kg, 0)::float AS alimento_kg, g.ultimo_alimento::text AS ultimo_alimento
   FROM public.aves_lotes l
   LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
   LEFT JOIN public.aves_galpones ga ON ga.id_galpon = l.id_galpon
@@ -263,6 +337,11 @@ const SELECT_LOTES = `
   LEFT JOIN LATERAL (SELECT SUM(monto) AS total, SUM(alimento_kg) AS alimento_kg, MAX(fecha) FILTER (WHERE alimento_kg IS NOT NULL) AS ultimo_alimento
                      FROM public.aves_gastos WHERE id_lote = l.id_lote) g ON true
   LEFT JOIN LATERAL (SELECT SUM(aves) AS aves FROM public.aves_bajas WHERE id_lote = l.id_lote) b ON true
+  LEFT JOIN LATERAL (SELECT SUM(aves) AS aves, SUM(peso_vivo_lb) AS vivo, SUM(peso_pelado_lb) AS pelado,
+                            SUM(aves) FILTER (WHERE peso_vivo_lb IS NOT NULL) AS vivo_aves, SUM(peso_pelado_lb) FILTER (WHERE peso_vivo_lb IS NOT NULL) AS pelado_con_vivo
+                     FROM public.aves_matanzas WHERE id_lote = l.id_lote) mt ON true
+  LEFT JOIN LATERAL (SELECT SUM(aves) AS pie, SUM(neto) AS ingresos, SUM(monto) AS bruto, COUNT(*) AS n FROM public.aves_ventas WHERE id_lote = l.id_lote) vt ON true
+  LEFT JOIN LATERAL (SELECT SUM(pollos) FILTER (WHERE producto = 'entero') AS pollos, SUM(lb) AS lb FROM public.aves_congelador WHERE id_lote = l.id_lote) cg ON true
   LEFT JOIN LATERAL (SELECT (a.fecha + a.dias_retiro)::text AS retiro_hasta, a.producto AS retiro_producto FROM public.aves_aplicaciones a
                      WHERE a.id_lote = l.id_lote AND a.dias_retiro > 0 AND a.fecha + a.dias_retiro > (now() - interval '5 hours')::date
                      ORDER BY a.fecha + a.dias_retiro DESC LIMIT 1) rt ON true`;
@@ -271,9 +350,11 @@ const SELECT_LOTES = `
 function conResumen(l, ref) {
   const costoCompra = Number(l.costo_compra) || 0;
   const costoTotal = costoCompra + (l.gastos || 0);
-  // Salidas: bajas (la matanza y las ventas llegan en la fase 4)
+  // Salidas de aves vivas: bajas, matanza y ventas en pie
   const bajas = Number(l.bajas) || 0;
-  const actuales = Math.max(0, l.aves - bajas);
+  const matadas = Number(l.matadas) || 0, vendidasPie = Number(l.vendidas_pie) || 0;
+  const actuales = Math.max(0, l.aves - bajas - matadas - vendidasPie);
+  const ingresos = r2(Number(l.ingresos) || 0);
   const diasLote = Math.max(0, diasEntre(l.fecha_ingreso, hoyISO()));
   const edad = (Number(l.edad_ingreso_dias) || 0) + diasLote;
   const area = l.galpon_area_m2 || null;
@@ -296,6 +377,13 @@ function conResumen(l, ref) {
       // Costo real por ave viva: todo lo invertido entre las que quedan
       costo_por_ave: actuales ? r2(costoTotal / actuales) : r2(costoTotal / l.aves),
       costo_por_pollito: r2(costoCompra / l.aves),
+      matadas, vendidas_pie: vendidasPie,
+      congelador: { pollos: Number(l.congelador_pollos) || 0, lb: r2(Number(l.congelador_lb) || 0) },
+      // Rendimiento de canal: libras peladas ÷ libras vivas (solo matanzas con peso vivo)
+      rendimiento_pct: Number(l.matanza_pelado_con_vivo) && Number(l.matanza_vivo_lb) ? r2((Number(l.matanza_pelado_con_vivo) / Number(l.matanza_vivo_lb)) * 100) : null,
+      lb_pelado_por_pollo: matadas ? r2((Number(l.matanza_pelado_lb) || 0) / matadas) : null,
+      ingresos, ventas: Number(l.ventas) || 0,
+      utilidad: r2(ingresos - costoTotal),
       alimento_kg: r2(Number(l.alimento_kg) || 0),
       ultimo_alimento: l.ultimo_alimento || null,
       dias_sin_alimento: l.ultimo_alimento ? diasEntre(l.ultimo_alimento, hoyISO()) : diasLote
@@ -339,7 +427,9 @@ async function movimientosAntesDe(tx, idLote, fecha) {
          OR EXISTS (SELECT 1 FROM public.aves_bajas WHERE id_lote = $1 AND fecha < $2::date)
          OR EXISTS (SELECT 1 FROM public.aves_pesajes WHERE id_lote = $1 AND fecha < $2::date)
          OR EXISTS (SELECT 1 FROM public.aves_aplicaciones WHERE id_lote = $1 AND fecha < $2::date)
-         OR EXISTS (SELECT 1 FROM public.aves_casos WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
+         OR EXISTS (SELECT 1 FROM public.aves_casos WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.aves_matanzas WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.aves_ventas WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
     [idLote, fecha]
   );
   return r.rows[0].hay === true;
@@ -358,10 +448,15 @@ async function galponAccesible(req, idGalpon, ejecutar = query) {
 
 const fechaTxt = (iso) => iso.split('-').reverse().join('/');
 
+/** Aves vivas de un lote en SQL (alias `a`): compradas − bajas − matanza − ventas en pie. Solo un lote con aves vivas ocupa su galera. */
+const VIVAS = (a) => `(${a}.aves - COALESCE((SELECT SUM(b.aves) FROM public.aves_bajas b WHERE b.id_lote = ${a}.id_lote), 0)
+  - COALESCE((SELECT SUM(m.aves) FROM public.aves_matanzas m WHERE m.id_lote = ${a}.id_lote), 0)
+  - COALESCE((SELECT SUM(v.aves) FROM public.aves_ventas v WHERE v.id_lote = ${a}.id_lote AND v.clase = 'pie'), 0))`;
+
 /** Avisos al asignar un galpón: otro lote activo en él, el galpón en vacío sanitario o más aves de las que caben. */
 async function avisoGalpon(tx, galpon, idLote, fecha, aves) {
   const otros = await tx(
-    `SELECT nombre FROM public.aves_lotes WHERE id_galpon = $1 AND estado = 'activo' AND ($2::bigint IS NULL OR id_lote <> $2)`,
+    `SELECT x.nombre FROM public.aves_lotes x WHERE x.id_galpon = $1 AND x.estado = 'activo' AND ${VIVAS('x')} > 0 AND ($2::bigint IS NULL OR x.id_lote <> $2)`,
     [galpon.id_galpon, idLote]
   );
   if (otros.rowCount) return `La galera «${galpon.nombre}» ya tiene el lote «${otros.rows.map(x => x.nombre).join('», «')}». ¿Lo asigna igual?`;
@@ -525,7 +620,7 @@ export const actualizarLote = async (req, res, next) => {
       if (viejo && viejo !== nuevo && lote.estado === 'activo') {
         await tx(
           `UPDATE public.aves_galpones SET vaciado_en = $2::date WHERE id_galpon = $1
-             AND NOT EXISTS (SELECT 1 FROM public.aves_lotes WHERE id_galpon = $1 AND estado = 'activo' AND id_lote <> $3)`,
+             AND NOT EXISTS (SELECT 1 FROM public.aves_lotes x WHERE x.id_galpon = $1 AND x.estado = 'activo' AND ${VIVAS('x')} > 0 AND x.id_lote <> $3)`,
           [viejo, hoyISO(), lote.id_lote]
         );
       }
@@ -543,8 +638,9 @@ export const eliminarLote = async (req, res, next) => {
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
     const uso = await query(`SELECT (SELECT COUNT(*) FROM public.aves_gastos WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_bajas WHERE id_lote = $1)
       + (SELECT COUNT(*) FROM public.aves_pesajes WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_aplicaciones WHERE id_lote = $1)
-      + (SELECT COUNT(*) FROM public.aves_casos WHERE id_lote = $1) AS n`, [lote.id_lote]);
-    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, bajas, pesajes, vacunas o casos de enfermos. Bórrelos primero.' });
+      + (SELECT COUNT(*) FROM public.aves_casos WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_matanzas WHERE id_lote = $1)
+      + (SELECT COUNT(*) FROM public.aves_ventas WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_congelador WHERE id_lote = $1) AS n`, [lote.id_lote]);
+    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, bajas, pesajes, vacunas, casos de enfermos, matanzas o ventas. Bórrelos primero (las ventas se anulan en «Mis Ventas»).' });
     await query('DELETE FROM public.aves_lotes WHERE id_lote = $1', [lote.id_lote]);
     auditar(req, 'AVES_LOTE_ELIMINAR', `Lote de aves «${lote.nombre}»`);
     res.json({ message: 'Lote eliminado.' });
@@ -568,8 +664,8 @@ export const getGalpones = async (req, res, next) => {
        LEFT JOIN public.fincas f ON f.id_finca = g.id_finca
        LEFT JOIN LATERAL (
          SELECT json_agg(json_build_object('id_lote', l.id_lote, 'nombre', l.nombre)) AS lotes,
-                SUM(l.aves - COALESCE((SELECT SUM(b.aves) FROM public.aves_bajas b WHERE b.id_lote = l.id_lote), 0)) AS aves
-         FROM public.aves_lotes l WHERE l.id_galpon = g.id_galpon AND l.estado = 'activo') oc ON true
+                SUM(${VIVAS('l')}) AS aves
+         FROM public.aves_lotes l WHERE l.id_galpon = g.id_galpon AND l.estado = 'activo' AND ${VIVAS('l')} > 0) oc ON true
        WHERE ${cond}
        ORDER BY f.nombre_finca, g.nombre`, params), referenciasAves()]);
     const hoy = hoyISO();
@@ -730,7 +826,8 @@ async function detalleLote(id) {
     aplicaciones_detalle: aplicaciones.rows,
     casos_detalle: casos.rows,
     crecimiento,
-    sanidad
+    sanidad,
+    ...(await detalleFase4(id))
   };
 }
 
@@ -738,7 +835,7 @@ async function detalleLote(id) {
 export const getTipos = async (req, res, next) => {
   try {
     const gastos = (await tiposGasto()).filter(t => t.ambito === 'ave' && t.activo).map(t => ({ codigo: t.codigo, nombre: t.nombre, icono: t.icono, unidad: t.unidad_sugerida }));
-    res.json({ gastos, causas_baja: CAUSAS_BAJA, etapas_alimento: ETAPAS_ALIMENTO, vias: VIAS });
+    res.json({ gastos, causas_baja: CAUSAS_BAJA, etapas_alimento: ETAPAS_ALIMENTO, vias: VIAS, productos_pelados: PRODUCTOS_PELADOS, motivos_salida: MOTIVOS_SALIDA });
   } catch (e) { next(e); }
 };
 
@@ -823,18 +920,36 @@ export const eliminarGasto = async (req, res, next) => {
 // Bajas (bajan las aves vivas; sin aves, el lote se cierra y la galera entra en limpieza)
 // ---------------------------------------------------------------------------
 async function avesDisponibles(tx, lote) {
-  const r = await tx('SELECT $2::int - COALESCE((SELECT SUM(aves) FROM public.aves_bajas WHERE id_lote = $1), 0) AS quedan', [lote.id_lote, lote.aves]);
+  const r = await tx(
+    `SELECT $2::int - COALESCE((SELECT SUM(aves) FROM public.aves_bajas WHERE id_lote = $1), 0)
+                    - COALESCE((SELECT SUM(aves) FROM public.aves_matanzas WHERE id_lote = $1), 0)
+                    - COALESCE((SELECT SUM(aves) FROM public.aves_ventas WHERE id_lote = $1 AND clase = 'pie'), 0) AS quedan`,
+    [lote.id_lote, lote.aves]);
   return Number(r.rows[0].quedan);
 }
 
-/** Cierra el lote cuando no le quedan aves y lo reabre si vuelven a quedar. */
+/** Existencia del congelador por producto: { entero: { pollos, lb }, pechuga: { pollos: 0, lb }, … } */
+async function existencias(tx, idLote) {
+  const r = await tx('SELECT producto, COALESCE(SUM(pollos), 0)::int AS pollos, COALESCE(SUM(lb), 0)::float AS lb FROM public.aves_congelador WHERE id_lote = $1 GROUP BY producto', [idLote]);
+  const e = {};
+  for (const x of r.rows) e[x.producto] = { pollos: x.pollos, lb: r2(x.lb) };
+  return e;
+}
+
+/**
+ * Cierra el lote cuando no le quedan aves vivas ni nada en el congelador, y lo reabre si vuelven a quedar.
+ * Sin aves vivas, la galera entra en limpieza (aunque queden pelados en el congelador).
+ */
 async function ajustarEstado(tx, lote) {
   const quedan = await avesDisponibles(tx, lote);
-  await tx('UPDATE public.aves_lotes SET estado = $2, actualizado_en = now() WHERE id_lote = $1', [lote.id_lote, quedan > 0 ? 'activo' : 'cerrado']);
+  const ex = await existencias(tx, lote.id_lote);
+  const hayCongelador = Object.values(ex).some(x => x.pollos > 0 || x.lb > 0.005);
+  await tx('UPDATE public.aves_lotes SET estado = $2, actualizado_en = now() WHERE id_lote = $1', [lote.id_lote, quedan > 0 || hayCongelador ? 'activo' : 'cerrado']);
   if (quedan <= 0 && lote.id_galpon) {
     await tx(
-      `UPDATE public.aves_galpones SET vaciado_en = (SELECT MAX(fecha) FROM public.aves_bajas WHERE id_lote = $2) WHERE id_galpon = $1
-         AND NOT EXISTS (SELECT 1 FROM public.aves_lotes WHERE id_galpon = $1 AND estado = 'activo' AND id_lote <> $2)`,
+      `UPDATE public.aves_galpones SET vaciado_en = (SELECT MAX(f) FROM (SELECT MAX(fecha) AS f FROM public.aves_bajas WHERE id_lote = $2
+          UNION ALL SELECT MAX(fecha) FROM public.aves_matanzas WHERE id_lote = $2 UNION ALL SELECT MAX(fecha) FROM public.aves_ventas WHERE id_lote = $2 AND clase = 'pie') x) WHERE id_galpon = $1
+         AND NOT EXISTS (SELECT 1 FROM public.aves_lotes x WHERE x.id_galpon = $1 AND x.estado = 'activo' AND ${VIVAS('x')} > 0 AND x.id_lote <> $2)`,
       [lote.id_galpon, lote.id_lote]
     );
   }
@@ -1154,5 +1269,349 @@ export const eliminarCaso = async (req, res, next) => {
     const r = await query('DELETE FROM public.aves_casos WHERE id_caso = $1 AND id_lote = $2', [entero(req.params.idCaso), lote.id_lote]);
     if (!r.rowCount) return res.status(404).json({ message: 'Caso no encontrado.' });
     res.json({ message: 'Caso borrado.', lote: await detalleLote(lote.id_lote) });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Fase 4: matanza, congelador (enteros y piezas), salidas sin venta y ventas
+// ---------------------------------------------------------------------------
+/** Productos del congelador: el pollo entero y las piezas al despresar (por libra). */
+export const PRODUCTOS_PELADOS = [
+  { codigo: 'entero', nombre: 'Pollo entero' },
+  { codigo: 'pechuga', nombre: 'Pechuga' },
+  { codigo: 'muslo', nombre: 'Muslo y encuentro' },
+  { codigo: 'ala', nombre: 'Alas' },
+  { codigo: 'menudo', nombre: 'Menudo (hígado, molleja, corazón)' },
+  { codigo: 'pata', nombre: 'Patas' },
+  { codigo: 'cuello', nombre: 'Cuello y rabadilla' },
+  { codigo: 'carcasa', nombre: 'Carcasa (para sopa)' },
+];
+const PIEZAS = PRODUCTOS_PELADOS.filter(p => p.codigo !== 'entero').map(p => p.codigo);
+const nombreProducto = (c) => PRODUCTOS_PELADOS.find(p => p.codigo === c)?.nombre || c;
+const MOTIVOS_SALIDA = ['consumo', 'regalo', 'danado', 'otro'];
+
+/** Matanza y venta en pie: si hay días de retiro vigentes en esa fecha, pide confirmar (no bloquea). */
+async function retiroEn(tx, idLote, fecha) {
+  const rt = await tx(
+    `SELECT producto, (fecha + dias_retiro)::text AS hasta FROM public.aves_aplicaciones
+     WHERE id_lote = $1 AND dias_retiro > 0 AND fecha + dias_retiro > $2::date ORDER BY fecha + dias_retiro DESC LIMIT 1`, [idLote, fecha]);
+  return rt.rows[0] || null;
+}
+
+/** Datos de la fase 4 para el detalle del lote. */
+async function detalleFase4(id) {
+  const [mat, mov, ven, ex, desp] = await Promise.all([
+    query(`SELECT id_matanza, fecha::text AS fecha, aves, peso_vivo_lb::float AS peso_vivo_lb, peso_pelado_lb::float AS peso_pelado_lb, notas
+           FROM public.aves_matanzas WHERE id_lote = $1 ORDER BY fecha DESC, id_matanza DESC`, [id]),
+    query(`SELECT id_mov, fecha::text AS fecha, tipo, producto, pollos, lb::float AS lb, id_matanza, id_despresado, venta_id, motivo, notas
+           FROM public.aves_congelador WHERE id_lote = $1 AND tipo IN ('salida') ORDER BY fecha DESC, id_mov DESC`, [id]),
+    query(`SELECT av.id_venta_ave, av.venta_id, av.fecha::text AS fecha, av.clase, av.aves, av.pollos, av.peso_lb::float AS peso_lb, av.modalidad,
+                  av.precio_lb::float AS precio_lb, av.precio_ave::float AS precio_ave, av.detalle, av.monto::float AS monto, av.gasto::float AS gasto,
+                  av.neto::float AS neto, av.comprador, v.forma_pago, v.saldo::float AS saldo
+           FROM public.aves_ventas av LEFT JOIN public.ventas v ON v.id_venta = av.venta_id
+           WHERE av.id_lote = $1 ORDER BY av.fecha DESC, av.id_venta_ave DESC`, [id]),
+    existencias(query, id),
+    query(`SELECT d.id_despresado, d.fecha::text AS fecha, d.pollos, d.lb_enteros::float AS lb_enteros, d.notas,
+                  COALESCE((SELECT json_agg(json_build_object('producto', c.producto, 'lb', c.lb::float) ORDER BY c.id_mov)
+                            FROM public.aves_congelador c WHERE c.id_despresado = d.id_despresado AND c.lb > 0), '[]') AS piezas
+           FROM public.aves_despresados d WHERE d.id_lote = $1 ORDER BY d.fecha DESC, d.id_despresado DESC`, [id]),
+  ]);
+  const congelador = PRODUCTOS_PELADOS
+    .map(p => ({ producto: p.codigo, nombre: p.nombre, pollos: ex[p.codigo]?.pollos || 0, lb: ex[p.codigo]?.lb || 0 }))
+    .filter(p => p.pollos > 0 || p.lb > 0.005);
+  return { matanzas_detalle: mat.rows, salidas_detalle: mov.rows, ventas_detalle: ven.rows, despresados_detalle: desp.rows, congelador };
+}
+
+/** POST /lotes/:id/matanzas — pasa aves vivas a pollos enteros pelados en el congelador. */
+export const crearMatanza = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const b = req.body || {};
+    const f = fechaValida(b.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const aves = Number(b.aves);
+    if (!Number.isInteger(aves) || aves <= 0) return res.status(400).json({ message: 'Indique cuántos pollos mató.' });
+    const pelado = Number(b.peso_pelado_lb);
+    if (!(pelado > 0) || pelado > 9999999) return res.status(400).json({ message: 'Indique cuántas libras dieron pelados.' });
+    const vivo = numOpc(b.peso_vivo_lb);
+    if (vivo !== null && (!(vivo > 0) || vivo > 9999999)) return res.status(400).json({ message: 'El peso vivo no es válido.' });
+    if (vivo !== null && pelado >= vivo) return res.status(400).json({ message: 'El peso pelado tiene que ser menor que el peso vivo.' });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      if (f.fecha < lote.fecha_ingreso) return { status: 400, message: 'La fecha no puede ser anterior a la llegada de los pollitos.' };
+      const quedan = await avesDisponibles(tx, lote);
+      if (aves > quedan) return { status: 400, message: `Al lote solo le quedan ${quedan} ave${quedan === 1 ? '' : 's'} vivas.` };
+      if (b.confirmar_retiro !== true) {
+        const rt = await retiroEn(tx, lote.id_lote, f.fecha);
+        if (rt) return { status: 409, codigo: 'retiro', message: `El lote está en retiro por «${rt.producto}» hasta el ${fechaTxt(rt.hasta)}. No mate para consumo aves tratadas antes de esa fecha. ¿Las aves que mata no fueron tratadas?` };
+      }
+      const m = await tx(
+        'INSERT INTO public.aves_matanzas (id_lote, fecha, aves, peso_vivo_lb, peso_pelado_lb, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id_matanza',
+        [lote.id_lote, f.fecha, aves, vivo === null ? null : r2(vivo), r2(pelado), texto(b.notas, 500), req.userId]);
+      await tx(
+        `INSERT INTO public.aves_congelador (id_lote, fecha, tipo, producto, pollos, lb, id_matanza, creado_por) VALUES ($1, $2, 'matanza', 'entero', $3, $4, $5, $6)`,
+        [lote.id_lote, f.fecha, aves, r2(pelado), m.rows[0].id_matanza, req.userId]);
+      await ajustarEstado(tx, lote);
+      return { id: lote.id_lote };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message, codigo: resultado.codigo });
+    res.status(201).json({ message: 'Matanza registrada: los pollos pelados quedaron en el congelador.', lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+/** DELETE /lotes/:id/matanzas/:idMatanza — solo si sus pollos siguen en el congelador. */
+export const eliminarMatanza = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      const m = (await tx('SELECT aves, peso_pelado_lb::float AS lb FROM public.aves_matanzas WHERE id_matanza = $1 AND id_lote = $2', [entero(req.params.idMatanza), lote.id_lote])).rows[0];
+      if (!m) return { status: 404, message: 'Matanza no encontrada.' };
+      const ex = (await existencias(tx, lote.id_lote)).entero || { pollos: 0, lb: 0 };
+      if (ex.pollos < m.aves || ex.lb < m.lb - 0.005) return { status: 409, message: 'Parte de estos pollos ya se vendió, se despresó o salió del congelador. Anule o borre eso primero.' };
+      await tx('DELETE FROM public.aves_matanzas WHERE id_matanza = $1', [entero(req.params.idMatanza)]);
+      await ajustarEstado(tx, lote);
+      return { id: lote.id_lote };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.json({ message: 'Matanza borrada: las aves volvieron a estar vivas en el lote.', lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+/** POST /lotes/:id/despresados { pollos, piezas: [{ producto, lb }] } — pollos enteros pasan a piezas por libra. */
+export const crearDespresado = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const b = req.body || {};
+    const f = fechaValida(b.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const pollos = Number(b.pollos);
+    if (!Number.isInteger(pollos) || pollos <= 0) return res.status(400).json({ message: 'Indique cuántos pollos enteros despresó.' });
+    const piezas = new Map();
+    for (const p of Array.isArray(b.piezas) ? b.piezas : []) {
+      const lb = Number(p?.lb);
+      if (!PIEZAS.includes(p?.producto) || !(lb > 0)) continue;
+      piezas.set(p.producto, r2((piezas.get(p.producto) || 0) + lb));
+    }
+    if (!piezas.size) return res.status(400).json({ message: 'Anote las libras de al menos una pieza.' });
+    const totalPiezas = r2([...piezas.values()].reduce((a, x) => a + x, 0));
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      const ex = (await existencias(tx, lote.id_lote)).entero || { pollos: 0, lb: 0 };
+      if (pollos > ex.pollos) return { status: 400, message: `En el congelador solo hay ${ex.pollos} pollo(s) entero(s).` };
+      // Libras que salen de los enteros: el promedio de los que hay (o todas, si se despresan todos)
+      const lbEnteros = pollos === ex.pollos ? ex.lb : r2((ex.lb / ex.pollos) * pollos);
+      if (totalPiezas > lbEnteros * 1.02) return { status: 400, message: `Las piezas suman ${totalPiezas} lb y esos pollos pesaban ${lbEnteros} lb. Revise las libras.` };
+      const d = await tx('INSERT INTO public.aves_despresados (id_lote, fecha, pollos, lb_enteros, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id_despresado',
+        [lote.id_lote, f.fecha, pollos, lbEnteros, texto(b.notas, 500), req.userId]);
+      const idD = d.rows[0].id_despresado;
+      await tx(`INSERT INTO public.aves_congelador (id_lote, fecha, tipo, producto, pollos, lb, id_despresado, creado_por) VALUES ($1, $2, 'despresado', 'entero', $3, $4, $5, $6)`,
+        [lote.id_lote, f.fecha, -pollos, -lbEnteros, idD, req.userId]);
+      for (const [producto, lb] of piezas) {
+        await tx(`INSERT INTO public.aves_congelador (id_lote, fecha, tipo, producto, pollos, lb, id_despresado, creado_por) VALUES ($1, $2, 'despresado', $3, 0, $4, $5, $6)`,
+          [lote.id_lote, f.fecha, producto, lb, idD, req.userId]);
+      }
+      await ajustarEstado(tx, lote);
+      return { id: lote.id_lote, merma: r2(lbEnteros - totalPiezas) };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.status(201).json({ message: `Despresado registrado${resultado.merma > 0 ? ` (${resultado.merma} lb de merma)` : ''}.`, lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+/** DELETE /lotes/:id/despresados/:idDespresado — solo si sus piezas siguen en el congelador. */
+export const eliminarDespresado = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      const idD = entero(req.params.idDespresado);
+      const piezas = (await tx("SELECT producto, lb::float AS lb FROM public.aves_congelador c JOIN public.aves_despresados d USING (id_despresado) WHERE c.id_despresado = $1 AND d.id_lote = $2 AND c.lb > 0", [idD, lote.id_lote])).rows;
+      if (!piezas.length) return { status: 404, message: 'Despresado no encontrado.' };
+      const ex = await existencias(tx, lote.id_lote);
+      for (const p of piezas) if ((ex[p.producto]?.lb || 0) < p.lb - 0.005) return { status: 409, message: `Parte de «${nombreProducto(p.producto)}» ya se vendió o salió del congelador. Anule o borre eso primero.` };
+      await tx('DELETE FROM public.aves_despresados WHERE id_despresado = $1', [idD]);
+      await ajustarEstado(tx, lote);
+      return { id: lote.id_lote };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.json({ message: 'Despresado borrado: los pollos volvieron a estar enteros.', lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+/** Valida líneas del congelador [{ producto, pollos, lb }] contra la existencia. Devuelve { lineas } o { error }. */
+function validarLineas(lineas, ex, { conPrecio = false } = {}) {
+  const out = [];
+  const usado = {};
+  for (const x of Array.isArray(lineas) ? lineas : []) {
+    const producto = PRODUCTOS_PELADOS.some(p => p.codigo === x?.producto) ? x.producto : null;
+    if (!producto) continue;
+    const lb = r2(Number(x.lb) || 0);
+    const pollos = producto === 'entero' ? Number(x.pollos) || 0 : 0;
+    if (producto === 'entero' && (!Number.isInteger(pollos) || pollos <= 0)) return { error: 'Indique cuántos pollos enteros.' };
+    if (!(lb > 0)) return { error: `Indique las libras de «${nombreProducto(producto)}».` };
+    let modalidad = 'lb', precio = null, total = null;
+    if (conPrecio) {
+      modalidad = producto === 'entero' && x.modalidad === 'pollo' ? 'pollo' : 'lb';
+      precio = Number(x.precio);
+      if (!(precio > 0) || precio > 100000) return { error: `Indique el precio de «${nombreProducto(producto)}» ${modalidad === 'pollo' ? 'por pollo' : 'por libra'}.` };
+      total = r2(modalidad === 'pollo' ? pollos * precio : lb * precio);
+    }
+    usado[producto] = { pollos: (usado[producto]?.pollos || 0) + pollos, lb: r2((usado[producto]?.lb || 0) + lb) };
+    out.push({ producto, nombre: nombreProducto(producto), pollos, lb, modalidad, precio, total });
+  }
+  if (!out.length) return { error: 'Agregue al menos un producto.' };
+  for (const [p, u] of Object.entries(usado)) {
+    const hay = ex[p] || { pollos: 0, lb: 0 };
+    if (u.pollos > hay.pollos) return { error: `En el congelador solo hay ${hay.pollos} pollo(s) entero(s).` };
+    if (u.lb > hay.lb + 0.005) return { error: `En el congelador solo hay ${hay.lb} lb de «${nombreProducto(p)}».` };
+    // Si salen todos los pollos enteros, salen también todas sus libras (evita restos de centavos)
+    if (p === 'entero' && u.pollos === hay.pollos && Math.abs(u.lb - hay.lb) > 0.005) return { error: `Son los últimos ${hay.pollos} pollos enteros: pesan ${hay.lb} lb en total.` };
+  }
+  return { lineas: out };
+}
+
+/** POST /lotes/:id/salidas — salida del congelador sin venta (consumo propio, regalo, dañado, otro). */
+export const crearSalida = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const b = req.body || {};
+    const f = fechaValida(b.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const motivo = MOTIVOS_SALIDA.includes(b.motivo) ? b.motivo : null;
+    if (!motivo) return res.status(400).json({ message: 'Elija el motivo de la salida.' });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      const v = validarLineas([{ producto: b.producto, pollos: b.pollos, lb: b.lb }], await existencias(tx, lote.id_lote));
+      if (v.error) return { status: 400, message: v.error };
+      const l = v.lineas[0];
+      await tx(`INSERT INTO public.aves_congelador (id_lote, fecha, tipo, producto, pollos, lb, motivo, notas, creado_por) VALUES ($1, $2, 'salida', $3, $4, $5, $6, $7, $8)`,
+        [lote.id_lote, f.fecha, l.producto, -l.pollos, -l.lb, motivo, texto(b.notas, 500), req.userId]);
+      await ajustarEstado(tx, lote);
+      return { id: lote.id_lote };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.status(201).json({ message: 'Salida registrada.', lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+export const eliminarSalida = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      const r = await tx("DELETE FROM public.aves_congelador WHERE id_mov = $1 AND id_lote = $2 AND tipo = 'salida'", [entero(req.params.idSalida), lote.id_lote]);
+      if (!r.rowCount) return { status: 404, message: 'Salida no encontrada.' };
+      await ajustarEstado(tx, lote);
+      return { id: lote.id_lote };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    res.json({ message: 'Salida borrada: volvió al congelador.', lote: await detalleLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+/**
+ * POST /lotes/:id/ventas — venta de aves que queda en «Mis Ventas» con su comprobante.
+ *  - clase 'pie': aves vivas (lote completo o parte), por libra en pie o por ave.
+ *  - clase 'pelado': líneas del congelador (pollos enteros por libra o por pollo; piezas por libra).
+ */
+export const crearVentaAves = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const b = req.body || {};
+    const f = fechaValida(b.fecha);
+    if (f.error) return res.status(400).json({ message: f.error });
+    const clase = b.clase === 'pelado' ? 'pelado' : 'pie';
+    const comprador = texto(b.comprador_nombre, 160);
+    if (!comprador) return res.status(400).json({ message: 'Indique el nombre del comprador.' });
+    const formaPago = b.forma_pago === 'credito' ? 'credito' : 'contado';
+    let vence = null;
+    if (formaPago === 'credito') {
+      vence = b.fecha_vencimiento ? String(b.fecha_vencimiento).slice(0, 10) : null;
+      if (!vence || !FECHA_RE.test(vence) || Number.isNaN(Date.parse(vence)) || vence < f.fecha) return res.status(400).json({ message: 'Indique la fecha en que vence el crédito (igual o posterior a la venta).' });
+    }
+    const gastos = (Array.isArray(b.gastos) ? b.gastos : [])
+      .map(g => ({ concepto: texto(g?.concepto, 80) || 'Gasto', monto: r2(Number(g?.monto) || 0) })).filter(g => g.monto > 0).slice(0, 20);
+    const totalGastos = r2(gastos.reduce((s, g) => s + g.monto, 0));
+
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      if (f.fecha < lote.fecha_ingreso) return { status: 400, message: 'La fecha no puede ser anterior a la llegada de los pollitos.' };
+      let aves = 0, pollos = 0, pesoLb = null, avesEquiv = 0, modalidad = null, precioLb = null, precioAve = null, bruto, detalle = [], lineas = [];
+      if (clase === 'pie') {
+        aves = Number(b.aves);
+        if (!Number.isInteger(aves) || aves <= 0) return { status: 400, message: 'Indique cuántas aves vende.' };
+        const quedan = await avesDisponibles(tx, lote);
+        if (aves > quedan) return { status: 400, message: `Al lote solo le quedan ${quedan} ave${quedan === 1 ? '' : 's'} vivas.` };
+        modalidad = b.modalidad === 'ave' ? 'ave' : 'lb';
+        pesoLb = numOpc(b.peso_lb);
+        if (pesoLb !== null && (!(pesoLb > 0) || pesoLb > 9999999)) return { status: 400, message: 'El peso no es válido.' };
+        if (modalidad === 'lb') {
+          precioLb = Number(b.precio_lb);
+          if (!(pesoLb > 0)) return { status: 400, message: 'Indique el peso en pie (lb).' };
+          if (!(precioLb > 0) || precioLb > 100000) return { status: 400, message: 'Indique el precio por libra.' };
+          bruto = r2(pesoLb * precioLb);
+        } else {
+          precioAve = Number(b.precio_ave);
+          if (!(precioAve > 0) || precioAve > 1000000) return { status: 400, message: 'Indique el precio por ave.' };
+          bruto = r2(aves * precioAve);
+        }
+        avesEquiv = aves;
+        detalle = [{ producto: 'en_pie', nombre: 'Aves en pie', aves, lb: pesoLb, modalidad, precio: modalidad === 'lb' ? precioLb : precioAve, total: bruto }];
+        if (b.confirmar_retiro !== true) {
+          const rt = await retiroEn(tx, lote.id_lote, f.fecha);
+          if (rt) return { status: 409, codigo: 'retiro', message: `El lote está en retiro por «${rt.producto}» hasta el ${fechaTxt(rt.hasta)}. No venda para carne aves tratadas antes de esa fecha. ¿Las aves que vende no fueron tratadas?` };
+        }
+      } else {
+        const v = validarLineas(b.lineas, await existencias(tx, lote.id_lote), { conPrecio: true });
+        if (v.error) return { status: 400, message: v.error };
+        lineas = v.lineas;
+        detalle = lineas.map(l => ({ producto: l.producto, nombre: l.nombre, pollos: l.pollos, lb: l.lb, modalidad: l.modalidad, precio: l.precio, total: l.total }));
+        bruto = r2(lineas.reduce((a, l) => a + l.total, 0));
+        pollos = lineas.reduce((a, l) => a + l.pollos, 0);
+        pesoLb = r2(lineas.reduce((a, l) => a + l.lb, 0));
+        // Aves equivalentes (para el costo de lo vendido): libras vendidas ÷ libras peladas por pollo del lote
+        const m = (await tx('SELECT COALESCE(SUM(aves), 0)::float AS aves, COALESCE(SUM(peso_pelado_lb), 0)::float AS lb FROM public.aves_matanzas WHERE id_lote = $1', [lote.id_lote])).rows[0];
+        avesEquiv = m.lb > 0 ? r2(pesoLb / (m.lb / m.aves)) : pollos;
+        modalidad = lineas.every(l => l.modalidad === 'pollo') ? 'pollo' : lineas.some(l => l.modalidad === 'pollo') ? 'mixto' : 'lb';
+      }
+      if (!montoValido(bruto)) return { status: 400, message: 'El total de la venta no es válido.' };
+      if (totalGastos > bruto) return { status: 400, message: 'Los gastos de la venta no pueden ser mayores que el total vendido.' };
+      const neto = r2(bruto - totalGastos);
+      const kg = pesoLb ? r2(pesoLb / LB_POR_KG) : null;
+      const ins = await tx(
+        `INSERT INTO public.ventas
+           (tipo, id_finca, fecha, id_vendedor, comprador_tipo, id_comprador, comprador_nombre, comprador_documento, comprador_telefono,
+            modalidad, precio_kg, total_reses, total_kg, total_bruto, gastos, total_gastos, total_neto,
+            forma_pago, fecha_vencimiento, saldo, guia_movilizacion, notas, creado_por)
+         VALUES ('aves', $1, $2, $3, 'externo', NULL, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17, NULL, $18, $19)
+         RETURNING id_venta`,
+        [lote.id_finca, f.fecha, lote.id_propietario, comprador, texto(b.comprador_documento, 40), texto(b.comprador_telefono, 30),
+         clase === 'pie' && modalidad === 'lb' ? 'kg' : clase === 'pie' ? 'cabeza' : 'unidad', precioLb ? Math.round(precioLb * LB_POR_KG * 10000) / 10000 : null,
+         clase === 'pie' ? aves : pollos, kg, bruto, JSON.stringify(gastos), totalGastos, neto, formaPago, vence,
+         formaPago === 'credito' ? neto : 0, texto(b.notas, 1000), req.userId]);
+      const idVenta = ins.rows[0].id_venta;
+      await tx(
+        `INSERT INTO public.aves_ventas (id_lote, venta_id, fecha, clase, aves, pollos, peso_lb, aves_equiv, modalidad, precio_lb, precio_ave, detalle, monto, gasto, neto, comprador, creado_por)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, $17)`,
+        [lote.id_lote, idVenta, f.fecha, clase, aves, pollos, pesoLb, avesEquiv, modalidad, precioLb, precioAve, JSON.stringify(detalle), bruto, totalGastos, neto, comprador, req.userId]);
+      for (const l of lineas) {
+        await tx(`INSERT INTO public.aves_congelador (id_lote, fecha, tipo, producto, pollos, lb, venta_id, creado_por) VALUES ($1, $2, 'venta', $3, $4, $5, $6, $7)`,
+          [lote.id_lote, f.fecha, l.producto, -l.pollos, -l.lb, idVenta, req.userId]);
+      }
+      await ajustarEstado(tx, lote);
+      return { id: lote.id_lote, idVenta, nombre: lote.nombre, neto };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message, codigo: resultado.codigo });
+    enSegundoPlano(() => avisarVenta(resultado.idVenta, req.userId));
+    auditar(req, 'AVES_VENTA', `Venta #${resultado.idVenta} (${clase}) del lote de aves «${resultado.nombre}» a ${comprador} por ${resultado.neto} neto, ${formaPago}`);
+    res.status(201).json({ message: `Venta #${resultado.idVenta} registrada. La verá también en «Mis Ventas».`, id_venta: resultado.idVenta, lote: await detalleLote(resultado.id) });
   } catch (e) { next(e); }
 };

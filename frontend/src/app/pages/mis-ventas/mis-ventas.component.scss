@@ -117,6 +117,7 @@ td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); color: var
   &.b-azul { background: rgba(37, 99, 235, 0.15); color: #60a5fa; }
   &.b-teal { background: rgba(13, 148, 136, 0.15); color: #14b8a6; }
   &.b-rosa { background: rgba(236, 72, 153, 0.14); color: #ec4899; }
+  &.b-ambar { background: rgba(217, 119, 6, 0.14); color: #d97706; }
   &.b-verde { background: rgba(5, 150, 105, 0.15); color: #34d399; }
   &.b-rojo { background: rgba(225, 29, 72, 0.15); color: #f43f5e; } }
 .mv-pago { font-size: 12.5px; &.pendiente { color: #f59e0b; font-weight: 600; } &.vencido { color: #f43f5e; font-weight: 700; } }
