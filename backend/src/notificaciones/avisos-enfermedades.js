@@ -90,7 +90,7 @@ export async function avisarEnfermedad(a) {
       idUsuario: id, tipo: 'ganado',
       titulo: `⚠️ ${enf.nombre}: enfermedad de notificación obligatoria`,
       mensaje: `${cap(QUE[a.estado] || a.estado)} en ${n} ${n === 1 ? uno : varios} · ${donde} · asociado ${dueno?.nombre || '#' + a.idPropietario}. Corresponde avisar al MIDA.`,
-      enlace: '/dashboard/enfermedades',
+      enlace: '/dashboard/enfermedades-estadisticas',
     })));
   }
 
@@ -112,8 +112,8 @@ export async function avisarEnfermedad(a) {
   for (const c of caps) for (const id of await usuariosDelCapitulo(c, { roles: ['adm', 'admin'] })) admins.add(id);
   const supers = new Set(await superadmins());
   await crearNotificaciones([
-    ...[...supers].map(id => ({ ...aviso, idUsuario: id, enlace: '/dashboard/enfermedades' })),
-    ...[...admins].filter(id => !supers.has(id)).map(id => ({ ...aviso, idUsuario: id, enlace: null })),
+    ...[...supers].map(id => ({ ...aviso, idUsuario: id, enlace: '/dashboard/enfermedades-estadisticas' })),
+    ...[...admins].filter(id => !supers.has(id)).map(id => ({ ...aviso, idUsuario: id, enlace: '/dashboard/enfermedades-estadisticas' })),
   ]);
 }
 

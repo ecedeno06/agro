@@ -24,6 +24,7 @@ export const routes: Routes = [
       { path: 'reporte-produccion', loadComponent: () => import('./pages/reporte-produccion/reporte-produccion.component').then(m => m.ReporteProduccionComponent) },
       { path: 'guia', loadComponent: () => import('./pages/guia/guia.component').then(m => m.GuiaComponent) },
       { path: 'anuncios', loadComponent: () => import('./pages/anuncios/anuncios.component').then(m => m.AnunciosComponent) },
+      { path: 'enfermedades-estadisticas', loadComponent: () => import('./pages/enfermedades-estadisticas/enfermedades-estadisticas.component').then(m => m.EnfermedadesEstadisticasComponent) },
       { path: 'reporte-balance', loadComponent: () => import('./pages/reporte-balance/reporte-balance.component').then(m => m.ReporteBalanceComponent) },
       { path: 'reporte-potreros', loadComponent: () => import('./pages/reporte-potreros/reporte-potreros.component').then(m => m.ReportePotrerosComponent) },
       { path: 'reporte-lecheria', loadComponent: () => import('./pages/reporte-lecheria/reporte-lecheria.component').then(m => m.ReporteLecheriaComponent) },

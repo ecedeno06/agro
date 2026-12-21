@@ -569,6 +569,24 @@ export const GUIA: SeccionGuia[] = [
         ruta: '/dashboard/reporte-balance',
       },
       {
+        id: 'reporte-enfermedades', icono: '🦠', titulo: 'Estadísticas de enfermedades',
+        resumen: 'Vea los casos de enfermos, las muertes y los tratamientos que anotó en sus aves, cerdos y reses, por enfermedad, zona y semana.',
+        pasos: [
+          'Entre a «Reportes» › «Enfermedades». Elija el período y, si quiere, la especie y la enfermedad.',
+          'Arriba verá los casos de enfermos (en sospecha y confirmados), los animales enfermos, las muertes por enfermedad, los tratamientos y las fincas con registros. «⚠️ De notificación obligatoria» cuenta los registros de enfermedades que se reportan al MIDA.',
+          '«Por enfermedad» muestra cada enfermedad con sus casos, enfermos, muertes, tratamientos y fincas. «Por semana» muestra en barras los casos (naranja) y las muertes (rojo) de cada semana.',
+          '«Por zona» agrupa por provincia y distrito. «💊 Productos más usados» muestra las medicinas que anotó para cada enfermedad, y «Registros» la lista de lo anotado, con la finca.',
+          'Si aparece «🚨 Posibles brotes», la misma enfermedad se anotó en 3 o más fincas de un distrito en las últimas 2 semanas.',
+        ],
+        consejos: [
+          'Los datos salen de lo que anota en «Mis Aves», «Mis Cerdos» y «Mis Reses»: las bajas o la muerte con su enfermedad, las medicinas con «Para qué enfermedad» y los casos de enfermos.',
+          'Usted ve solo sus fincas y animales. La administración de su capítulo ve totales por zona y semana, sin su nombre ni el de su finca.',
+          'Los informes que AgroAzuero comparte con proveedores de medicamentos son anónimos: solo totales por provincia y mes.',
+        ],
+        imagenes: [],
+        ruta: '/dashboard/enfermedades-estadisticas',
+      },
+      {
         id: 'reporte-lecheria', icono: '🥛', titulo: 'Informe de Lechería',
         resumen: 'Fincas y potreros con pasto apto para lechería de su capítulo y si están disponibles, en descanso u ocupados.',
         pasos: [

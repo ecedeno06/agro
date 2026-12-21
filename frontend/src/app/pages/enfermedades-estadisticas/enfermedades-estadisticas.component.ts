@@ -1,0 +1,132 @@
+import { Component, OnInit, computed, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { environment } from '../../../environments/environment';
+import { avisar } from '../../core/avisos/avisos';
+
+type Modo = 'propio' | 'capitulo' | 'global';
+interface EnfStat { id_enfermedad: number | null; nombre: string; notificable: boolean; casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; tratados: number; fincas: number; especies: string[] }
+interface Zona { provincia: string; distrito: string; enfermedad: string; notificable: boolean; casos: number; enfermos: number; muertes: number; fincas: number }
+interface Semana { semana: string; casos: number; enfermos: number; muertes: number }
+interface Producto { enfermedad: string; producto: string; veces: number; animales: number }
+interface Brote { enfermedad: string; notificable: boolean; provincia: string; distrito: string; fincas: number }
+interface Detalle { fecha: string; especie: string; tipo: 'caso' | 'muerte'; estado: string | null; animales: number; enfermedad: string; notificable: boolean; finca: string | null; provincia: string | null; distrito: string | null; asociado?: string | null }
+interface Datos {
+  modo: Modo; desde: string; hasta: string; vacio?: boolean; brote: { dias: number; fincas: number };
+  totales: { casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; fincas: number; notificables: number };
+  enfermedades: EnfStat[]; zonas: Zona[]; semanas: Semana[]; productos: Producto[]; brotes: Brote[]; detalle?: Detalle[];
+}
+interface EnfCatalogo { id_enfermedad: number; nombre: string }
+
+/**
+ * Reportes › Enfermedades. Lo que ve cada uno depende de su nivel:
+ * asociado = lo suyo; administración = su capítulo sin nombres; superadmin = todo y el informe para proveedores.
+ */
+@Component({
+  selector: 'app-enfermedades-estadisticas',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './enfermedades-estadisticas.component.html',
+  styleUrls: ['../capitulos/capitulos.component.scss', './enfermedades-estadisticas.component.scss']
+})
+export class EnfermedadesEstadisticasComponent implements OnInit {
+  private readonly api = `${environment.apiUrl}/enfermedades`;
+  readonly especies = [{ v: '', t: 'Todas las especies' }, { v: 'ave', t: '🐔 Aves' }, { v: 'cerdo', t: '🐖 Cerdos' }, { v: 'res', t: '🐄 Reses' }];
+  readonly periodos = [{ v: 30, t: 'Últimos 30 días' }, { v: 90, t: 'Últimos 3 meses' }, { v: 180, t: 'Últimos 6 meses' }, { v: 365, t: 'Último año' }, { v: 0, t: 'Otras fechas…' }];
+  readonly iconoEsp: Record<string, string> = { ave: '🐔', cerdo: '🐖', res: '🐄' };
+
+  datos = signal<Datos | null>(null);
+  cargando = signal(false);
+  generando = signal(false);
+  catalogo = signal<EnfCatalogo[]>([]);
+  periodo = 90;
+  desde = ''; hasta = '';
+  especie = '';
+  idEnf: number | null = null;
+
+  readonly modoTexto = computed(() => {
+    const m = this.datos()?.modo;
+    return m === 'propio' ? 'Solo sus fincas y animales.'
+      : m === 'capitulo' ? 'Su capítulo por zona y semana. No se muestran nombres de asociados ni de fincas.'
+      : m === 'global' ? 'Todos los capítulos, con el detalle para dar seguimiento.' : '';
+  });
+  readonly maxSemana = computed(() => Math.max(1, ...(this.datos()?.semanas || []).map(s => s.casos + s.muertes)));
+  readonly maxEnf = computed(() => Math.max(1, ...(this.datos()?.enfermedades || []).map(e => e.casos + e.muertes)));
+
+  ngOnInit(): void {
+    this.fechasDePeriodo();
+    this.cargarCatalogo();
+    this.cargar();
+  }
+
+  private headers(): Record<string, string> {
+    const token = localStorage.getItem('agro_session_token');
+    return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  }
+  private hoy(): string { return new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10); }
+  fechasDePeriodo(): void {
+    if (!this.periodo) return;
+    this.hasta = this.hoy();
+    this.desde = new Date(Date.parse(this.hasta) - (this.periodo - 1) * 86400000).toISOString().slice(0, 10);
+  }
+  cambiarPeriodo(): void { this.fechasDePeriodo(); this.cargar(); }
+
+  private async cargarCatalogo(): Promise<void> {
+    try {
+      const r = await fetch(this.api, { headers: this.headers(), cache: 'no-store' });
+      const d = await r.json().catch(() => null);
+      if (r.ok && Array.isArray(d)) this.catalogo.set(d.map((e: any) => ({ id_enfermedad: e.id_enfermedad, nombre: e.nombre })).sort((a: EnfCatalogo, b: EnfCatalogo) => a.nombre.localeCompare(b.nombre)));
+    } catch { /* el filtro queda solo con «Todas» */ }
+  }
+
+  private url(modo?: string): string {
+    const q = new URLSearchParams({ desde: this.desde, hasta: this.hasta });
+    if (this.especie) q.set('especie', this.especie);
+    if (this.idEnf) q.set('id_enfermedad', String(this.idEnf));
+    if (modo) q.set('modo', modo);
+    return `${this.api}/estadisticas?${q}`;
+  }
+
+  async cargar(): Promise<void> {
+    if (!this.desde || !this.hasta || this.desde > this.hasta) { avisar('Revise las fechas: «Desde» no puede ser después de «Hasta».', 'error'); return; }
+    this.cargando.set(true);
+    try {
+      const r = await fetch(this.url(), { headers: this.headers(), cache: 'no-store' });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.message || 'No se pudieron cargar las estadísticas.');
+      this.datos.set(d);
+    } catch (e: any) {
+      avisar(e.message || 'Error de conexión.', 'error');
+    } finally { this.cargando.set(false); }
+  }
+
+  /** Superadmin: PDF anónimo por provincia y mes para los proveedores de medicamentos. */
+  async informeProveedores(): Promise<void> {
+    this.generando.set(true);
+    try {
+      const r = await fetch(this.url('proveedores'), { headers: this.headers(), cache: 'no-store' });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.message || 'No se pudo preparar el informe.');
+      const { verInformeProveedores } = await import('../../core/pdf/enfermedades-proveedores-pdf');
+      const fecha = (s: string) => s.split('-').reverse().join('/');
+      await verInformeProveedores({
+        filtros: [
+          { etiqueta: 'Período', valor: `${fecha(d.desde)} al ${fecha(d.hasta)}` },
+          { etiqueta: 'Especie', valor: this.especies.find(e => e.v === (d.especie || ''))?.t.replace(/^\S+ /, '') || 'Todas' },
+          { etiqueta: 'Enfermedad', valor: this.catalogo().find(e => e.id_enfermedad === d.id_enfermedad)?.nombre || 'Todas' },
+        ],
+        totales: d.totales, enfermedades: d.enfermedades, regionMes: d.region_mes, productos: d.productos,
+      });
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo preparar el informe.', 'error');
+    } finally { this.generando.set(false); }
+  }
+
+  // ---- Ayudas de vista ----
+  fecha(s: string): string { return s.split('-').reverse().join('/'); }
+  semanaTxt(s: string): string { return s.slice(8, 10) + '/' + s.slice(5, 7); }
+  pct(v: number, max: number): number { return Math.max(2, Math.round((v / max) * 100)); }
+  especiesTxt(e: string[]): string { return e.map(x => this.iconoEsp[x] || x).join(' '); }
+  /** Alto de una barra semanal (de 0 a 100). */
+  alto(v: number): number { return Math.round((v / this.maxSemana()) * 100); }
+}

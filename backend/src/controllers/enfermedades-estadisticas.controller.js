@@ -1,0 +1,247 @@
+import { query } from '../db.js';
+import { resolverScope } from '../security/scope.helper.js';
+import { tienePermisoMenu } from '../security/permisos.helper.js';
+import { BROTE_DIAS, BROTE_FINCAS } from '../notificaciones/avisos-enfermedades.js';
+
+/**
+ * Estadísticas de enfermedades (fase E4), por niveles de privacidad:
+ *  - asociado: solo sus registros (con sus fincas);
+ *  - administración del capítulo: su capítulo por zona y semana, SIN nombres de asociados ni de fincas;
+ *  - superadmin: todo, con el detalle (asociado y finca) para dar seguimiento.
+ * El informe para proveedores (PDF) se arma en la web con `modo=proveedores` (solo superadmin):
+ * totales por provincia y mes, sin asociados ni fincas.
+ *
+ * Cuentan: casos de enfermos (sospecha o confirmada), muertes con enfermedad (y las bajas de aves
+ * por «enfermedad» sin saber cuál) y tratamientos (medicinas de aves y cerdos, gastos de salud de reses).
+ */
+export const MENU_ESTADISTICAS = '/enfermedades-estadisticas';
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ESPECIES = ['ave', 'cerdo', 'res'];
+const esAsociado = (req) => ['aso', 'asociado'].includes(String(req.userRol || '').trim().toLowerCase());
+
+async function puedeVer(req) {
+  if (resolverScope(req).esGlobal) return true;
+  if (!req.userRolId) return false;
+  const m = await query('SELECT id FROM public.menus WHERE ruta = $1 ORDER BY id LIMIT 1', [MENU_ESTADISTICAS]);
+  if (!m.rowCount) return false;
+  return tienePermisoMenu(req.userRolId, req.userId, m.rows[0].id, 'ver');
+}
+
+/** Casos y muertes: especie, tipo, estado, animales, fecha, enfermedad, finca y dueño. */
+const SQL_EVENTOS = `
+  SELECT 'ave' AS especie, 'muerte' AS tipo, NULL::text AS estado, b.aves AS animales, b.fecha, b.id_enfermedad, l.id_finca, l.id_propietario
+    FROM public.aves_bajas b JOIN public.aves_lotes l ON l.id_lote = b.id_lote
+    WHERE b.id_enfermedad IS NOT NULL OR b.causa = 'enfermedad'
+  UNION ALL SELECT 'ave', 'caso', c.estado, c.aves, c.fecha, c.id_enfermedad, l.id_finca, l.id_propietario
+    FROM public.aves_casos c JOIN public.aves_lotes l ON l.id_lote = c.id_lote
+  UNION ALL SELECT 'cerdo', 'muerte', NULL, b.cabezas, b.fecha, b.id_enfermedad, l.id_finca, l.id_propietario
+    FROM public.cerdos_bajas b JOIN public.cerdos_lotes l ON l.id_lote = b.id_lote
+    WHERE b.id_enfermedad IS NOT NULL
+  UNION ALL SELECT 'cerdo', 'caso', c.estado, c.cerdos, c.fecha, c.id_enfermedad, l.id_finca, l.id_propietario
+    FROM public.cerdos_casos c JOIN public.cerdos_lotes l ON l.id_lote = c.id_lote
+  UNION ALL SELECT 'res', 'muerte', NULL, 1, COALESCE(r.fecha_baja, r.actualizado_en::date), r.id_enfermedad, r.id_finca, r.id_propietario
+    FROM public.reses r WHERE r.id_enfermedad IS NOT NULL AND r.estado = 'muerta'
+  UNION ALL SELECT 'res', 'caso', c.estado, 1, c.fecha, c.id_enfermedad, r.id_finca, r.id_propietario
+    FROM public.res_casos c JOIN public.reses r ON r.id_res = c.id_res`;
+
+/** Tratamientos con enfermedad: especie, animales, producto, fecha, enfermedad, finca y dueño. */
+const SQL_TRATAMIENTOS = `
+  SELECT 'ave' AS especie, COALESCE(a.aves, 0) AS animales, a.producto, a.fecha, a.id_enfermedad, l.id_finca, l.id_propietario
+    FROM public.aves_aplicaciones a JOIN public.aves_lotes l ON l.id_lote = a.id_lote WHERE a.id_enfermedad IS NOT NULL
+  UNION ALL SELECT 'cerdo', COALESCE(a.cerdos, 0), a.producto, a.fecha, a.id_enfermedad, l.id_finca, l.id_propietario
+    FROM public.cerdos_aplicaciones a JOIN public.cerdos_lotes l ON l.id_lote = a.id_lote WHERE a.id_enfermedad IS NOT NULL
+  UNION ALL SELECT 'res', 1, g.descripcion, g.fecha, g.id_enfermedad, r.id_finca, r.id_propietario
+    FROM public.res_gastos g JOIN public.reses r ON r.id_res = g.id_res WHERE g.id_enfermedad IS NOT NULL`;
+
+const lunes = (iso) => {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
+const sinZona = (v, txt) => (v && String(v).trim()) || txt;
+
+/**
+ * GET /api/enfermedades/estadisticas?desde=&hasta=&especie=&id_enfermedad=&capitulo=&modo=proveedores
+ */
+export const getEstadisticas = async (req, res, next) => {
+  try {
+    if (!(await puedeVer(req))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver las estadísticas de enfermedades. Se asigna en Roles y Permisos.' });
+    const { esGlobal, idCapitulo } = resolverScope(req);
+    const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Panama' }).format(new Date());
+    const hace = new Date(Date.parse(hoy) - 89 * 86400000).toISOString().slice(0, 10);
+    const desde = FECHA_RE.test(String(req.query.desde || '')) ? String(req.query.desde) : hace;
+    const hasta = FECHA_RE.test(String(req.query.hasta || '')) ? String(req.query.hasta) : hoy;
+    const especie = ESPECIES.includes(req.query.especie) ? req.query.especie : null;
+    const idEnf = Number(req.query.id_enfermedad) > 0 ? Number(req.query.id_enfermedad) : null;
+    const proveedores = req.query.modo === 'proveedores';
+    if (proveedores && !esGlobal) return res.status(403).json({ message: 'Solo el superadmin prepara el informe para proveedores.' });
+
+    // Alcance por dueño de los animales
+    const params = [desde, hasta, especie, idEnf];
+    let modo, cond;
+    if (esGlobal) {
+      modo = proveedores ? 'proveedores' : 'global';
+      const cap = Number(req.query.capitulo);
+      if (Number.isInteger(cap) && cap > 0) {
+        params.push(cap);
+        cond = `x.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${params.length})`;
+      } else cond = 'TRUE';
+    } else if (esAsociado(req)) {
+      modo = 'propio';
+      params.push(req.userId);
+      cond = `x.id_propietario = $${params.length}`;
+    } else {
+      modo = 'capitulo';
+      if (idCapitulo == null) return res.json({ modo, desde, hasta, vacio: true });
+      params.push(idCapitulo);
+      cond = `x.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${params.length})`;
+    }
+    const filtro = `x.fecha BETWEEN $1 AND $2 AND ($3::text IS NULL OR x.especie = $3) AND ($4::int IS NULL OR x.id_enfermedad = $4) AND ${cond}`;
+    const conNombres = modo === 'global' || modo === 'propio';
+    const columnas = `x.*, x.fecha::text AS dia, e.nombre AS enfermedad, COALESCE(e.notificable, false) AS notificable,
+      NULLIF(TRIM(f.id_privincia::text), '') AS provincia, NULLIF(TRIM(f.id_distrito::text), '') AS distrito
+      ${conNombres ? ", f.nombre_finca, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS asociado" : ''}`;
+    const joins = `LEFT JOIN public.enfermedades e ON e.id_enfermedad = x.id_enfermedad
+      LEFT JOIN public.fincas f ON f.id_finca = x.id_finca
+      ${conNombres ? 'LEFT JOIN public.usuarios u ON u."idUsuario" = x.id_propietario' : ''}`;
+    const [ev, tr] = await Promise.all([
+      query(`SELECT ${columnas} FROM (${SQL_EVENTOS}) x ${joins} WHERE ${filtro} ORDER BY x.fecha DESC`, params),
+      query(`SELECT ${columnas} FROM (${SQL_TRATAMIENTOS}) x ${joins} WHERE ${filtro} ORDER BY x.fecha DESC`, params),
+    ]);
+    const eventos = ev.rows, trat = tr.rows;
+    const nombreEnf = (r) => r.enfermedad || 'Sin saber cuál';
+    const claveEnf = (r) => r.id_enfermedad ?? 0;
+
+    // Por enfermedad
+    const enf = new Map();
+    const porEnf = (r) => {
+      const k = claveEnf(r);
+      if (!enf.has(k)) enf.set(k, { id_enfermedad: r.id_enfermedad, nombre: nombreEnf(r), notificable: r.notificable, casos: 0, sospechas: 0, confirmados: 0, enfermos: 0, muertes: 0, tratamientos: 0, tratados: 0, fincas: new Set(), especies: new Set() });
+      return enf.get(k);
+    };
+    for (const r of eventos) {
+      const e = porEnf(r);
+      e.especies.add(r.especie);
+      if (r.id_finca) e.fincas.add(r.id_finca);
+      if (r.tipo === 'caso') { e.casos++; e.enfermos += Number(r.animales) || 0; r.estado === 'confirmada' ? e.confirmados++ : e.sospechas++; }
+      else e.muertes += Number(r.animales) || 0;
+    }
+    for (const r of trat) { const e = porEnf(r); e.especies.add(r.especie); e.tratamientos++; e.tratados += Number(r.animales) || 0; }
+    const enfermedades = [...enf.values()]
+      .map(e => ({ ...e, fincas: e.fincas.size, especies: [...e.especies] }))
+      .sort((a, b) => (b.casos + b.muertes) - (a.casos + a.muertes) || b.tratamientos - a.tratamientos);
+
+    // Por zona (provincia y distrito) y enfermedad
+    const zonas = new Map();
+    for (const r of eventos) {
+      const k = `${sinZona(r.provincia, 'Sin provincia')}|${sinZona(r.distrito, 'Sin distrito')}|${claveEnf(r)}`;
+      if (!zonas.has(k)) zonas.set(k, { provincia: sinZona(r.provincia, 'Sin provincia'), distrito: sinZona(r.distrito, 'Sin distrito'), enfermedad: nombreEnf(r), notificable: r.notificable, casos: 0, enfermos: 0, muertes: 0, fincas: new Set() });
+      const z = zonas.get(k);
+      if (r.id_finca) z.fincas.add(r.id_finca);
+      if (r.tipo === 'caso') { z.casos++; z.enfermos += Number(r.animales) || 0; } else z.muertes += Number(r.animales) || 0;
+    }
+    const porZona = [...zonas.values()].map(z => ({ ...z, fincas: z.fincas.size }))
+      .sort((a, b) => b.fincas - a.fincas || (b.casos + b.muertes) - (a.casos + a.muertes));
+
+    // Por semana (lunes)
+    const sem = new Map();
+    for (const r of eventos) {
+      const k = lunes(r.dia);
+      if (!sem.has(k)) sem.set(k, { semana: k, casos: 0, enfermos: 0, muertes: 0 });
+      const s = sem.get(k);
+      if (r.tipo === 'caso') { s.casos++; s.enfermos += Number(r.animales) || 0; } else s.muertes += Number(r.animales) || 0;
+    }
+    const semanas = [...sem.values()].sort((a, b) => a.semana.localeCompare(b.semana));
+
+    // Productos usados por enfermedad (insumo para proveedores; sin dueños)
+    const prod = new Map();
+    for (const r of trat) {
+      const p = String(r.producto || '').trim().replace(/\s+/g, ' ');
+      if (!p) continue;
+      const k = `${claveEnf(r)}|${p.toLowerCase()}`;
+      if (!prod.has(k)) prod.set(k, { enfermedad: nombreEnf(r), producto: p, veces: 0, animales: 0 });
+      const x = prod.get(k); x.veces++; x.animales += Number(r.animales) || 0;
+    }
+    const productos = [...prod.values()].sort((a, b) => b.veces - a.veces).slice(0, 40);
+
+    // Por provincia y mes (informe para proveedores)
+    const pm = new Map();
+    const fila = (r) => {
+      const mes = r.dia.slice(0, 7), prov = sinZona(r.provincia, 'Sin provincia');
+      const k = `${mes}|${prov}|${claveEnf(r)}`;
+      if (!pm.has(k)) pm.set(k, { mes, provincia: prov, enfermedad: nombreEnf(r), casos: 0, enfermos: 0, muertes: 0, tratamientos: 0, tratados: 0 });
+      return pm.get(k);
+    };
+    for (const r of eventos) { const x = fila(r); if (r.tipo === 'caso') { x.casos++; x.enfermos += Number(r.animales) || 0; } else x.muertes += Number(r.animales) || 0; }
+    for (const r of trat) { const x = fila(r); x.tratamientos++; x.tratados += Number(r.animales) || 0; }
+    const regionMes = [...pm.values()].sort((a, b) => a.mes.localeCompare(b.mes) || a.provincia.localeCompare(b.provincia) || a.enfermedad.localeCompare(b.enfermedad));
+
+    // Posibles brotes vigentes (últimos BROTE_DIAS días, misma enfermedad en BROTE_FINCAS fincas de un distrito)
+    const desdeBrote = new Date(Date.parse(hoy) - BROTE_DIAS * 86400000).toISOString().slice(0, 10);
+    const br = new Map();
+    for (const r of eventos) {
+      if (!r.id_enfermedad || !r.id_finca || !r.distrito || !r.provincia || r.dia < desdeBrote) continue;
+      const k = `${r.id_enfermedad}|${r.provincia}|${r.distrito}`;
+      if (!br.has(k)) br.set(k, { enfermedad: r.enfermedad, notificable: r.notificable, provincia: r.provincia, distrito: r.distrito, fincas: new Set() });
+      br.get(k).fincas.add(r.id_finca);
+    }
+    const brotes = [...br.values()].map(b => ({ ...b, fincas: b.fincas.size })).filter(b => b.fincas >= BROTE_FINCAS);
+
+    const fincasTot = new Set(eventos.filter(r => r.id_finca).map(r => r.id_finca));
+    const casos = eventos.filter(r => r.tipo === 'caso');
+    const respuesta = {
+      modo, desde, hasta, especie, id_enfermedad: idEnf, brote: { dias: BROTE_DIAS, fincas: BROTE_FINCAS },
+      totales: {
+        casos: casos.length,
+        sospechas: casos.filter(r => r.estado !== 'confirmada').length,
+        confirmados: casos.filter(r => r.estado === 'confirmada').length,
+        enfermos: casos.reduce((a, r) => a + (Number(r.animales) || 0), 0),
+        muertes: eventos.filter(r => r.tipo === 'muerte').reduce((a, r) => a + (Number(r.animales) || 0), 0),
+        tratamientos: trat.length,
+        fincas: fincasTot.size,
+        notificables: eventos.filter(r => r.notificable).length,
+      },
+      enfermedades, zonas: porZona, semanas, productos, region_mes: regionMes, brotes,
+    };
+    // Informe para proveedores: nada que identifique fincas o personas
+    if (modo === 'proveedores') {
+      delete respuesta.zonas; delete respuesta.brotes;
+      respuesta.enfermedades = enfermedades.map(({ fincas, ...e }) => e);
+      return res.json(respuesta);
+    }
+    if (conNombres) {
+      respuesta.detalle = eventos.slice(0, 300).map(r => ({
+        fecha: r.dia, especie: r.especie, tipo: r.tipo, estado: r.estado, animales: Number(r.animales) || 0,
+        enfermedad: nombreEnf(r), notificable: r.notificable, finca: r.nombre_finca || null,
+        provincia: r.provincia, distrito: r.distrito, ...(modo === 'global' ? { asociado: r.asociado || null } : {}),
+      }));
+    }
+    res.json(respuesta);
+  } catch (e) { next(e); }
+};
+
+/** Menú «Reportes › Enfermedades»: lo ven asociado (lo suyo), administración del capítulo y superadmin. */
+export async function ensureMenuEstadisticasEnfermedades() {
+  try {
+    const padre = (await query("SELECT id FROM public.menus WHERE ruta = '/reportes' ORDER BY id LIMIT 1")).rows[0];
+    if (!padre) return;
+    const existe = await query('SELECT id FROM public.menus WHERE ruta = $1 LIMIT 1', [MENU_ESTADISTICAS]);
+    if (existe.rowCount) return;
+    const orden = await query('SELECT COALESCE(MAX(orden), 0) + 1 AS orden FROM public.menus WHERE padre_id = $1', [padre.id]);
+    const menu = await query(
+      "INSERT INTO public.menus (nombre, ruta, icono, padre_id, orden, estado) VALUES ('Enfermedades', $1, '🦠', $2, $3, true) RETURNING id",
+      [MENU_ESTADISTICAS, padre.id, orden.rows[0].orden]);
+    await query(
+      `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+       SELECT cr.idrol, m.id, p.id
+       FROM public.catalogo_rol cr
+       CROSS JOIN (VALUES ($1::bigint), ($2::bigint)) AS m(id)
+       JOIN public.permisos p ON LOWER(p.codigo) = 'ver'
+       WHERE LOWER(cr.codigo) IN ('aso', 'asociado', 'adm', 'admin', 'superadmin')
+         AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso x WHERE x.rol_id = cr.idrol AND x.menu_id = m.id AND x.permiso_id = p.id)`,
+      [padre.id, menu.rows[0].id]);
+    console.log('[DB Init] ✅ Menú "Reportes › Enfermedades" creado.');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el menú de estadísticas de enfermedades:', error.message);
+  }
+}
