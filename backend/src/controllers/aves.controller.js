@@ -844,7 +844,7 @@ export const compararLotes = async (req, res, next) => {
   try {
     const params = [];
     const cond = ["l.tipo = 'engorde'"];
-    if (!resolverScope(req).esGlobal) { params.push(req.userId); cond.push(`l.id_propietario = ${params.length}`); }
+    if (!resolverScope(req).esGlobal) { params.push(req.userId); cond.push(`l.id_propietario = $${params.length}`); }
     const [permiso, r, ref, tabla] = await Promise.all([tienePermiso(req, 'ver'),
       query(`${SELECT_LOTES} WHERE ${cond.join(' AND ')} ORDER BY l.fecha_ingreso DESC, l.id_lote DESC LIMIT 200`, params), referenciasAves(), pesoEsperado()]);
     if (!permiso) return res.status(403).json({ message: MSJ_PERMISO.ver });
