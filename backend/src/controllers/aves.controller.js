@@ -248,14 +248,14 @@ async function avisoGalpon(tx, galpon, idLote, fecha, aves) {
     `SELECT nombre FROM public.aves_lotes WHERE id_galpon = $1 AND estado = 'activo' AND ($2::bigint IS NULL OR id_lote <> $2)`,
     [galpon.id_galpon, idLote]
   );
-  if (otros.rowCount) return `El galpón «${galpon.nombre}» ya tiene el lote «${otros.rows.map(x => x.nombre).join('», «')}». ¿Lo asigna igual?`;
+  if (otros.rowCount) return `La galera «${galpon.nombre}» ya tiene el lote «${otros.rows.map(x => x.nombre).join('», «')}». ¿Lo asigna igual?`;
   const ref = await referenciasAves();
   if (galpon.vaciado_en) {
     const hasta = sumarDias(galpon.vaciado_en, ref.vacio_dias);
-    if (fecha < hasta) return `El galpón «${galpon.nombre}» está en vacío sanitario hasta el ${fechaTxt(hasta)} (limpieza y desinfección). ¿Lo asigna igual?`;
+    if (fecha < hasta) return `La galera «${galpon.nombre}» está en vacío sanitario hasta el ${fechaTxt(hasta)} (limpieza y desinfección). ¿Lo asigna igual?`;
   }
   const caben = Math.floor(Number(galpon.area_m2) * ref.aves_por_m2);
-  if (aves > caben) return `En el galpón «${galpon.nombre}» (${Number(galpon.area_m2)} m²) caben unas ${caben} aves de engorde y usted pone ${aves}. Con poco espacio crecen menos y se enferman más. ¿Lo asigna igual?`;
+  if (aves > caben) return `En la galera «${galpon.nombre}» (${Number(galpon.area_m2)} m²) caben unas ${caben} aves de engorde y usted pone ${aves}. Con poco espacio crecen menos y se enferman más. ¿Lo asigna igual?`;
   return null;
 }
 
@@ -349,10 +349,12 @@ async function normalizarLote(req, body, editando = null) {
   let galpon = null;
   if (body.id_galpon) {
     galpon = await galponAccesible(req, body.id_galpon);
-    if (!galpon || (!galpon.activo && Number(editando?.id_galpon) !== Number(galpon.id_galpon))) return { error: 'El galpón no existe o no es suyo.' };
-    if (idFinca && Number(galpon.id_finca) !== idFinca) return { error: 'Ese galpón es de otra finca.' };
+    if (!galpon || (!galpon.activo && Number(editando?.id_galpon) !== Number(galpon.id_galpon))) return { error: 'La galera no existe o no es suya.' };
+    if (idFinca && Number(galpon.id_finca) !== idFinca) return { error: 'Esa galera es de otra finca.' };
     if (!idFinca) idFinca = Number(galpon.id_finca);
   }
+  // El lote vive en una finca (y, dentro de ella, en una de sus galeras)
+  if (!idFinca && !(editando && !editando.id_finca)) return { error: 'Elija la finca del lote.' };
   return {
     datos: {
       tipo, nombre, fecha: f.fecha, aves, edad, pesoG: pesoG === null ? null : Math.round(pesoG * 10) / 10, costo: r2(costo), idFinca, galpon,
@@ -467,11 +469,11 @@ export const getGalpones = async (req, res, next) => {
 
 async function normalizarGalpon(req, b) {
   const nombre = texto(b.nombre, 60);
-  if (!nombre) return { error: 'Escriba el nombre del galpón (ej. «Galpón 1»).' };
+  if (!nombre) return { error: 'Escriba el nombre de la galera (ej. «Galera 1»).' };
   const area = Number(b.area_m2);
-  if (!Number.isFinite(area) || area <= 0 || area > 100000) return { error: 'Indique el área del galpón en m².' };
+  if (!Number.isFinite(area) || area <= 0 || area > 100000) return { error: 'Indique el área de la galera en m².' };
   const idFinca = entero(b.id_finca);
-  if (!idFinca || !(await fincaAccesible(req, idFinca))) return { error: 'Elija la finca del galpón.' };
+  if (!idFinca || !(await fincaAccesible(req, idFinca))) return { error: 'Elija la finca de la galera.' };
   return { d: { nombre, area: r2(area), idFinca, notas: texto(b.notas, 300), activo: b.activo !== false } };
 }
 
@@ -484,7 +486,7 @@ export const crearGalpon = async (req, res, next) => {
       'INSERT INTO public.aves_galpones (id_propietario, id_finca, nombre, area_m2, notas) VALUES ($1, $2, $3, $4, $5) RETURNING id_galpon',
       [req.userId, d.idFinca, d.nombre, d.area, d.notas]
     );
-    res.status(201).json({ message: 'Galpón creado.', id_galpon: Number(r.rows[0].id_galpon) });
+    res.status(201).json({ message: 'Galera creada.', id_galpon: Number(r.rows[0].id_galpon) });
   } catch (e) { next(e); }
 };
 
@@ -492,17 +494,17 @@ export const editarGalpon = async (req, res, next) => {
   try {
     if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
     const galpon = await galponAccesible(req, req.params.idGalpon);
-    if (!galpon) return res.status(404).json({ message: 'Galpón no encontrado.' });
+    if (!galpon) return res.status(404).json({ message: 'Galera no encontrada.' });
     const { d, error } = await normalizarGalpon(req, req.body || {});
     if (error) return res.status(400).json({ message: error });
     const usados = await query('SELECT COUNT(*)::int AS n FROM public.aves_lotes WHERE id_galpon = $1 AND estado = \'activo\'', [galpon.id_galpon]);
-    if (usados.rows[0].n && Number(galpon.id_finca) !== d.idFinca) return res.status(400).json({ message: 'El galpón tiene lotes activos: no puede cambiarlo de finca.' });
-    if (usados.rows[0].n && !d.activo) return res.status(400).json({ message: 'El galpón tiene lotes activos: no puede desactivarlo.' });
+    if (usados.rows[0].n && Number(galpon.id_finca) !== d.idFinca) return res.status(400).json({ message: 'La galera tiene lotes activos: no puede cambiarla de finca.' });
+    if (usados.rows[0].n && !d.activo) return res.status(400).json({ message: 'La galera tiene lotes activos: no puede desactivarla.' });
     await query(
       'UPDATE public.aves_galpones SET id_finca = $2, nombre = $3, area_m2 = $4, notas = $5, activo = $6 WHERE id_galpon = $1',
       [galpon.id_galpon, d.idFinca, d.nombre, d.area, d.notas, d.activo]
     );
-    res.json({ message: 'Galpón actualizado.' });
+    res.json({ message: 'Galera actualizada.' });
   } catch (e) { next(e); }
 };
 
@@ -511,10 +513,10 @@ export const eliminarGalpon = async (req, res, next) => {
   try {
     if (!(await tienePermiso(req, 'eliminar'))) return res.status(403).json({ message: MSJ_PERMISO.eliminar });
     const galpon = await galponAccesible(req, req.params.idGalpon);
-    if (!galpon) return res.status(404).json({ message: 'Galpón no encontrado.' });
+    if (!galpon) return res.status(404).json({ message: 'Galera no encontrada.' });
     const usados = await query('SELECT COUNT(*)::int AS n FROM public.aves_lotes WHERE id_galpon = $1', [galpon.id_galpon]);
-    if (usados.rows[0].n) return res.status(409).json({ message: 'El galpón tiene lotes. Desactívelo en vez de borrarlo.' });
+    if (usados.rows[0].n) return res.status(409).json({ message: 'La galera tiene lotes. Desactívela en vez de borrarla.' });
     await query('DELETE FROM public.aves_galpones WHERE id_galpon = $1', [galpon.id_galpon]);
-    res.json({ message: 'Galpón borrado.' });
+    res.json({ message: 'Galera borrada.' });
   } catch (e) { next(e); }
 };

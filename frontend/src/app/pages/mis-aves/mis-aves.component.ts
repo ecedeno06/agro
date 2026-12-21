@@ -200,7 +200,12 @@ export class MisAvesComponent implements OnInit {
     if (!p) return null;
     return Math.round(p * (Number(this.lAves) || 0) * 100) / 100;
   }
-  galponesDeFinca(): Galpon[] { return this.galpones().filter(g => (g.activo && (!this.lFinca || g.id_finca === this.lFinca)) || g.id_galpon === this.lGalpon); }
+  /** Las galeras están dentro de una finca: solo se ofrecen las de la finca elegida. */
+  galponesDeFinca(): Galpon[] { return this.lFinca ? this.galpones().filter(g => g.id_finca === this.lFinca && (g.activo || g.id_galpon === this.lGalpon)) : []; }
+  cambiarFinca(id: number | null): void {
+    this.lFinca = id;
+    if (this.lGalpon && !this.galponesDeFinca().some(g => g.id_galpon === this.lGalpon)) this.lGalpon = null;
+  }
   estadoGalpon(g: Galpon): string {
     if (g.estado === 'ocupado') return 'ocupado: ' + g.lotes.map(x => x.nombre).join(', ');
     if (g.estado === 'limpieza') return 'en limpieza hasta ' + g.limpieza_hasta!.split('-').reverse().join('/');
@@ -225,7 +230,7 @@ export class MisAvesComponent implements OnInit {
     } catch (err: any) {
       if (err.data?.codigo === 'galpon' && !confirmarGalpon) {
         this.guardando.set(false);
-        const ok = await confirmar(err.message, { titulo: '🏠 Galpón', aceptar: 'Asignar igual' });
+        const ok = await confirmar(err.message, { titulo: '🏠 Galera', aceptar: 'Asignar igual' });
         if (ok) await this.guardarLote(true);
         return;
       }
@@ -256,7 +261,7 @@ export class MisAvesComponent implements OnInit {
     this.formGalpones.set(true);
     this.subirEnTelefono();
   }
-  nuevoGalpon(): void { this.gEdit = { id_finca: this.fincas().length === 1 ? this.fincas()[0].id_finca : null, nombre: '', area_m2: null, notas: '', activo: true }; }
+  nuevoGalpon(): void { this.gEdit = { id_finca: this.fincas().length === 1 ? this.fincas()[0].id_finca : (this.lFinca ?? null), nombre: '', area_m2: null, notas: '', activo: true }; }
   editarGalpon(g: Galpon): void { this.gEdit = { id_galpon: g.id_galpon, id_finca: g.id_finca, nombre: g.nombre, area_m2: g.area_m2, notas: g.notas || '', activo: g.activo }; }
   async guardarGalpon(): Promise<void> {
     const g = this.gEdit;
@@ -271,7 +276,7 @@ export class MisAvesComponent implements OnInit {
     } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
   }
   async borrarGalpon(g: Galpon): Promise<void> {
-    const ok = await confirmar(`¿Borrar el galpón «${g.nombre}»? Solo se puede si nunca tuvo lotes.`, { titulo: 'Borrar galpón', aceptar: 'Borrar', peligro: true });
+    const ok = await confirmar(`¿Borrar la galera «${g.nombre}»? Solo se puede si nunca tuvo lotes.`, { titulo: 'Borrar galera', aceptar: 'Borrar', peligro: true });
     if (!ok) return;
     try { const d = await this.pedir(`/galpones/${g.id_galpon}`, 'DELETE'); avisar(d?.message || 'Borrado.', 'exito'); await this.cargarGalpones(); }
     catch (e: any) { avisar(e.message, 'error'); }
@@ -289,8 +294,8 @@ export class MisAvesComponent implements OnInit {
     const activo = l.estado === 'activo' && l.resumen.aves_actuales > 0;
     if (activo && l.edad.pasado) t.push({ icono: '⚠️', tipo: 'alerta', texto: `Tiene ${l.edad.dias} días: pasa de los ${this.ref('dias_venta_max')} días del ciclo. Cada día de más come alimento y gana poco: conviene vender.` });
     else if (activo && l.edad.listo) t.push({ icono: '✅', tipo: 'ok', texto: `Ya está en edad de venta (${l.edad.dias} días). Pese una muestra para confirmar.` });
-    if (activo && l.galpon?.apretado) t.push({ icono: '📏', tipo: 'alerta', texto: `Galpón apretado: ${l.galpon.aves_por_m2} aves por m² (hasta ${this.ref('aves_por_m2')}). Con poco espacio crecen menos y se enferman más.` });
-    if (activo && !l.galpon) t.push({ icono: '🏠', tipo: 'info', boton: 'Elegir galpón', accion: 'editar', texto: 'El lote no tiene galpón. Elíjalo para ver el espacio por ave.' });
+    if (activo && l.galpon?.apretado) t.push({ icono: '📏', tipo: 'alerta', texto: `Galera apretada: ${l.galpon.aves_por_m2} aves por m² (hasta ${this.ref('aves_por_m2')}). Con poco espacio crecen menos y se enferman más.` });
+    if (activo && !l.galpon) t.push({ icono: '🏠', tipo: 'info', boton: 'Elegir galera', accion: 'editar', texto: 'El lote no tiene galera. Elíjala para ver el espacio por ave.' });
     if (activo && !l.edad.listo && l.edad.venta_desde) t.push({ icono: '🗓️', tipo: 'info', texto: `Edad de venta desde el ${l.edad.venta_desde.split('-').reverse().join('/')} (día ${this.ref('dias_venta_min')}).` });
     if (!t.length) t.push({ icono: '👍', tipo: 'ok', texto: 'Todo al día.' });
     return t;

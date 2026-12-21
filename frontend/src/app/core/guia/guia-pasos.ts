@@ -439,18 +439,18 @@ export const GUIA: SeccionGuia[] = [
       },
       {
         id: 'mis-aves', icono: '🐔', titulo: 'Lleve sus lotes de pollos de engorde',
-        resumen: 'Cada lote de pollos de engorde, desde que llegan los pollitos: su galpón, su edad y lo que costaron.',
+        resumen: 'Cada lote de pollos de engorde, desde que llegan los pollitos: su galera, su edad y lo que costaron.',
         pasos: [
-          'Primero cree sus galpones: toque «🏠 Galpones», luego «➕ Nuevo galpón», y anote la finca, el nombre y el área en m². El sistema le dice cuántas aves de engorde caben y si el galpón está libre, ocupado o en limpieza.',
-          'Toque «➕ Registrar pollitos». Ponga un nombre al lote, la fecha de llegada, la finca y el galpón, y cuántos pollitos compró.',
+          'Primero cree sus galeras: toque «🏠 Galeras», luego «➕ Nueva galera», y anote la finca donde está, el nombre y el área en m². Cada galera es parte de una finca. El sistema le dice cuántas aves de engorde caben y si la galera está libre, ocupada o en limpieza.',
+          'Toque «➕ Registrar pollitos». Ponga un nombre al lote y la fecha de llegada. Elija la finca y, dentro de ella, la galera: la lista muestra solo las galeras de esa finca. Anote cuántos pollitos compró.',
           'Anote la edad al llegar (1 si son pollitos de un día), el peso promedio en gramos si lo tiene, la raza o línea y el proveedor.',
           'En «Precio de la compra» elija «Total» o «Por pollito». El sistema calcula el costo total y el costo por pollito.',
-          'Toque el lote para abrirlo. Arriba ve el galpón y el espacio por ave. En «📌 Qué le toca» ve lo que conviene hacer ahora y desde qué fecha el lote está en edad de venta.',
+          'Toque el lote para abrirlo. Arriba ve la galera y el espacio por ave. En «📌 Qué le toca» ve lo que conviene hacer ahora y desde qué fecha el lote está en edad de venta.',
           'En las cifras ve las aves vivas, la edad en días y semanas, el costo por pollito y el costo por ave.',
         ],
         consejos: [
           'En engorde caben unas 10 aves por m². Si pone más, el sistema le avisa antes de guardar: con poco espacio crecen menos y se enferman más.',
-          'Cuando un galpón se vacía, queda unos 15 días «en limpieza» (vacío sanitario) para lavarlo y desinfectarlo. Si le asigna un lote antes, el sistema le avisa y usted decide.',
+          'Cuando una galera se vacía, queda unos 15 días «en limpieza» (vacío sanitario) para lavarlo y desinfectarlo. Si le asigna un lote antes, el sistema le avisa y usted decide.',
           'Un pollo de engorde suele venderse entre los 42 y los 49 días de edad.',
           'Si se equivocó al registrar el lote, toque ✏️ para corregirlo. Con 🗑️ lo elimina.',
         ],

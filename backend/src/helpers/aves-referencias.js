@@ -7,7 +7,7 @@ import { query } from '../db.js';
  */
 export const REFERENCIAS_AVES = [
   { clave: 'aves_por_m2', nombre: 'Aves de engorde por m², hasta', valor: 10, grupo: 'galpones' },
-  { clave: 'vacio_dias', nombre: 'Días de vacío sanitario del galpón', valor: 15, grupo: 'galpones' },
+  { clave: 'vacio_dias', nombre: 'Días de vacío sanitario de la galera', valor: 15, grupo: 'galpones' },
   { clave: 'dias_venta_min', nombre: 'Días a la venta, mínimo', valor: 42, grupo: 'engorde' },
   { clave: 'dias_venta_max', nombre: 'Días a la venta, máximo', valor: 49, grupo: 'engorde' }
 ];
