@@ -232,7 +232,7 @@ export function documento(d: DatosInformeEntidad): TDocumentDefinitions {
   // Evolución semanal: columnas por semana (todas las semanas del período) y la tabla de las semanas con registros.
   const grafica = graficaSemanalPdf(d.semanas, d.desde, d.hasta, 515);
   if (grafica.length) {
-    c.push({ stack: [{ text: 'Evolución semanal', style: 'seccion' }, ...grafica], unbreakable: true } as any);
+    c.push({ stack: [{ text: 'Evolución semanal', style: 'seccion' }, ...grafica.slice(0, 2)], unbreakable: true } as any, ...grafica.slice(2));
     const conDatos = d.semanas.filter(s => s.casos || s.enfermos || s.muertes);
     if (conDatos.length <= 12) c.push({ ...(tabla(
       [{ t: 'Semana del', w: 'auto' }, { t: 'Casos anotados', num: true, w: '*' }, { t: 'Animales enfermos', num: true, w: '*' }, { t: 'Animales muertos', num: true, w: '*' }],

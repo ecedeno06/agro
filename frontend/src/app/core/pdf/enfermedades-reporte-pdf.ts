@@ -130,7 +130,7 @@ export function documento(d: DatosInformeEnfermedades): TDocumentDefinitions {
 
     const grafica = graficaSemanalPdf(d.semanas, d.desde || '', d.hasta || '', 770);
     if (grafica.length) {
-      c.push({ stack: [{ text: 'Por semana', style: 'seccion' }, ...grafica], unbreakable: true } as any);
+      c.push({ stack: [{ text: 'Por semana', style: 'seccion' }, ...grafica.slice(0, 2)], unbreakable: true } as any, ...grafica.slice(2));
     }
 
     c.push({ text: 'Por zona', style: 'seccion' });
