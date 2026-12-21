@@ -13,6 +13,7 @@ interface Pesaje { id_pesaje: number; fecha: string; aves: number; peso_total_lb
 interface Aplicacion {
   id_aplicacion: number; id_plan: number | null; fecha: string; producto: string; dosis: string | null; via: string | null; aves: number | null;
   dias_retiro: number; responsable: string | null; costo: number | null; id_gasto: number | null; notas: string | null; retiro_hasta: string;
+  id_enfermedad: number | null; enfermedad: string | null;
 }
 interface Vacuna { id_plan: number; nombre: string; dia: number; via: string; descripcion: string | null; fecha: string; estado: 'hecha' | 'antes' | 'no_aplicada' | 'atrasada' | 'hoy' | 'proxima' }
 const VIAS: { v: string; t: string }[] = [
@@ -24,7 +25,9 @@ interface Gasto {
   id_gasto: number; fecha: string; tipo: string; descripcion: string | null; cantidad: number | null; unidad: string | null; monto: number;
   proveedor: string | null; alimento_kg: number | null; peso_saco_lb: number | null; etapa_alimento: Etapa | null;
 }
-interface Baja { id_baja: number; fecha: string; aves: number; causa: string | null; notas: string | null }
+interface Baja { id_baja: number; fecha: string; aves: number; causa: string | null; notas: string | null; id_enfermedad: number | null; enfermedad: string | null }
+interface Enfermedad { id_enfermedad: number; nombre: string; sintomas: string | null; notificable: boolean }
+interface Caso { id_caso: number; fecha: string; aves: number; id_enfermedad: number | null; enfermedad: string | null; notificable: boolean | null; estado: 'sospecha' | 'confirmada'; veterinario: string | null; notas: string | null }
 interface Semana { semana: number; bajas: number; vivas_al_inicio: number; pct: number; alta: boolean }
 interface TipoGasto { codigo: string; nombre: string; icono: string | null; unidad: string | null }
 /** Causas de una baja, con el consejo que se da si la causa se repite. */
@@ -56,6 +59,7 @@ interface Lote {
   retiro?: { hasta: string; producto: string } | null;
   pesajes_detalle?: Pesaje[];
   aplicaciones_detalle?: Aplicacion[];
+  casos_detalle?: Caso[];
   crecimiento?: { ultimo: Pesaje | null; atrasado: boolean; dias_sin_pesar: number | null; esperado_hoy: number | null; tabla: { semana: number; peso_lb: number }[] };
   sanidad?: { calendario: Vacuna[]; atrasadas: number; hoy: number; proxima: { nombre: string; fecha: string } | null };
   galpon: { nombre: string; area_m2: number; aves_por_m2: number | null; capacidad: number | null; apretado: boolean } | null;
@@ -72,7 +76,7 @@ interface Raza { id_raza: number; nombre: string; tipo: TipoRaza; descripcion: s
 const OTRA = '__otra__';
 interface FincaOpcion { id_finca: number; nombre_finca: string }
 /** Una tarea de «Qué le toca»: el aviso y, si aplica, el botón que lo resuelve. */
-interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' | 'alimento' | 'baja' | 'bajas' | 'pesar' | 'vacuna'; vacuna?: Vacuna }
+interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' | 'alimento' | 'baja' | 'bajas' | 'pesar' | 'vacuna' | 'caso'; vacuna?: Vacuna }
 
 const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 
@@ -110,6 +114,12 @@ export class MisAvesComponent implements OnInit {
   tiposGasto = signal<TipoGasto[]>([]);
   readonly causas = CAUSAS;
   readonly vias = VIAS;
+  enfermedades = signal<Enfermedad[]>([]);
+  bEnf: number | null = null;
+  aEnf: number | null = null;
+  // Caso de enfermos (nuevo o en edición)
+  cEditId: number | null = null; cFecha = hoy(); cAves: number | null = null; cEnf: number | null = null;
+  cEstado: 'sospecha' | 'confirmada' = 'sospecha'; cVeterinario = ''; cNotas = '';
   readonly estadosVacuna = ESTADOS_VACUNA;
   // Pesaje
   pFecha = hoy(); pAves: number | null = null; pLibras: number | null = null; pNotas = '';
@@ -162,6 +172,7 @@ export class MisAvesComponent implements OnInit {
     this.cargarReferencias();
     this.cargarRazas();
     this.cargarTipos();
+    this.cargarEnfermedades();
     this.cargarGalpones();
   }
 
@@ -220,7 +231,7 @@ export class MisAvesComponent implements OnInit {
 
   /** Toca un lote de la lista. */
   elegir(id: number): void {
-    if (this.seleccionado()?.id_lote !== id) { this.pestana.set('resumen'); this.limpiarGasto(); this.limpiarBaja(); this.limpiarPesaje(); this.limpiarAplicacion(); }
+    if (this.seleccionado()?.id_lote !== id) { this.pestana.set('resumen'); this.limpiarGasto(); this.limpiarBaja(); this.limpiarPesaje(); this.limpiarAplicacion(); this.limpiarCaso(); }
     this.cerrarPaneles();
     this.abrir(id);
   }
@@ -375,7 +386,7 @@ export class MisAvesComponent implements OnInit {
       case 'gastos': return l.gastos_detalle?.length || 0;
       case 'bajas': return l.bajas_detalle?.length || 0;
       case 'pesajes': return l.pesajes_detalle?.length || 0;
-      case 'sanidad': return l.aplicaciones_detalle?.length || 0;
+      case 'sanidad': return (l.aplicaciones_detalle?.length || 0) + (l.casos_detalle?.length || 0);
       default: return 0;
     }
   }
@@ -514,7 +525,7 @@ export class MisAvesComponent implements OnInit {
   // ---- Sanidad --------------------------------------------------------------
   limpiarAplicacion(): void {
     this.aIdPlan = null; this.aFecha = hoy(); this.aProducto = ''; this.aDosis = ''; this.aVia = 'agua'; this.aAves = null;
-    this.aRetiro = 0; this.aResponsable = ''; this.aCosto = null; this.aNotas = '';
+    this.aRetiro = 0; this.aResponsable = ''; this.aCosto = null; this.aNotas = ''; this.aEnf = null;
   }
   /** «Anotar» desde el calendario: llena la vacuna, la vía y las aves vivas. */
   anotarVacuna(l: Lote, v: Vacuna): void {
@@ -529,7 +540,7 @@ export class MisAvesComponent implements OnInit {
     try {
       const data = await this.pedir(`/lotes/${l.id_lote}/aplicaciones`, 'POST', {
         id_plan: this.aIdPlan, fecha: this.aFecha, producto: this.aProducto, dosis: this.aDosis, via: this.aVia, aves: this.aAves,
-        dias_retiro: this.aRetiro || 0, responsable: this.aResponsable, costo: this.aCosto, notas: this.aNotas
+        dias_retiro: this.aRetiro || 0, responsable: this.aResponsable, costo: this.aCosto, notas: this.aNotas, id_enfermedad: this.aEnf
       });
       avisar(data?.message || 'Aplicación registrada.', 'exito');
       await this.alGuardar(data);
@@ -542,16 +553,56 @@ export class MisAvesComponent implements OnInit {
     try { const data = await this.pedir(`/lotes/${l.id_lote}/aplicaciones/${a.id_aplicacion}`, 'DELETE'); avisar(data?.message || 'Aplicación borrada.', 'exito'); await this.alGuardar(data); }
     catch (e: any) { avisar(e.message, 'error'); }
   }
+  // ---- Enfermedades y casos de enfermos ------------------------------------
+  private async cargarEnfermedades(): Promise<void> {
+    try {
+      const res = await fetch(`${environment.apiUrl}/enfermedades?especie=ave`, { headers: this.headers(), cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data)) this.enfermedades.set(data.filter((e: any) => e.activo !== false));
+    } catch { /* sin catálogo: se anota sin enfermedad */ }
+  }
+  sintomasDe(id: number | null): string { return this.enfermedades().find(e => e.id_enfermedad === Number(id))?.sintomas || ''; }
+  limpiarCaso(): void { this.cEditId = null; this.cFecha = hoy(); this.cAves = null; this.cEnf = null; this.cEstado = 'sospecha'; this.cVeterinario = ''; this.cNotas = ''; }
+  editarCaso(c: Caso): void {
+    this.cEditId = c.id_caso; this.cFecha = c.fecha; this.cAves = c.aves; this.cEnf = c.id_enfermedad; this.cEstado = c.estado;
+    this.cVeterinario = c.veterinario || ''; this.cNotas = c.notas || '';
+    setTimeout(() => document.querySelector('.ma-form-caso')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+  }
+  /** «Confirmar»: abre el caso para elegir la enfermedad y el veterinario. */
+  confirmarCaso(c: Caso): void { this.editarCaso(c); this.cEstado = 'confirmada'; }
+  anotarCaso(): void { this.limpiarCaso(); this.ir('sanidad'); setTimeout(() => document.querySelector('.ma-form-caso')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); }
+  async guardarCaso(l: Lote): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const cuerpo = { fecha: this.cFecha, aves: this.cAves, id_enfermedad: this.cEnf, estado: this.cEstado, veterinario: this.cVeterinario, notas: this.cNotas };
+      const data = await this.pedir(this.cEditId ? `/lotes/${l.id_lote}/casos/${this.cEditId}` : `/lotes/${l.id_lote}/casos`, this.cEditId ? 'PUT' : 'POST', cuerpo);
+      avisar(data?.message || 'Caso guardado.', 'exito');
+      await this.alGuardar(data);
+      this.limpiarCaso();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarCaso(l: Lote, c: Caso): Promise<void> {
+    const ok = await confirmar(`¿Borrar el caso del ${c.fecha.split('-').reverse().join('/')} (${c.aves} aves)?`, { titulo: 'Borrar caso', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const data = await this.pedir(`/lotes/${l.id_lote}/casos/${c.id_caso}`, 'DELETE'); avisar(data?.message || 'Caso borrado.', 'exito'); await this.alGuardar(data); if (this.cEditId === c.id_caso) this.limpiarCaso(); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+  /** Casos en sospecha de los últimos 14 días. */
+  sospechas(l: Lote): Caso[] {
+    const desde = new Date(Date.now() - 5 * 3600000 - 14 * 86400000).toISOString().slice(0, 10);
+    return (l.casos_detalle || []).filter(c => c.estado === 'sospecha' && c.fecha >= desde);
+  }
+
   enRetiro(a: Aplicacion): boolean { return a.dias_retiro > 0 && a.retiro_hasta > this.hoy; }
 
   // ---- Bajas ----------------------------------------------------------------
-  limpiarBaja(): void { this.bFecha = hoy(); this.bAves = null; this.bCausa = ''; this.bNotas = ''; }
+  limpiarBaja(): void { this.bFecha = hoy(); this.bAves = null; this.bCausa = ''; this.bEnf = null; this.bNotas = ''; }
   anotarBaja(): void { this.limpiarBaja(); this.ir('bajas'); }
   excedeBaja(l: Lote): boolean { return !!this.bAves && this.bAves > l.resumen.aves_actuales; }
   async guardarBaja(l: Lote): Promise<void> {
     this.guardando.set(true);
     try {
-      const data = await this.pedir(`/lotes/${l.id_lote}/bajas`, 'POST', { fecha: this.bFecha, aves: this.bAves, causa: this.bCausa || null, notas: this.bNotas });
+      const data = await this.pedir(`/lotes/${l.id_lote}/bajas`, 'POST', { fecha: this.bFecha, aves: this.bAves, causa: this.bCausa || null, id_enfermedad: this.bCausa === 'enfermedad' ? this.bEnf : null, notas: this.bNotas });
       avisar(data?.message || 'Baja registrada.', 'exito');
       await this.alGuardar(data);
       this.limpiarBaja();
@@ -596,6 +647,13 @@ export class MisAvesComponent implements OnInit {
       if (c.dias_sin_pesar === null ? l.edad.dias_en_finca >= cada : c.dias_sin_pesar >= cada) t.push({ icono: '⚖️', tipo: 'info', boton: '⚖️ Anotar pesaje', accion: 'pesar',
         texto: c.dias_sin_pesar === null ? 'Aún no ha pesado este lote. Pese una muestra de 10 a 20 pollos.' : `Hace ${c.dias_sin_pesar} días del último pesaje. Pese una muestra de 10 a 20 pollos.` });
     }
+    if (activo) {
+      const sos = this.sospechas(l);
+      if (sos.length) {
+        const c = sos[0];
+        t.push({ icono: '🤒', tipo: 'alerta', boton: 'Ver casos', accion: 'caso', texto: `${sos.reduce((a, x) => a + x.aves, 0)} aves con sospecha${c.enfermedad ? ' de ' + c.enfermedad : ' de enfermedad'} desde el ${c.fecha.split('-').reverse().join('/')}. Apártelas y confirme con un veterinario.` });
+      }
+    }
     if (activo && l.mortalidad) {
       const sem = l.mortalidad.semanas;
       const actual = sem[sem.length - 1];
@@ -623,6 +681,7 @@ export class MisAvesComponent implements OnInit {
     else if (t.accion === 'baja') this.anotarBaja();
     else if (t.accion === 'bajas') this.ir('bajas');
     else if (t.accion === 'pesar') this.anotarPesaje();
+    else if (t.accion === 'caso') this.ir('sanidad');
     else if (t.accion === 'vacuna' && t.vacuna) this.anotarVacuna(l, t.vacuna);
   }
   /** Avance de la edad hacia el día de venta (0–100). */

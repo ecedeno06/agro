@@ -4,6 +4,7 @@ import { registrarAuditoria } from '../security/auditoria.service.js';
 import { fincaAccesible } from './reses.controller.js';
 import { ensureAvesRazas } from './aves-razas.controller.js';
 import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
+import { enfermedadValida } from './enfermedades.controller.js';
 import { VIAS, ensureAvesSanidad, planAves, olvidarPlanAves, pesoEsperado, olvidarPesoEsperado, esperadoEnDia, calendarioAves } from '../helpers/aves-sanidad.js';
 import { REFERENCIAS_AVES, ensureAvesReferencias, referenciasAves, olvidarReferenciasAves } from '../helpers/aves-referencias.js';
 
@@ -143,6 +144,25 @@ export const ensureAves = async () => {
         creado_en timestamptz NOT NULL DEFAULT now()
       )`);
     await query('CREATE INDEX IF NOT EXISTS aves_aplicaciones_lote_idx ON public.aves_aplicaciones (id_lote, fecha DESC)');
+    // Enfermedades (catálogo global): en bajas, en medicinas y en casos de enfermos
+    await query('ALTER TABLE public.aves_bajas ADD COLUMN IF NOT EXISTS id_enfermedad integer REFERENCES public.enfermedades(id_enfermedad) ON DELETE SET NULL');
+    await query('ALTER TABLE public.aves_aplicaciones ADD COLUMN IF NOT EXISTS id_enfermedad integer REFERENCES public.enfermedades(id_enfermedad) ON DELETE SET NULL');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_casos (
+        id_caso bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.aves_lotes(id_lote) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        aves integer NOT NULL CHECK (aves > 0),
+        id_enfermedad integer REFERENCES public.enfermedades(id_enfermedad) ON DELETE SET NULL,
+        estado varchar(12) NOT NULL DEFAULT 'sospecha' CHECK (estado IN ('sospecha', 'confirmada')),
+        veterinario varchar(120),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_casos_lote_idx ON public.aves_casos (id_lote, fecha DESC)');
+    await query('CREATE INDEX IF NOT EXISTS aves_casos_enf_idx ON public.aves_casos (id_enfermedad, fecha)');
 
     // Menú "Mis Aves" (raíz). Al crearse hereda los permisos que el rol asociado tiene en Mis Reses.
     let menu = await query('SELECT id FROM public.menus WHERE ruta = $1 ORDER BY id LIMIT 1', [MENU]);
@@ -316,7 +336,8 @@ async function movimientosAntesDe(tx, idLote, fecha) {
     `SELECT EXISTS (SELECT 1 FROM public.aves_gastos WHERE id_lote = $1 AND fecha < $2::date)
          OR EXISTS (SELECT 1 FROM public.aves_bajas WHERE id_lote = $1 AND fecha < $2::date)
          OR EXISTS (SELECT 1 FROM public.aves_pesajes WHERE id_lote = $1 AND fecha < $2::date)
-         OR EXISTS (SELECT 1 FROM public.aves_aplicaciones WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
+         OR EXISTS (SELECT 1 FROM public.aves_aplicaciones WHERE id_lote = $1 AND fecha < $2::date)
+         OR EXISTS (SELECT 1 FROM public.aves_casos WHERE id_lote = $1 AND fecha < $2::date) AS hay`,
     [idLote, fecha]
   );
   return r.rows[0].hay === true;
@@ -519,8 +540,9 @@ export const eliminarLote = async (req, res, next) => {
     const lote = await loteAccesible(req, req.params.id);
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
     const uso = await query(`SELECT (SELECT COUNT(*) FROM public.aves_gastos WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_bajas WHERE id_lote = $1)
-      + (SELECT COUNT(*) FROM public.aves_pesajes WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_aplicaciones WHERE id_lote = $1) AS n`, [lote.id_lote]);
-    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, bajas, pesajes o vacunas. Bórrelos primero.' });
+      + (SELECT COUNT(*) FROM public.aves_pesajes WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.aves_aplicaciones WHERE id_lote = $1)
+      + (SELECT COUNT(*) FROM public.aves_casos WHERE id_lote = $1) AS n`, [lote.id_lote]);
+    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, bajas, pesajes, vacunas o casos de enfermos. Bórrelos primero.' });
     await query('DELETE FROM public.aves_lotes WHERE id_lote = $1', [lote.id_lote]);
     auditar(req, 'AVES_LOTE_ELIMINAR', `Lote de aves «${lote.nombre}»`);
     res.json({ message: 'Lote eliminado.' });
@@ -623,15 +645,21 @@ export const eliminarGalpon = async (req, res, next) => {
 const semanaDeVida = (l, fecha) => Math.floor(((Number(l.edad_ingreso_dias) || 0) + Math.max(0, diasEntre(l.fecha_ingreso, fecha))) / 7) + 1;
 
 async function detalleLote(id) {
-  const [datos, gastos, bajas, ref, pesajes, aplicaciones, plan, tabla] = await Promise.all([
+  const [datos, gastos, bajas, ref, pesajes, aplicaciones, casos, plan, tabla] = await Promise.all([
     cargarLote(id),
     query('SELECT g.*, g.fecha::text AS fecha, g.monto::float AS monto, g.cantidad::float AS cantidad, g.alimento_kg::float AS alimento_kg, g.peso_saco_lb::float AS peso_saco_lb FROM public.aves_gastos g WHERE g.id_lote = $1 ORDER BY g.fecha DESC, g.id_gasto DESC', [id]),
-    query('SELECT b.id_baja, b.fecha::text AS fecha, b.aves, b.causa, b.notas FROM public.aves_bajas b WHERE b.id_lote = $1 ORDER BY b.fecha DESC, b.id_baja DESC', [id]),
+    query(`SELECT b.id_baja, b.fecha::text AS fecha, b.aves, b.causa, b.notas, b.id_enfermedad, e.nombre AS enfermedad
+           FROM public.aves_bajas b LEFT JOIN public.enfermedades e ON e.id_enfermedad = b.id_enfermedad
+           WHERE b.id_lote = $1 ORDER BY b.fecha DESC, b.id_baja DESC`, [id]),
     referenciasAves(),
     query('SELECT p.id_pesaje, p.fecha::text AS fecha, p.aves, p.peso_total_lb::float AS peso_total_lb, p.notas FROM public.aves_pesajes p WHERE p.id_lote = $1 ORDER BY p.fecha DESC, p.id_pesaje DESC', [id]),
     query(`SELECT a.id_aplicacion, a.id_plan, a.fecha::text AS fecha, a.producto, a.dosis, a.via, a.aves, a.dias_retiro, a.responsable,
-                  a.costo::float AS costo, a.id_gasto, a.notas, (a.fecha + a.dias_retiro)::text AS retiro_hasta
-           FROM public.aves_aplicaciones a WHERE a.id_lote = $1 ORDER BY a.fecha DESC, a.id_aplicacion DESC`, [id]),
+                  a.costo::float AS costo, a.id_gasto, a.notas, (a.fecha + a.dias_retiro)::text AS retiro_hasta, a.id_enfermedad, e.nombre AS enfermedad
+           FROM public.aves_aplicaciones a LEFT JOIN public.enfermedades e ON e.id_enfermedad = a.id_enfermedad
+           WHERE a.id_lote = $1 ORDER BY a.fecha DESC, a.id_aplicacion DESC`, [id]),
+    query(`SELECT c.id_caso, c.fecha::text AS fecha, c.aves, c.id_enfermedad, e.nombre AS enfermedad, e.notificable, c.estado, c.veterinario, c.notas
+           FROM public.aves_casos c LEFT JOIN public.enfermedades e ON e.id_enfermedad = c.id_enfermedad
+           WHERE c.id_lote = $1 ORDER BY c.fecha DESC, c.id_caso DESC`, [id]),
     planAves(),
     pesoEsperado()
   ]);
@@ -698,6 +726,7 @@ async function detalleLote(id) {
     alimento_por_etapa: porEtapa,
     pesajes_detalle: pesajesDet,
     aplicaciones_detalle: aplicaciones.rows,
+    casos_detalle: casos.rows,
     crecimiento,
     sanidad
   };
@@ -819,14 +848,19 @@ export const crearBaja = async (req, res, next) => {
     if (!Number.isInteger(aves) || aves <= 0) return res.status(400).json({ message: 'Indique cuántas aves murieron o salieron.' });
     const causa = b.causa ? (CAUSAS_BAJA.includes(b.causa) ? b.causa : undefined) : null;
     if (causa === undefined) return res.status(400).json({ message: 'La causa no es válida.' });
+    let idEnf = null;
+    if (causa === 'enfermedad' && b.id_enfermedad) {
+      if (!(await enfermedadValida(b.id_enfermedad, 'ave'))) return res.status(400).json({ message: 'La enfermedad no está en el catálogo de aves.' });
+      idEnf = Number(b.id_enfermedad);
+    }
     const resultado = await withTransaction(async (tx) => {
       const lote = await loteAccesible(req, req.params.id, tx);
       if (!lote) return { status: 404, message: 'Lote no encontrado.' };
       if (f.fecha < lote.fecha_ingreso) return { status: 400, message: 'La fecha no puede ser anterior a la llegada de los pollitos.' };
       const quedan = await avesDisponibles(tx, lote);
       if (aves > quedan) return { status: 400, message: `Al lote solo le quedan ${quedan} ave${quedan === 1 ? '' : 's'}.` };
-      await tx('INSERT INTO public.aves_bajas (id_lote, fecha, aves, causa, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6)',
-        [lote.id_lote, f.fecha, aves, causa, texto(b.notas, 500), req.userId]);
+      await tx('INSERT INTO public.aves_bajas (id_lote, fecha, aves, causa, notas, creado_por, id_enfermedad) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+        [lote.id_lote, f.fecha, aves, causa, texto(b.notas, 500), req.userId, idEnf]);
       await ajustarEstado(tx, lote);
       return { id: lote.id_lote };
     });
@@ -910,6 +944,11 @@ export const crearAplicacion = async (req, res, next) => {
       idPlan = entero(b.id_plan);
       if (!idPlan || !(await planAves()).some(p => p.id_plan === idPlan)) return res.status(400).json({ message: 'La vacuna del calendario no existe.' });
     }
+    let idEnf = null;
+    if (b.id_enfermedad) {
+      if (!(await enfermedadValida(b.id_enfermedad, 'ave'))) return res.status(400).json({ message: 'La enfermedad no está en el catálogo de aves.' });
+      idEnf = Number(b.id_enfermedad);
+    }
     let tipoGasto = null;
     if (costo > 0) {
       for (const t of ['medicina', 'veterinario', 'otro']) if (await tipoGastoValido('ave', t)) { tipoGasto = t; break; }
@@ -930,9 +969,9 @@ export const crearAplicacion = async (req, res, next) => {
         idGasto = g.rows[0].id_gasto;
       }
       await tx(
-        `INSERT INTO public.aves_aplicaciones (id_lote, id_plan, fecha, producto, dosis, via, aves, dias_retiro, responsable, costo, id_gasto, notas, creado_por)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-        [lote.id_lote, idPlan, f.fecha, producto, texto(b.dosis, 60), via, aves, retiro, texto(b.responsable, 120), costo || null, idGasto, texto(b.notas, 500), req.userId]
+        `INSERT INTO public.aves_aplicaciones (id_lote, id_plan, fecha, producto, dosis, via, aves, dias_retiro, responsable, costo, id_gasto, notas, creado_por, id_enfermedad)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        [lote.id_lote, idPlan, f.fecha, producto, texto(b.dosis, 60), via, aves, retiro, texto(b.responsable, 120), costo || null, idGasto, texto(b.notas, 500), req.userId, idEnf]
       );
       return { id: lote.id_lote };
     });
@@ -1045,5 +1084,67 @@ export const guardarPesoEsperado = async (req, res, next) => {
     olvidarPesoEsperado();
     auditar(req, 'AVES_PESO_ESPERADO', `Peso esperado de aves: ${limpias.length} semanas`);
     res.json({ message: 'Peso esperado guardado.' });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Casos de enfermos: aves enfermas que aún no mueren (sospecha o confirmada por veterinario)
+// ---------------------------------------------------------------------------
+async function normalizarCaso(b, lote) {
+  const f = fechaValida(b.fecha);
+  if (f.error) return { error: f.error };
+  if (f.fecha < lote.fecha_ingreso) return { error: 'La fecha no puede ser anterior a la llegada de los pollitos.' };
+  const aves = Number(b.aves);
+  if (!Number.isInteger(aves) || aves <= 0) return { error: 'Indique cuántas aves están enfermas.' };
+  if (aves > lote.aves) return { error: `El lote tuvo ${lote.aves} aves: no pueden estar enfermas más.` };
+  let idEnf = null;
+  if (b.id_enfermedad) {
+    if (!(await enfermedadValida(b.id_enfermedad, 'ave'))) return { error: 'La enfermedad no está en el catálogo de aves.' };
+    idEnf = Number(b.id_enfermedad);
+  }
+  const estado = b.estado === 'confirmada' ? 'confirmada' : 'sospecha';
+  if (estado === 'confirmada' && !idEnf) return { error: 'Para confirmar, elija la enfermedad.' };
+  return { d: { fecha: f.fecha, aves, idEnf, estado, veterinario: texto(b.veterinario, 120), notas: texto(b.notas, 500) } };
+}
+
+export const crearCaso = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const { d, error } = await normalizarCaso(req.body || {}, lote);
+    if (error) return res.status(400).json({ message: error });
+    await query('INSERT INTO public.aves_casos (id_lote, fecha, aves, id_enfermedad, estado, veterinario, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+      [lote.id_lote, d.fecha, d.aves, d.idEnf, d.estado, d.veterinario, d.notas, req.userId]);
+    res.status(201).json({ message: 'Caso de enfermos registrado.', lote: await detalleLote(lote.id_lote) });
+  } catch (e) { next(e); }
+};
+
+/** PUT — corregir el caso o confirmarlo (con la enfermedad y el veterinario). */
+export const editarCaso = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const { d, error } = await normalizarCaso(req.body || {}, lote);
+    if (error) return res.status(400).json({ message: error });
+    const r = await query(
+      `UPDATE public.aves_casos SET fecha = $3, aves = $4, id_enfermedad = $5, estado = $6, veterinario = $7, notas = $8, actualizado_en = now()
+       WHERE id_caso = $1 AND id_lote = $2`,
+      [entero(req.params.idCaso), lote.id_lote, d.fecha, d.aves, d.idEnf, d.estado, d.veterinario, d.notas]
+    );
+    if (!r.rowCount) return res.status(404).json({ message: 'Caso no encontrado.' });
+    res.json({ message: d.estado === 'confirmada' ? 'Caso confirmado.' : 'Caso actualizado.', lote: await detalleLote(lote.id_lote) });
+  } catch (e) { next(e); }
+};
+
+export const eliminarCaso = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const r = await query('DELETE FROM public.aves_casos WHERE id_caso = $1 AND id_lote = $2', [entero(req.params.idCaso), lote.id_lote]);
+    if (!r.rowCount) return res.status(404).json({ message: 'Caso no encontrado.' });
+    res.json({ message: 'Caso borrado.', lote: await detalleLote(lote.id_lote) });
   } catch (e) { next(e); }
 };
