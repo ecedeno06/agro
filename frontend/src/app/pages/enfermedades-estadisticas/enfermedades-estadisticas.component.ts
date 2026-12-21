@@ -38,6 +38,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
   datos = signal<Datos | null>(null);
   cargando = signal(false);
   generando = signal(false);
+  readonly generandoPdf = signal(false);
   catalogo = signal<EnfCatalogo[]>([]);
   periodo = 90;
   desde = ''; hasta = '';
@@ -100,6 +101,28 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
     } finally { this.cargando.set(false); }
   }
 
+  /** PDF de lo que muestra la pantalla, con los filtros elegidos (cada perfil ve su alcance). */
+  async informePdf(): Promise<void> {
+    const d = this.datos();
+    if (!d || d.vacio) return;
+    this.generandoPdf.set(true);
+    try {
+      const { verInformeEnfermedades } = await import('../../core/pdf/enfermedades-reporte-pdf');
+      await verInformeEnfermedades({
+        alcance: this.modoTexto(),
+        filtros: [
+          { etiqueta: 'Período', valor: `${this.fecha(d.desde)} al ${this.fecha(d.hasta)}` },
+          { etiqueta: 'Especie', valor: this.especies.find(e => e.v === (this.especie || ''))?.t.replace(/^\S+ /, '') || 'Todas' },
+          { etiqueta: 'Enfermedad', valor: this.catalogo().find(e => e.id_enfermedad === this.idEnf)?.nombre || 'Todas' },
+        ],
+        totales: d.totales, brotes: d.brotes, brote: d.brote, enfermedades: d.enfermedades, semanas: d.semanas,
+        zonas: d.zonas, productos: d.productos, detalle: d.detalle,
+      });
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo preparar el PDF.', 'error');
+    } finally { this.generandoPdf.set(false); }
+  }
+
   /** Superadmin: PDF anónimo por provincia y mes para los proveedores de medicamentos. */
   async informeProveedores(): Promise<void> {
     this.generando.set(true);
@@ -132,6 +155,11 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
     const sin: Record<string, string> = { galera: 'Sin galera', corral: 'Sin corral', potrero: 'Sin potrero' };
     const t = r.lugar_tipo || '';
     return r.lugar ? (ico[t] || '') + ' ' + r.lugar : (sin[t] || '—');
+  }
+  /** «Lote Maria» / «Res 001 · Paquita», sin repetir «Lote» si el nombre ya lo trae. */
+  grupoTxt(r: Detalle): string {
+    const p = r.especie === 'res' ? 'Res' : 'Lote', g = r.grupo || '';
+    return g.toLowerCase().startsWith(p.toLowerCase()) ? g : p + ' ' + g;
   }
   especiesTxt(e: string[]): string { return e.map(x => this.iconoEsp[x] || x).join(' '); }
   /** Alto de una barra semanal (de 0 a 100). */

@@ -94,3 +94,7 @@ tr.ee-fila-brote td { background: var(--ee-rose-bg); }
 .ee-pill.t-teal { background: var(--ee-teal-bg); color: var(--ee-teal); }
 .ee-grupo { display: block; font-size: 0.75rem; color: var(--text-muted); margin-top: 0.1rem; }
 .ee-sin { color: var(--text-muted); }
+.ee-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ee-btn-sec { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.55rem 1rem; border-radius: 10px; cursor: pointer; font: inherit; font-weight: 600; font-size: 0.875rem;
+  border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main);
+  &:hover:not(:disabled) { border-color: var(--primary-color); } &:disabled { opacity: 0.6; cursor: default; } }

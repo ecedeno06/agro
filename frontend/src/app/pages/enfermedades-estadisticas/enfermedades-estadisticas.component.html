@@ -5,11 +5,18 @@
       <h1>🦠 Enfermedades</h1>
       <p>Casos de enfermos, muertes y tratamientos anotados en aves, cerdos y reses. {{ modoTexto() }}</p>
     </div>
-    @if (datos()?.modo === 'global') {
-      <button type="button" class="ui-btn-brand" (click)="informeProveedores()" [disabled]="generando()">
-        <span>{{ generando() ? 'Preparando…' : '📄 Informe para proveedores' }}</span>
-      </button>
-    }
+    <div class="ee-acciones">
+      @if (datos() && !datos()?.vacio) {
+        <button type="button" class="ui-btn-brand" (click)="informePdf()" [disabled]="generandoPdf() || cargando()">
+          <span>{{ generandoPdf() ? 'Preparando…' : '📄 Descargar PDF' }}</span>
+        </button>
+      }
+      @if (datos()?.modo === 'global') {
+        <button type="button" class="ee-btn-sec" (click)="informeProveedores()" [disabled]="generando()">
+          <span>{{ generando() ? 'Preparando…' : '🏭 Informe para proveedores' }}</span>
+        </button>
+      }
+    </div>
   </section>
 
   <!-- Filtros -->
@@ -194,7 +201,7 @@
                         <td>{{ r.enfermedad }}{{ r.notificable ? ' ⚠️' : '' }}</td>
                         <td class="num">{{ r.animales }}</td>
                         <td>{{ r.finca || '—' }}</td>
-                        <td><span [class.ee-sin]="!r.lugar">{{ lugarTxt(r) }}</span>@if (r.grupo) { <small class="ee-grupo">{{ r.especie === 'res' ? 'Res ' : 'Lote ' }}{{ r.grupo }}</small> }</td>
+                        <td><span [class.ee-sin]="!r.lugar">{{ lugarTxt(r) }}</span>@if (r.grupo) { <small class="ee-grupo">{{ grupoTxt(r) }}</small> }</td>
                         <td>{{ r.distrito || '—' }}{{ r.provincia ? ', ' + r.provincia : '' }}</td>
                         @if (d.modo === 'global') { <td>{{ r.asociado || '—' }}</td> }
                       </tr>
