@@ -3,6 +3,7 @@
  *  - «Capítulo Demo» con dos asociados (Juan Pérez y María Gómez, correos @agroazuero.demo)
  *  - 3 fincas con potreros, pasto y agua (una de María «En alquiler» con tarifa)
  *  - ~26 reses repartidas en los potreros
+ *  - Cerdos de Juan: 5 corrales y 4 lotes que recorren todos los flujos (ver demo-cerdos.mjs)
  * Los asociados demo solo ven fincas y compradores de su capítulo: ventas,
  * movimientos y alquiler quedan entre ellos y no tocan datos reales.
  *
@@ -16,6 +17,7 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { crearCerdosDemo } from './demo-cerdos.mjs';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(dir, '../.env') });
@@ -196,11 +198,15 @@ async function main() {
       );
     }
 
+    const cerdos = await crearCerdosDemo(q, usuarios.juan.id, fincas[0].id, fincas[1].id);
+
+    if (process.argv.includes('--probar')) { await q('ROLLBACK'); console.log('Prueba: todo se creó bien y se deshizo (no quedó nada).', cerdos); return; }
     await q('COMMIT');
     console.log(`\nListo: «${CAPITULO_DEMO}» #${idCap}`);
     for (const u of Object.values(usuarios)) console.log(`  ${u.nombre.padEnd(14)} ${u.email}`);
     console.log(`  Contraseña de ambos: ${clave}`);
     for (const f of fincas) console.log(`  ${f.nombre} (#${f.id}): ${RESES.filter(r => fincas[r[8]] === f).length} reses, ${f.potreros.length} potreros`);
+    if (cerdos) console.log(`  Cerdos de Juan: ${cerdos.corrales} corrales, ${cerdos.lotes.length} lotes`);
     if (rol.exige_2fa) console.log('  Aviso: el rol Asociado exige verificación en dos pasos.');
   } catch (e) {
     await q('ROLLBACK');

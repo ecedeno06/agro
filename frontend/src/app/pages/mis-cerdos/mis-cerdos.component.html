@@ -441,7 +441,7 @@
                 <div [ngClass]="'s-' + (ind.conversion.semaforo || 'gris')"><span>Conversión</span>
                   <strong>{{ ind.conversion.valor !== null ? (ind.conversion.valor | number:'1.2-2') : '—' }}</strong><small>{{ semaforoTxt(ind.conversion.semaforo) }} · ideal {{ ref('ca_min') }}–{{ ref('ca_max') }}</small></div>
                 <div [ngClass]="'s-' + (ind.alimento_pct.semaforo || 'gris')"><span>Alimento en el costo</span>
-                  <strong>{{ ind.alimento_pct.valor !== null ? (ind.alimento_pct.valor | number:'1.0-0') + ' %' : '—' }}</strong><small>{{ semaforoTxt(ind.alimento_pct.semaforo) }} · normal {{ ref('alimento_pct_min') }}–{{ ref('alimento_pct_max') }} %</small></div>
+                  <strong>{{ ind.alimento_pct.valor !== null ? (ind.alimento_pct.valor | number:'1.0-0') + ' %' : '—' }}</strong><small>{{ ind.alimento_pct.semaforo ? semaforoTxt(ind.alimento_pct.semaforo) : (ind.alimento_pct.valor !== null ? 'Se evalúa en engorde' : 'Sin datos') }} · normal {{ ref('alimento_pct_min') }}–{{ ref('alimento_pct_max') }} %</small></div>
               </div>
             }
             <div class="mc-rubros">
@@ -497,7 +497,7 @@
             @if (py.falta.length) {
               <p class="mc-nota">Para calcularla falta: {{ faltaTxt(py.falta) }}.</p>
             } @else {
-              <p class="mc-nota">Es un estimado: usa la conversión del lote (o la de referencia) y lo que le ha costado el kilo de alimento. No cuenta otros gastos que vengan.</p>
+              <p class="mc-nota">Es un estimado: usa la conversión del lote (o la de referencia) y lo que le ha costado el kilo de alimento de crecimiento y engorde. No cuenta otros gastos que vengan.</p>
             }
           </section>
         }

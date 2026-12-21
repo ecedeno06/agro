@@ -548,6 +548,18 @@ async function ultimoPrecioLb(idPropietario) {
   return r.rows[0] || null;
 }
 
+/** Precio por kg del alimento de crecimiento y engorde que el dueño ha comprado en el último año. */
+async function precioAlimentoEngorde(idPropietario) {
+  const r = await query(
+    `SELECT (SUM(g.monto) / NULLIF(SUM(g.alimento_kg), 0))::float AS precio
+     FROM public.cerdos_gastos g JOIN public.cerdos_lotes l ON l.id_lote = g.id_lote
+     WHERE l.id_propietario = $1 AND g.tipo = 'alimento' AND g.alimento_kg > 0
+       AND g.etapa_alimento IN ('crecimiento', 'engorde') AND g.fecha >= CURRENT_DATE - 365`,
+    [idPropietario]
+  );
+  return r.rows[0]?.precio ?? null;
+}
+
 /**
  * Semáforos (mortalidad, conversión, alimento en el costo), presupuesto por cerdo
  * contra los rangos del superadmin, y proyección del lote si sigue activo.
@@ -579,7 +591,8 @@ async function analizarLote(l, gastos, ventas) {
     conversion: { valor: l.alimento?.ca ?? null, semaforo: l.alimento?.semaforo ?? null },
     alimento_pct: {
       valor: alimentoPct,
-      semaforo: alimentoPct == null ? null
+      // Al principio pesa mucho la compra del lechón: se evalúa en engorde o con el lote cerrado
+      semaforo: alimentoPct == null || (l.estado !== 'cerrado' && l.crecimiento?.etapa !== 'engorde') ? null
         : alimentoPct >= ref.alimento_pct_min && alimentoPct <= ref.alimento_pct_max ? 'verde'
         : alimentoPct >= ref.alimento_pct_min - 8 && alimentoPct <= ref.alimento_pct_max + 5 ? 'amarillo' : 'rojo'
     }
@@ -594,7 +607,9 @@ async function analizarLote(l, gastos, ventas) {
     const pesoVentaKg = (ref.venta_min_kg + ref.venta_max_kg) / 2;
     const pesoActualKg = l.crecimiento?.peso_prom_kg ?? l.crecimiento?.peso_ingreso_kg ?? null;
     const ca = l.alimento?.ca ?? (ref.ca_min + ref.ca_max) / 2;
-    const precioAlimentoKg = l.alimento?.kg > 0 ? alimentoMonto / l.alimento.kg : null;
+    // Lo que falta es casi todo alimento de crecimiento y engorde: su precio por kg en los lotes del dueño;
+    // si no lo hay, el promedio de este lote (en una camada joven, el pre-inicio es mucho más caro)
+    const precioAlimentoKg = (await precioAlimentoEngorde(l.id_propietario)) ?? (l.alimento?.kg > 0 ? alimentoMonto / l.alimento.kg : null);
     let faltaAlimento = null;
     if (pesoActualKg != null && precioAlimentoKg) {
       const kgPorGanar = Math.max(0, pesoVentaKg - pesoActualKg) * actuales;
