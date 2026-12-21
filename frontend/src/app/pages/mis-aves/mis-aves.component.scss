@@ -40,3 +40,18 @@
 .ma-linea-venta .mc-campo small { color: var(--text-muted); font-size: .75rem; }
 .ma-linea-total { align-self: end; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding-bottom: .35rem; }
 .ma-linea-error { grid-column: 1 / -1; }
+
+// Fase 5: números y comparación
+.ma-semaforos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .ma-semaforos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ma-semaforos strong small { font-size: .75rem; color: var(--text-muted); font-weight: 600; }
+.ma-tabla-scroll { overflow-x: auto; }
+.ma-mejor td { background: rgba(16, 185, 129, .08); }
+.ma-comparar td small { color: var(--text-muted); font-size: .75rem; }
+.ma-fila-click { cursor: pointer; }
+.ma-fila-click:hover td { background: rgba(20, 184, 166, .06); }
+.ma-filtros th { padding-top: .2rem; padding-bottom: .4rem; }
+.ma-filtros input, .ma-filtros select { width: 100%; min-width: 5rem; font-size: .78rem; padding: .25rem .4rem; border-radius: 6px;
+  border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); }
+.ma-punto { display: inline-block; width: .55rem; height: .55rem; border-radius: 99px; margin-right: .35rem; vertical-align: middle; }
+.ma-punto.s-verde { background: #10b981; } .ma-punto.s-amarillo { background: #f59e0b; } .ma-punto.s-rojo { background: #f43f5e; } .ma-punto.s-gris { background: #cbd5e1; }

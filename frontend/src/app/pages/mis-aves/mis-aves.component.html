@@ -6,6 +6,7 @@
       <p>Sus lotes de pollos de engorde, por galera, desde que llegan los pollitos.</p>
     </div>
     <div class="mc-botones">
+      <button type="button" class="mc-btn-sec" (click)="abrirComparar()">📊 Comparar lotes</button>
       <button type="button" class="mc-btn-sec" (click)="abrirGalpones()">🏠 Galeras</button>
       <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar pollitos</button>
     </div>
@@ -134,6 +135,54 @@
             <button type="button" class="mc-btn-pri" (click)="guardarLote()" [disabled]="guardando() || !lNombre.trim() || !lFinca || !lAves || costoCompra() === null">
               {{ guardando() ? 'Guardando…' : (editandoLote() ? '💾 Guardar cambios' : '🐔 Registrar pollitos') }}</button>
           </footer>
+        </section>
+      } @else if (formComparar()) {
+        <section class="mc-card">
+          <header class="mc-head">
+            <div><h3>📊 Comparar lotes</h3>
+              <p>Sus lotes de engorde lado a lado. Vea qué galera, raza o proveedor le rinde más. Toque un lote para abrir sus números.</p></div>
+            <div class="mc-botones"><button type="button" class="mc-btn-sec" (click)="formComparar.set(false)">Cerrar</button></div>
+          </header>
+          @if (cmpCargando()) { <p class="mc-vacio">Cargando…</p> }
+          @else if (!comparados().length) { <p class="mc-vacio">Aún no tiene lotes de engorde.</p> }
+          @else {
+            <div class="ma-tabla-scroll">
+              <table class="mc-tabla ma-comparar">
+                <thead>
+                  <tr><th>Lote</th><th>Galera</th><th>Raza</th><th>Proveedor</th><th>Estado</th><th class="num">Días</th><th class="num">Peso por ave</th>
+                    <th class="num">Conversión</th><th class="num">Mortalidad</th><th class="num">Costo por lb</th><th class="num">Índice</th><th class="num">Ganancia</th></tr>
+                  <tr class="ma-filtros">
+                    <th><input type="search" placeholder="Filtrar" [(ngModel)]="cmpFiltro['nombre']" (ngModelChange)="filtrarComparar()" /></th>
+                    <th><input type="search" placeholder="Filtrar" [(ngModel)]="cmpFiltro['galpon']" (ngModelChange)="filtrarComparar()" /></th>
+                    <th><input type="search" placeholder="Filtrar" [(ngModel)]="cmpFiltro['raza']" (ngModelChange)="filtrarComparar()" /></th>
+                    <th><input type="search" placeholder="Filtrar" [(ngModel)]="cmpFiltro['proveedor']" (ngModelChange)="filtrarComparar()" /></th>
+                    <th><select [(ngModel)]="cmpFiltro['estado']" (ngModelChange)="filtrarComparar()"><option value="">Todos</option><option value="activo">Activos</option><option value="cerrado">Cerrados</option></select></th>
+                    <th colspan="7"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (c of comparadosVista(); track c.id_lote) {
+                    <tr class="ma-fila-click" (click)="abrirDesdeComparar(c.id_lote)">
+                      <td><b>{{ c.nombre }}</b>@if (esSuperadmin()) { <small class="mc-nota"> · {{ c.propietario }}</small> }<br /><small>{{ c.fecha_ingreso | date:'dd/MM/yy' }} · {{ c.aves | number }} pollitos</small></td>
+                      <td>{{ c.galpon || '—' }}</td>
+                      <td>{{ c.raza || '—' }}</td>
+                      <td>{{ c.proveedor || '—' }}</td>
+                      <td>{{ c.estado === 'activo' ? 'Activo' : 'Cerrado' }}</td>
+                      <td class="num">{{ c.edad_final }}</td>
+                      <td class="num">{{ c.peso_promedio_lb !== null ? (c.peso_promedio_lb | number:'1.2-2') + ' lb' : '—' }}{{ c.estimado ? ' *' : '' }}</td>
+                      <td class="num"><span class="ma-punto" [ngClass]="'s-' + (c.indicadores?.conversion?.semaforo || 'gris')"></span>{{ c.indicadores?.conversion?.valor !== null && c.indicadores?.conversion?.valor !== undefined ? (c.indicadores!.conversion.valor | number:'1.2-2') : '—' }}</td>
+                      <td class="num"><span class="ma-punto" [ngClass]="'s-' + (c.indicadores?.mortalidad?.semaforo || 'gris')"></span>{{ c.indicadores?.mortalidad?.valor | number:'1.0-1' }} %</td>
+                      <td class="num"><span class="ma-punto" [ngClass]="'s-' + (c.indicadores?.costo_lb?.semaforo || 'gris')"></span>{{ c.indicadores?.costo_lb?.pie ? b(c.indicadores!.costo_lb.pie) : '—' }}</td>
+                      <td class="num"><span class="ma-punto" [ngClass]="'s-' + (c.indicadores?.iep?.semaforo || 'gris')"></span>{{ c.indicadores?.iep?.valor ?? '—' }}</td>
+                      <td class="num"><b [class.verde]="c.utilidad > 0" [class.rojo]="c.utilidad < 0">{{ b(c.utilidad) }}</b>
+                        @if (c.estado === 'activo' && c.utilidad_proyectada !== null) { <br /><small>se espera {{ b(c.utilidad_proyectada) }}</small> }</td>
+                    </tr>
+                  } @empty { <tr><td colspan="12" class="mc-vacio">Ningún lote con ese filtro.</td></tr> }
+                </tbody>
+              </table>
+            </div>
+            <p class="mc-nota">* Peso estimado con el último pesaje y la tabla de peso esperado. El semáforo se pone desde el día {{ ref('dias_venta_min') - 7 }} de vida o con el lote terminado. Índice: el índice de eficiencia, bueno desde {{ ref('iep_verde') }}.</p>
+          }
         </section>
       } @else if (formGalpones()) {
         <section class="mc-card">
@@ -347,6 +396,76 @@
             </div>
           </section>
         }
+        }
+
+        <!-- Números: indicadores y proyección -->
+        @if (pestana() === 'numeros') {
+          @if (l.numeros; as n) {
+            <section class="mc-card">
+              <header class="mc-head"><div><h3>📊 Indicadores</h3>
+                <p>{{ n.evaluado ? 'Comparados con lo normal para pollo de engorde.' : 'El semáforo se pone desde el día ' + n.desde_dia + ' de vida. Por ahora ve cómo van.' }}</p></div></header>
+              <div class="mc-semaforos ma-semaforos">
+                <div [ngClass]="'s-' + (n.indicadores.conversion.semaforo || 'gris')"><span>Conversión alimenticia</span>
+                  <strong>{{ n.indicadores.conversion.valor !== null ? (n.indicadores.conversion.valor | number:'1.2-2') : '—' }}</strong>
+                  <small>{{ n.indicadores.conversion.valor === null ? 'Anote el alimento para calcularla' : (semaforoTxt(n.indicadores.conversion.semaforo) || 'Libras de alimento por libra de pollo') }} · buena hasta {{ ref('ca_verde') }}</small></div>
+                <div [ngClass]="'s-' + (n.indicadores.mortalidad.semaforo || 'gris')"><span>Mortalidad del lote</span>
+                  <strong>{{ n.indicadores.mortalidad.valor | number:'1.0-1' }} %</strong>
+                  <small>{{ semaforoTxt(n.indicadores.mortalidad.semaforo) }} · aceptable hasta {{ ref('mortalidad_lote_pct') }} %</small></div>
+                <div [ngClass]="'s-' + (n.indicadores.costo_lb.semaforo || 'gris')"><span>Costo por libra</span>
+                  <strong>{{ n.indicadores.costo_lb.pie !== null ? b(n.indicadores.costo_lb.pie) : '—' }}<small> en pie</small></strong>
+                  <small>{{ n.indicadores.costo_lb.pelado !== null ? b(n.indicadores.costo_lb.pelado) + ' pelado' : 'Sin peso todavía' }}{{ n.indicadores.costo_lb.semaforo ? ' · ' + semaforoTxt(n.indicadores.costo_lb.semaforo) + ' contra el precio' : '' }}</small></div>
+                <div [ngClass]="'s-' + (n.indicadores.iep.semaforo || 'gris')"><span>Índice de eficiencia</span>
+                  <strong>{{ n.indicadores.iep.valor ?? '—' }}</strong>
+                  <small>{{ semaforoTxt(n.indicadores.iep.semaforo) || 'Junta peso, días y mortalidad' }} · bueno desde {{ ref('iep_verde') }}</small></div>
+              </div>
+              <p class="mc-nota">Peso producido: <b>{{ n.peso.total_lb | number:'1.0-0' }} lb</b>{{ n.peso.promedio_lb ? ' · ' + (n.peso.promedio_lb | number:'1.2-2') + ' lb por ave' : '' }} a los {{ n.edad_final }} días.
+                @if (n.peso.estimado) { Las aves vivas se estiman {{ n.peso.base === 'pesaje' ? 'con su último pesaje (' + (n.peso.crecimiento_pct >= 0 ? '+' : '') + n.peso.crecimiento_pct + ' % contra lo esperado)' : 'con el peso esperado: pese una muestra para afinar' }}. }</p>
+            </section>
+
+            @if (n.proyeccion; as p) {
+              <section class="mc-card">
+                <header class="mc-head"><div><h3>🔮 Proyección</h3>
+                  <p>Qué pasa si vende las {{ p.aves | number }} aves vivas en pie. No cuenta las que puedan morir.</p></div></header>
+                <div class="mc-precio-proy">
+                  <span>Precio por libra en pie: <b>{{ p.precio_lb ? b(p.precio_lb) : 'sin precio' }}</b>
+                    {{ p.precio_origen === 'lote' ? '(puesto por usted)' : p.precio_origen === 'ultima_venta' ? '(su última venta, ' + (p.ultima_venta | date:'dd/MM/yyyy') + ')' : '' }}
+                    @if (p.precio_alimento_lb) { · alimento a {{ b(p.precio_alimento_lb) }} la libra }</span>
+                  @if (editandoPrecio) {
+                    <label class="mc-campo"><span>Precio por libra</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="nPrecio" /></label>
+                    <button type="button" class="mc-btn-pri" (click)="guardarPrecio(l)" [disabled]="guardando() || !nPrecio">Guardar</button>
+                    @if (p.precio_origen === 'lote') { <button type="button" class="mc-btn-sec" (click)="guardarPrecio(l, true)" [disabled]="guardando()">Usar mi última venta</button> }
+                    <button type="button" class="mc-btn-sec" (click)="editandoPrecio = false">Cancelar</button>
+                  } @else {
+                    <button type="button" class="mc-btn-sec" (click)="editarPrecio(l)">✏️ Precio</button>
+                  }
+                </div>
+                @if (p.falta.includes('precio')) { <p class="mc-ayuda">Ponga el precio por libra con «✏️ Precio» para ver cuánto ganaría.</p> }
+                @if (p.falta.includes('alimento')) { <p class="mc-ayuda">Anote el alimento con su costo en «Gastos» para calcular lo que falta gastar.</p> }
+                <div class="ma-tabla-scroll">
+                  <table class="mc-tabla">
+                    <thead><tr><th>Si vende</th><th>Fecha</th><th class="num">Peso por ave</th><th class="num">Libras</th><th class="num">Alimento que falta</th><th class="num">Venta</th><th class="num">Costo total</th><th class="num">Ganancia</th></tr></thead>
+                    <tbody>
+                      @for (e of p.escenarios; track e.dias; let i = $index) {
+                        <tr [class.ma-mejor]="p.mejor_dias === e.dias">
+                          <td><b>{{ escenarioTxt(e, i) }}</b>{{ p.mejor_dias === e.dias ? ' ⭐' : '' }}</td>
+                          <td>{{ e.fecha | date:'dd/MM/yyyy' }} · día {{ e.edad }}</td>
+                          <td class="num">{{ e.peso_ave_lb | number:'1.2-2' }} lb</td>
+                          <td class="num">{{ e.lb | number:'1.0-0' }}</td>
+                          <td class="num">{{ e.alimento_lb | number }} lb{{ e.costo_alimento ? ' · ' + b(e.costo_alimento) : '' }}</td>
+                          <td class="num">{{ e.venta !== null ? b(e.venta) : '—' }}</td>
+                          <td class="num">{{ e.costo_final !== null ? b(e.costo_final) : '—' }}</td>
+                          <td class="num"><b [class.verde]="(e.utilidad || 0) > 0" [class.rojo]="(e.utilidad || 0) < 0">{{ e.utilidad !== null ? b(e.utilidad) : '—' }}</b></td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                @if (p.mejor_dias !== null) { <p class="mc-nota">⭐ Es la opción que más deja. Al final del ciclo cada libra que gana el pollo cuesta unas {{ ref('ca_final') }} libras de alimento: si el alimento sube o el precio baja, conviene vender antes.</p> }
+              </section>
+            }
+          } @else {
+            <section class="mc-card"><p class="mc-vacio">Los números están disponibles en los lotes de engorde.</p></section>
+          }
         }
 
         <!-- Pesajes -->

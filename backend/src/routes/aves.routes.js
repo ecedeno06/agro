@@ -5,7 +5,7 @@ import {
   getTipos, crearGasto, editarGasto, eliminarGasto, crearBaja, eliminarBaja,
   crearPesaje, eliminarPesaje, crearAplicacion, eliminarAplicacion, crearCaso, editarCaso, eliminarCaso,
   getPlanVacunas, crearPlanVacuna, editarPlanVacuna, eliminarPlanVacuna, getPesoEsperado, guardarPesoEsperado
-  , crearMatanza, eliminarMatanza, crearDespresado, eliminarDespresado, crearSalida, eliminarSalida, crearVentaAves
+  , crearMatanza, eliminarMatanza, crearDespresado, eliminarDespresado, crearSalida, eliminarSalida, crearVentaAves, compararLotes, guardarPrecioLote
 } from '../controllers/aves.controller.js';
 import { getRazas, crearRaza, editarRaza, eliminarRaza } from '../controllers/aves-razas.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
@@ -32,6 +32,8 @@ router.post('/galpones', crearGalpon);
 router.put('/galpones/:idGalpon', editarGalpon);
 router.delete('/galpones/:idGalpon', eliminarGalpon);
 router.get('/lotes', getLotes);
+router.get('/comparar', compararLotes);
+router.put('/lotes/:id/precio', guardarPrecioLote);
 router.post('/lotes', crearLote);
 router.get('/lotes/:id', getLote);
 router.put('/lotes/:id', actualizarLote);

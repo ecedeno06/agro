@@ -13,7 +13,15 @@ export const REFERENCIAS_AVES = [
   { clave: 'mortalidad_semana_pct', nombre: 'Mortalidad alta en una semana (%)', valor: 1, grupo: 'mortalidad' },
   { clave: 'mortalidad_lote_pct', nombre: 'Mortalidad aceptable del lote (%)', valor: 5, grupo: 'mortalidad' },
   { clave: 'peso_atraso_pct', nombre: 'Atraso de peso que avisa (%)', valor: 10, grupo: 'crecimiento' },
-  { clave: 'dias_entre_pesajes', nombre: 'Días entre pesajes', valor: 7, grupo: 'crecimiento' }
+  { clave: 'dias_entre_pesajes', nombre: 'Días entre pesajes', valor: 7, grupo: 'crecimiento' },
+  // Fase 5: indicadores y proyección
+  { clave: 'ca_verde', nombre: 'Conversión buena, hasta (lb de alimento por lb de pollo)', valor: 1.7, grupo: 'indicadores' },
+  { clave: 'ca_amarilla', nombre: 'Conversión regular, hasta', valor: 1.9, grupo: 'indicadores' },
+  { clave: 'ca_final', nombre: 'Conversión al final del ciclo (lb de alimento por lb que gana)', valor: 2.2, grupo: 'indicadores' },
+  { clave: 'mortalidad_regular_pct', nombre: 'Mortalidad del lote regular, hasta (%)', valor: 8, grupo: 'indicadores' },
+  { clave: 'iep_verde', nombre: 'Índice de eficiencia bueno, desde', valor: 300, grupo: 'indicadores' },
+  { clave: 'iep_amarillo', nombre: 'Índice de eficiencia regular, desde', valor: 250, grupo: 'indicadores' },
+  { clave: 'rendimiento_pct', nombre: 'Rendimiento pelado esperado (%)', valor: 75, grupo: 'indicadores' }
 ];
 
 let cache = null;

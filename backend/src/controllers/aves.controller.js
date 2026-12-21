@@ -10,6 +10,7 @@ import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarVenta } from '../notificaciones/eventos.js';
 import { VIAS, ensureAvesSanidad, planAves, olvidarPlanAves, pesoEsperado, olvidarPesoEsperado, esperadoEnDia, calendarioAves } from '../helpers/aves-sanidad.js';
 import { REFERENCIAS_AVES, ensureAvesReferencias, referenciasAves, olvidarReferenciasAves } from '../helpers/aves-referencias.js';
+import { numerosDeLotes } from '../helpers/aves-numeros.js';
 
 /**
  * Mis Aves: lotes de aves por galpón.
@@ -236,6 +237,8 @@ export const ensureAves = async () => {
       )`);
     await query('CREATE INDEX IF NOT EXISTS aves_ventas_lote_idx ON public.aves_ventas (id_lote, fecha DESC)');
     await query('CREATE INDEX IF NOT EXISTS aves_ventas_venta_idx ON public.aves_ventas (venta_id)');
+    // Fase 5: precio por libra en pie que el asociado pone para la proyección (null: la última venta)
+    await query('ALTER TABLE public.aves_lotes ADD COLUMN IF NOT EXISTS precio_proy_lb numeric(10,4)');
 
     // Menú "Mis Aves" (raíz). Al crearse hereda los permisos que el rol asociado tiene en Mis Reses.
     let menu = await query('SELECT id FROM public.menus WHERE ruta = $1 ORDER BY id LIMIT 1', [MENU]);
@@ -495,6 +498,10 @@ export const guardarReferencias = async (req, res, next) => {
       nuevos[r.clave] = v;
     }
     if (nuevos.dias_venta_min > nuevos.dias_venta_max) return res.status(400).json({ message: 'Los días a la venta: el mínimo no puede pasar del máximo.' });
+    if (nuevos.ca_verde > nuevos.ca_amarilla) return res.status(400).json({ message: 'La conversión buena no puede pasar de la regular.' });
+    if (nuevos.mortalidad_lote_pct > nuevos.mortalidad_regular_pct) return res.status(400).json({ message: 'La mortalidad aceptable no puede pasar de la regular.' });
+    if (nuevos.iep_amarillo > nuevos.iep_verde) return res.status(400).json({ message: 'El índice regular no puede pasar del bueno.' });
+    if (nuevos.rendimiento_pct >= 100) return res.status(400).json({ message: 'El rendimiento pelado tiene que ser menor que 100 %.' });
     await withTransaction(async (tx) => {
       for (const [clave, valor] of Object.entries(nuevos)) {
         await tx(
@@ -827,9 +834,48 @@ async function detalleLote(id) {
     casos_detalle: casos.rows,
     crecimiento,
     sanidad,
+    numeros: (await numerosDeLotes([datos], ref, tabla)).get(datos.id_lote) || null,
     ...(await detalleFase4(id))
   };
 }
+
+/** GET /comparar — los lotes de engorde con sus indicadores, para compararlos. */
+export const compararLotes = async (req, res, next) => {
+  try {
+    const params = [];
+    const cond = ["l.tipo = 'engorde'"];
+    if (!resolverScope(req).esGlobal) { params.push(req.userId); cond.push(`l.id_propietario = ${params.length}`); }
+    const [permiso, r, ref, tabla] = await Promise.all([tienePermiso(req, 'ver'),
+      query(`${SELECT_LOTES} WHERE ${cond.join(' AND ')} ORDER BY l.fecha_ingreso DESC, l.id_lote DESC LIMIT 200`, params), referenciasAves(), pesoEsperado()]);
+    if (!permiso) return res.status(403).json({ message: MSJ_PERMISO.ver });
+    const lotes = r.rows.map(l => conResumen(l, ref));
+    const nums = await numerosDeLotes(lotes, ref, tabla);
+    res.json(lotes.map(l => {
+      const n = nums.get(l.id_lote);
+      const esc = n?.proyeccion?.escenarios?.[0] || null;
+      return {
+        id_lote: l.id_lote, nombre: l.nombre, estado: l.estado, propietario: l.propietario, nombre_finca: l.nombre_finca,
+        galpon: l.galpon_nombre || null, raza: l.raza, proveedor: l.proveedor, fecha_ingreso: l.fecha_ingreso, aves: l.aves,
+        edad_final: n?.edad_final ?? l.edad.dias, peso_promedio_lb: n?.peso?.promedio_lb ?? null, estimado: !!n?.peso?.estimado,
+        evaluado: !!n?.evaluado, indicadores: n?.indicadores || null,
+        utilidad: l.resumen.utilidad, utilidad_proyectada: esc?.utilidad ?? null
+      };
+    }));
+  } catch (e) { next(e); }
+};
+
+/** PUT /lotes/:id/precio { precio_lb } — precio por libra en pie para la proyección (null: la última venta). */
+export const guardarPrecioLote = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const v = numOpc(req.body?.precio_lb);
+    if (v !== null && (!(v > 0) || v > 1000)) return res.status(400).json({ message: 'El precio por libra no es válido.' });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    await query('UPDATE public.aves_lotes SET precio_proy_lb = $1, actualizado_en = now() WHERE id_lote = $2', [v === null ? null : Math.round(v * 10000) / 10000, lote.id_lote]);
+    res.json({ message: v === null ? 'La proyección usa otra vez el precio de su última venta.' : 'Precio guardado.', lote: await detalleLote(lote.id_lote) });
+  } catch (e) { next(e); }
+};
 
 /** GET /tipos — tipos de gasto de aves, causas de baja y etapas del alimento. */
 export const getTipos = async (req, res, next) => {

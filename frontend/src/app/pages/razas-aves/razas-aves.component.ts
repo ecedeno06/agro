@@ -50,7 +50,7 @@ export class RazasAvesComponent implements OnInit {
   refsMsg = signal('');
   refsError = signal('');
   guardandoRefs = signal(false);
-  readonly gruposRefs = [{ g: 'galpones', t: 'Galeras' }, { g: 'engorde', t: 'Engorde' }, { g: 'mortalidad', t: 'Mortalidad' }, { g: 'crecimiento', t: 'Crecimiento' }];
+  readonly gruposRefs = [{ g: 'galpones', t: 'Galeras' }, { g: 'engorde', t: 'Engorde' }, { g: 'mortalidad', t: 'Mortalidad' }, { g: 'crecimiento', t: 'Crecimiento' }, { g: 'indicadores', t: 'Indicadores y proyección' }];
 
   // Peso esperado por semana de vida (lb)
   pesos: { semana: number; peso_lb: number | null }[] = [];

@@ -9,8 +9,28 @@ import { adjuntarComprobanteVenta, verComprobanteAdjunto, numeroVenta } from '..
 
 type TipoLote = 'engorde' | 'postura';
 type Etapa = 'inicio' | 'crecimiento' | 'final';
-type Pestana = 'resumen' | 'pesajes' | 'sanidad' | 'gastos' | 'bajas' | 'matanza' | 'ventas';
+type Pestana = 'resumen' | 'numeros' | 'pesajes' | 'sanidad' | 'gastos' | 'bajas' | 'matanza' | 'ventas';
 interface Producto { codigo: string; nombre: string }
+type Semaforo = 'verde' | 'amarillo' | 'rojo' | null;
+interface Indicadores {
+  conversion: { valor: number | null; semaforo: Semaforo }; mortalidad: { valor: number; semaforo: Semaforo };
+  costo_lb: { pie: number | null; pelado: number | null; semaforo: Semaforo }; iep: { valor: number | null; semaforo: Semaforo };
+}
+interface Escenario {
+  dias: number; fecha: string; edad: number; peso_ave_lb: number; lb: number; alimento_lb: number; costo_alimento: number | null;
+  venta: number | null; costo_final: number | null; ingresos_final: number | null; utilidad: number | null;
+}
+interface Numeros {
+  peso: { total_lb: number; promedio_lb: number | null; hoy_lb: number | null; estimado: boolean; base: 'pesaje' | 'tabla'; crecimiento_pct: number };
+  edad_final: number; evaluado: boolean; desde_dia: number; indicadores: Indicadores;
+  proyeccion: { precio_lb: number | null; precio_origen: 'lote' | 'ultima_venta' | null; ultima_venta: string | null; precio_alimento_lb: number | null;
+    aves: number; escenarios: Escenario[]; mejor_dias: number | null; falta: string[] } | null;
+}
+interface Comparado {
+  id_lote: number; nombre: string; estado: 'activo' | 'cerrado'; propietario: string; nombre_finca: string | null; galpon: string | null;
+  raza: string | null; proveedor: string | null; fecha_ingreso: string; aves: number; edad_final: number; peso_promedio_lb: number | null;
+  estimado: boolean; evaluado: boolean; indicadores: Indicadores | null; utilidad: number; utilidad_proyectada: number | null;
+}
 interface Existencia { producto: string; nombre: string; pollos: number; lb: number }
 interface Matanza { id_matanza: number; fecha: string; aves: number; peso_vivo_lb: number | null; peso_pelado_lb: number; notas: string | null }
 interface Despresado { id_despresado: number; fecha: string; pollos: number; lb_enteros: number; notas: string | null; piezas: { producto: string; lb: number }[] }
@@ -72,6 +92,8 @@ interface Lote {
   salidas_detalle?: Salida[];
   ventas_detalle?: VentaAve[];
   congelador?: Existencia[];
+  numeros?: Numeros | null;
+  precio_proy_lb?: number | null;
   edad: { dias: number; semanas: number; dias_en_finca: number; etapa: Etapa; venta_desde: string | null; listo: boolean; pasado: boolean };
   gastos_detalle?: Gasto[];
   bajas_detalle?: Baja[];
@@ -97,7 +119,7 @@ interface Raza { id_raza: number; nombre: string; tipo: TipoRaza; descripcion: s
 const OTRA = '__otra__';
 interface FincaOpcion { id_finca: number; nombre_finca: string }
 /** Una tarea de «Qué le toca»: el aviso y, si aplica, el botón que lo resuelve. */
-interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' | 'alimento' | 'baja' | 'bajas' | 'pesar' | 'vacuna' | 'caso' | 'matanza' | 'ventas'; vacuna?: Vacuna }
+interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' | 'alimento' | 'baja' | 'bajas' | 'pesar' | 'vacuna' | 'caso' | 'matanza' | 'ventas' | 'numeros'; vacuna?: Vacuna }
 
 const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 
@@ -129,7 +151,7 @@ export class MisAvesComponent implements OnInit {
   seleccionado = signal<Lote | null>(null);
   pestana = signal<Pestana>('resumen');
   readonly secciones: { v: Pestana; t: string; icono: string }[] = [
-    { v: 'resumen', t: 'Resumen', icono: '📋' }, { v: 'pesajes', t: 'Pesajes', icono: '⚖️' }, { v: 'sanidad', t: 'Sanidad', icono: '💉' },
+    { v: 'resumen', t: 'Resumen', icono: '📋' }, { v: 'numeros', t: 'Números', icono: '📊' }, { v: 'pesajes', t: 'Pesajes', icono: '⚖️' }, { v: 'sanidad', t: 'Sanidad', icono: '💉' },
     { v: 'gastos', t: 'Gastos', icono: '🧾' }, { v: 'bajas', t: 'Bajas', icono: '✝️' },
     { v: 'matanza', t: 'Matanza', icono: '🔪' }, { v: 'ventas', t: 'Ventas', icono: '💰' }
   ];
@@ -176,6 +198,13 @@ export class MisAvesComponent implements OnInit {
 
   formLote = signal(false);
   formGalpones = signal(false);
+  formComparar = signal(false);
+  comparados = signal<Comparado[]>([]);
+  cmpCargando = signal(false);
+  cmpFiltro: Record<string, string> = { nombre: '', galpon: '', raza: '', proveedor: '', estado: '' };
+  cmpVersion = signal(0);
+  // Precio por libra para la proyección
+  editandoPrecio = false; nPrecio: number | null = null;
   /** Raza elegida en la lista (o «Otra», que se escribe en lRaza). */
   lRazaSel = '';
   editandoLote = signal<Lote | null>(null);
@@ -187,7 +216,7 @@ export class MisAvesComponent implements OnInit {
   lModoCosto: 'total' | 'ave' = 'total'; lCosto: number | null = null; lPrecio: number | null = null;
 
   /** En el teléfono el lote (o un formulario) ocupa la pantalla y la lista se esconde. */
-  readonly enDetalle = computed(() => !!this.seleccionado() || this.formLote() || this.formGalpones());
+  readonly enDetalle = computed(() => !!this.seleccionado() || this.formLote() || this.formGalpones() || this.formComparar());
   readonly lista = computed(() => {
     const f = this.filtro();
     return this.lotes().filter(l => f === 'todos' || l.estado === f);
@@ -290,7 +319,7 @@ export class MisAvesComponent implements OnInit {
   ref(clave: string): number { return this.referencias().find(r => r.clave === clave)?.valor ?? 0; }
 
   // ---- Razas o líneas (catálogo; lo administra el superadmin) --------------
-  private cerrarPaneles(): void { this.formLote.set(false); this.formGalpones.set(false); }
+  private cerrarPaneles(): void { this.formLote.set(false); this.formGalpones.set(false); this.formComparar.set(false); }
   async cargarRazas(): Promise<void> {
     try { const r = await this.pedir('/razas'); this.razas.set(Array.isArray(r) ? r : []); } catch { /* lista vacía: queda «Otra» */ }
   }
@@ -726,6 +755,11 @@ export class MisAvesComponent implements OnInit {
     if (activo && !l.edad.listo && l.edad.venta_desde) t.push({ icono: '🗓️', tipo: 'info', texto: `Edad de venta desde el ${l.edad.venta_desde.split('-').reverse().join('/')} (día ${this.ref('dias_venta_min')}).` });
     const c = l.resumen.congelador;
     if (c && (c.pollos > 0 || c.lb > 0.005)) t.push({ icono: '🧊', tipo: 'info', boton: 'Vender', accion: 'ventas', texto: `En el congelador: ${c.pollos ? c.pollos + ' pollo' + (c.pollos === 1 ? '' : 's') + ' entero' + (c.pollos === 1 ? '' : 's') + ' · ' : ''}${c.lb} lb en total.` });
+    const p = l.numeros?.proyeccion;
+    if (activo && l.edad.listo && p && p.mejor_dias !== null) {
+      const e = p.escenarios.find(x => x.dias === p.mejor_dias);
+      if (e) t.push({ icono: '🔮', tipo: 'info', boton: 'Ver números', accion: 'numeros', texto: `Según la proyección, lo que más deja es vender ${e.dias === 0 ? 'hoy' : 'el ' + e.fecha.split('-').reverse().join('/')} (ganancia esperada ${this.b(e.utilidad)}).` });
+    }
     if (activo && l.edad.listo) t.push({ icono: '🔪', tipo: 'info', boton: 'Matar o vender', accion: 'matanza', texto: 'Cuando mate o venda, anótelo: las aves salen del lote y lo pelado queda en el congelador.' });
     if (!t.length) t.push({ icono: '👍', tipo: 'ok', texto: 'Todo al día.' });
     return t;
@@ -740,6 +774,7 @@ export class MisAvesComponent implements OnInit {
     else if (t.accion === 'caso') this.ir('sanidad');
     else if (t.accion === 'matanza') this.ir('matanza');
     else if (t.accion === 'ventas') this.ir('ventas');
+    else if (t.accion === 'numeros') this.ir('numeros');
     else if (t.accion === 'vacuna' && t.vacuna) this.anotarVacuna(l, t.vacuna);
   }
   /** Avance de la edad hacia el día de venta (0–100). */
@@ -908,6 +943,47 @@ export class MisAvesComponent implements OnInit {
   ventaTxt(v: VentaAve): string {
     if (v.clase === 'pie') return `${v.aves} en pie${v.peso_lb ? ' · ' + v.peso_lb + ' lb' : ''}`;
     return (v.detalle || []).map(x => `${x.nombre || this.nombreProducto(x.producto)} ${x.pollos ? x.pollos + ' · ' : ''}${x.lb} lb`).join(' · ');
+  }
+
+  // ---- Números: indicadores, proyección y comparación ---------------------
+  semaforoTxt(s: Semaforo): string { return s === 'verde' ? '🟢 Bien' : s === 'amarillo' ? '🟡 Regular' : s === 'rojo' ? '🔴 Mal' : ''; }
+  escenarioTxt(e: Escenario, i: number): string {
+    if (e.dias === 0) return 'Vender hoy';
+    if (i === 0) return `El día ${e.edad} de vida`;
+    return `${i === 1 ? '3' : '7'} días después`;
+  }
+  editarPrecio(l: Lote): void { this.nPrecio = l.numeros?.proyeccion?.precio_lb ?? null; this.editandoPrecio = true; }
+  async guardarPrecio(l: Lote, usarUltima = false): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/precio`, 'PUT', { precio_lb: usarUltima ? null : this.nPrecio });
+      avisar(data?.message || 'Precio guardado.', 'exito');
+      await this.alGuardar(data);
+      this.editandoPrecio = false;
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async abrirComparar(): Promise<void> {
+    this.cerrarPaneles();
+    this.seleccionado.set(null);
+    this.formComparar.set(true);
+    this.subirEnTelefono();
+    this.cmpCargando.set(true);
+    try { const r = await this.pedir('/comparar'); this.comparados.set(Array.isArray(r) ? r : []); }
+    catch (e: any) { avisar(e.message, 'error'); } finally { this.cmpCargando.set(false); }
+  }
+  filtrarComparar(): void { this.cmpVersion.update(v => v + 1); }
+  readonly comparadosVista = computed(() => {
+    this.cmpVersion();
+    const f = this.cmpFiltro;
+    const tiene = (v: string | null, q: string) => !q.trim() || (v || '').toLowerCase().includes(q.trim().toLowerCase());
+    return this.comparados().filter(c => tiene(c.nombre, f['nombre']) && tiene(c.galpon, f['galpon']) && tiene(c.raza, f['raza'])
+      && tiene(c.proveedor, f['proveedor']) && (!f['estado'] || c.estado === f['estado']));
+  });
+  async abrirDesdeComparar(id: number): Promise<void> {
+    this.formComparar.set(false);
+    this.filtro.set('todos');
+    this.elegir(id);
+    this.ir('numeros');
   }
 
   // ---- Ayudas de vista ------------------------------------------------------
