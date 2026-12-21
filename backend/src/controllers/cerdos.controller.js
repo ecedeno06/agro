@@ -851,10 +851,11 @@ export const eliminarLote = async (req, res, next) => {
     const uso = await query(
       `SELECT (SELECT COUNT(*) FROM public.cerdos_gastos WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.cerdos_ventas WHERE id_lote = $1)
             + (SELECT COUNT(*) FROM public.cerdos_bajas WHERE id_lote = $1) + (SELECT COUNT(*) FROM public.cerdos_pesajes WHERE id_lote = $1)
-            + (SELECT COUNT(*) FROM public.cerdos_aplicaciones WHERE id_lote = $1) AS n`,
+            + (SELECT COUNT(*) FROM public.cerdos_aplicaciones WHERE id_lote = $1)
+            + (SELECT COUNT(*) FROM public.cerdos_casos WHERE id_lote = $1) AS n`,
       [lote.id_lote]
     );
-    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, ventas, bajas, pesajes o aplicaciones. Bórrelos primero.' });
+    if (Number(uso.rows[0].n) > 0) return res.status(409).json({ message: 'El lote tiene gastos, ventas, bajas, pesajes, aplicaciones o casos de enfermos. Bórrelos primero.' });
     await query('DELETE FROM public.cerdos_lotes WHERE id_lote = $1', [lote.id_lote]);
     auditar(req, 'CERDOS_LOTE_ELIMINAR', `Lote de cerdos «${lote.nombre}»`);
     res.json({ message: 'Lote eliminado.' });

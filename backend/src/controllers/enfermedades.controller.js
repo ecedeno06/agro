@@ -157,7 +157,8 @@ export async function normalizarCasoComun(b, especie, { fechaMin, maxCantidad = 
   const fecha = b.fecha ? String(b.fecha).slice(0, 10) : hoy;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(fecha))) return { error: 'La fecha no es válida.' };
   if (fecha > hoy) return { error: 'La fecha no puede ser futura.' };
-  if (fechaMin && fecha < fechaMin) return { error: 'La fecha no puede ser anterior al ingreso.' };
+  if (fechaMin instanceof Date) fechaMin = `${fechaMin.getFullYear()}-${String(fechaMin.getMonth() + 1).padStart(2, '0')}-${String(fechaMin.getDate()).padStart(2, '0')}`;
+  if (fechaMin && fecha < String(fechaMin).slice(0, 10)) return { error: 'La fecha no puede ser anterior al ingreso.' };
   let cantidad = null;
   if (maxCantidad !== null) {
     cantidad = Number(b.cantidad);
