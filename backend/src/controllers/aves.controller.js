@@ -107,6 +107,17 @@ export const ensureAves = async () => {
       );
       console.log('[DB Init] ✅ Menú "Mis Aves" creado.');
     }
+    // El superadmin ve «Mis Aves» como ve Mis Cerdos y Mis Reses: toma los permisos que tiene allí (una sola vez)
+    await query(
+      `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+       SELECT DISTINCT x.rol_id, $1::bigint, x.permiso_id
+       FROM public.rol_menu_permiso x
+       JOIN public.menus m ON m.id = x.menu_id
+       JOIN public.catalogo_rol cr ON cr.idrol = x.rol_id
+       WHERE m.ruta IN ('/mis-cerdos', '/mis-reses') AND LOWER(cr.codigo) = 'superadmin'
+         AND NOT EXISTS (SELECT 1 FROM public.rol_menu_permiso y WHERE y.menu_id = $1::bigint AND y.rol_id = x.rol_id)`,
+      [menu.rows[0].id]
+    );
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar el módulo de aves:', error.message);
   }
