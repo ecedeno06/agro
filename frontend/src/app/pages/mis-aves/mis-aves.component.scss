@@ -35,8 +35,8 @@
 .ma-congelador { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .75rem; }
 .ma-clase { margin: 0 0 1rem; max-width: 32rem; }
 .ma-clase button:disabled { opacity: .45; cursor: not-allowed; }
-.ma-linea-venta { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .6rem; align-items: end;
+.ma-linea-venta { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .6rem; align-items: start;
   padding: .75rem; margin: .6rem 0; border: 1px solid var(--border-color); border-radius: 12px; }
 .ma-linea-venta .mc-campo small { color: var(--text-muted); font-size: .75rem; }
-.ma-linea-total { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding-bottom: .35rem; }
+.ma-linea-total { align-self: end; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding-bottom: .35rem; }
 .ma-linea-error { grid-column: 1 / -1; }
