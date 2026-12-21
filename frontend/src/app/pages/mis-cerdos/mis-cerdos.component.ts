@@ -200,13 +200,15 @@ export class MisCerdosComponent implements OnInit {
   async cargar(): Promise<void> {
     this.cargando.set(true);
     try {
-      const data = await this.pedir('/lotes');
-      this.lotes.set(Array.isArray(data) ? data : []);
+      // El lote abierto se recarga a la vez que la lista (antes iba uno detrás del otro)
       const sel = this.seleccionado();
       const pedido = this.loteEnlace;
       this.loteEnlace = null;
+      const detalle = sel && !pedido ? this.abrir(sel.id_lote, false) : null;
+      const data = await this.pedir('/lotes');
+      this.lotes.set(Array.isArray(data) ? data : []);
       if (pedido && this.lotes().some(x => x.id_lote === pedido)) { this.pestana.set('sanidad'); await this.abrir(pedido); }
-      else if (sel) await this.abrir(sel.id_lote, false);
+      else if (detalle) await detalle;
       // En pantalla ancha, abre el primer lote para que el panel no quede vacío
       else if (this.lista().length && window.innerWidth > 1100) await this.abrir(this.lista()[0].id_lote, false);
     } catch (e: any) {

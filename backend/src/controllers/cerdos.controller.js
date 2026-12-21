@@ -216,9 +216,13 @@ export const ensureCerdos = async () => {
 const auditar = (req, evento, descripcion) =>
   registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
 
+const permisosCache = new Map();
 async function tienePermiso(req, codigo) {
   if (resolverScope(req).esGlobal) return true;
   if (!req.userRolId) return false;
+  const clave = `${req.userRolId}|${codigo}`;
+  const guardado = permisosCache.get(clave);
+  if (guardado && guardado.hasta > Date.now()) return guardado.ok;
   const r = await query(
     `SELECT 1 FROM public.rol_menu_permiso rmp
      JOIN public.menus m ON m.id = rmp.menu_id
@@ -226,6 +230,7 @@ async function tienePermiso(req, codigo) {
      WHERE rmp.rol_id = $1 AND m.ruta = $2 AND LOWER(p.codigo) = LOWER($3) LIMIT 1`,
     [req.userRolId, MENU, codigo]
   );
+  permisosCache.set(clave, { ok: r.rowCount > 0, hasta: Date.now() + 60 * 1000 });
   return r.rowCount > 0;
 }
 
@@ -505,8 +510,8 @@ async function planHecho(ids) {
 }
 
 /** Agrega a cada lote su sanidad: retiro vigente y aplicaciones del calendario atrasadas, de hoy y la próxima. */
-async function conSanidad(lotes, { calendario = false } = {}) {
-  const [plan, hechas] = await Promise.all([planSanitario(), planHecho(lotes.map(l => l.id_lote))]);
+async function conSanidad(lotes, { calendario = false, hechas: yaHechas = null } = {}) {
+  const [plan, hechas] = await Promise.all([planSanitario(), yaHechas || planHecho(lotes.map(l => l.id_lote))]);
   const hoy = hoyISO();
   return lotes.map(l => {
     const cal = calendarioLote(l, plan, hechas.get(l.id_lote) || [], hoy);
@@ -564,7 +569,7 @@ async function precioAlimentoEngorde(idPropietario) {
  * Semáforos (mortalidad, conversión, alimento en el costo), presupuesto por cerdo
  * contra los rangos del superadmin, y proyección del lote si sigue activo.
  */
-async function analizarLote(l, gastos, ventas) {
+async function analizarLote(l, gastos, ventas, precios = {}) {
   const ref = await referenciasCerdos();
   const porTipo = new Map();
   for (const g of gastos) porTipo.set(g.tipo, (porTipo.get(g.tipo) || 0) + Number(g.monto));
@@ -602,14 +607,14 @@ async function analizarLote(l, gastos, ventas) {
   let proyeccion = null;
   const actuales = l.resumen.cabezas_actuales;
   if (l.estado === 'activo' && actuales > 0) {
-    const ultima = await ultimoPrecioLb(l.id_propietario);
+    const ultima = precios.ultima !== undefined ? precios.ultima : await ultimoPrecioLb(l.id_propietario);
     const precioLb = l.precio_proy_lb ? Number(l.precio_proy_lb) : ultima?.precio ?? null;
     const pesoVentaKg = (ref.venta_min_kg + ref.venta_max_kg) / 2;
     const pesoActualKg = l.crecimiento?.peso_prom_kg ?? l.crecimiento?.peso_ingreso_kg ?? null;
     const ca = l.alimento?.ca ?? (ref.ca_min + ref.ca_max) / 2;
     // Lo que falta es casi todo alimento de crecimiento y engorde: su precio por kg en los lotes del dueño;
     // si no lo hay, el promedio de este lote (en una camada joven, el pre-inicio es mucho más caro)
-    const precioAlimentoKg = (await precioAlimentoEngorde(l.id_propietario)) ?? (l.alimento?.kg > 0 ? alimentoMonto / l.alimento.kg : null);
+    const precioAlimentoKg = (precios.alimentoKg !== undefined ? precios.alimentoKg : await precioAlimentoEngorde(l.id_propietario)) ?? (l.alimento?.kg > 0 ? alimentoMonto / l.alimento.kg : null);
     let faltaAlimento = null;
     if (pesoActualKg != null && precioAlimentoKg) {
       const kgPorGanar = Math.max(0, pesoVentaKg - pesoActualKg) * actuales;
@@ -678,15 +683,15 @@ export const getTipos = async (req, res, next) => {
 
 export const getLotes = async (req, res, next) => {
   try {
-    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: MSJ_PERMISO.ver });
     const params = [];
     const cond = [];
     if (!resolverScope(req).esGlobal) { params.push(req.userId); cond.push(`l.id_propietario = $${params.length}`); }
     if (['activo', 'cerrado'].includes(req.query.estado)) { params.push(req.query.estado); cond.push(`l.estado = $${params.length}`); }
-    const [r, ref] = await Promise.all([query(
+    const [permiso, r, ref] = await Promise.all([tienePermiso(req, 'ver'), query(
       `${SELECT_LOTES} ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY l.estado, l.fecha_compra DESC, l.id_lote DESC`,
       params
     ), referenciasCerdos()]);
+    if (!permiso) return res.status(403).json({ message: MSJ_PERMISO.ver });
     const lotes = r.rows.map(l => conResumen(l, ref));
     res.json(await conSanidad(lotes));
   } catch (e) { next(e); }
@@ -694,10 +699,11 @@ export const getLotes = async (req, res, next) => {
 
 export const getLote = async (req, res, next) => {
   try {
-    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: MSJ_PERMISO.ver });
-    const lote = await loteAccesible(req, req.params.id);
+    // Todo en dos rondas: permiso y lote, y después todo lo del lote a la vez
+    const [permiso, lote] = await Promise.all([tienePermiso(req, 'ver'), loteAccesible(req, req.params.id)]);
+    if (!permiso) return res.status(403).json({ message: MSJ_PERMISO.ver });
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
-    const [datos, gastos, ventas, bajas, pesajes, porEtapa, aplicaciones] = await Promise.all([
+    const [datos, gastos, ventas, bajas, pesajes, porEtapa, aplicaciones, hechas, ultima, alimentoKg] = await Promise.all([
       cargarLote(lote.id_lote),
       query('SELECT g.*, g.fecha::text AS fecha FROM public.cerdos_gastos g WHERE g.id_lote = $1 ORDER BY g.fecha DESC, g.id_gasto DESC', [lote.id_lote]),
       query('SELECT v.*, v.fecha::text AS fecha FROM public.cerdos_ventas v WHERE v.id_lote = $1 ORDER BY v.fecha DESC, v.id_venta DESC', [lote.id_lote]),
@@ -708,10 +714,13 @@ export const getLote = async (req, res, next) => {
       alimentoPorEtapa(lote.id_lote),
       query(`SELECT a.id_aplicacion, a.id_plan, a.fecha::text AS fecha, a.producto, a.dosis, a.cerdos, a.dias_retiro, a.responsable,
                     a.costo::float AS costo, a.id_gasto, a.notas, (a.fecha + a.dias_retiro)::text AS retiro_hasta
-             FROM public.cerdos_aplicaciones a WHERE a.id_lote = $1 ORDER BY a.fecha DESC, a.id_aplicacion DESC`, [lote.id_lote])
+             FROM public.cerdos_aplicaciones a WHERE a.id_lote = $1 ORDER BY a.fecha DESC, a.id_aplicacion DESC`, [lote.id_lote]),
+      planHecho([lote.id_lote]),
+      ultimoPrecioLb(lote.id_propietario),
+      precioAlimentoEngorde(lote.id_propietario)
     ]);
-    const [conSan] = await conSanidad([datos], { calendario: true });
-    const analisis = await analizarLote(conSan, gastos.rows, ventas.rows);
+    const [conSan] = await conSanidad([datos], { calendario: true, hechas });
+    const analisis = await analizarLote(conSan, gastos.rows, ventas.rows, { ultima, alimentoKg });
     res.json({
       ...conSan, ...analisis, aplicaciones_detalle: aplicaciones.rows, alimento: datos.alimento ? { ...datos.alimento, por_etapa: porEtapa } : null,
       gastos_detalle: gastos.rows, ventas_detalle: ventas.rows, bajas_detalle: bajas.rows, pesajes_detalle: pesajes.rows
