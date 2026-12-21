@@ -11,6 +11,12 @@
           <span>{{ generandoPdf() ? 'Preparando…' : '📄 Descargar PDF' }}</span>
         </button>
       }
+      @if (datos()?.modo === 'global' || datos()?.modo === 'capitulo') {
+        <button type="button" class="ee-btn-sec" (click)="informeEntidad()" [disabled]="generandoEntidad() || cargando()"
+          title="Informe ejecutivo para el MIDA (Salud Animal). Solo las enfermedades de notificación obligatoria llevan finca, responsable y ubicación.">
+          <span>{{ generandoEntidad() ? 'Preparando…' : '🏛️ Informe para el MIDA' }}</span>
+        </button>
+      }
       @if (datos()?.modo === 'global') {
         <button type="button" class="ee-btn-sec" (click)="informeProveedores()" [disabled]="generando()">
           <span>{{ generando() ? 'Preparando…' : '🏭 Informe para proveedores' }}</span>

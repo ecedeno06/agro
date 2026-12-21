@@ -39,6 +39,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
   cargando = signal(false);
   generando = signal(false);
   readonly generandoPdf = signal(false);
+  readonly generandoEntidad = signal(false);
   catalogo = signal<EnfCatalogo[]>([]);
   periodo = 90;
   desde = ''; hasta = '';
@@ -121,6 +122,37 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
     } catch (e: any) {
       avisar(e.message || 'No se pudo preparar el PDF.', 'error');
     } finally { this.generandoPdf.set(false); }
+  }
+
+  /**
+   * Informe ejecutivo para la entidad que vigila las enfermedades (MIDA, Salud Animal): superadmin y administración del capítulo.
+   * Totales anónimos; solo las de notificación obligatoria llevan finca, responsable y ubicación.
+   */
+  async informeEntidad(): Promise<void> {
+    this.generandoEntidad.set(true);
+    try {
+      const r = await fetch(this.url('entidad'), { headers: this.headers(), cache: 'no-store' });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.message || 'No se pudo preparar el informe.');
+      if (d?.vacio) throw new Error('No tiene un capítulo activo para preparar el informe.');
+      const { verInformeEntidad } = await import('../../core/pdf/enfermedades-entidad-pdf');
+      const alcance = d.capitulo ? 'Capítulo ' + d.capitulo : (this.datos()?.modo === 'global' ? 'Todos los capítulos' : 'Su capítulo');
+      await verInformeEntidad({
+        alcance,
+        destinatario: 'Ministerio de Desarrollo Agropecuario (MIDA) · Dirección Nacional de Salud Animal',
+        desde: d.desde, hasta: d.hasta,
+        filtros: [
+          { etiqueta: 'Período', valor: `${this.fecha(d.desde)} al ${this.fecha(d.hasta)}` },
+          { etiqueta: 'Especie', valor: this.especies.find(e => e.v === (d.especie || ''))?.t.replace(/^\S+ /, '') || 'Todas' },
+          { etiqueta: 'Enfermedad', valor: this.catalogo().find(e => e.id_enfermedad === d.id_enfermedad)?.nombre || 'Todas' },
+          { etiqueta: 'Alcance', valor: alcance },
+        ],
+        totales: d.totales, previo: d.previo, especies: d.especies, brotes: d.brotes, brote: d.brote,
+        enfermedades: d.enfermedades, semanas: d.semanas, zonas: d.zonas, notificables_detalle: d.notificables_detalle,
+      });
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo preparar el informe.', 'error');
+    } finally { this.generandoEntidad.set(false); }
   }
 
   /** Superadmin: PDF anónimo por provincia y mes para los proveedores de medicamentos. */

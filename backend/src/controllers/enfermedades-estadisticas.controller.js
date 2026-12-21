@@ -81,12 +81,15 @@ export const getEstadisticas = async (req, res, next) => {
     const idEnf = Number(req.query.id_enfermedad) > 0 ? Number(req.query.id_enfermedad) : null;
     const proveedores = req.query.modo === 'proveedores';
     if (proveedores && !esGlobal) return res.status(403).json({ message: 'Solo el superadmin prepara el informe para proveedores.' });
+    // Informe para la entidad que vigila las enfermedades: superadmin (todos o un capítulo) y administración (su capítulo)
+    const entidad = req.query.modo === 'entidad';
+    if (entidad && !esGlobal && esAsociado(req)) return res.status(403).json({ message: 'El informe para la entidad lo prepara la administración del capítulo o el superadmin.' });
 
     // Alcance por dueño de los animales
     const params = [desde, hasta, especie, idEnf];
     let modo, cond;
     if (esGlobal) {
-      modo = proveedores ? 'proveedores' : 'global';
+      modo = proveedores ? 'proveedores' : entidad ? 'entidad' : 'global';
       const cap = Number(req.query.capitulo);
       if (Number.isInteger(cap) && cap > 0) {
         params.push(cap);
@@ -97,16 +100,17 @@ export const getEstadisticas = async (req, res, next) => {
       params.push(req.userId);
       cond = `x.id_propietario = $${params.length}`;
     } else {
-      modo = 'capitulo';
+      modo = entidad ? 'entidad' : 'capitulo';
       if (idCapitulo == null) return res.json({ modo, desde, hasta, vacio: true });
       params.push(idCapitulo);
       cond = `x.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${params.length})`;
     }
     const filtro = `x.fecha BETWEEN $1 AND $2 AND ($3::text IS NULL OR x.especie = $3) AND ($4::int IS NULL OR x.id_enfermedad = $4) AND ${cond}`;
-    const conNombres = modo === 'global' || modo === 'propio';
+    const conNombres = modo === 'global' || modo === 'propio' || modo === 'entidad';
     const columnas = `x.*, x.fecha::text AS dia, e.nombre AS enfermedad, COALESCE(e.notificable, false) AS notificable,
       NULLIF(TRIM(f.id_privincia::text), '') AS provincia, NULLIF(TRIM(f.id_distrito::text), '') AS distrito
-      ${conNombres ? ", f.nombre_finca, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS asociado" : ''}`;
+      ${conNombres ? ", f.nombre_finca, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS asociado" : ''}
+      ${modo === 'entidad' ? ", NULLIF(TRIM(f.id_corregimiento::text), '') AS corregimiento, f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng, NULLIF(TRIM(u.telefono), '') AS telefono" : ''}`;
     const joins = `LEFT JOIN public.enfermedades e ON e.id_enfermedad = x.id_enfermedad
       LEFT JOIN public.fincas f ON f.id_finca = x.id_finca
       ${conNombres ? 'LEFT JOIN public.usuarios u ON u."idUsuario" = x.id_propietario' : ''}`;
@@ -209,6 +213,39 @@ export const getEstadisticas = async (req, res, next) => {
       },
       enfermedades, zonas: porZona, semanas, productos, region_mes: regionMes, brotes,
     };
+    // Informe para la entidad: totales anónimos y, solo en las enfermedades de notificación obligatoria, dónde y de quién
+    if (modo === 'entidad') {
+      // Período anterior del mismo largo, para comparar
+      const largo = Math.round((Date.parse(hasta) - Date.parse(desde)) / 86400000) + 1;
+      const pHasta = new Date(Date.parse(desde) - 86400000).toISOString().slice(0, 10);
+      const pDesde = new Date(Date.parse(pHasta) - (largo - 1) * 86400000).toISOString().slice(0, 10);
+      const pr = await query(`SELECT x.tipo, x.animales, COALESCE(e.notificable, false) AS notificable FROM (${SQL_EVENTOS}) x LEFT JOIN public.enfermedades e ON e.id_enfermedad = x.id_enfermedad WHERE ${filtro}`, [pDesde, pHasta, ...params.slice(2)]);
+      const pc = pr.rows.filter(r => r.tipo === 'caso');
+      respuesta.previo = {
+        desde: pDesde, hasta: pHasta, casos: pc.length,
+        enfermos: pc.reduce((a, r) => a + (Number(r.animales) || 0), 0),
+        muertes: pr.rows.filter(r => r.tipo === 'muerte').reduce((a, r) => a + (Number(r.animales) || 0), 0),
+        notificables: pr.rows.filter(r => r.notificable).length,
+      };
+      // Por especie
+      respuesta.especies = ESPECIES.map(es => {
+        const ev = eventos.filter(r => r.especie === es), cs = ev.filter(r => r.tipo === 'caso');
+        return { especie: es, casos: cs.length, enfermos: cs.reduce((a, r) => a + (Number(r.animales) || 0), 0),
+          muertes: ev.filter(r => r.tipo === 'muerte').reduce((a, r) => a + (Number(r.animales) || 0), 0),
+          fincas: new Set(ev.filter(r => r.id_finca).map(r => r.id_finca)).size };
+      });
+      respuesta.notificables_detalle = eventos.filter(r => r.notificable).map(r => ({
+        fecha: r.dia, especie: r.especie, tipo: r.tipo, estado: r.estado, animales: Number(r.animales) || 0, enfermedad: nombreEnf(r),
+        finca: r.nombre_finca || null, propietario: r.asociado || null, telefono: r.telefono || null,
+        provincia: r.provincia, distrito: r.distrito, corregimiento: r.corregimiento || null,
+        lat: Number.isFinite(r.lat) && r.lat ? r.lat : null, lng: Number.isFinite(r.lng) && r.lng ? r.lng : null,
+        lugar_tipo: r.lugar_tipo, lugar: r.lugar || null, grupo: r.grupo || null,
+      }));
+      const cap = esGlobal ? Number(req.query.capitulo) : idCapitulo;
+      if (Number(cap) > 0) respuesta.capitulo = (await query('SELECT nombre_capitulo FROM public.capitulo WHERE id_capitulo = $1', [cap])).rows[0]?.nombre_capitulo || null;
+      delete respuesta.region_mes;
+      return res.json(respuesta);
+    }
     // Informe para proveedores: nada que identifique fincas o personas
     if (modo === 'proveedores') {
       delete respuesta.zonas; delete respuesta.brotes;
