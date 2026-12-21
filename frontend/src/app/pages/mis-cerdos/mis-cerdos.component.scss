@@ -1,6 +1,6 @@
 // Mis Cerdos · UX bento: indicadores arriba, lotes a la izquierda y el lote elegido a la derecha.
 :host { display: block; }
-.mc { display: flex; flex-direction: column; gap: 1rem; }
+.mc { display: flex; flex-direction: column; gap: 1rem; min-width: 0; max-width: 100%; }
 .verde { color: #059669 !important; }
 .rojo { color: #e11d48 !important; }
 
@@ -44,7 +44,7 @@
 
 // ---------- Rejilla principal ----------
 .mc-grid { display: grid; grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
-@media (max-width: 1100px) { .mc-grid { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .mc-grid { grid-template-columns: minmax(0, 1fr); } }
 .mc-col-lotes { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: hidden; }
 @media (max-width: 1100px) { .mc-col-lotes { position: static; max-height: none; } }
 .mc-col-detalle { display: flex; flex-direction: column; gap: 1rem; min-width: 0; scroll-margin-top: 1rem; }
@@ -136,7 +136,7 @@
 .mc-sub { margin: 0; font-size: 0.72rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .mc-campos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; align-items: end; }
 @media (max-width: 1300px) { .mc-campos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .mc-campos { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 700px) { .mc-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .mc-doble { grid-column: span 2; }
 .mc-campo { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0;
   > span { font-size: 0.76rem; font-weight: 700; color: var(--text-muted); em { font-style: normal; font-weight: 500; } }
@@ -145,7 +145,7 @@
 
 // ---------- Venta ----------
 .mc-venta-grid { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1rem; align-items: start; }
-@media (max-width: 900px) { .mc-venta-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .mc-venta-grid { grid-template-columns: minmax(0, 1fr); } }
 .mc-venta-form { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 .mc-venta-resumen {
   position: sticky; top: 1rem; display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; border-radius: 12px;
@@ -187,7 +187,7 @@
 .mc-btn-pri { padding: 0.6rem 1rem; border: none; border-radius: 9px; cursor: pointer; font-weight: 700; color: #fff; background: var(--brand-600, #0d9488);
   &:hover:not(:disabled) { filter: brightness(1.07); }
   &:disabled { opacity: 0.5; cursor: not-allowed; } }
-.mc-btn-mov { height: 2.35rem; padding: 0 1rem; white-space: nowrap; }
+.mc-btn-mov { min-height: 2.35rem; padding: 0.35rem 1rem; line-height: 1.2; }
 .mc-btn-lleno { width: 100%; margin-top: 0.3rem; }
 .mc-btn-sec { padding: 0.6rem 1rem; border-radius: 9px; cursor: pointer; font-weight: 600;
   border: 1px solid var(--border-color); background: transparent; color: var(--text-main);
@@ -292,3 +292,52 @@
 .mc-precio-proy { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; margin-bottom: 0.8rem;
   > span { font-size: 0.84rem; color: var(--text-muted); margin-right: auto; align-self: center; }
   .mc-campo { max-width: 14rem; } }
+
+// ---------- Secciones del lote (pestañas arriba, fijas al bajar) ----------
+.mc-secciones {
+  position: sticky; top: 0; z-index: 5; display: flex; gap: 0.15rem; padding: 0.25rem; overflow-x: auto; scrollbar-width: none;
+  border-radius: 12px; border: 1px solid var(--border-color); background: var(--surface-raised, var(--surface-color));
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  &::-webkit-scrollbar { display: none; }
+  button { position: relative; flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;
+    padding: 0.5rem 0.55rem; border: none; border-radius: 9px; cursor: pointer; font-weight: 700; font-size: 0.8rem; white-space: nowrap;
+    background: transparent; color: var(--text-muted);
+    &:hover:not(.active) { background: rgba(13, 148, 136, 0.08); color: var(--text-main); }
+    em { font-style: normal; padding: 0 0.4rem; border-radius: 999px; font-size: 0.7rem; background: rgba(148, 163, 184, 0.2); }
+    &.active { background: var(--brand-600, #0d9488); color: #fff; em { background: rgba(255, 255, 255, 0.25); } } }
+}
+.mc-punto { position: absolute; top: 0.35rem; right: 0.35rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #f59e0b; }
+
+// ---------- Qué le toca ----------
+.mc-tareas { gap: 0.5rem; }
+.mc-tarea { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 0.75rem; border-radius: 10px;
+  border: 1px solid var(--border-color); border-left-width: 4px; background: var(--surface-color);
+  &.t-rojo { border-left-color: #f43f5e; background: rgba(244, 63, 94, 0.06); }
+  &.t-alerta { border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.07); }
+  &.t-ok { border-left-color: #10b981; background: rgba(16, 185, 129, 0.07); }
+  &.t-info { border-left-color: #94a3b8; }
+  .mc-btn-chico { flex-shrink: 0; } }
+.mc-tarea-ico { font-size: 1.2rem; flex-shrink: 0; }
+.mc-tarea-txt { flex: 1; min-width: 0; font-size: 0.86rem; color: var(--text-main); }
+@media (max-width: 600px) { .mc-tarea { flex-wrap: wrap; .mc-btn-chico { margin-left: 1.9rem; } } }
+
+// ---------- Teléfono: el lote ocupa la pantalla ----------
+.mc-volver { display: none; align-self: flex-start; padding: 0.45rem 0.9rem; border-radius: 999px; cursor: pointer; font-weight: 700;
+  border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); }
+@media (max-width: 1100px) {
+  .mc-volver { display: inline-flex; }
+  .mc-grid.con-detalle .mc-col-lotes { display: none; }
+  .mc-oculto-movil { display: none; }
+  .mc-lote-cab { flex-wrap: wrap; }
+  .mc.con-detalle .mc-encabezado .mc-botones { display: none; }
+}
+@media (max-width: 600px) {
+  .mc-encabezado .mc-botones { width: 100%; button { flex: 1 1 auto; } }
+  .mc-secciones button { padding: 0.5rem 0.65rem; font-size: 0.8rem; }
+  .mc-lote-cab .mc-lote-ico.grande { display: none; }
+  .mc-lote-cab .mc-acciones { width: 100%; justify-content: flex-end; }
+  .mc-card { padding: 1rem 0.9rem; }
+  .mc-cal-estado { width: 5.5rem; }
+}
+// La venta va al lado de su resumen: campos más anchos para que no se corten
+.mc-venta-form .mc-campos { grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); }

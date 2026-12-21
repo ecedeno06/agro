@@ -73,7 +73,9 @@ interface Lote {
   gastos_detalle?: any[]; ventas_detalle?: any[]; bajas_detalle?: any[]; pesajes_detalle?: Pesaje[];
 }
 interface FincaOpcion { id_finca: number; nombre_finca: string }
-type Pestana = 'gastos' | 'pesajes' | 'sanidad' | 'ventas' | 'bajas';
+type Pestana = 'resumen' | 'numeros' | 'gastos' | 'pesajes' | 'sanidad' | 'ventas' | 'bajas';
+/** Una tarea de «Qué le toca»: el aviso y, si aplica, el botón que lleva a resolverlo. */
+interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: Pestana | 'precio' | 'calendario' | 'alimento' }
 type Registro = 'gastos' | 'pesajes' | 'aplicaciones' | 'ventas' | 'bajas';
 
 const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
@@ -123,7 +125,14 @@ export class MisCerdosComponent implements OnInit {
   guardando = signal(false);
   filtro = signal<'activo' | 'cerrado' | 'todos'>('activo');
   seleccionado = signal<Lote | null>(null);
-  pestana = signal<Pestana>('gastos');
+  pestana = signal<Pestana>('resumen');
+  readonly secciones: { v: Pestana; t: string; icono: string }[] = [
+    { v: 'resumen', t: 'Resumen', icono: '📋' }, { v: 'numeros', t: 'Números', icono: '📊' },
+    { v: 'gastos', t: 'Gastos', icono: '🧾' }, { v: 'pesajes', t: 'Pesajes', icono: '⚖️' }, { v: 'sanidad', t: 'Sanidad', icono: '💉' },
+    { v: 'ventas', t: 'Ventas', icono: '💰' }, { v: 'bajas', t: 'Bajas', icono: '✝️' }
+  ];
+  /** En el teléfono el lote (o un formulario) ocupa la pantalla y la lista se esconde. */
+  readonly enDetalle = computed(() => !!this.seleccionado() || this.formLote() || this.formCorrales() || this.formRefs());
 
   // Formulario de compra (crear / editar lote)
   formLote = signal(false);
@@ -248,6 +257,77 @@ export class MisCerdosComponent implements OnInit {
   }
 
   cerrarDetalle(): void { this.seleccionado.set(null); }
+
+  /** Toca un lote de la lista: lo abre en su resumen. */
+  elegir(id: number): void {
+    this.formLote.set(false); this.formRefs.set(false); this.formCorrales.set(false);
+    if (this.seleccionado()?.id_lote !== id) this.pestana.set('resumen');
+    this.abrir(id);
+  }
+  /** «← Mis lotes» (teléfono): vuelve a la lista. */
+  volverLista(): void {
+    this.formLote.set(false); this.formRefs.set(false); this.formCorrales.set(false);
+    this.seleccionado.set(null);
+    setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 0);
+  }
+  /** Cambia de sección y, si las pestañas quedaron arriba de la pantalla, las trae a la vista. */
+  ir(p: Pestana): void {
+    this.pestana.set(p);
+    setTimeout(() => {
+      const nav = document.querySelector('.mc-secciones');
+      if (nav && nav.getBoundingClientRect().top < 0) nav.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
+  }
+  /** Cuántos registros tiene cada sección (para el numerito de la pestaña). */
+  cuenta(l: Lote, p: Pestana): number {
+    switch (p) {
+      case 'gastos': return l.gastos_detalle?.length || 0;
+      case 'pesajes': return l.pesajes_detalle?.length || 0;
+      case 'sanidad': return l.aplicaciones_detalle?.length || 0;
+      case 'ventas': return l.ventas_detalle?.length || 0;
+      case 'bajas': return l.bajas_detalle?.length || 0;
+      default: return 0;
+    }
+  }
+  /** «Qué le toca»: los avisos del lote, de lo más urgente a lo informativo, cada uno con su botón. */
+  tareas(l: Lote): Tarea[] {
+    const t: Tarea[] = [];
+    const fecha = (d: string) => d.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+    const activo = l.estado === 'activo' && l.resumen.cabezas_actuales > 0;
+    const s = l.sanidad, c = l.crecimiento;
+    if (s?.retiro_hasta) t.push({ icono: '⛔', tipo: 'rojo', texto: `En días de retiro hasta el ${fecha(s.retiro_hasta)} por «${s.retiro_producto}». No venda para carne cerdos tratados antes de esa fecha.` });
+    if (activo && (s?.hoy || s?.atrasadas)) t.push({ icono: '💉', tipo: 'alerta', boton: 'Anotar', accion: 'calendario',
+      texto: s.hoy ? 'Hoy toca una aplicación del calendario sanitario.' : `Tiene ${s.atrasadas} aplicación(es) del calendario sin anotar.` });
+    if (activo && c?.pasado) t.push({ icono: '⚠️', tipo: 'alerta', boton: '💰 Vender', accion: 'ventas', texto: `El peso promedio pasa de ${this.lb(this.ref('venta_max_kg'))} lb: cada día cuesta más alimento por libra. Conviene vender.` });
+    else if (activo && c?.listo) t.push({ icono: '✅', tipo: 'ok', boton: '💰 Vender', accion: 'ventas',
+      texto: c.listo_por === 'peso' ? 'Listo para vender: ya llegó al peso de venta.' : `Lleva ${c.dias} días: ya está en el tiempo de venta. Péselo para confirmar.` });
+    if (activo && l.corral?.apretado) t.push({ icono: '📏', tipo: 'alerta', texto: `Corral apretado: ${(l.corral.m2_por_cerdo ?? 0).toFixed(2)} m² por cerdo (se recomienda ${this.ref('m2_por_cerdo')}). Con poco espacio comen menos y crecen más lento.` });
+    if (activo && c) {
+      const dias = c.ultimo_pesaje ? Math.round((Date.parse(this.hoy) - Date.parse(c.ultimo_pesaje.slice(0, 10))) / 86400000) : null;
+      if (dias === null) t.push({ icono: '⚖️', tipo: 'info', boton: 'Anotar pesaje', accion: 'pesajes', texto: 'Aún no ha pesado este lote. Pese algunos cerdos para ver su etapa y cuánto ganan por día.' });
+      else if (dias >= 21) t.push({ icono: '⚖️', tipo: 'info', boton: 'Anotar pesaje', accion: 'pesajes', texto: `El último pesaje fue hace ${dias} días. Conviene pesar cada 2 o 3 semanas.` });
+    }
+    if (activo && l.alimento && !l.alimento.kg) t.push({ icono: '🌽', tipo: 'info', boton: 'Anotar alimento', accion: 'alimento', texto: 'Anote el alimento con su cantidad para ver la conversión y la proyección.' });
+    if (activo && l.proyeccion?.falta?.includes('precio')) t.push({ icono: '🔮', tipo: 'info', boton: 'Poner precio', accion: 'precio', texto: 'Ponga un precio por libra para ver cuánto espera ganar con este lote.' });
+    if (activo && s?.proxima && !s.hoy) t.push({ icono: '🗓️', tipo: 'info', texto: `Próxima aplicación: «${s.proxima.nombre}» el ${fecha(s.proxima.fecha)}.` });
+    if (!t.length) t.push(l.estado === 'cerrado'
+      ? { icono: '📦', tipo: 'info', boton: 'Ver números', accion: 'numeros', texto: 'Todos los cerdos salieron del lote. Revise sus números finales.' }
+      : { icono: '👍', tipo: 'ok', texto: 'Todo al día. Siga anotando los gastos, pesajes y aplicaciones.' });
+    return t;
+  }
+  hacer(l: Lote, t: Tarea): void {
+    if (!t.accion) return;
+    if (t.accion === 'calendario') {
+      this.ir('sanidad');
+      const item = l.sanidad?.calendario?.find(x => x.estado === 'hoy') || l.sanidad?.calendario?.find(x => x.estado === 'atrasada');
+      if (item) this.anotarDelCalendario(item);
+    } else if (t.accion === 'alimento') {
+      this.gTipo = 'alimento'; this.ir('gastos');
+    } else if (t.accion === 'precio') {
+      this.ir('numeros');
+      if (l.proyeccion) this.editarPrecio(l.proyeccion);
+    } else this.ir(t.accion);
+  }
 
   // ---- Referencias (las cambia el superadmin) ------------------------------
   private async cargarReferencias(): Promise<void> {

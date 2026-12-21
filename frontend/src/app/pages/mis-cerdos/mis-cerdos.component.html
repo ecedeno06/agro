@@ -1,4 +1,4 @@
-<div class="mc animate-in">
+<div class="mc animate-in" [class.con-detalle]="enDetalle()">
   <!-- Encabezado -->
   <header class="mc-encabezado">
     <div>
@@ -16,7 +16,7 @@
   </header>
 
   <!-- Indicadores -->
-  <div class="mc-kpis">
+  <div class="mc-kpis" [class.mc-oculto-movil]="enDetalle()">
     <article class="mc-kpi"><i class="k-teal" aria-hidden="true">📦</i><div><span>Lotes activos</span><strong>{{ kpi().activos }}</strong></div></article>
     <article class="mc-kpi"><i class="k-rosa" aria-hidden="true">🐖</i><div><span>Cerdos en pie</span><strong>{{ kpi().enPie }}</strong></div></article>
     <article class="mc-kpi"><i class="k-rojo" aria-hidden="true">🧾</i><div><span>Invertido</span><strong>{{ b0(kpi().invertido) }}</strong></div></article>
@@ -25,7 +25,7 @@
       <i class="k-azul" aria-hidden="true">📈</i><div><span>Utilidad</span><strong>{{ b0(kpi().utilidad) }}</strong></div></article>
   </div>
 
-  <div class="mc-grid">
+  <div class="mc-grid" [class.con-detalle]="enDetalle()">
     <!-- Lotes -->
     <aside class="mc-card mc-col-lotes">
       <header class="mc-head">
@@ -43,7 +43,7 @@
 
       <div class="mc-lotes">
         <button type="button" *ngFor="let l of lista()" class="mc-lote" [class.sel]="seleccionado()?.id_lote === l.id_lote && !formLote()"
-                [class.cerrado]="l.estado === 'cerrado'" (click)="formLote.set(false); formRefs.set(false); formCorrales.set(false); abrir(l.id_lote)">
+                [class.cerrado]="l.estado === 'cerrado'" (click)="elegir(l.id_lote)">
           <span class="mc-lote-ico" [class.camada]="l.origen === 'camada'" aria-hidden="true">{{ l.origen === 'camada' ? '🐷' : '🐖' }}</span>
           <span class="mc-lote-txt">
             <strong>{{ l.nombre }}</strong>
@@ -63,6 +63,9 @@
 
     <!-- Panel derecho: formulario, detalle o vacío -->
     <main class="mc-col-detalle mc-detalle">
+      @if (enDetalle()) {
+        <button type="button" class="mc-volver" (click)="volverLista()">← Mis lotes</button>
+      }
       @if (formLote()) {
         <!-- Compra o camada -->
         <section class="mc-card">
@@ -299,21 +302,40 @@
             }
           </div>
           <div class="mc-acciones">
+            @if (l.resumen.cabezas_actuales > 0) {
+              <button type="button" class="mc-btn-pri mc-btn-chico" (click)="ir('ventas')">💰 Vender</button>
+            }
             <button type="button" class="mc-ico-btn" [title]="l.origen === 'camada' ? 'Editar camada' : 'Editar compra'" (click)="editarLote(l)">✏️</button>
             <button type="button" class="mc-ico-btn rojo" title="Eliminar lote" (click)="eliminarLote(l)">🗑️</button>
           </div>
         </section>
 
-        @if (l.corral?.apretado) {
-          <p class="mc-ayuda mc-ayuda-alerta">📏 Corral apretado: {{ l.corral?.m2_por_cerdo | number:'1.0-2' }} m² por cerdo; en engorde se recomienda {{ ref('m2_por_cerdo') }} m². Con poco espacio comen menos y crecen más lento.</p>
-        }
-        @if (l.sanidad?.retiro_hasta) {
-          <p class="mc-ayuda mc-ayuda-rojo">⛔ En días de retiro hasta el <strong>{{ l.sanidad?.retiro_hasta | date:'dd/MM/yyyy' }}</strong> por «{{ l.sanidad?.retiro_producto }}». No venda para carne cerdos tratados antes de esa fecha.</p>
-        }
-        @if (l.estado === 'activo' && (l.sanidad?.atrasadas || l.sanidad?.hoy)) {
-          <p class="mc-ayuda mc-ayuda-alerta">💉 {{ l.sanidad?.hoy ? 'Hoy toca una aplicación del calendario sanitario.' : 'Tiene ' + l.sanidad?.atrasadas + ' aplicación(es) del calendario sin anotar.' }}
-            <button type="button" class="mc-enlace" (click)="pestana.set('sanidad')">Ver «💉 Sanidad»</button></p>
-        }
+        <!-- Secciones del lote: arriba, para no tener que bajar hasta el final -->
+        <nav class="mc-secciones" role="tablist" aria-label="Secciones del lote">
+          @for (s of secciones; track s.v) {
+            <button type="button" role="tab" [class.active]="pestana() === s.v" (click)="ir(s.v)">
+              <span aria-hidden="true">{{ s.icono }}</span> {{ s.t }}
+              @if (cuenta(l, s.v); as n) { <em>{{ n }}</em> }
+              @if (s.v === 'sanidad' && l.estado === 'activo' && (l.sanidad?.atrasadas || l.sanidad?.hoy)) { <i class="mc-punto" title="Tiene aplicaciones pendientes"></i> }
+            </button>
+          }
+        </nav>
+
+        @if (pestana() === 'resumen') {
+        <!-- Qué le toca: los avisos del lote, cada uno con su botón -->
+        <section class="mc-card mc-tareas">
+          <header class="mc-head"><div><h3>📌 Qué le toca</h3>
+            <p>{{ l.estado === 'cerrado' ? 'El lote está cerrado.' : 'Lo que conviene hacer ahora en este lote.' }}</p></div></header>
+          @for (t of tareas(l); track t.texto) {
+            <div class="mc-tarea" [ngClass]="'t-' + t.tipo">
+              <span class="mc-tarea-ico" aria-hidden="true">{{ t.icono }}</span>
+              <span class="mc-tarea-txt">{{ t.texto }}</span>
+              @if (t.boton) {
+                <button type="button" [class]="t.tipo === 'ok' ? 'mc-btn-pri mc-btn-chico' : 'mc-btn-sec mc-btn-chico'" (click)="hacer(l, t)">{{ t.boton }}</button>
+              }
+            </div>
+          }
+        </section>
 
         <!-- Bento de cifras -->
         <div class="mc-bento">
@@ -353,6 +375,11 @@
         <p class="mc-ayuda" *ngIf="l.resumen.equilibrio_por_cabeza !== null">
           ⚖️ Para no perder, venda los {{ l.resumen.cabezas_actuales }} cerdos que quedan en al menos
           <strong>{{ b(l.resumen.equilibrio_por_cabeza) }}</strong> cada uno.</p>
+        @if (l.proyeccion?.utilidad_final !== null && l.proyeccion?.utilidad_final !== undefined) {
+          <p class="mc-ayuda">🔮 Si vende los {{ l.proyeccion?.cerdos }} cerdos en pie a {{ l.proyeccion?.peso_venta_lb }} lb, espera ganar
+            <strong [class.verde]="(l.proyeccion?.utilidad_final ?? 0) > 0" [class.rojo]="(l.proyeccion?.utilidad_final ?? 0) < 0">{{ b0(l.proyeccion?.utilidad_final) }}</strong>.
+            <button type="button" class="mc-enlace" (click)="ir('numeros')">Ver «📊 Números»</button></p>
+        }
 
         <!-- Crecimiento: etapa, peso, ganancia diaria y venta estimada -->
         @if (l.crecimiento; as c) {
@@ -360,7 +387,7 @@
             <header class="mc-head">
               <div><h3>⚖️ Crecimiento</h3>
                 <p>{{ c.ultimo_pesaje ? 'Último pesaje: ' + (c.ultimo_pesaje | date:'dd/MM/yyyy') + ' · ' + c.pesajes + ' pesaje(s)' : 'Aún sin pesajes. Pese algunos cerdos en la pestaña «⚖️ Pesajes».' }}</p></div>
-              <button type="button" class="mc-btn-sec" *ngIf="l.estado === 'activo'" (click)="pestana.set('pesajes')">⚖️ Anotar pesaje</button>
+              <button type="button" class="mc-btn-sec" *ngIf="l.estado === 'activo'" (click)="ir('pesajes')">⚖️ Anotar pesaje</button>
             </header>
             <div class="mc-etapas">
               <div *ngFor="let e of etapas; let i = index" class="mc-etapa" [class.hecha]="i < etapaIdx(c)" [class.actual]="i === etapaIdx(c)">
@@ -388,6 +415,9 @@
           </section>
         }
 
+        }
+
+        @if (pestana() === 'numeros') {
         <!-- Alimento y conversión alimenticia -->
         @if (l.alimento; as a) {
           <section class="mc-card">
@@ -515,15 +545,11 @@
           } @else { <p class="mc-vacio">Aún no hay costos en este lote.</p> }
         </section>
 
+        }
+
         <!-- Movimientos -->
+        @if (pestana() !== 'resumen' && pestana() !== 'numeros') {
         <section class="mc-card">
-          <div class="mc-segmento mc-pestanas" role="tablist" aria-label="Movimientos del lote">
-            <button type="button" role="tab" [class.active]="pestana() === 'gastos'" (click)="pestana.set('gastos')">🧾 Gastos <em>{{ l.gastos_detalle?.length || 0 }}</em></button>
-            <button type="button" role="tab" [class.active]="pestana() === 'pesajes'" (click)="pestana.set('pesajes')">⚖️ Pesajes <em>{{ l.pesajes_detalle?.length || 0 }}</em></button>
-            <button type="button" role="tab" [class.active]="pestana() === 'sanidad'" (click)="pestana.set('sanidad')">💉 Sanidad <em>{{ l.aplicaciones_detalle?.length || 0 }}</em></button>
-            <button type="button" role="tab" [class.active]="pestana() === 'ventas'" (click)="pestana.set('ventas')">💰 Ventas <em>{{ l.ventas_detalle?.length || 0 }}</em></button>
-            <button type="button" role="tab" [class.active]="pestana() === 'bajas'" (click)="pestana.set('bajas')">✝️ Bajas <em>{{ l.bajas_detalle?.length || 0 }}</em></button>
-          </div>
 
           <!-- Gastos -->
           @if (pestana() === 'gastos') {
@@ -657,34 +683,6 @@
 
           <!-- Ventas -->
           @if (pestana() === 'ventas') {
-            @if (l.ventas_detalle?.length) {
-              <h4 class="mc-sub">Ventas del lote</h4>
-              <table class="mc-tabla">
-                <thead><tr><th>Fecha</th><th>Comprador</th><th class="num">Cerdos</th><th>Peso</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th><th></th></tr></thead>
-                <tbody>
-                  <tr *ngFor="let v of l.ventas_detalle">
-                    <td>{{ v.fecha | date:'dd/MM/yyyy' }}</td>
-                    <td>{{ v.comprador || '—' }}</td>
-                    <td class="num">{{ v.cabezas }}</td>
-                    <td>{{ modalidadTxt(v) }}{{ v.peso_kg ? ' · ' + (lb(v.peso_kg) | number) + ' lb en pie' : '' }}
-                      @if (v.peso_canal_kg) { <small> · canal {{ lb(v.peso_canal_kg) | number }} lb{{ rendimientoVenta(v) !== null ? ' (' + (rendimientoVenta(v) | number:'1.0-1') + ' %)' : '' }}</small> }
-                      @if (mermaVenta(v) !== null) { <small [class.rojo]="mermaVenta(v)! > ref('merma_max_pct')"> · merma {{ mermaVenta(v) | number:'1.0-1' }} %</small> }</td>
-                    <td class="num">{{ b(num(v.monto)) }}</td>
-                    <td class="num">{{ num(v.gasto) ? b(num(v.gasto)) : '—' }}</td>
-                    <td class="num"><b>{{ b(num(v.monto) - num(v.gasto)) }}</b></td>
-                    <td class="mc-acciones-fila">
-                      @if (v.venta_id) {
-                        <button type="button" class="mc-ico-btn" [title]="'Comprobante ' + numeroVenta(v.venta_id)" (click)="comprobante(v.venta_id)">📄</button>
-                      } @else {
-                        <button type="button" class="mc-ico-btn rojo" title="Borrar venta" (click)="borrar('ventas', v.id_venta)">🗑️</button>
-                      }
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-              <p class="mc-nota">Para deshacer una venta, anúlela en «Mis Ventas»: los cerdos vuelven al lote.</p>
-            } @else { <p class="mc-vacio">Sin ventas registradas.</p> }
-
             @if (l.resumen.cabezas_actuales > 0) {
               <div class="mc-venta-grid">
                 <div class="mc-venta-form">
@@ -722,8 +720,6 @@
                     @if (merma(); as m) {
                       <p class="mc-nota" [class.rojo]="m.pct > ref('merma_max_pct')">Merma por transporte: <b>{{ m.lb | number:'1.0-1' }} lb ({{ m.pct | number:'1.0-1' }} %)</b>{{ m.pct > ref('merma_max_pct') ? ' · más de lo normal (' + ref('merma_max_pct') + ' %): revise el viaje, el calor y el ayuno antes de cargar' : '' }}</p>
                     }
-                    <div class="mc-campos">
-                    </div>
                   </div>
                   <div class="mc-bloque">
                     <h4 class="mc-sub">Comprador</h4>
@@ -779,7 +775,33 @@
             } @else {
               <p class="mc-ayuda">El lote ya no tiene cerdos. Si anula una venta en «Mis Ventas» o borra una baja, los cerdos vuelven al lote.</p>
             }
-
+            @if (l.ventas_detalle?.length) {
+              <h4 class="mc-sub">Ventas del lote</h4>
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th>Comprador</th><th class="num">Cerdos</th><th>Peso</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th><th></th></tr></thead>
+                <tbody>
+                  <tr *ngFor="let v of l.ventas_detalle">
+                    <td>{{ v.fecha | date:'dd/MM/yyyy' }}</td>
+                    <td>{{ v.comprador || '—' }}</td>
+                    <td class="num">{{ v.cabezas }}</td>
+                    <td>{{ modalidadTxt(v) }}{{ v.peso_kg ? ' · ' + (lb(v.peso_kg) | number) + ' lb en pie' : '' }}
+                      @if (v.peso_canal_kg) { <small> · canal {{ lb(v.peso_canal_kg) | number }} lb{{ rendimientoVenta(v) !== null ? ' (' + (rendimientoVenta(v) | number:'1.0-1') + ' %)' : '' }}</small> }
+                      @if (mermaVenta(v) !== null) { <small [class.rojo]="mermaVenta(v)! > ref('merma_max_pct')"> · merma {{ mermaVenta(v) | number:'1.0-1' }} %</small> }</td>
+                    <td class="num">{{ b(num(v.monto)) }}</td>
+                    <td class="num">{{ num(v.gasto) ? b(num(v.gasto)) : '—' }}</td>
+                    <td class="num"><b>{{ b(num(v.monto) - num(v.gasto)) }}</b></td>
+                    <td class="mc-acciones-fila">
+                      @if (v.venta_id) {
+                        <button type="button" class="mc-ico-btn" [title]="'Comprobante ' + numeroVenta(v.venta_id)" (click)="comprobante(v.venta_id)">📄</button>
+                      } @else {
+                        <button type="button" class="mc-ico-btn rojo" title="Borrar venta" (click)="borrar('ventas', v.id_venta)">🗑️</button>
+                      }
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="mc-nota">Para deshacer una venta, anúlela en «Mis Ventas»: los cerdos vuelven al lote.</p>
+            } @else { <p class="mc-vacio">Aún no hay ventas en este lote.</p> }
           }
 
           <!-- Bajas -->
@@ -815,6 +837,7 @@
             } @else { <p class="mc-vacio">Sin bajas registradas.</p> }
           }
         </section>
+        }
       } @else {
         <section class="mc-card mc-vacio-grande">
           <span aria-hidden="true">🐖</span>
