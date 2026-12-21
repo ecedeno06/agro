@@ -55,3 +55,9 @@
   border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); }
 .ma-punto { display: inline-block; width: .55rem; height: .55rem; border-radius: 99px; margin-right: .35rem; vertical-align: middle; }
 .ma-punto.s-verde { background: #10b981; } .ma-punto.s-amarillo { background: #f59e0b; } .ma-punto.s-rojo { background: #f43f5e; } .ma-punto.s-gris { background: #cbd5e1; }
+.ma-sub { color: var(--text-muted); font-size: .75rem; }
+.mc-grid.ma-ancho { grid-template-columns: minmax(0, 1fr); }
+.mc-grid.ma-ancho .mc-col-lotes { display: none; }
+.ma-comparar { font-size: .82rem; }
+.ma-comparar th, .ma-comparar td { padding-left: .4rem; padding-right: .4rem; }
+.ma-comparar td.num { white-space: nowrap; }

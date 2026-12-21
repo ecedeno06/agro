@@ -20,7 +20,7 @@
     <article class="mc-kpi"><i class="k-azul" aria-hidden="true">🏠</i><div><span>Galeras libres</span><strong>{{ kpi().libres }}<small> de {{ kpi().galpones }}</small></strong></div></article>
   </div>
 
-  <div class="mc-grid" [class.con-detalle]="enDetalle()">
+  <div class="mc-grid" [class.con-detalle]="enDetalle()" [class.ma-ancho]="formComparar()">
     <!-- Lotes -->
     <aside class="mc-card mc-col-lotes">
       <header class="mc-head">
@@ -443,15 +443,14 @@
                 @if (p.falta.includes('alimento')) { <p class="mc-ayuda">Anote el alimento con su costo en «Gastos» para calcular lo que falta gastar.</p> }
                 <div class="ma-tabla-scroll">
                   <table class="mc-tabla">
-                    <thead><tr><th>Si vende</th><th>Fecha</th><th class="num">Peso por ave</th><th class="num">Libras</th><th class="num">Alimento que falta</th><th class="num">Venta</th><th class="num">Costo total</th><th class="num">Ganancia</th></tr></thead>
+                    <thead><tr><th>Si vende</th><th class="num">Peso por ave</th><th class="num">Libras</th><th class="num">Alimento que falta</th><th class="num">Venta</th><th class="num">Costo total</th><th class="num">Ganancia</th></tr></thead>
                     <tbody>
                       @for (e of p.escenarios; track e.dias; let i = $index) {
                         <tr [class.ma-mejor]="p.mejor_dias === e.dias">
-                          <td><b>{{ escenarioTxt(e, i) }}</b>{{ p.mejor_dias === e.dias ? ' ⭐' : '' }}</td>
-                          <td>{{ e.fecha | date:'dd/MM/yyyy' }} · día {{ e.edad }}</td>
+                          <td><b>{{ escenarioTxt(e, i) }}</b>{{ p.mejor_dias === e.dias ? ' ⭐' : '' }}<br /><small class="ma-sub">{{ e.fecha | date:'dd/MM/yyyy' }} · día {{ e.edad }}</small></td>
                           <td class="num">{{ e.peso_ave_lb | number:'1.2-2' }} lb</td>
                           <td class="num">{{ e.lb | number:'1.0-0' }}</td>
-                          <td class="num">{{ e.alimento_lb | number }} lb{{ e.costo_alimento ? ' · ' + b(e.costo_alimento) : '' }}</td>
+                          <td class="num">{{ e.alimento_lb | number }} lb@if (e.costo_alimento) { <br /><small class="ma-sub">{{ b(e.costo_alimento) }}</small> }</td>
                           <td class="num">{{ e.venta !== null ? b(e.venta) : '—' }}</td>
                           <td class="num">{{ e.costo_final !== null ? b(e.costo_final) : '—' }}</td>
                           <td class="num"><b [class.verde]="(e.utilidad || 0) > 0" [class.rojo]="(e.utilidad || 0) < 0">{{ e.utilidad !== null ? b(e.utilidad) : '—' }}</b></td>
