@@ -1,6 +1,6 @@
-<div class="ui-page">
+<div class="ui-page ee">
 
-  <section class="ui-page-head">
+  <section class="ee-head">
     <div>
       <h1>🦠 Enfermedades</h1>
       <p>Casos de enfermos, muertes y tratamientos anotados en aves, cerdos y reses. {{ modoTexto() }}</p>
@@ -12,61 +12,91 @@
     }
   </section>
 
-  <section class="ui-card">
-    <div class="ee-filtros">
-      <label><span>Período</span>
-        <select [(ngModel)]="periodo" (ngModelChange)="cambiarPeriodo()">
-          @for (p of periodos; track p.v) { <option [ngValue]="p.v">{{ p.t }}</option> }
-        </select></label>
-      @if (!periodo) {
-        <label><span>Desde</span><input type="date" [(ngModel)]="desde" (change)="cargar()" /></label>
-        <label><span>Hasta</span><input type="date" [(ngModel)]="hasta" (change)="cargar()" /></label>
-      }
-      <label><span>Especie</span>
-        <select [(ngModel)]="especie" (ngModelChange)="cargar()">
-          @for (e of especies; track e.v) { <option [value]="e.v">{{ e.t }}</option> }
-        </select></label>
-      <label><span>Enfermedad</span>
-        <select [(ngModel)]="idEnf" (ngModelChange)="cargar()">
-          <option [ngValue]="null">Todas</option>
-          @for (e of catalogo(); track e.id_enfermedad) { <option [ngValue]="e.id_enfermedad">{{ e.nombre }}</option> }
-        </select></label>
-      @if (cargando()) { <span class="ee-cargando">Cargando…</span> }
-    </div>
+  <!-- Filtros -->
+  <section class="ee-card ee-filtros">
+    <label><span>📅 Período</span>
+      <select [(ngModel)]="periodo" (ngModelChange)="cambiarPeriodo()">
+        @for (p of periodos; track p.v) { <option [ngValue]="p.v">{{ p.t }}</option> }
+      </select></label>
+    @if (!periodo) {
+      <label><span>Desde</span><input type="date" [(ngModel)]="desde" (change)="cargar()" /></label>
+      <label><span>Hasta</span><input type="date" [(ngModel)]="hasta" (change)="cargar()" /></label>
+    }
+    <label><span>🐾 Especie</span>
+      <select [(ngModel)]="especie" (ngModelChange)="cargar()">
+        @for (e of especies; track e.v) { <option [value]="e.v">{{ e.t }}</option> }
+      </select></label>
+    <label class="ancho"><span>🦠 Enfermedad</span>
+      <select [(ngModel)]="idEnf" (ngModelChange)="cargar()">
+        <option [ngValue]="null">Todas</option>
+        @for (e of catalogo(); track e.id_enfermedad) { <option [ngValue]="e.id_enfermedad">{{ e.nombre }}</option> }
+      </select></label>
+    @if (cargando()) { <span class="ee-cargando"><i></i>Cargando…</span> }
   </section>
 
   @if (datos(); as d) {
     @if (d.vacio) {
-      <section class="ui-card"><p class="ee-vacio">No tiene un capítulo activo para ver estadísticas.</p></section>
+      <section class="ee-card"><p class="ee-vacio">No tiene un capítulo activo para ver estadísticas.</p></section>
     } @else {
       <!-- Posibles brotes -->
       @if (d.brotes.length) {
-        <section class="ee-brotes">
-          <h3>🚨 Posibles brotes (últimos {{ d.brote.dias }} días)</h3>
+        <section class="ee-card ee-brotes">
+          <div class="ee-card-head"><span class="ee-ico t-rose">🚨</span>
+            <div><h3>Posibles brotes</h3><p>Últimos {{ d.brote.dias }} días: la misma enfermedad en {{ d.brote.fincas }} fincas o más de un distrito.</p></div></div>
           @for (b of d.brotes; track b.enfermedad + b.distrito) {
-            <p><b>{{ b.enfermedad }}</b>{{ b.notificable ? ' ⚠️' : '' }} en {{ b.fincas }} fincas del distrito de {{ b.distrito }} ({{ b.provincia }}).
-              {{ b.notificable ? 'Es de notificación obligatoria: corresponde avisar al MIDA.' : '' }}</p>
+            <p class="ee-brote"><b>{{ b.enfermedad }}</b>{{ b.notificable ? ' ⚠️' : '' }} en {{ b.fincas }} fincas del distrito de {{ b.distrito }} ({{ b.provincia }}).
+              @if (b.notificable) { <span class="ee-pill t-rose">Avisar al MIDA</span> }</p>
           }
         </section>
       }
 
       <!-- Cifras -->
       <section class="ee-kpis">
-        <div class="ee-kpi"><small>🤒 Casos de enfermos</small><b>{{ d.totales.casos }}</b><span>{{ d.totales.sospechas }} sospecha · {{ d.totales.confirmados }} confirmados</span></div>
-        <div class="ee-kpi"><small>🐾 Animales enfermos</small><b>{{ d.totales.enfermos }}</b><span>en los casos anotados</span></div>
-        <div class="ee-kpi rojo"><small>✝️ Muertes por enfermedad</small><b>{{ d.totales.muertes }}</b><span>animales</span></div>
-        <div class="ee-kpi"><small>💊 Tratamientos</small><b>{{ d.totales.tratamientos }}</b><span>medicinas con enfermedad</span></div>
-        <div class="ee-kpi"><small>🏡 Fincas con registros</small><b>{{ d.totales.fincas }}</b><span>en el período</span></div>
-        <div class="ee-kpi" [class.rojo]="d.totales.notificables"><small>⚠️ De notificación obligatoria</small><b>{{ d.totales.notificables }}</b><span>registros</span></div>
+        <div class="ee-kpi">
+          <div class="ee-kpi-top"><span>Casos de enfermos</span><i class="t-amber">🤒</i></div>
+          <strong class="c-amber">{{ d.totales.casos }}</strong>
+          <small>{{ d.totales.sospechas }} sospecha · {{ d.totales.confirmados }} confirmados</small>
+        </div>
+        <div class="ee-kpi">
+          <div class="ee-kpi-top"><span>Animales enfermos</span><i class="t-sky">🐾</i></div>
+          <strong class="c-sky">{{ d.totales.enfermos }}</strong>
+          <small>en los casos anotados</small>
+        </div>
+        <div class="ee-kpi">
+          <div class="ee-kpi-top"><span>Muertes por enfermedad</span><i class="t-rose">✝️</i></div>
+          <strong class="c-rose">{{ d.totales.muertes }}</strong>
+          <small>animales</small>
+        </div>
+        <div class="ee-kpi">
+          <div class="ee-kpi-top"><span>Tratamientos</span><i class="t-violet">💊</i></div>
+          <strong class="c-violet">{{ d.totales.tratamientos }}</strong>
+          <small>medicinas con enfermedad</small>
+        </div>
+        <div class="ee-kpi">
+          <div class="ee-kpi-top"><span>Fincas con registros</span><i class="t-teal">🏡</i></div>
+          <strong class="c-teal">{{ d.totales.fincas }}</strong>
+          <small>en el período</small>
+        </div>
+        <div class="ee-kpi" [class.alerta]="d.totales.notificables">
+          <div class="ee-kpi-top"><span>Notificación obligatoria</span><i class="t-rose">⚠️</i></div>
+          <strong [class.c-rose]="d.totales.notificables">{{ d.totales.notificables }}</strong>
+          <small>{{ d.totales.notificables ? 'registros: avise al MIDA' : 'registros' }}</small>
+        </div>
       </section>
 
       @if (!d.enfermedades.length) {
-        <section class="ui-card"><p class="ee-vacio">No hay enfermedades anotadas en este período. Se anotan en «Mis Aves», «Mis Cerdos» y «Mis Reses»: en las bajas, las medicinas y los casos de enfermos.</p></section>
+        <section class="ee-card ee-vacio-card">
+          <span class="ee-vacio-ico">🩺</span>
+          <h3>No hay enfermedades anotadas en este período</h3>
+          <p>Se anotan en «Mis Aves», «Mis Cerdos» y «Mis Reses»: en las bajas, las medicinas y los casos de enfermos.</p>
+        </section>
       } @else {
         <div class="ee-grid">
           <!-- Por enfermedad -->
-          <section class="ui-card ee-card">
-            <h3>Por enfermedad</h3>
+          <section class="ee-card s7">
+            <div class="ee-card-head"><span class="ee-ico t-teal">🦠</span>
+              <div><h3>Por enfermedad</h3><p>Casos y muertes de cada enfermedad.</p></div>
+              <span class="ee-pill">{{ d.enfermedades.length }}</span></div>
             <div class="ui-table-wrap">
               <table class="ui-table">
                 <thead><tr><th>Enfermedad</th><th></th><th class="num">Casos</th><th class="num">Enfermos</th><th class="num">Muertes</th><th class="num">Trat.</th><th class="num">Fincas</th></tr></thead>
@@ -78,7 +108,7 @@
                       <td>{{ especiesTxt(e.especies) }}</td>
                       <td class="num">{{ e.casos }}</td>
                       <td class="num">{{ e.enfermos }}</td>
-                      <td class="num">{{ e.muertes }}</td>
+                      <td class="num" [class.c-rose]="e.muertes">{{ e.muertes }}</td>
                       <td class="num">{{ e.tratamientos }}</td>
                       <td class="num">{{ e.fincas }}</td>
                     </tr>
@@ -89,8 +119,9 @@
           </section>
 
           <!-- Por semana -->
-          <section class="ui-card ee-card">
-            <h3>Por semana</h3>
+          <section class="ee-card s5">
+            <div class="ee-card-head"><span class="ee-ico t-amber">📈</span>
+              <div><h3>Por semana</h3><p>Pase el cursor sobre una barra para ver el detalle.</p></div></div>
             <div class="ee-semanas">
               @for (s of d.semanas; track s.semana) {
                 <div class="ee-sem" [title]="'Semana del ' + fecha(s.semana) + ': ' + s.casos + ' casos, ' + s.muertes + ' muertes'">
@@ -104,67 +135,75 @@
             </div>
             <p class="ee-leyenda"><i class="c"></i> Casos de enfermos <i class="m"></i> Animales muertos</p>
           </section>
-        </div>
 
-        <!-- Por zona -->
-        <section class="ui-card ee-card">
-          <h3>Por zona</h3>
-          <div class="ui-table-wrap">
-            <table class="ui-table">
-              <thead><tr><th>Provincia</th><th>Distrito</th><th>Enfermedad</th><th class="num">Fincas</th><th class="num">Casos</th><th class="num">Enfermos</th><th class="num">Muertes</th></tr></thead>
-              <tbody>
-                @for (z of d.zonas; track z.provincia + z.distrito + z.enfermedad) {
-                  <tr [class.ee-fila-brote]="z.fincas >= d.brote.fincas">
-                    <td>{{ z.provincia }}</td><td>{{ z.distrito }}</td>
-                    <td>{{ z.enfermedad }}{{ z.notificable ? ' ⚠️' : '' }}</td>
-                    <td class="num">{{ z.fincas }}</td><td class="num">{{ z.casos }}</td><td class="num">{{ z.enfermos }}</td><td class="num">{{ z.muertes }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        @if (d.productos.length) {
-          <section class="ui-card ee-card">
-            <h3>💊 Productos más usados</h3>
+          <!-- Por zona -->
+          <section class="ee-card" [class.s7]="d.productos.length" [class.s12]="!d.productos.length">
+            <div class="ee-card-head"><span class="ee-ico t-sky">📍</span>
+              <div><h3>Por zona</h3><p>Las filas en rojo son posibles brotes.</p></div></div>
             <div class="ui-table-wrap">
               <table class="ui-table">
-                <thead><tr><th>Enfermedad</th><th>Producto</th><th class="num">Veces</th><th class="num">Animales tratados</th></tr></thead>
+                <thead><tr><th>Provincia</th><th>Distrito</th><th>Enfermedad</th><th class="num">Fincas</th><th class="num">Casos</th><th class="num">Enfermos</th><th class="num">Muertes</th></tr></thead>
                 <tbody>
-                  @for (p of d.productos; track p.enfermedad + p.producto) {
-                    <tr><td>{{ p.enfermedad }}</td><td>{{ p.producto }}</td><td class="num">{{ p.veces }}</td><td class="num">{{ p.animales }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </section>
-        }
-
-        @if (d.detalle?.length) {
-          <section class="ui-card ee-card">
-            <h3>Registros {{ d.modo === 'global' ? '(con asociado y finca)' : '' }}</h3>
-            <div class="ui-table-wrap">
-              <table class="ui-table">
-                <thead><tr><th>Fecha</th><th></th><th>Qué</th><th>Enfermedad</th><th class="num">Animales</th><th>Finca</th><th>Zona</th>@if (d.modo === 'global') { <th>Asociado</th> }</tr></thead>
-                <tbody>
-                  @for (r of d.detalle; track $index) {
-                    <tr>
-                      <td>{{ fecha(r.fecha) }}</td>
-                      <td>{{ iconoEsp[r.especie] }}</td>
-                      <td>{{ r.tipo === 'muerte' ? '✝️ Muerte' : (r.estado === 'confirmada' ? '🩺 Confirmado' : '🤔 Sospecha') }}</td>
-                      <td>{{ r.enfermedad }}{{ r.notificable ? ' ⚠️' : '' }}</td>
-                      <td class="num">{{ r.animales }}</td>
-                      <td>{{ r.finca || '—' }}</td>
-                      <td>{{ r.distrito || '—' }}{{ r.provincia ? ', ' + r.provincia : '' }}</td>
-                      @if (d.modo === 'global') { <td>{{ r.asociado || '—' }}</td> }
+                  @for (z of d.zonas; track z.provincia + z.distrito + z.enfermedad) {
+                    <tr [class.ee-fila-brote]="z.fincas >= d.brote.fincas">
+                      <td>{{ z.provincia }}</td><td>{{ z.distrito }}</td>
+                      <td>{{ z.enfermedad }}{{ z.notificable ? ' ⚠️' : '' }}</td>
+                      <td class="num">{{ z.fincas }}</td><td class="num">{{ z.casos }}</td><td class="num">{{ z.enfermos }}</td><td class="num">{{ z.muertes }}</td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
           </section>
-        }
+
+          @if (d.productos.length) {
+            <section class="ee-card s5">
+              <div class="ee-card-head"><span class="ee-ico t-violet">💊</span>
+                <div><h3>Productos más usados</h3><p>Medicinas anotadas para cada enfermedad.</p></div></div>
+              <div class="ui-table-wrap">
+                <table class="ui-table">
+                  <thead><tr><th>Enfermedad</th><th>Producto</th><th class="num">Veces</th><th class="num">Animales</th></tr></thead>
+                  <tbody>
+                    @for (p of d.productos; track p.enfermedad + p.producto) {
+                      <tr><td>{{ p.enfermedad }}</td><td>{{ p.producto }}</td><td class="num">{{ p.veces }}</td><td class="num">{{ p.animales }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          }
+
+          @if (d.detalle?.length) {
+            <section class="ee-card s12">
+              <div class="ee-card-head"><span class="ee-ico t-teal">📋</span>
+                <div><h3>Registros</h3><p>{{ d.modo === 'global' ? 'Con asociado y finca.' : 'Cada caso y muerte anotados.' }}</p></div>
+                <span class="ee-pill">{{ d.detalle?.length }}</span></div>
+              <div class="ui-table-wrap">
+                <table class="ui-table">
+                  <thead><tr><th>Fecha</th><th></th><th>Qué</th><th>Enfermedad</th><th class="num">Animales</th><th>Finca</th><th>Zona</th>@if (d.modo === 'global') { <th>Asociado</th> }</tr></thead>
+                  <tbody>
+                    @for (r of d.detalle; track $index) {
+                      <tr>
+                        <td>{{ fecha(r.fecha) }}</td>
+                        <td>{{ iconoEsp[r.especie] }}</td>
+                        <td>
+                          @if (r.tipo === 'muerte') { <span class="ee-pill t-rose">✝️ Muerte</span> }
+                          @else if (r.estado === 'confirmada') { <span class="ee-pill t-sky">🩺 Confirmado</span> }
+                          @else { <span class="ee-pill t-amber">🤔 Sospecha</span> }
+                        </td>
+                        <td>{{ r.enfermedad }}{{ r.notificable ? ' ⚠️' : '' }}</td>
+                        <td class="num">{{ r.animales }}</td>
+                        <td>{{ r.finca || '—' }}</td>
+                        <td>{{ r.distrito || '—' }}{{ r.provincia ? ', ' + r.provincia : '' }}</td>
+                        @if (d.modo === 'global') { <td>{{ r.asociado || '—' }}</td> }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          }
+        </div>
       }
     }
   }
