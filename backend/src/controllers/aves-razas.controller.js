@@ -34,6 +34,24 @@ export const ensureAvesRazas = async () => {
         await query('INSERT INTO public.aves_razas (nombre, tipo) VALUES ($1, $2) ON CONFLICT DO NOTHING', [nombre, tipo]);
       }
     }
+    // Menú «Configuración › Razas de aves» (solo superadmin), junto a «Razas» de reses
+    const padre = await query("SELECT id FROM public.menus WHERE ruta = '/configuracion' AND padre_id IS NULL ORDER BY id LIMIT 1");
+    const existe = await query("SELECT id FROM public.menus WHERE ruta = '/razas-aves' LIMIT 1");
+    if (padre.rowCount && !existe.rowCount) {
+      const orden = await query('SELECT COALESCE(MAX(orden), 0) + 1 AS orden FROM public.menus WHERE padre_id = $1', [padre.rows[0].id]);
+      const menu = await query(
+        "INSERT INTO public.menus (nombre, ruta, icono, padre_id, orden, estado) VALUES ('Razas de aves', '/razas-aves', '🐔', $1, $2, true) RETURNING id",
+        [padre.rows[0].id, orden.rows[0].orden]
+      );
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT cr.idrol, $1::bigint, p.id FROM public.catalogo_rol cr
+         JOIN public.permisos p ON true
+         WHERE LOWER(cr.codigo) = 'superadmin'`,
+        [menu.rows[0].id]
+      );
+      console.log('[DB Init] ✅ Menú "Razas de aves" creado.');
+    }
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar las razas de aves:', error.message);
   }

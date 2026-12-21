@@ -6,10 +6,6 @@
       <p>Sus lotes de pollos de engorde, por galera, desde que llegan los pollitos.</p>
     </div>
     <div class="mc-botones">
-      @if (esSuperadmin()) {
-        <button type="button" class="mc-btn-sec" (click)="abrirRazas()" title="Catálogo de razas o líneas para todos">🧬 Razas</button>
-        <button type="button" class="mc-btn-sec" (click)="abrirReferencias()" title="Densidad, vacío sanitario y días de venta para todos">⚙️ Referencias</button>
-      }
       <button type="button" class="mc-btn-sec" (click)="abrirGalpones()">🏠 Galeras</button>
       <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar pollitos</button>
     </div>
@@ -192,83 +188,6 @@
           } @empty {
             @if (fincas().length && !gEdit) { <p class="mc-vacio">Aún no tiene galeras. Toque «➕ Nueva galera».</p> }
           }
-        </section>
-      } @else if (formRazas()) {
-        <!-- Razas o líneas (solo superadmin) -->
-        <section class="mc-card">
-          <header class="mc-head">
-            <div><h3>🧬 Razas o líneas</h3>
-              <p>La lista que ven los asociados al registrar pollitos. Vale para todos los capítulos.</p></div>
-            <div class="mc-botones">
-              <button type="button" class="mc-btn-sec" (click)="formRazas.set(false)">Cerrar</button>
-              <button type="button" class="mc-btn-pri" (click)="nuevaRaza()">➕ Nueva raza</button>
-            </div>
-          </header>
-          @if (rEdit; as r) {
-            <div class="mc-bloque mc-bloque-form">
-              <h4 class="mc-sub">{{ r.id_raza ? 'Editar raza' : 'Nueva raza' }}</h4>
-              <div class="mc-campos">
-                <label class="mc-campo"><span>Nombre *</span><input type="text" maxlength="60" placeholder="Ej. Cobb 500" [(ngModel)]="r.nombre" /></label>
-                <label class="mc-campo"><span>Para *</span>
-                  <select [(ngModel)]="r.tipo">
-                    <option value="engorde">🍗 Engorde</option>
-                    <option value="postura">🥚 Postura (huevos)</option>
-                    <option value="ambos">🔁 Ambos (doble propósito)</option>
-                  </select></label>
-                <label class="mc-campo mc-doble"><span>Descripción</span><input type="text" maxlength="200" [(ngModel)]="r.descripcion" /></label>
-                @if (r.id_raza) { <label class="mc-campo mc-check"><input type="checkbox" [(ngModel)]="r.activo" /> <span>Activa</span></label> }
-              </div>
-              @if (r.id_raza) { <p class="mc-nota">Si cambia el nombre, los lotes que usan esta raza toman el nombre nuevo.</p> }
-              <footer class="mc-pie">
-                <button type="button" class="mc-btn-sec" (click)="rEdit = null">Cancelar</button>
-                <button type="button" class="mc-btn-pri" (click)="guardarRaza()" [disabled]="guardando() || !r.nombre.trim()">💾 Guardar raza</button>
-              </footer>
-            </div>
-          }
-          <div class="mc-corrales">
-            @for (r of razas(); track r.id_raza) {
-              <article class="mc-corral" [class.mc-inactiva]="!r.activo">
-                <header><b>🧬 {{ r.nombre }}</b><span class="mc-corral-estado">{{ r.activo ? tipoRazaTxt(r.tipo) : 'Inactiva' }}</span></header>
-                @if (r.descripcion) { <small>{{ r.descripcion }}</small> }
-                <small>{{ r.lotes ? r.lotes + (r.lotes === 1 ? ' lote' : ' lotes') : 'Sin lotes' }}</small>
-                <div class="mc-acciones">
-                  <button type="button" class="mc-ico-btn" title="Editar raza" (click)="editarRaza(r)">✏️</button>
-                  <button type="button" class="mc-ico-btn rojo" title="Borrar raza" (click)="borrarRaza(r)">🗑️</button>
-                </div>
-              </article>
-            } @empty {
-              <p class="mc-vacio">No hay razas. Toque «➕ Nueva raza».</p>
-            }
-          </div>
-        </section>
-      } @else if (formRefs()) {
-        <!-- Referencias (solo superadmin) -->
-        <section class="mc-card">
-          <header class="mc-head">
-            <div><h3>⚙️ Referencias de aves</h3>
-              <p>Valen para todos los capítulos.</p></div>
-          </header>
-          <div class="mc-bloque">
-            <h4 class="mc-sub">Galeras</h4>
-            <div class="mc-campos">
-              @for (r of refsGrupo('galpones'); track r.clave) {
-                <label class="mc-campo"><span>{{ r.nombre }}</span><input type="number" min="1" step="0.5" [(ngModel)]="refsEdit[r.clave]" /></label>
-              }
-            </div>
-          </div>
-          <div class="mc-bloque">
-            <h4 class="mc-sub">Engorde</h4>
-            <div class="mc-campos">
-              @for (r of refsGrupo('engorde'); track r.clave) {
-                <label class="mc-campo"><span>{{ r.nombre }}</span><input type="number" min="1" step="1" [(ngModel)]="refsEdit[r.clave]" /></label>
-              }
-            </div>
-          </div>
-          <footer class="mc-pie">
-            <button type="button" class="mc-btn-sec mc-izq" (click)="refsIniciales()" [disabled]="guardando()">↺ Valores iniciales</button>
-            <button type="button" class="mc-btn-sec" (click)="formRefs.set(false)" [disabled]="guardando()">Cancelar</button>
-            <button type="button" class="mc-btn-pri" (click)="guardarReferencias()" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : '💾 Guardar referencias' }}</button>
-          </footer>
         </section>
       } @else {
       @if (seleccionado(); as l) {
