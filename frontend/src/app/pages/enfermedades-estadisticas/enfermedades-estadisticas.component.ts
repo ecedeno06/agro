@@ -50,12 +50,21 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
   desde = ''; hasta = '';
   especie = '';
   idEnf: number | null = null;
+  /** Superadmin: capítulos elegidos (vacío = todos). */
+  readonly capitulos = signal<{ id: number; nombre: string }[]>([]);
+  readonly capSel = signal<number[]>([]);
+  readonly capTexto = computed(() => {
+    const sel = this.capSel(), todos = this.capitulos();
+    if (!sel.length || sel.length === todos.length) return 'Todos los capítulos';
+    const nombres = todos.filter(c => sel.includes(c.id)).map(c => c.nombre);
+    return nombres.length <= 2 ? nombres.join(', ') : `${nombres.length} capítulos`;
+  });
 
   readonly modoTexto = computed(() => {
     const m = this.datos()?.modo;
     return m === 'propio' ? 'Solo sus fincas y animales.'
       : m === 'capitulo' ? 'Su capítulo por zona y semana. No se muestran nombres de asociados ni de fincas.'
-      : m === 'global' ? 'Todos los capítulos, con el detalle para dar seguimiento.' : '';
+      : m === 'global' ? (this.capSel().length ? `${this.capTexto()}, con el detalle para dar seguimiento.` : 'Todos los capítulos, con el detalle para dar seguimiento.') : '';
   });
   readonly maxSemana = computed(() => Math.max(1, ...(this.datos()?.semanas || []).map(s => s.casos + s.muertes)));
   readonly maxEnf = computed(() => Math.max(1, ...(this.datos()?.enfermedades || []).map(e => e.casos + e.muertes)));
@@ -86,10 +95,33 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
     } catch { /* el filtro queda solo con «Todas» */ }
   }
 
+  /** Superadmin: lista de capítulos para el filtro. */
+  private async cargarCapitulos(): Promise<void> {
+    try {
+      const r = await fetch(`${environment.apiUrl}/capitulos`, { headers: this.headers(), cache: 'no-store' });
+      const d = await r.json().catch(() => null);
+      if (r.ok && Array.isArray(d)) this.capitulos.set(d.map((c: any) => ({ id: Number(c.id_capitulo), nombre: c.nombre_capitulo || `Capítulo ${c.id_capitulo}` }))
+        .sort((a: { nombre: string }, b: { nombre: string }) => a.nombre.localeCompare(b.nombre)));
+    } catch { /* el filtro no aparece */ }
+  }
+
+  /** Marca o desmarca un capítulo (null = «Todos»). */
+  marcarCapitulo(id: number | null, marcado: boolean): void {
+    if (id == null) this.capSel.set([]);
+    else {
+      const sel = new Set(this.capSel());
+      if (marcado) sel.add(id); else sel.delete(id);
+      // Todos marcados equivale a «Todos»
+      this.capSel.set(sel.size === this.capitulos().length ? [] : [...sel]);
+    }
+    this.cargar();
+  }
+
   private url(modo?: string): string {
     const q = new URLSearchParams({ desde: this.desde, hasta: this.hasta });
     if (this.especie) q.set('especie', this.especie);
     if (this.idEnf) q.set('id_enfermedad', String(this.idEnf));
+    if (this.capSel().length) q.set('capitulo', this.capSel().join(','));
     if (modo) q.set('modo', modo);
     return `${this.api}/estadisticas?${q}`;
   }
@@ -102,6 +134,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
       const d = await r.json().catch(() => null);
       if (!r.ok) throw new Error(d?.message || 'No se pudieron cargar las estadísticas.');
       this.datos.set(d);
+      if (d?.modo === 'global' && !this.capitulos().length) this.cargarCapitulos();
     } catch (e: any) {
       avisar(e.message || 'Error de conexión.', 'error');
     } finally { this.cargando.set(false); }
@@ -121,6 +154,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
           { etiqueta: 'Período', valor: `${this.fecha(d.desde)} al ${this.fecha(d.hasta)}` },
           { etiqueta: 'Especie', valor: this.especies.find(e => e.v === (this.especie || ''))?.t.replace(/^\S+ /, '') || 'Todas' },
           { etiqueta: 'Enfermedad', valor: this.catalogo().find(e => e.id_enfermedad === this.idEnf)?.nombre || 'Todas' },
+          ...(d.modo === 'global' ? [{ etiqueta: 'Capítulos', valor: this.capTexto() }] : []),
         ],
         totales: d.totales, brotes: d.brotes, brote: d.brote, enfermedades: d.enfermedades, semanas: d.semanas,
         zonas: d.zonas, productos: d.productos, detalle: d.detalle,
@@ -150,7 +184,8 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
       if (!r.ok) throw new Error(d?.message || 'No se pudo preparar el informe.');
       if (d?.vacio) throw new Error('No tiene un capítulo activo para preparar el informe.');
       const { verInformeEntidad } = await import('../../core/pdf/enfermedades-entidad-pdf');
-      const alcance = d.capitulo ? 'Capítulo ' + d.capitulo : (this.datos()?.modo === 'global' ? 'Todos los capítulos' : 'Su capítulo');
+      const nombreCap = (c: string) => (/^cap[ií]tulo/i.test(c) ? c : 'Capítulo ' + c);
+      const alcance = d.capitulos?.length ? d.capitulos.map(nombreCap).join(', ') : d.capitulo ? nombreCap(d.capitulo) : (this.datos()?.modo === 'global' ? 'Todos los capítulos' : 'Su capítulo');
       await verInformeEntidad({
         alcance,
         destinatario: para,

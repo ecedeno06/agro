@@ -67,7 +67,7 @@ const lunes = (iso) => {
 const sinZona = (v, txt) => (v && String(v).trim()) || txt;
 
 /**
- * GET /api/enfermedades/estadisticas?desde=&hasta=&especie=&id_enfermedad=&capitulo=&modo=proveedores
+ * GET /api/enfermedades/estadisticas?desde=&hasta=&especie=&id_enfermedad=&capitulo=1,3&modo=proveedores
  */
 export const getEstadisticas = async (req, res, next) => {
   try {
@@ -87,13 +87,14 @@ export const getEstadisticas = async (req, res, next) => {
 
     // Alcance por dueño de los animales
     const params = [desde, hasta, especie, idEnf];
+    const caps = [...new Set(String(req.query.capitulo || '').split(',').map(Number).filter(v => Number.isInteger(v) && v > 0))].slice(0, 100);
     let modo, cond;
     if (esGlobal) {
       modo = proveedores ? 'proveedores' : entidad ? 'entidad' : 'global';
-      const cap = Number(req.query.capitulo);
-      if (Number.isInteger(cap) && cap > 0) {
-        params.push(cap);
-        cond = `x.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${params.length})`;
+      // Uno o varios capítulos (capitulo=1,3,5); sin capítulo = todos
+      if (caps.length) {
+        params.push(caps);
+        cond = `x.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = ANY($${params.length}::int[]))`;
       } else cond = 'TRUE';
     } else if (esAsociado(req)) {
       modo = 'propio';
@@ -241,8 +242,12 @@ export const getEstadisticas = async (req, res, next) => {
         lat: Number.isFinite(r.lat) && r.lat ? r.lat : null, lng: Number.isFinite(r.lng) && r.lng ? r.lng : null,
         lugar_tipo: r.lugar_tipo, lugar: r.lugar || null, grupo: r.grupo || null,
       }));
-      const cap = esGlobal ? Number(req.query.capitulo) : idCapitulo;
-      if (Number(cap) > 0) respuesta.capitulo = (await query('SELECT nombre_capitulo FROM public.capitulo WHERE id_capitulo = $1', [cap])).rows[0]?.nombre_capitulo || null;
+      const ids = esGlobal ? caps : (Number(idCapitulo) > 0 ? [Number(idCapitulo)] : []);
+      if (ids.length) {
+        const nom = (await query('SELECT nombre_capitulo FROM public.capitulo WHERE id_capitulo = ANY($1::int[]) ORDER BY nombre_capitulo', [ids])).rows.map(r => r.nombre_capitulo);
+        respuesta.capitulo = nom.join(', ') || null;
+        respuesta.capitulos = nom;
+      }
       delete respuesta.region_mes;
       return res.json(respuesta);
     }

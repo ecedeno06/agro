@@ -61,6 +61,21 @@
         <option [ngValue]="null">Todas</option>
         @for (e of catalogo(); track e.id_enfermedad) { <option [ngValue]="e.id_enfermedad">{{ e.nombre }}</option> }
       </select></label>
+    @if (datos()?.modo === 'global' && capitulos().length) {
+      <div class="ee-capitulos">
+        <span>🏛️ Capítulo</span>
+        <details #capDet>
+          <summary>{{ capTexto() }}</summary>
+          <div class="ee-cap-lista">
+            <label class="ee-cap-todos"><input type="checkbox" [checked]="!capSel().length" (change)="marcarCapitulo(null, true)" /> Todos los capítulos</label>
+            @for (c of capitulos(); track c.id) {
+              <label><input type="checkbox" [checked]="capSel().includes(c.id)" (change)="marcarCapitulo(c.id, $any($event.target).checked)" /> {{ c.nombre }}</label>
+            }
+            <button type="button" class="ee-btn-sec" (click)="capDet.open = false">Listo</button>
+          </div>
+        </details>
+      </div>
+    }
     @if (cargando()) { <span class="ee-cargando"><i></i>Cargando…</span> }
   </section>
 
