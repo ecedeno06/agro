@@ -1525,7 +1525,7 @@ export const ensureTiposGasto = async () => {
     await query(`
       CREATE TABLE IF NOT EXISTS public.tipos_gasto (
         id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-        ambito varchar(12) NOT NULL CONSTRAINT tipos_gasto_ambito_check CHECK (ambito IN ('res', 'produccion', 'cerdo')),
+        ambito varchar(12) NOT NULL CONSTRAINT tipos_gasto_ambito_check CHECK (ambito IN ('res', 'produccion', 'cerdo', 'ave')),
         codigo varchar(40) NOT NULL CHECK (codigo ~ '^[a-z0-9_]+$'),
         nombre varchar(80) NOT NULL,
         icono varchar(16),
@@ -1542,15 +1542,15 @@ export const ensureTiposGasto = async () => {
         editado_por integer,
         UNIQUE (ambito, codigo)
       )`);
-    // El ámbito 'cerdo' llegó después: se cambia la regla de la columna si todavía no lo acepta.
+    // Los ámbitos 'cerdo' y 'ave' llegaron después: se cambia la regla de la columna si todavía no lo acepta.
     const reglas = await query(
       `SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
        WHERE conrelid = 'public.tipos_gasto'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%ambito%'`
     );
-    if (!reglas.rows.some(r => r.def.includes("'cerdo'"))) {
+    if (!reglas.rows.some(r => r.def.includes("'ave'"))) {
       for (const r of reglas.rows) await query(`ALTER TABLE public.tipos_gasto DROP CONSTRAINT "${r.conname}"`);
-      await query(`ALTER TABLE public.tipos_gasto ADD CONSTRAINT tipos_gasto_ambito_check CHECK (ambito IN ('res', 'produccion', 'cerdo'))`);
-      console.log('[DB Init] public.tipos_gasto acepta el ámbito cerdo');
+      await query(`ALTER TABLE public.tipos_gasto ADD CONSTRAINT tipos_gasto_ambito_check CHECK (ambito IN ('res', 'produccion', 'cerdo', 'ave'))`);
+      console.log('[DB Init] public.tipos_gasto acepta los ámbitos cerdo y ave');
     }
     // Carga inicial: los tipos que estaban escritos en el código. No pisa cambios del superadmin.
     const { TIPOS_INICIALES } = await import('./tipos-gasto.js');

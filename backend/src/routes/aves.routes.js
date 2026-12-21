@@ -1,0 +1,31 @@
+import { Router } from 'express';
+import {
+  getReferencias, guardarReferencias, getLotes, getLote, crearLote, actualizarLote, eliminarLote,
+  getGalpones, crearGalpon, editarGalpon, eliminarGalpon
+} from '../controllers/aves.controller.js';
+import authMiddleware from '../middlewares/auth.middleware.js';
+import requireSuperadmin from '../middlewares/require-superadmin.middleware.js';
+import { esRolGlobal } from '../security/scope.helper.js';
+
+const rolActivoSuperadmin = (req, res, next) => {
+  if (!esRolGlobal(req.userRol)) return res.status(403).json({ message: 'Solo el SUPERADMIN cambia las referencias de aves.' });
+  next();
+};
+
+/** /api/aves — Mis Aves. Permisos (matriz /mis-aves) y alcance en el controlador. */
+const router = Router();
+router.use(authMiddleware);
+
+router.get('/referencias', getReferencias);
+router.put('/referencias', rolActivoSuperadmin, requireSuperadmin, guardarReferencias);
+router.get('/galpones', getGalpones);
+router.post('/galpones', crearGalpon);
+router.put('/galpones/:idGalpon', editarGalpon);
+router.delete('/galpones/:idGalpon', eliminarGalpon);
+router.get('/lotes', getLotes);
+router.post('/lotes', crearLote);
+router.get('/lotes/:id', getLote);
+router.put('/lotes/:id', actualizarLote);
+router.delete('/lotes/:id', eliminarLote);
+
+export default router;

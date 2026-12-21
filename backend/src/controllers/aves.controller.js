@@ -1,0 +1,520 @@
+import { query, withTransaction } from '../db.js';
+import { resolverScope } from '../security/scope.helper.js';
+import { registrarAuditoria } from '../security/auditoria.service.js';
+import { fincaAccesible } from './reses.controller.js';
+import { REFERENCIAS_AVES, ensureAvesReferencias, referenciasAves, olvidarReferenciasAves } from '../helpers/aves-referencias.js';
+
+/**
+ * Mis Aves: lotes de aves por galpón.
+ *  - Tipo de lote: 'engorde' (pollos de engorde) o 'postura' (ponedoras, fases 7 a 10).
+ *    Por ahora solo se crean lotes de engorde.
+ *  - Galpones: cada finca tiene sus galpones (nombre y m²). Capacidad = m² × aves por m².
+ *    Al vaciarse, el galpón queda en limpieza (vacío sanitario); asignarlo antes avisa y pide confirmación.
+ *  - Compra: pollitos de un día (o de la edad que tengan), con raza o línea, proveedor
+ *    y precio total o por pollito; peso promedio al llegar en gramos (opcional).
+ * Fases siguientes: gastos y bajas, pesajes y vacunas, matanza e inventario de pelados, ventas,
+ * indicadores y proyección.
+ * Permisos: matriz del menú /mis-aves. Alcance: solo los lotes propios (el superadmin ve todos).
+ */
+
+const MENU = '/mis-aves';
+const TIPOS_LOTE = ['engorde', 'postura'];
+/** Tipos de lote que ya se pueden crear (postura llega en la fase 7). */
+const TIPOS_HABILITADOS = ['engorde'];
+
+// ---------------------------------------------------------------------------
+// Tablas y menú (idempotente; se llama al arrancar el servidor)
+// ---------------------------------------------------------------------------
+export const ensureAves = async () => {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_galpones (
+        id_galpon bigserial PRIMARY KEY,
+        id_propietario bigint NOT NULL,
+        id_finca bigint NOT NULL REFERENCES public.fincas(id_finca) ON DELETE RESTRICT,
+        nombre varchar(60) NOT NULL,
+        area_m2 numeric(8,2) NOT NULL CHECK (area_m2 > 0),
+        notas varchar(300),
+        activo boolean NOT NULL DEFAULT true,
+        vaciado_en date,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_galpones_prop_idx ON public.aves_galpones (id_propietario, id_finca)');
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_lotes (
+        id_lote bigserial PRIMARY KEY,
+        id_propietario bigint NOT NULL,
+        id_finca bigint REFERENCES public.fincas(id_finca) ON DELETE RESTRICT,
+        id_galpon bigint REFERENCES public.aves_galpones(id_galpon) ON DELETE SET NULL,
+        tipo varchar(10) NOT NULL DEFAULT 'engorde' CHECK (tipo IN ('engorde', 'postura')),
+        nombre varchar(80) NOT NULL,
+        fecha_ingreso date NOT NULL,
+        aves integer NOT NULL CHECK (aves > 0),
+        edad_ingreso_dias integer NOT NULL DEFAULT 1 CHECK (edad_ingreso_dias >= 0 AND edad_ingreso_dias <= 1000),
+        peso_ingreso_g numeric(8,1) CHECK (peso_ingreso_g IS NULL OR peso_ingreso_g > 0),
+        costo_compra numeric(12,2) NOT NULL DEFAULT 0 CHECK (costo_compra >= 0),
+        raza varchar(60),
+        proveedor varchar(120),
+        estado varchar(12) NOT NULL DEFAULT 'activo' CHECK (estado IN ('activo', 'cerrado')),
+        notas varchar(1000),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_lotes_prop_idx ON public.aves_lotes (id_propietario, estado)');
+
+    // Gastos del lote (se anotan desde la fase 2; la tabla ya existe para el catálogo «Tipos de gasto»)
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.aves_gastos (
+        id_gasto bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.aves_lotes(id_lote) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        tipo varchar(40) NOT NULL,
+        descripcion varchar(200),
+        cantidad numeric(10,2),
+        unidad varchar(20),
+        monto numeric(12,2) NOT NULL CHECK (monto > 0),
+        proveedor varchar(120),
+        alimento_kg numeric(10,2) CHECK (alimento_kg IS NULL OR alimento_kg > 0),
+        peso_saco_lb numeric(8,2),
+        etapa_alimento varchar(12),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS aves_gastos_lote_idx ON public.aves_gastos (id_lote, fecha DESC)');
+    await ensureAvesReferencias();
+
+    // Menú "Mis Aves" (raíz). Al crearse hereda los permisos que el rol asociado tiene en Mis Reses.
+    let menu = await query('SELECT id FROM public.menus WHERE ruta = $1 ORDER BY id LIMIT 1', [MENU]);
+    if (menu.rowCount === 0) {
+      const orden = await query('SELECT COALESCE(MAX(orden), 0) + 1 AS orden FROM public.menus WHERE padre_id IS NULL');
+      menu = await query(
+        `INSERT INTO public.menus (nombre, ruta, icono, padre_id, orden, estado)
+         VALUES ('Mis Aves', $1, '🐔', NULL, $2, true) RETURNING id`,
+        [MENU, orden.rows[0].orden]
+      );
+      await query(
+        `INSERT INTO public.rol_menu_permiso (rol_id, menu_id, permiso_id)
+         SELECT DISTINCT x.rol_id, $1::bigint, x.permiso_id
+         FROM public.rol_menu_permiso x
+         JOIN public.menus m ON m.id = x.menu_id
+         JOIN public.catalogo_rol cr ON cr.idrol = x.rol_id
+         WHERE m.ruta = '/mis-reses' AND LOWER(cr.codigo) IN ('aso', 'asociado')`,
+        [menu.rows[0].id]
+      );
+      console.log('[DB Init] ✅ Menú "Mis Aves" creado.');
+    }
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar el módulo de aves:', error.message);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Utilidades
+// ---------------------------------------------------------------------------
+const auditar = (req, evento, descripcion) =>
+  registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
+
+const permisosCache = new Map();
+async function tienePermiso(req, codigo) {
+  if (resolverScope(req).esGlobal) return true;
+  if (!req.userRolId) return false;
+  const clave = `${req.userRolId}|${codigo}`;
+  const guardado = permisosCache.get(clave);
+  if (guardado && guardado.hasta > Date.now()) return guardado.ok;
+  const r = await query(
+    `SELECT 1 FROM public.rol_menu_permiso rmp
+     JOIN public.menus m ON m.id = rmp.menu_id
+     JOIN public.permisos p ON p.id = rmp.permiso_id
+     WHERE rmp.rol_id = $1 AND m.ruta = $2 AND LOWER(p.codigo) = LOWER($3) LIMIT 1`,
+    [req.userRolId, MENU, codigo]
+  );
+  permisosCache.set(clave, { ok: r.rowCount > 0, hasta: Date.now() + 60 * 1000 });
+  return r.rowCount > 0;
+}
+
+const MSJ_PERMISO = {
+  ver: 'Su rol no tiene permiso para ver aves.',
+  crear: 'Su rol no tiene permiso para registrar aves.',
+  editar: 'Su rol no tiene permiso para editar aves.',
+  eliminar: 'Su rol no tiene permiso para eliminar registros de aves.'
+};
+
+const entero = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
+const texto = (v, max) => { if (v === undefined || v === null) return null; const s = String(v).trim(); return s ? s.slice(0, max) : null; };
+const numOpc = (v) => (v === '' || v === undefined || v === null ? null : Number(v));
+const hoyISO = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+function fechaValida(v) {
+  const f = v ? String(v).slice(0, 10) : hoyISO();
+  if (!FECHA_RE.test(f) || Number.isNaN(Date.parse(f))) return { error: 'La fecha no es válida.' };
+  if (f > hoyISO()) return { error: 'La fecha no puede ser futura.' };
+  return { fecha: f };
+}
+const montoValido = (n, { cero = false } = {}) => Number.isFinite(n) && (cero ? n >= 0 : n > 0) && n <= 9999999999;
+const r2 = (n) => Math.round(n * 100) / 100;
+const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const sumarDias = (f, n) => new Date(Date.parse(f) + n * 86400000).toISOString().slice(0, 10);
+
+/** Lote con su galpón y su finca. `donde` usa el alias l. */
+const SELECT_LOTES = `
+  SELECT l.*, l.fecha_ingreso::text AS fecha_ingreso, f.nombre_finca,
+    TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS propietario,
+    COALESCE(g.total, 0)::float AS gastos,
+    ga.nombre AS galpon_nombre, ga.area_m2::float AS galpon_area_m2
+  FROM public.aves_lotes l
+  LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
+  LEFT JOIN public.aves_galpones ga ON ga.id_galpon = l.id_galpon
+  LEFT JOIN public.usuarios u ON u."idUsuario" = l.id_propietario
+  LEFT JOIN LATERAL (SELECT SUM(monto) AS total FROM public.aves_gastos WHERE id_lote = l.id_lote) g ON true`;
+
+/** Resumen del lote: aves vivas, edad, costo por ave y densidad del galpón. */
+function conResumen(l, ref) {
+  const costoCompra = Number(l.costo_compra) || 0;
+  const costoTotal = costoCompra + (l.gastos || 0);
+  // Las salidas (bajas, matanza y ventas) llegan en las fases 2 a 4
+  const actuales = l.aves;
+  const diasLote = Math.max(0, diasEntre(l.fecha_ingreso, hoyISO()));
+  const edad = (Number(l.edad_ingreso_dias) || 0) + diasLote;
+  const area = l.galpon_area_m2 || null;
+  const densidad = area && actuales > 0 ? r2(actuales / area) : null;
+  const activo = l.estado === 'activo' && actuales > 0;
+  return {
+    ...l,
+    id_lote: Number(l.id_lote),
+    id_finca: l.id_finca == null ? null : Number(l.id_finca),
+    id_galpon: l.id_galpon == null ? null : Number(l.id_galpon),
+    costo_compra: costoCompra,
+    peso_ingreso_g: l.peso_ingreso_g == null ? null : Number(l.peso_ingreso_g),
+    resumen: {
+      aves_actuales: actuales,
+      costo_total: r2(costoTotal),
+      costo_por_ave: r2(costoTotal / l.aves),
+      costo_por_pollito: r2(costoCompra / l.aves)
+    },
+    edad: {
+      dias: edad,
+      semanas: Math.floor(edad / 7),
+      dias_en_finca: diasLote,
+      // Ciclo de engorde: desde qué día conviene vender
+      venta_desde: l.tipo === 'engorde' ? sumarDias(l.fecha_ingreso, Math.max(0, ref.dias_venta_min - (Number(l.edad_ingreso_dias) || 0))) : null,
+      listo: l.tipo === 'engorde' && activo && edad >= ref.dias_venta_min,
+      pasado: l.tipo === 'engorde' && activo && edad > ref.dias_venta_max
+    },
+    galpon: l.id_galpon == null ? null : {
+      nombre: l.galpon_nombre, area_m2: area,
+      aves_por_m2: densidad,
+      capacidad: area ? Math.floor(area * ref.aves_por_m2) : null,
+      apretado: activo && densidad != null && densidad > ref.aves_por_m2
+    }
+  };
+}
+
+/** Lote dentro del alcance (propio, o cualquiera para el superadmin). `tx` opcional para bloquear la fila. */
+async function loteAccesible(req, idLote, tx = null) {
+  const id = entero(idLote);
+  if (!id) return null;
+  const params = [id];
+  let cond = 'TRUE';
+  if (!resolverScope(req).esGlobal) { params.push(req.userId); cond = 'l.id_propietario = $2'; }
+  const ejecutar = tx || query;
+  const r = await ejecutar(`SELECT l.*, l.fecha_ingreso::text AS fecha_ingreso FROM public.aves_lotes l WHERE l.id_lote = $1 AND ${cond}${tx ? ' FOR UPDATE' : ''}`, params);
+  return r.rows[0] || null;
+}
+
+/** ¿El lote tiene movimientos anteriores a esta fecha? (gastos por ahora; las fases siguientes suman los suyos) */
+async function movimientosAntesDe(tx, idLote, fecha) {
+  const r = await tx('SELECT EXISTS (SELECT 1 FROM public.aves_gastos WHERE id_lote = $1 AND fecha < $2::date) AS hay', [idLote, fecha]);
+  return r.rows[0].hay === true;
+}
+
+/** Galpón del usuario (o cualquiera para el superadmin). */
+async function galponAccesible(req, idGalpon, ejecutar = query) {
+  const id = entero(idGalpon);
+  if (!id) return null;
+  const params = [id];
+  let cond = 'TRUE';
+  if (!resolverScope(req).esGlobal) { params.push(req.userId); cond = 'g.id_propietario = $2'; }
+  const r = await ejecutar(`SELECT g.*, g.vaciado_en::text AS vaciado_en FROM public.aves_galpones g WHERE g.id_galpon = $1 AND ${cond}`, params);
+  return r.rows[0] || null;
+}
+
+const fechaTxt = (iso) => iso.split('-').reverse().join('/');
+
+/** Avisos al asignar un galpón: otro lote activo en él, el galpón en vacío sanitario o más aves de las que caben. */
+async function avisoGalpon(tx, galpon, idLote, fecha, aves) {
+  const otros = await tx(
+    `SELECT nombre FROM public.aves_lotes WHERE id_galpon = $1 AND estado = 'activo' AND ($2::bigint IS NULL OR id_lote <> $2)`,
+    [galpon.id_galpon, idLote]
+  );
+  if (otros.rowCount) return `El galpón «${galpon.nombre}» ya tiene el lote «${otros.rows.map(x => x.nombre).join('», «')}». ¿Lo asigna igual?`;
+  const ref = await referenciasAves();
+  if (galpon.vaciado_en) {
+    const hasta = sumarDias(galpon.vaciado_en, ref.vacio_dias);
+    if (fecha < hasta) return `El galpón «${galpon.nombre}» está en vacío sanitario hasta el ${fechaTxt(hasta)} (limpieza y desinfección). ¿Lo asigna igual?`;
+  }
+  const caben = Math.floor(Number(galpon.area_m2) * ref.aves_por_m2);
+  if (aves > caben) return `En el galpón «${galpon.nombre}» (${Number(galpon.area_m2)} m²) caben unas ${caben} aves de engorde y usted pone ${aves}. Con poco espacio crecen menos y se enferman más. ¿Lo asigna igual?`;
+  return null;
+}
+
+async function cargarLote(id) {
+  const [r, ref] = await Promise.all([query(`${SELECT_LOTES} WHERE l.id_lote = $1`, [id]), referenciasAves()]);
+  return r.rows[0] ? conResumen(r.rows[0], ref) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Referencias (las cambia el superadmin)
+// ---------------------------------------------------------------------------
+export const getReferencias = async (req, res, next) => {
+  try {
+    const valores = await referenciasAves();
+    res.json(REFERENCIAS_AVES.map(r => ({ clave: r.clave, nombre: r.nombre, grupo: r.grupo, valor: valores[r.clave], inicial: r.valor })));
+  } catch (e) { next(e); }
+};
+
+export const guardarReferencias = async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const nuevos = {};
+    for (const r of REFERENCIAS_AVES) {
+      const v = Number(b[r.clave]);
+      if (!Number.isFinite(v) || v <= 0 || v > 1000) return res.status(400).json({ message: `«${r.nombre}» debe ser un número mayor que 0.` });
+      nuevos[r.clave] = v;
+    }
+    if (nuevos.dias_venta_min > nuevos.dias_venta_max) return res.status(400).json({ message: 'Los días a la venta: el mínimo no puede pasar del máximo.' });
+    await withTransaction(async (tx) => {
+      for (const [clave, valor] of Object.entries(nuevos)) {
+        await tx(
+          `INSERT INTO public.aves_referencias (clave, valor, actualizado_por, actualizado_en) VALUES ($1, $2, $3, now())
+           ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_por = EXCLUDED.actualizado_por, actualizado_en = now()`,
+          [clave, valor, req.userId]
+        );
+      }
+    });
+    olvidarReferenciasAves();
+    auditar(req, 'AVES_REFERENCIAS', 'Referencias de aves actualizadas');
+    res.json({ message: 'Referencias guardadas.' });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Lotes
+// ---------------------------------------------------------------------------
+export const getLotes = async (req, res, next) => {
+  try {
+    const params = [];
+    const cond = [];
+    if (!resolverScope(req).esGlobal) { params.push(req.userId); cond.push(`l.id_propietario = $${params.length}`); }
+    if (['activo', 'cerrado'].includes(req.query.estado)) { params.push(req.query.estado); cond.push(`l.estado = $${params.length}`); }
+    const [permiso, r, ref] = await Promise.all([tienePermiso(req, 'ver'), query(
+      `${SELECT_LOTES} ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY l.estado, l.fecha_ingreso DESC, l.id_lote DESC`,
+      params
+    ), referenciasAves()]);
+    if (!permiso) return res.status(403).json({ message: MSJ_PERMISO.ver });
+    res.json(r.rows.map(l => conResumen(l, ref)));
+  } catch (e) { next(e); }
+};
+
+export const getLote = async (req, res, next) => {
+  try {
+    const [permiso, lote] = await Promise.all([tienePermiso(req, 'ver'), loteAccesible(req, req.params.id)]);
+    if (!permiso) return res.status(403).json({ message: MSJ_PERMISO.ver });
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    res.json(await cargarLote(lote.id_lote));
+  } catch (e) { next(e); }
+};
+
+async function normalizarLote(req, body, editando = null) {
+  const tipo = TIPOS_LOTE.includes(body.tipo) ? body.tipo : 'engorde';
+  if (!TIPOS_HABILITADOS.includes(tipo) && editando?.tipo !== tipo) return { error: 'Por ahora solo se pueden registrar lotes de engorde.' };
+  const nombre = texto(body.nombre, 80);
+  if (!nombre) return { error: 'Escriba un nombre para el lote (ej. «Pollos enero»).' };
+  const f = fechaValida(body.fecha_ingreso);
+  if (f.error) return f;
+  const aves = Number(body.aves);
+  if (!Number.isInteger(aves) || aves <= 0 || aves > 1000000) return { error: 'Indique cuántos pollitos compró (número entero mayor que 0).' };
+  const edad = numOpc(body.edad_ingreso_dias) ?? 1;
+  if (!Number.isInteger(edad) || edad < 0 || edad > 1000) return { error: 'La edad al llegar debe ser un número de días (1 si son pollitos de un día).' };
+  const pesoG = numOpc(body.peso_ingreso_g);
+  if (pesoG !== null && (!Number.isFinite(pesoG) || pesoG <= 0 || pesoG > 10000)) return { error: 'El peso promedio al llegar (en gramos) no es válido.' };
+  const costo = Number(body.costo_compra);
+  if (!montoValido(costo, { cero: true })) return { error: 'Indique el costo de la compra (0 si fueron propios).' };
+  let idFinca = null;
+  if (body.id_finca) {
+    idFinca = entero(body.id_finca);
+    if (!idFinca || !(await fincaAccesible(req, idFinca))) return { error: 'La finca no existe o no es suya.' };
+  }
+  let galpon = null;
+  if (body.id_galpon) {
+    galpon = await galponAccesible(req, body.id_galpon);
+    if (!galpon || (!galpon.activo && Number(editando?.id_galpon) !== Number(galpon.id_galpon))) return { error: 'El galpón no existe o no es suyo.' };
+    if (idFinca && Number(galpon.id_finca) !== idFinca) return { error: 'Ese galpón es de otra finca.' };
+    if (!idFinca) idFinca = Number(galpon.id_finca);
+  }
+  return {
+    datos: {
+      tipo, nombre, fecha: f.fecha, aves, edad, pesoG: pesoG === null ? null : Math.round(pesoG * 10) / 10, costo: r2(costo), idFinca, galpon,
+      raza: texto(body.raza, 60), proveedor: texto(body.proveedor, 120), notas: texto(body.notas, 1000)
+    }
+  };
+}
+
+export const crearLote = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'crear'))) return res.status(403).json({ message: MSJ_PERMISO.crear });
+    const { datos, error } = await normalizarLote(req, req.body || {});
+    if (error) return res.status(400).json({ message: error });
+    if (datos.galpon && req.body?.confirmar_galpon !== true) {
+      const aviso = await avisoGalpon(query, datos.galpon, null, datos.fecha, datos.aves);
+      if (aviso) return res.status(409).json({ message: aviso, codigo: 'galpon' });
+    }
+    const r = await query(
+      `INSERT INTO public.aves_lotes (id_propietario, id_finca, id_galpon, tipo, nombre, fecha_ingreso, aves, edad_ingreso_dias, peso_ingreso_g,
+                                      costo_compra, raza, proveedor, notas, creado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $1) RETURNING id_lote`,
+      [req.userId, datos.idFinca, datos.galpon?.id_galpon ?? null, datos.tipo, datos.nombre, datos.fecha, datos.aves, datos.edad, datos.pesoG,
+       datos.costo, datos.raza, datos.proveedor, datos.notas]
+    );
+    auditar(req, 'AVES_LOTE_CREAR', `Lote de aves «${datos.nombre}» (${datos.tipo}, ${datos.aves} aves)`);
+    res.status(201).json({ message: 'Compra registrada.', lote: await cargarLote(r.rows[0].id_lote) });
+  } catch (e) { next(e); }
+};
+
+export const actualizarLote = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const resultado = await withTransaction(async (tx) => {
+      const lote = await loteAccesible(req, req.params.id, tx);
+      if (!lote) return { status: 404, message: 'Lote no encontrado.' };
+      const { datos, error } = await normalizarLote(req, req.body || {}, lote);
+      if (error) return { status: 400, message: error };
+      if (datos.tipo !== lote.tipo) return { status: 400, message: 'No se puede cambiar el tipo de un lote.' };
+      if (await movimientosAntesDe(tx, lote.id_lote, datos.fecha)) return { status: 400, message: 'Hay gastos anteriores a esa fecha: no puede moverla después de ellos.' };
+      const nuevo = datos.galpon?.id_galpon ? Number(datos.galpon.id_galpon) : null;
+      const viejo = lote.id_galpon ? Number(lote.id_galpon) : null;
+      if (nuevo && nuevo !== viejo && req.body?.confirmar_galpon !== true) {
+        const aviso = await avisoGalpon(tx, datos.galpon, lote.id_lote, lote.estado === 'activo' ? hoyISO() : datos.fecha, datos.aves);
+        if (aviso) return { status: 409, message: aviso, codigo: 'galpon' };
+      }
+      await tx(
+        `UPDATE public.aves_lotes SET id_finca = $2, id_galpon = $3, nombre = $4, fecha_ingreso = $5, aves = $6, edad_ingreso_dias = $7,
+           peso_ingreso_g = $8, costo_compra = $9, raza = $10, proveedor = $11, notas = $12, actualizado_en = now() WHERE id_lote = $1`,
+        [lote.id_lote, datos.idFinca, nuevo, datos.nombre, datos.fecha, datos.aves, datos.edad, datos.pesoG, datos.costo, datos.raza, datos.proveedor, datos.notas]
+      );
+      // El lote activo se mudó: el galpón que deja queda vacío desde hoy (si no tiene otro lote)
+      if (viejo && viejo !== nuevo && lote.estado === 'activo') {
+        await tx(
+          `UPDATE public.aves_galpones SET vaciado_en = $2::date WHERE id_galpon = $1
+             AND NOT EXISTS (SELECT 1 FROM public.aves_lotes WHERE id_galpon = $1 AND estado = 'activo' AND id_lote <> $3)`,
+          [viejo, hoyISO(), lote.id_lote]
+        );
+      }
+      return { id: lote.id_lote };
+    });
+    if (resultado.status) return res.status(resultado.status).json({ message: resultado.message, codigo: resultado.codigo });
+    res.json({ message: 'Lote actualizado.', lote: await cargarLote(resultado.id) });
+  } catch (e) { next(e); }
+};
+
+export const eliminarLote = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'eliminar'))) return res.status(403).json({ message: MSJ_PERMISO.eliminar });
+    const lote = await loteAccesible(req, req.params.id);
+    if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
+    const uso = await query('SELECT COUNT(*)::int AS n FROM public.aves_gastos WHERE id_lote = $1', [lote.id_lote]);
+    if (uso.rows[0].n > 0) return res.status(409).json({ message: 'El lote tiene gastos. Bórrelos primero.' });
+    await query('DELETE FROM public.aves_lotes WHERE id_lote = $1', [lote.id_lote]);
+    auditar(req, 'AVES_LOTE_ELIMINAR', `Lote de aves «${lote.nombre}»`);
+    res.json({ message: 'Lote eliminado.' });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Galpones de cada finca
+// ---------------------------------------------------------------------------
+/** GET /galpones — con su estado: ocupado (lotes activos), en limpieza (vacío sanitario) o libre. */
+export const getGalpones = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: MSJ_PERMISO.ver });
+    const params = [];
+    let cond = 'TRUE';
+    if (!resolverScope(req).esGlobal) { params.push(req.userId); cond = 'g.id_propietario = $1'; }
+    const [r, ref] = await Promise.all([query(
+      `SELECT g.id_galpon, g.id_finca, f.nombre_finca, g.nombre, g.area_m2::float AS area_m2, g.notas, g.activo, g.vaciado_en::text AS vaciado_en,
+              COALESCE(oc.lotes, '[]') AS lotes, COALESCE(oc.aves, 0)::int AS aves
+       FROM public.aves_galpones g
+       LEFT JOIN public.fincas f ON f.id_finca = g.id_finca
+       LEFT JOIN LATERAL (
+         SELECT json_agg(json_build_object('id_lote', l.id_lote, 'nombre', l.nombre)) AS lotes, SUM(l.aves) AS aves
+         FROM public.aves_lotes l WHERE l.id_galpon = g.id_galpon AND l.estado = 'activo') oc ON true
+       WHERE ${cond}
+       ORDER BY f.nombre_finca, g.nombre`, params), referenciasAves()]);
+    const hoy = hoyISO();
+    res.json(r.rows.map(g => {
+      const limpiezaHasta = g.vaciado_en ? sumarDias(g.vaciado_en, ref.vacio_dias) : null;
+      const estado = g.lotes.length ? 'ocupado' : limpiezaHasta && limpiezaHasta > hoy ? 'limpieza' : 'libre';
+      return {
+        ...g, id_galpon: Number(g.id_galpon), id_finca: Number(g.id_finca), estado,
+        limpieza_hasta: estado === 'limpieza' ? limpiezaHasta : null,
+        aves_por_m2: g.aves > 0 ? r2(g.aves / g.area_m2) : null,
+        capacidad: Math.floor(g.area_m2 * ref.aves_por_m2)
+      };
+    }));
+  } catch (e) { next(e); }
+};
+
+async function normalizarGalpon(req, b) {
+  const nombre = texto(b.nombre, 60);
+  if (!nombre) return { error: 'Escriba el nombre del galpón (ej. «Galpón 1»).' };
+  const area = Number(b.area_m2);
+  if (!Number.isFinite(area) || area <= 0 || area > 100000) return { error: 'Indique el área del galpón en m².' };
+  const idFinca = entero(b.id_finca);
+  if (!idFinca || !(await fincaAccesible(req, idFinca))) return { error: 'Elija la finca del galpón.' };
+  return { d: { nombre, area: r2(area), idFinca, notas: texto(b.notas, 300), activo: b.activo !== false } };
+}
+
+export const crearGalpon = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'crear'))) return res.status(403).json({ message: MSJ_PERMISO.crear });
+    const { d, error } = await normalizarGalpon(req, req.body || {});
+    if (error) return res.status(400).json({ message: error });
+    const r = await query(
+      'INSERT INTO public.aves_galpones (id_propietario, id_finca, nombre, area_m2, notas) VALUES ($1, $2, $3, $4, $5) RETURNING id_galpon',
+      [req.userId, d.idFinca, d.nombre, d.area, d.notas]
+    );
+    res.status(201).json({ message: 'Galpón creado.', id_galpon: Number(r.rows[0].id_galpon) });
+  } catch (e) { next(e); }
+};
+
+export const editarGalpon = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: MSJ_PERMISO.editar });
+    const galpon = await galponAccesible(req, req.params.idGalpon);
+    if (!galpon) return res.status(404).json({ message: 'Galpón no encontrado.' });
+    const { d, error } = await normalizarGalpon(req, req.body || {});
+    if (error) return res.status(400).json({ message: error });
+    const usados = await query('SELECT COUNT(*)::int AS n FROM public.aves_lotes WHERE id_galpon = $1 AND estado = \'activo\'', [galpon.id_galpon]);
+    if (usados.rows[0].n && Number(galpon.id_finca) !== d.idFinca) return res.status(400).json({ message: 'El galpón tiene lotes activos: no puede cambiarlo de finca.' });
+    if (usados.rows[0].n && !d.activo) return res.status(400).json({ message: 'El galpón tiene lotes activos: no puede desactivarlo.' });
+    await query(
+      'UPDATE public.aves_galpones SET id_finca = $2, nombre = $3, area_m2 = $4, notas = $5, activo = $6 WHERE id_galpon = $1',
+      [galpon.id_galpon, d.idFinca, d.nombre, d.area, d.notas, d.activo]
+    );
+    res.json({ message: 'Galpón actualizado.' });
+  } catch (e) { next(e); }
+};
+
+/** Borra el galpón si nunca tuvo lotes; si tuvo, hay que desactivarlo. */
+export const eliminarGalpon = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'eliminar'))) return res.status(403).json({ message: MSJ_PERMISO.eliminar });
+    const galpon = await galponAccesible(req, req.params.idGalpon);
+    if (!galpon) return res.status(404).json({ message: 'Galpón no encontrado.' });
+    const usados = await query('SELECT COUNT(*)::int AS n FROM public.aves_lotes WHERE id_galpon = $1', [galpon.id_galpon]);
+    if (usados.rows[0].n) return res.status(409).json({ message: 'El galpón tiene lotes. Desactívelo en vez de borrarlo.' });
+    await query('DELETE FROM public.aves_galpones WHERE id_galpon = $1', [galpon.id_galpon]);
+    res.json({ message: 'Galpón borrado.' });
+  } catch (e) { next(e); }
+};

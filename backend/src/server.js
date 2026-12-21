@@ -6,6 +6,7 @@ import app from './app.js';
 import { ensureComprobanteVentas } from './controllers/comprobante-venta.controller.js';
 import { ensureEnlacesPdf } from './controllers/compartir-pdf.controller.js';
 import { ensureCerdos } from './controllers/cerdos.controller.js';
+import { ensureAves } from './controllers/aves.controller.js';
 import { ensureIndicesSesiones } from './middlewares/auth.middleware.js';
 import { ensureSuperadminExists, ensureMenuCapitulos, ensureCapituloPais, ensureTablasReses, ensureMenusReses, ensureTablasManejoHato, ensureMenuPastos, ensureTablasCuotas, ensureMenusCuotas, ensureTablaConsentimientos, ensureCorregimientoTexto, ensureReciboPagos, ensurePotreros, ensureOcupacionesPotrero, ensureGastosCompartidos, ensureVentas, ensureVentaProductos, ensureProduccionSalidas, ensureProduccionEntregas, ensureProduccionGastos, ensureMenuVentas, ensureMenuReportes, ensureMenuReportePotreros, ensureMenuReporteLecheria, ensureMenuReporteBalance, ensureAlquilerPasto, ensureEstadosYFotos, ensureModeracion, ensureIA, ensureAnuncios, ensureMenuGuia, ensureDosFactor, ensureMenuPoliticaPassword, ensureMenuTerminos, ensureFincaVisibleMapa, ensureTiposGasto, ensureMenuTiposGasto } from './helpers/init-db.helper.js';
 import { ensurePoliticaPassword } from './security/politica-password.js';
@@ -49,6 +50,7 @@ app.listen(PORT, async () => {
   await ensureProduccionGastos();
   await ensureMenuVentas();
   await ensureCerdos();
+  await ensureAves();
   await ensureMenuReportes();
   await ensureMenuReportePotreros();
   await ensureMenuReporteLecheria();

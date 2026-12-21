@@ -120,6 +120,11 @@ async function main() {
         await borrar('cerdos_corrales', 'DELETE FROM public.cerdos_corrales WHERE id_propietario = ANY($1) OR id_finca = ANY($2)', [U, F]);
       }
     }
+    // Mis Aves: los lotes arrastran sus gastos; luego los galpones
+    if ((await q("SELECT to_regclass('public.aves_lotes') AS t")).rows[0].t) {
+      await borrar('aves_lotes (+ gastos)', 'DELETE FROM public.aves_lotes WHERE id_propietario = ANY($1) OR id_finca = ANY($2)', [U, F]);
+      await borrar('aves_galpones', 'DELETE FROM public.aves_galpones WHERE id_propietario = ANY($1) OR id_finca = ANY($2)', [U, F]);
+    }
     await borrar('fincas (+ potreros, pastos, agua, fotos, tarifas, productos)', 'DELETE FROM public.fincas WHERE id_finca = ANY($1)', [F]);
 
     // --- Anuncios, cuotas, avisos y cuenta

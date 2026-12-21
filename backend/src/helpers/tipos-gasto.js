@@ -5,11 +5,12 @@ import { query } from '../db.js';
  *  - ambito 'res': gastos de una res y gastos compartidos.
  *  - ambito 'produccion': gastos de producción (por ciclo).
  *  - ambito 'cerdo': gastos de un lote de Mis Cerdos.
+ *  - ambito 'ave': gastos de un lote de Mis Aves.
  * Los gastos guardan el CÓDIGO del tipo (texto), así que el código nunca cambia.
  * Los tipos no se borran: se desactivan (los gastos viejos siguen mostrándolos).
  */
 
-export const AMBITOS = ['res', 'produccion', 'cerdo'];
+export const AMBITOS = ['res', 'produccion', 'cerdo', 'ave'];
 export const GRUPOS = ['alimento', 'salud', 'transporte', 'labores', 'insumos', 'otro'];
 export const REPARTOS = ['iguales', 'peso', 'ua'];
 
@@ -98,5 +99,15 @@ export const TIPOS_INICIALES = [
   { ambito: 'cerdo', codigo: 'transporte', nombre: 'Transporte', icono: '🚚', grupo: 'transporte' },
   { ambito: 'cerdo', codigo: 'instalaciones', nombre: 'Instalaciones y equipo', icono: '🏗️', grupo: 'insumos' },
   { ambito: 'cerdo', codigo: 'servicios', nombre: 'Servicios y mantenimiento', icono: '🔧', grupo: 'insumos' },
-  { ambito: 'cerdo', codigo: 'otro', nombre: 'Otro', icono: '📦', grupo: 'otro', sistema: true }
+  { ambito: 'cerdo', codigo: 'otro', nombre: 'Otro', icono: '📦', grupo: 'otro', sistema: true },
+  // ---- Aves ----
+  { ambito: 'ave', codigo: 'alimento', nombre: 'Alimento', icono: '🌽', grupo: 'alimento', unidad: 'sacos' },
+  { ambito: 'ave', codigo: 'cama', nombre: 'Cama o viruta', icono: '🪵', grupo: 'insumos', unidad: 'sacos' },
+  { ambito: 'ave', codigo: 'gas', nombre: 'Gas y calefacción', icono: '🔥', grupo: 'insumos' },
+  { ambito: 'ave', codigo: 'medicina', nombre: 'Vacunas y medicinas', icono: '💉', grupo: 'salud', unidad: 'dosis' },
+  { ambito: 'ave', codigo: 'servicios', nombre: 'Luz y agua', icono: '💡', grupo: 'insumos' },
+  { ambito: 'ave', codigo: 'mano_obra', nombre: 'Mano de obra', icono: '👷', grupo: 'labores' },
+  { ambito: 'ave', codigo: 'matanza', nombre: 'Matanza y pelado', icono: '🔪', grupo: 'labores' },
+  { ambito: 'ave', codigo: 'transporte', nombre: 'Transporte', icono: '🚚', grupo: 'transporte' },
+  { ambito: 'ave', codigo: 'otro', nombre: 'Otro', icono: '📦', grupo: 'otro', sistema: true }
 ];

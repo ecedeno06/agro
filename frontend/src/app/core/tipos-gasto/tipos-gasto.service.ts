@@ -1,7 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { environment } from '../../../environments/environment';
 
-export type AmbitoGasto = 'res' | 'produccion' | 'cerdo';
+export type AmbitoGasto = 'res' | 'produccion' | 'cerdo' | 'ave';
 export type GrupoGasto = 'alimento' | 'salud' | 'transporte' | 'labores' | 'insumos' | 'otro';
 
 export interface TipoGasto {
@@ -52,7 +52,16 @@ const RESPALDO: TipoGasto[] = ([
   ['cerdo', 'transporte', 'Transporte', '🚚', 'transporte'],
   ['cerdo', 'instalaciones', 'Instalaciones y equipo', '🏗️', 'insumos'],
   ['cerdo', 'servicios', 'Servicios y mantenimiento', '🔧', 'insumos'],
-  ['cerdo', 'otro', 'Otro', '📦', 'otro']
+  ['cerdo', 'otro', 'Otro', '📦', 'otro'],
+  ['ave', 'alimento', 'Alimento', '🌽', 'alimento', 'sacos'],
+  ['ave', 'cama', 'Cama o viruta', '🪵', 'insumos', 'sacos'],
+  ['ave', 'gas', 'Gas y calefacción', '🔥', 'insumos'],
+  ['ave', 'medicina', 'Vacunas y medicinas', '💉', 'salud', 'dosis'],
+  ['ave', 'servicios', 'Luz y agua', '💡', 'insumos'],
+  ['ave', 'mano_obra', 'Mano de obra', '👷', 'labores'],
+  ['ave', 'matanza', 'Matanza y pelado', '🔪', 'labores'],
+  ['ave', 'transporte', 'Transporte', '🚚', 'transporte'],
+  ['ave', 'otro', 'Otro', '📦', 'otro']
 ] as any[]).map(([ambito, codigo, nombre, icono, grupo, unidad, reparto]) => ({
   ambito, codigo, nombre, icono, grupo, unidad_sugerida: unidad ?? null, reparto_sugerido: reparto ?? null,
   usa_jornales: codigo === 'mano_obra' && ambito === 'produccion', activo: true

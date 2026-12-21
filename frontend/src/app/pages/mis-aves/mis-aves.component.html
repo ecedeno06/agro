@@ -1,0 +1,288 @@
+<div class="mc animate-in" [class.con-detalle]="enDetalle()">
+  <!-- Encabezado -->
+  <header class="mc-encabezado">
+    <div>
+      <h2>🐔 Mis Aves</h2>
+      <p>Sus lotes de pollos de engorde, por galpón, desde que llegan los pollitos.</p>
+    </div>
+    <div class="mc-botones">
+      @if (esSuperadmin()) {
+        <button type="button" class="mc-btn-sec" (click)="abrirReferencias()" title="Densidad, vacío sanitario y días de venta para todos">⚙️ Referencias</button>
+      }
+      <button type="button" class="mc-btn-sec" (click)="abrirGalpones()">🏠 Galpones</button>
+      <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar pollitos</button>
+    </div>
+  </header>
+
+  <!-- Indicadores -->
+  <div class="mc-kpis ma-kpis" [class.mc-oculto-movil]="enDetalle()">
+    <article class="mc-kpi"><i class="k-teal" aria-hidden="true">📦</i><div><span>Lotes activos</span><strong>{{ kpi().activos }}</strong></div></article>
+    <article class="mc-kpi"><i class="k-rosa" aria-hidden="true">🐔</i><div><span>Aves vivas</span><strong>{{ kpi().vivas | number }}</strong></div></article>
+    <article class="mc-kpi"><i class="k-rojo" aria-hidden="true">🧾</i><div><span>Invertido</span><strong>{{ b0(kpi().invertido) }}</strong></div></article>
+    <article class="mc-kpi"><i class="k-azul" aria-hidden="true">🏠</i><div><span>Galpones libres</span><strong>{{ kpi().libres }}<small> de {{ kpi().galpones }}</small></strong></div></article>
+  </div>
+
+  <div class="mc-grid" [class.con-detalle]="enDetalle()">
+    <!-- Lotes -->
+    <aside class="mc-card mc-col-lotes">
+      <header class="mc-head">
+        <div><h3>Lotes</h3><p>{{ lista().length }} {{ filtro() === 'todos' ? 'en total' : (filtro() === 'activo' ? 'activos' : 'cerrados') }}</p></div>
+        <div class="mc-segmento mc-seg-chico" role="tablist" aria-label="Estado del lote">
+          <button type="button" role="tab" [class.active]="filtro() === 'activo'" (click)="filtro.set('activo')">Activos</button>
+          <button type="button" role="tab" [class.active]="filtro() === 'cerrado'" (click)="filtro.set('cerrado')">Cerrados</button>
+          <button type="button" role="tab" [class.active]="filtro() === 'todos'" (click)="filtro.set('todos')">Todos</button>
+        </div>
+      </header>
+
+      @if (cargando() && !lotes().length) { <p class="mc-vacio">Cargando…</p> }
+      @if (!cargando() && !lista().length) {
+        <p class="mc-vacio">{{ lotes().length ? 'No hay lotes con ese filtro.' : 'Aún no tiene lotes. Toque «➕ Registrar pollitos» para empezar.' }}</p>
+      }
+
+      <div class="mc-lotes">
+        @for (l of lista(); track l.id_lote) {
+          <button type="button" class="mc-lote" [class.sel]="seleccionado()?.id_lote === l.id_lote && !formLote()" [class.cerrado]="l.estado === 'cerrado'" (click)="elegir(l.id_lote)">
+            <span class="mc-lote-ico ma-ico" aria-hidden="true">🐔</span>
+            <span class="mc-lote-txt">
+              <strong>{{ l.nombre }}</strong>
+              <small>{{ l.fecha_ingreso | date:'dd/MM/yy' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}{{ l.galpon ? ' · 🏠 ' + l.galpon.nombre : '' }}</small>
+              @if (l.estado === 'activo') { <small>{{ edadTxt(l.edad.dias) }}{{ l.raza ? ' · ' + l.raza : '' }}</small> }
+              @if (l.edad.listo) { <small class="mc-listo">✅ En edad de venta</small> }
+              @if (l.galpon?.apretado) { <small class="mc-alerta-txt">📏 Galpón apretado</small> }
+            </span>
+            <span class="mc-lote-num">
+              <strong>{{ l.resumen.aves_actuales | number }}</strong>
+              <small>aves</small>
+            </span>
+          </button>
+        }
+      </div>
+    </aside>
+
+    <!-- Panel derecho: formulario, galpones, referencias, lote o vacío -->
+    <main class="mc-col-detalle mc-detalle">
+      @if (enDetalle()) {
+        <button type="button" class="mc-volver" (click)="volverLista()">← Mis lotes</button>
+      }
+      @if (formLote()) {
+        <section class="mc-card">
+          <header class="mc-head">
+            <div>
+              <h3>{{ editandoLote() ? 'Editar lote' : 'Registrar compra de pollitos' }}</h3>
+              <p>La compra crea el lote de engorde.</p>
+            </div>
+          </header>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">Datos del lote</h4>
+            <div class="mc-campos">
+              <label class="mc-campo mc-doble"><span>Nombre del lote *</span>
+                <input type="text" maxlength="80" placeholder="Ej. Pollos enero" [(ngModel)]="lNombre" /></label>
+              <label class="mc-campo"><span>Fecha de llegada *</span><input type="date" [max]="hoy" [(ngModel)]="lFecha" /></label>
+              <label class="mc-campo"><span>Finca</span>
+                <select [(ngModel)]="lFinca">
+                  <option [ngValue]="null">Sin finca</option>
+                  @for (f of fincas(); track f.id_finca) { <option [ngValue]="f.id_finca">{{ f.nombre_finca }}</option> }
+                </select></label>
+              <label class="mc-campo mc-doble"><span>Galpón <em>(<button type="button" class="mc-enlace" (click)="abrirGalpones()">administrar</button>)</em></span>
+                <select [(ngModel)]="lGalpon">
+                  <option [ngValue]="null">Sin galpón</option>
+                  @for (g of galponesDeFinca(); track g.id_galpon) { <option [ngValue]="g.id_galpon">{{ g.nombre }} · {{ g.area_m2 }} m² · {{ estadoGalpon(g) }}</option> }
+                </select></label>
+            </div>
+          </div>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">Compra</h4>
+            <div class="mc-campos">
+              <label class="mc-campo"><span>Pollitos comprados *</span><input type="number" min="1" step="1" placeholder="Ej. 500" [(ngModel)]="lAves" /></label>
+              <label class="mc-campo"><span>Edad al llegar (días)</span><input type="number" min="0" step="1" [(ngModel)]="lEdad" /></label>
+              <label class="mc-campo"><span>Peso promedio al llegar (g)</span><input type="number" min="1" step="1" placeholder="Ej. 42" [(ngModel)]="lPesoG" /></label>
+              <label class="mc-campo"><span>Raza o línea</span><input type="text" maxlength="60" placeholder="Ej. Cobb 500, Ross 308" [(ngModel)]="lRaza" /></label>
+              <div class="mc-campo mc-doble"><span>Precio de la compra *</span>
+                <div class="mc-segmento mc-seg-lleno" role="tablist" aria-label="Cómo se pagó">
+                  <button type="button" role="tab" [class.active]="lModoCosto === 'total'" (click)="lModoCosto = 'total'">Total</button>
+                  <button type="button" role="tab" [class.active]="lModoCosto === 'ave'" (click)="lModoCosto = 'ave'">Por pollito</button>
+                </div></div>
+              @if (lModoCosto === 'total') {
+                <label class="mc-campo"><span>Costo total *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="lCosto" /></label>
+              } @else {
+                <label class="mc-campo"><span>Precio por pollito *</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="lPrecio" /></label>
+              }
+              <label class="mc-campo"><span>Proveedor</span><input type="text" maxlength="120" placeholder="A quién se los compró" [(ngModel)]="lProveedor" /></label>
+              <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="1000" [(ngModel)]="lNotas" /></label>
+            </div>
+          </div>
+          @if (lAves && costoCompra(); as total) {
+            <p class="mc-ayuda">Costo total: <strong>{{ b(total) }}</strong> · por pollito: <strong>{{ b(total / lAves) }}</strong></p>
+          }
+          @if (lAves && capacidadElegida(); as cap) {
+            @if (lAves > cap) {
+              <p class="mc-ayuda mc-ayuda-alerta">📏 En ese galpón caben unas {{ cap | number }} aves de engorde ({{ ref('aves_por_m2') }} por m²). Con {{ lAves | number }} quedarían apretados.</p>
+            } @else {
+              <p class="mc-nota">En ese galpón caben unas {{ cap | number }} aves de engorde.</p>
+            }
+          }
+          <footer class="mc-pie">
+            <button type="button" class="mc-btn-sec" (click)="formLote.set(false)" [disabled]="guardando()">Cancelar</button>
+            <button type="button" class="mc-btn-pri" (click)="guardarLote()" [disabled]="guardando() || !lNombre.trim() || !lAves || costoCompra() === null">
+              {{ guardando() ? 'Guardando…' : (editandoLote() ? '💾 Guardar cambios' : '🐔 Registrar pollitos') }}</button>
+          </footer>
+        </section>
+      } @else if (formGalpones()) {
+        <section class="mc-card">
+          <header class="mc-head">
+            <div><h3>🏠 Galpones</h3>
+              <p>Los galpones de sus fincas. En engorde caben unas {{ ref('aves_por_m2') || 10 }} aves por m². Al vaciarse, un galpón queda {{ ref('vacio_dias') || 15 }} días en limpieza (vacío sanitario).</p></div>
+            <div class="mc-botones">
+              <button type="button" class="mc-btn-sec" (click)="formGalpones.set(false)">Cerrar</button>
+              <button type="button" class="mc-btn-pri" (click)="nuevoGalpon()" [disabled]="!fincas().length">➕ Nuevo galpón</button>
+            </div>
+          </header>
+          @if (gEdit; as g) {
+            <div class="mc-bloque mc-bloque-form">
+              <h4 class="mc-sub">{{ g.id_galpon ? 'Editar galpón' : 'Nuevo galpón' }}</h4>
+              <div class="mc-campos">
+                <label class="mc-campo"><span>Finca *</span>
+                  <select [(ngModel)]="g.id_finca"><option [ngValue]="null">Elija…</option>
+                    @for (f of fincas(); track f.id_finca) { <option [ngValue]="f.id_finca">{{ f.nombre_finca }}</option> }</select></label>
+                <label class="mc-campo"><span>Nombre *</span><input type="text" maxlength="60" placeholder="Ej. Galpón 1" [(ngModel)]="g.nombre" /></label>
+                <label class="mc-campo"><span>Área (m²) *</span><input type="number" min="1" step="0.5" placeholder="Ej. 100" [(ngModel)]="g.area_m2" /></label>
+                <label class="mc-campo"><span>Notas</span><input type="text" maxlength="300" [(ngModel)]="g.notas" /></label>
+                @if (g.id_galpon) { <label class="mc-campo mc-check"><input type="checkbox" [(ngModel)]="g.activo" /> <span>Activo</span></label> }
+              </div>
+              @if (g.area_m2) { <p class="mc-nota">Caben unas <b>{{ g.area_m2 * (ref('aves_por_m2') || 10) | number:'1.0-0' }}</b> aves de engorde.</p> }
+              <footer class="mc-pie">
+                <button type="button" class="mc-btn-sec" (click)="gEdit = null">Cancelar</button>
+                <button type="button" class="mc-btn-pri" (click)="guardarGalpon()" [disabled]="guardando() || !g.id_finca || !g.nombre.trim() || !g.area_m2">💾 Guardar galpón</button>
+              </footer>
+            </div>
+          }
+          @if (!fincas().length) { <p class="mc-vacio">Primero registre una finca: los galpones son parte de una finca.</p> }
+          @for (grupo of galponesPorFinca(); track grupo.finca) {
+            <h4 class="mc-sub">{{ grupo.finca }}</h4>
+            <div class="mc-corrales">
+              @for (g of grupo.lista; track g.id_galpon) {
+                <article class="mc-corral" [ngClass]="'e-' + g.estado" [class.mc-inactiva]="!g.activo">
+                  <header><b>🏠 {{ g.nombre }}</b>
+                    <span class="mc-corral-estado">{{ !g.activo ? 'Inactivo' : g.estado === 'ocupado' ? '🐔 Ocupado' : g.estado === 'limpieza' ? '🧽 En limpieza' : '✅ Libre' }}</span></header>
+                  <small>{{ g.area_m2 }} m² · caben {{ g.capacidad | number }} aves</small>
+                  @if (g.estado === 'ocupado') {
+                    <small>{{ g.aves | number }} aves · {{ g.aves_por_m2 }} por m² · {{ nombresLotes(g) }}</small>
+                  } @else if (g.estado === 'limpieza') {
+                    <small>Vacío sanitario hasta el {{ g.limpieza_hasta | date:'dd/MM/yyyy' }}</small>
+                  }
+                  <div class="mc-acciones">
+                    <button type="button" class="mc-ico-btn" title="Editar galpón" (click)="editarGalpon(g)">✏️</button>
+                    <button type="button" class="mc-ico-btn rojo" title="Borrar galpón" (click)="borrarGalpon(g)">🗑️</button>
+                  </div>
+                </article>
+              }
+            </div>
+          } @empty {
+            @if (fincas().length && !gEdit) { <p class="mc-vacio">Aún no tiene galpones. Toque «➕ Nuevo galpón».</p> }
+          }
+        </section>
+      } @else if (formRefs()) {
+        <!-- Referencias (solo superadmin) -->
+        <section class="mc-card">
+          <header class="mc-head">
+            <div><h3>⚙️ Referencias de aves</h3>
+              <p>Valen para todos los capítulos.</p></div>
+          </header>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">Galpones</h4>
+            <div class="mc-campos">
+              @for (r of refsGrupo('galpones'); track r.clave) {
+                <label class="mc-campo"><span>{{ r.nombre }}</span><input type="number" min="1" step="0.5" [(ngModel)]="refsEdit[r.clave]" /></label>
+              }
+            </div>
+          </div>
+          <div class="mc-bloque">
+            <h4 class="mc-sub">Engorde</h4>
+            <div class="mc-campos">
+              @for (r of refsGrupo('engorde'); track r.clave) {
+                <label class="mc-campo"><span>{{ r.nombre }}</span><input type="number" min="1" step="1" [(ngModel)]="refsEdit[r.clave]" /></label>
+              }
+            </div>
+          </div>
+          <footer class="mc-pie">
+            <button type="button" class="mc-btn-sec mc-izq" (click)="refsIniciales()" [disabled]="guardando()">↺ Valores iniciales</button>
+            <button type="button" class="mc-btn-sec" (click)="formRefs.set(false)" [disabled]="guardando()">Cancelar</button>
+            <button type="button" class="mc-btn-pri" (click)="guardarReferencias()" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : '💾 Guardar referencias' }}</button>
+          </footer>
+        </section>
+      } @else {
+      @if (seleccionado(); as l) {
+        <!-- Cabecera del lote -->
+        <section class="mc-card mc-lote-cab">
+          <span class="mc-lote-ico grande ma-ico" aria-hidden="true">🐔</span>
+          <div class="mc-lote-cab-txt">
+            <h3>{{ l.nombre }}
+              <span class="mc-estado" [class.activo]="l.estado === 'activo'">{{ l.estado === 'activo' ? 'Activo' : 'Cerrado' }}</span>
+              <span class="mc-origen ma-tipo">{{ l.tipo === 'engorde' ? 'Engorde' : 'Postura' }}</span></h3>
+            <p>Llegaron el {{ l.fecha_ingreso | date:'dd/MM/yyyy' }} · {{ l.aves | number }} pollitos{{ l.edad_ingreso_dias > 1 ? ' de ' + l.edad_ingreso_dias + ' días' : '' }}{{ l.peso_ingreso_g ? ' · ' + l.peso_ingreso_g + ' g c/u' : '' }} · {{ b(l.costo_compra) }}{{ l.raza ? ' · ' + l.raza : '' }}{{ l.proveedor ? ' · ' + l.proveedor : '' }}{{ l.nombre_finca ? ' · ' + l.nombre_finca : '' }}</p>
+            @if (l.galpon; as g) {
+              <p>🏠 {{ g.nombre }} ({{ g.area_m2 }} m²{{ g.aves_por_m2 !== null ? ', ' + g.aves_por_m2 + ' aves por m²' : '' }}{{ g.capacidad ? ', caben ' + (g.capacidad | number) : '' }})</p>
+            }
+          </div>
+          <div class="mc-acciones">
+            <button type="button" class="mc-ico-btn" title="Editar lote" (click)="editarLote(l)">✏️</button>
+            <button type="button" class="mc-ico-btn rojo" title="Eliminar lote" (click)="eliminarLote(l)">🗑️</button>
+          </div>
+        </section>
+
+        <!-- Qué le toca -->
+        <section class="mc-card mc-tareas">
+          <header class="mc-head"><div><h3>📌 Qué le toca</h3>
+            <p>{{ l.estado === 'cerrado' ? 'El lote está cerrado.' : 'Lo que conviene hacer ahora en este lote.' }}</p></div></header>
+          @for (t of tareas(l); track t.texto) {
+            <div class="mc-tarea" [ngClass]="'t-' + t.tipo">
+              <span class="mc-tarea-ico" aria-hidden="true">{{ t.icono }}</span>
+              <span class="mc-tarea-txt">{{ t.texto }}</span>
+              @if (t.boton) { <button type="button" class="mc-btn-sec mc-btn-chico" (click)="hacer(l, t)">{{ t.boton }}</button> }
+            </div>
+          }
+        </section>
+
+        <!-- Cifras -->
+        <div class="mc-bento ma-bento">
+          <article class="mc-tile">
+            <span>Aves vivas</span>
+            <strong>{{ l.resumen.aves_actuales | number }}<small> de {{ l.aves | number }}</small></strong>
+            <div class="mc-lote-barra"><span [style.width.%]="pctVivas(l)"></span></div>
+            <small>{{ l.aves | number }} al llegar</small>
+          </article>
+          <article class="mc-tile">
+            <span>Edad</span>
+            <strong>{{ l.edad.dias }} días</strong>
+            <div class="mc-lote-barra"><span [style.width.%]="avanceEdad(l)"></span></div>
+            <small>{{ edadTxt(l.edad.dias) }} · venta: {{ ref('dias_venta_min') }}–{{ ref('dias_venta_max') }} días</small>
+          </article>
+          <article class="mc-tile">
+            <span>Costo por pollito</span>
+            <strong>{{ b(l.resumen.costo_por_pollito) }}</strong>
+            <small>Compra: {{ b(l.costo_compra) }}</small>
+          </article>
+          <article class="mc-tile">
+            <span>Costo por ave</span>
+            <strong>{{ b(l.resumen.costo_por_ave) }}</strong>
+            <small>Total {{ b(l.resumen.costo_total) }}</small>
+          </article>
+        </div>
+        <p class="mc-nota">Pronto podrá anotar aquí el alimento y los demás gastos, las bajas, los pesajes, las vacunas, la matanza y las ventas.</p>
+      } @else {
+        <section class="mc-card mc-vacio-grande">
+          <span aria-hidden="true">🐔</span>
+          <h3>{{ lotes().length ? 'Elija un lote' : 'Empiece con su primer lote' }}</h3>
+          <p>{{ lotes().length ? 'Toque un lote de la lista para ver su edad, su galpón y su costo.' : 'Cree sus galpones y registre la compra de pollitos.' }}</p>
+          @if (!lotes().length) {
+            <div class="mc-botones">
+              <button type="button" class="mc-btn-sec" (click)="abrirGalpones()">🏠 Galpones</button>
+              <button type="button" class="mc-btn-pri" (click)="nuevoLote()">➕ Registrar pollitos</button>
+            </div>
+          }
+        </section>
+      }
+      }
+    </main>
+  </div>
+</div>

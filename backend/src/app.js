@@ -52,6 +52,7 @@ import { misCuotasRouter, tesoreriaRouter } from './routes/cuotas-v2.routes.js';
 import privacidadRoutes from './routes/privacidad.routes.js';
 import alquilerRoutes from './routes/alquiler.routes.js';
 import cerdosRoutes from './routes/cerdos.routes.js';
+import avesRoutes from './routes/aves.routes.js';
 import { encabezadosSeguridad, opcionesCors } from './middlewares/seguridad.middleware.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 
@@ -117,6 +118,7 @@ app.use('/api/manejo-hato', manejoHatoRoutes);
 app.use('/api/gastos-compartidos', gastosCompartidosRoutes);
 app.use('/api/alquiler', alquilerRoutes);
 app.use('/api/cerdos', cerdosRoutes);
+app.use('/api/aves', avesRoutes);
 app.use('/api/ventas-productos', ventasProductosRoutes);
 app.use('/api/produccion-gastos', produccionGastosRoutes);
 app.use('/api/tipos-gasto', tiposGastoRoutes);

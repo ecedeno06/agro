@@ -4,7 +4,7 @@ import { AMBITOS, GRUPOS, REPARTOS, tiposGasto, olvidarTiposGasto } from '../hel
 
 /**
  * Tipos de gasto (catálogo global).
- *  - GET  /api/tipos-gasto?ambito=res|produccion|cerdo  → cualquier usuario con sesión (los formularios).
+ *  - GET  /api/tipos-gasto?ambito=res|produccion|cerdo|ave  → cualquier usuario con sesión (los formularios).
  *  - Crear, editar y activar/desactivar → solo superadmin.
  * No se borran: hay gastos que guardan su código.
  */
@@ -64,8 +64,8 @@ export const uso = async (req, res, next) => {
     const r = t.ambito === 'res'
       ? await query(`SELECT (SELECT COUNT(*) FROM public.res_gastos WHERE tipo = $1)::int AS gastos,
                             (SELECT COUNT(*) FROM public.gastos_compartidos WHERE tipo = $1)::int AS compras`, [t.codigo])
-      : t.ambito === 'cerdo'
-        ? await query(`SELECT (SELECT COUNT(*) FROM public.cerdos_gastos WHERE tipo = $1)::int AS gastos, 0 AS compras`, [t.codigo])
+      : t.ambito === 'cerdo' || t.ambito === 'ave'
+        ? await query(`SELECT (SELECT COUNT(*) FROM public.${t.ambito === 'ave' ? 'aves' : 'cerdos'}_gastos WHERE tipo = $1)::int AS gastos, 0 AS compras`, [t.codigo])
         : await query(`SELECT (SELECT COUNT(*) FROM public.produccion_gastos WHERE tipo = $1)::int AS gastos, 0 AS compras`, [t.codigo]);
     return res.status(200).json(r.rows[0]);
   } catch (error) { next(error); }
@@ -76,7 +76,7 @@ export const crear = async (req, res, next) => {
   try {
     const b = req.body || {};
     const ambito = String(b.ambito || '');
-    if (!AMBITOS.includes(ambito)) return res.status(400).json({ message: 'Indique si el tipo es para reses o para producción.' });
+    if (!AMBITOS.includes(ambito)) return res.status(400).json({ message: 'Indique si el tipo es para reses, producción, cerdos o aves.' });
     const { d, error } = normalizar(b, ambito);
     if (error) return res.status(400).json({ message: error });
     const codigo = codigoDe(b.codigo || d.nombre);

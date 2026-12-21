@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 
-type Ambito = 'res' | 'produccion' | 'cerdo';
+type Ambito = 'res' | 'produccion' | 'cerdo' | 'ave';
 interface TipoGasto {
   id: number; ambito: Ambito; codigo: string; nombre: string; icono: string | null; grupo: string;
   unidad_sugerida: string | null; reparto_sugerido: 'iguales' | 'peso' | 'ua' | null;
@@ -27,7 +27,8 @@ export class TiposGastoComponent implements OnInit {
   readonly ambitos: { v: Ambito; t: string; d: string; titulo: string; para: string }[] = [
     { v: 'res', t: '🐄 Reses', d: 'Gastos de una res y gastos compartidos.', titulo: 'Gastos de reses', para: 'reses' },
     { v: 'produccion', t: '🌾 Producción', d: 'Gastos de producción por ciclo o siembra.', titulo: 'Gastos de producción', para: 'producción' },
-    { v: 'cerdo', t: '🐖 Cerdos', d: 'Gastos de un lote de Mis Cerdos.', titulo: 'Gastos de cerdos', para: 'cerdos' }
+    { v: 'cerdo', t: '🐖 Cerdos', d: 'Gastos de un lote de Mis Cerdos.', titulo: 'Gastos de cerdos', para: 'cerdos' },
+    { v: 'ave', t: '🐔 Aves', d: 'Gastos de un lote de Mis Aves.', titulo: 'Gastos de aves', para: 'aves' }
   ];
   /** Datos del ámbito elegido (título, descripción). */
   readonly ambitoSel = computed(() => this.ambitos.find(a => a.v === this.ambito()) || this.ambitos[0]);
