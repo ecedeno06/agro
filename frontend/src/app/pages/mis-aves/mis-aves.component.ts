@@ -185,7 +185,12 @@ export class MisAvesComponent implements OnInit {
   }
 
   async abrir(id: number): Promise<void> {
-    try { this.seleccionado.set(await this.pedir(`/lotes/${id}`)); }
+    try {
+      const l: Lote = await this.pedir(`/lotes/${id}`);
+      this.seleccionado.set(l);
+      // La etapa del alimento se sugiere según la edad del lote
+      if (!this.gEditId && !this.gEtapa) this.gEtapa = l.edad.etapa;
+    }
     catch (e: any) { avisar(e.message, 'error'); this.seleccionado.set(null); }
   }
 
@@ -459,7 +464,7 @@ export class MisAvesComponent implements OnInit {
       if (alta) t.push({ icono: '🚨', tipo: 'rojo', boton: 'Ver bajas', accion: 'bajas', texto: `Mortalidad alta en la semana ${alta.semana} de vida: murieron ${alta.bajas} (${alta.pct} %). Lo normal es menos de ${this.ref('mortalidad_semana_pct')} % por semana.` });
       const top = l.mortalidad.causas_7_dias.find(c => c.causa !== 'sin' && c.causa !== 'desconocida');
       const consejo = top ? CAUSAS.find(c => c.v === top.causa)?.consejo : '';
-      if (top && consejo && top.aves >= 2) t.push({ icono: '💡', tipo: 'info', texto: `Esta semana ${top.aves} por ${this.causaTxt(top.causa).replace(/^\S+ /, '').toLowerCase()}. ${consejo}` });
+      if (top && consejo && top.aves >= 2) t.push({ icono: '💡', tipo: 'info', texto: `En los últimos 7 días murieron ${top.aves} por ${this.causaTxt(top.causa).replace(/^\S+ /, '').toLowerCase()}. ${consejo}` });
     }
     if (activo && l.resumen.mortalidad_alta) t.push({ icono: '📉', tipo: 'alerta', texto: `El lote lleva ${l.resumen.mortalidad_pct} % de mortalidad (${l.resumen.bajas} aves). Lo aceptable es hasta ${this.ref('mortalidad_lote_pct')} %.` });
     if (activo && l.resumen.dias_sin_alimento > 7) t.push({ icono: '🌽', tipo: 'alerta', boton: '🌽 Anotar alimento', accion: 'alimento', texto: l.resumen.ultimo_alimento
