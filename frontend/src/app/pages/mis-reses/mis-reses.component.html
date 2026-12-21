@@ -450,6 +450,7 @@
             </select>
             <small class="res-sub" *ngIf="form().id_enfermedad && sintomasDe(form().id_enfermedad)">Síntomas: {{ sintomasDe(form().id_enfermedad) }}</small>
           </label>
+          <div class="alert danger full" *ngIf="form().estado === 'muerta' && esNotificable(form().id_enfermedad)">⚠️ Es de notificación obligatoria. Aparte los animales que estuvieron con ella y avise a la agencia del MIDA de su región. Al guardarla, AgroAzuero recibe un aviso.</div>
         </ng-container>
 
         <label class="res-field full">
@@ -516,6 +517,7 @@
             <input type="text" name="c_vet" maxlength="120" placeholder="Quién lo confirmó" [(ngModel)]="cVeterinario" [disabled]="guardandoCaso()" />
           </label>
           <p class="res-sub full" *ngIf="cEnf && sintomasDe(cEnf)">Síntomas de esta enfermedad: {{ sintomasDe(cEnf) }}</p>
+          <div class="alert danger full" *ngIf="esNotificable(cEnf)">⚠️ Es de notificación obligatoria. Aparte la res enferma y avise a la agencia del MIDA de su región. Al guardarla, AgroAzuero recibe un aviso.</div>
           <label class="res-field full">
             <span>Síntomas que vio / notas</span>
             <input type="text" name="c_notas" maxlength="500" [(ngModel)]="cNotas" [disabled]="guardandoCaso()" />

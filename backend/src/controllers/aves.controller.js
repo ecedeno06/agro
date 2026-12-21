@@ -5,6 +5,8 @@ import { fincaAccesible } from './reses.controller.js';
 import { ensureAvesRazas } from './aves-razas.controller.js';
 import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
 import { enfermedadValida } from './enfermedades.controller.js';
+import { avisarEnfermedad } from '../notificaciones/avisos-enfermedades.js';
+import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { VIAS, ensureAvesSanidad, planAves, olvidarPlanAves, pesoEsperado, olvidarPesoEsperado, esperadoEnDia, calendarioAves } from '../helpers/aves-sanidad.js';
 import { REFERENCIAS_AVES, ensureAvesReferencias, referenciasAves, olvidarReferenciasAves } from '../helpers/aves-referencias.js';
 
@@ -859,12 +861,14 @@ export const crearBaja = async (req, res, next) => {
       if (f.fecha < lote.fecha_ingreso) return { status: 400, message: 'La fecha no puede ser anterior a la llegada de los pollitos.' };
       const quedan = await avesDisponibles(tx, lote);
       if (aves > quedan) return { status: 400, message: `Al lote solo le quedan ${quedan} ave${quedan === 1 ? '' : 's'}.` };
-      await tx('INSERT INTO public.aves_bajas (id_lote, fecha, aves, causa, notas, creado_por, id_enfermedad) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      const ins = await tx('INSERT INTO public.aves_bajas (id_lote, fecha, aves, causa, notas, creado_por, id_enfermedad) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id_baja',
         [lote.id_lote, f.fecha, aves, causa, texto(b.notas, 500), req.userId, idEnf]);
       await ajustarEstado(tx, lote);
-      return { id: lote.id_lote };
+      return { id: lote.id_lote, idBaja: ins.rows[0].id_baja, lote };
     });
     if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    if (idEnf) enSegundoPlano(() => avisarEnfermedad({ origen: 'ave_baja', idRegistro: resultado.idBaja, especie: 'ave', idEnfermedad: idEnf, estado: 'muerte',
+      idFinca: resultado.lote.id_finca, idPropietario: resultado.lote.id_propietario, cantidad: aves, idActor: req.userId }));
     res.status(201).json({ message: 'Baja registrada.', lote: await detalleLote(resultado.id) });
   } catch (e) { next(e); }
 };
@@ -1114,8 +1118,10 @@ export const crearCaso = async (req, res, next) => {
     if (!lote) return res.status(404).json({ message: 'Lote no encontrado.' });
     const { d, error } = await normalizarCaso(req.body || {}, lote);
     if (error) return res.status(400).json({ message: error });
-    await query('INSERT INTO public.aves_casos (id_lote, fecha, aves, id_enfermedad, estado, veterinario, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    const ins = await query('INSERT INTO public.aves_casos (id_lote, fecha, aves, id_enfermedad, estado, veterinario, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id_caso',
       [lote.id_lote, d.fecha, d.aves, d.idEnf, d.estado, d.veterinario, d.notas, req.userId]);
+    if (d.idEnf) enSegundoPlano(() => avisarEnfermedad({ origen: 'ave_caso', idRegistro: ins.rows[0].id_caso, especie: 'ave', idEnfermedad: d.idEnf, estado: d.estado,
+      idFinca: lote.id_finca, idPropietario: lote.id_propietario, cantidad: d.aves, idActor: req.userId }));
     res.status(201).json({ message: 'Caso de enfermos registrado.', lote: await detalleLote(lote.id_lote) });
   } catch (e) { next(e); }
 };
@@ -1134,6 +1140,8 @@ export const editarCaso = async (req, res, next) => {
       [entero(req.params.idCaso), lote.id_lote, d.fecha, d.aves, d.idEnf, d.estado, d.veterinario, d.notas]
     );
     if (!r.rowCount) return res.status(404).json({ message: 'Caso no encontrado.' });
+    if (d.idEnf) enSegundoPlano(() => avisarEnfermedad({ origen: 'ave_caso', idRegistro: entero(req.params.idCaso), especie: 'ave', idEnfermedad: d.idEnf, estado: d.estado,
+      idFinca: lote.id_finca, idPropietario: lote.id_propietario, cantidad: d.aves, idActor: req.userId }));
     res.json({ message: d.estado === 'confirmada' ? 'Caso confirmado.' : 'Caso actualizado.', lote: await detalleLote(lote.id_lote) });
   } catch (e) { next(e); }
 };

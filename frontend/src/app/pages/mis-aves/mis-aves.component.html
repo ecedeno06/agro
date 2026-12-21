@@ -386,6 +386,7 @@
                 <label class="mc-campo mc-doble"><span>Síntomas que vio / notas</span><input type="text" maxlength="500" [(ngModel)]="cNotas" /></label>
               </div>
               @if (cEnf && sintomasDe(cEnf); as sin) { <p class="mc-nota">Síntomas de esta enfermedad: {{ sin }}</p> }
+              @if (esNotificable(cEnf)) { <p class="mc-ayuda mc-ayuda-rojo">⚠️ Es de notificación obligatoria. Aparte las aves enfermas y avise a la agencia del MIDA de su región. Al guardarla, AgroAzuero recibe un aviso.</p> }
               <footer class="mc-pie">
                 @if (cEditId) { <button type="button" class="mc-btn-sec" (click)="limpiarCaso()" [disabled]="guardando()">Cancelar</button> }
                 <button type="button" class="mc-btn-pri" (click)="guardarCaso(l)" [disabled]="guardando() || !cAves || (cEstado === 'confirmada' && !cEnf)">{{ guardando() ? 'Guardando…' : (cEditId ? '💾 Guardar caso' : '🤒 Anotar caso') }}</button>
@@ -554,6 +555,7 @@
                   <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="bNotas" /></label>
                 </div>
                 @if (bCausa === 'enfermedad' && bEnf && sintomasDe(bEnf); as sin) { <p class="mc-nota">Síntomas: {{ sin }}</p> }
+                @if (bCausa === 'enfermedad' && esNotificable(bEnf)) { <p class="mc-ayuda mc-ayuda-rojo">⚠️ Es de notificación obligatoria. Aparte las aves enfermas y avise a la agencia del MIDA de su región. Al guardarla, AgroAzuero recibe un aviso.</p> }
                 <footer class="mc-pie">
                   <button type="button" class="mc-btn-pri" (click)="guardarBaja(l)" [disabled]="guardando() || !bAves || excedeBaja(l)">{{ guardando() ? 'Guardando…' : '✝️ Registrar baja' }}</button>
                 </footer>

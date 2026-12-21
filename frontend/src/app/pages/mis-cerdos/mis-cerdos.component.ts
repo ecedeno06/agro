@@ -306,6 +306,8 @@ export class MisCerdosComponent implements OnInit {
     const activo = l.estado === 'activo' && l.resumen.cabezas_actuales > 0;
     const s = l.sanidad, c = l.crecimiento;
     if (s?.retiro_hasta) t.push({ icono: '⛔', tipo: 'rojo', texto: `En días de retiro hasta el ${fecha(s.retiro_hasta)} por «${s.retiro_producto}». No venda para carne cerdos tratados antes de esa fecha.` });
+    const notif = this.notificables(l);
+    if (notif) t.unshift({ icono: '⚠️', tipo: 'rojo', boton: 'Ver casos', accion: 'caso', texto: `${notif} es de notificación obligatoria. Mantenga apartados los cerdos enfermos y avise a la agencia del MIDA de su región.` });
     const sos = this.sospechas(l);
     if (activo && sos.length) {
       const c0 = sos[0];
@@ -733,6 +735,8 @@ export class MisCerdosComponent implements OnInit {
       if (res.ok && Array.isArray(data)) this.enfermedades.set(data.filter((e: any) => e.activo !== false));
     } catch { /* sin catálogo: se anota sin enfermedad */ }
   }
+  /** ¿La enfermedad es de notificación obligatoria (MIDA)? */
+  esNotificable(id: number | null | undefined): boolean { return !!id && !!this.enfermedades().find(e => e.id_enfermedad === Number(id))?.notificable; }
   sintomasDe(id: number | null): string { return this.enfermedades().find(e => e.id_enfermedad === Number(id))?.sintomas || ''; }
   limpiarCaso(): void { this.cEditId = null; this.cFecha = hoy(); this.cCerdos = null; this.cEnf = null; this.cEstado = 'sospecha'; this.cVeterinario = ''; this.cNotas = ''; }
   editarCaso(c: Caso): void {
@@ -762,6 +766,11 @@ export class MisCerdosComponent implements OnInit {
       if (this.cEditId === c.id_caso) this.limpiarCaso();
       await this.cargar();
     } catch (e: any) { avisar(e.message, 'error'); }
+  }
+  /** Enfermedad de notificación obligatoria anotada en un caso de los últimos 14 días (su nombre). */
+  notificables(l: Lote): string {
+    const desde = new Date(Date.parse(this.hoy) - 14 * 86400000).toISOString().slice(0, 10);
+    return (l.casos_detalle || []).find(c => c.notificable && c.fecha >= desde)?.enfermedad || '';
   }
   /** Casos en sospecha de los últimos 14 días. */
   sospechas(l: Lote): Caso[] {

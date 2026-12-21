@@ -5,6 +5,8 @@ import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { tipoGastoValido } from '../helpers/tipos-gasto.js';
 import { enfermedadValida, normalizarCasoComun } from './enfermedades.controller.js';
+import { avisarEnfermedad } from '../notificaciones/avisos-enfermedades.js';
+import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 
 /**
  * CRUD de reses (ganado bovino) del asociado. Cada res pertenece a una finca,
@@ -325,7 +327,7 @@ export const crearRes = async (req, res, next) => {
       valores
     );
     const idRes = ins.rows[0].id_res;
-    await guardarEnfermedadMuerte(idRes, enf.idEnf);
+    await guardarEnfermedadMuerte(idRes, enf.idEnf, req);
     auditar(req, 'RES_CREADA', `Res #${idRes} (${datos.arete || datos.nombre || 'sin arete'}) en finca #${datos.id_finca}`);
     return res.status(201).json({ message: 'Res registrada exitosamente.', res: await resAccesible(req, idRes) });
   } catch (error) {
@@ -344,9 +346,13 @@ async function enfermedadMuerte(estado, body) {
   if (!(await enfermedadValida(body.id_enfermedad, 'res'))) return { error: 'La enfermedad no está en el catálogo de reses.' };
   return { idEnf: Number(body.id_enfermedad) };
 }
-async function guardarEnfermedadMuerte(idRes, idEnf) {
+async function guardarEnfermedadMuerte(idRes, idEnf, req) {
   if (idEnf === undefined) return;
   await query('UPDATE public.reses SET id_enfermedad = $2 WHERE id_res = $1', [idRes, idEnf]);
+  if (!idEnf) return;
+  const r = (await query('SELECT id_finca, id_propietario FROM public.reses WHERE id_res = $1', [idRes])).rows[0];
+  if (r) enSegundoPlano(() => avisarEnfermedad({ origen: 'res_muerte', idRegistro: idRes, especie: 'res', idEnfermedad: idEnf, estado: 'muerte',
+    idFinca: r.id_finca, idPropietario: r.id_dueno ?? r.id_propietario, cantidad: 1, idActor: req.userId }));
 }
 
 /** PUT /api/reses/:id */
@@ -384,7 +390,7 @@ export const actualizarRes = async (req, res, next) => {
     if (Number(datos.id_finca) !== Number(actual.id_finca)) {
       await query('UPDATE public.reses SET id_potrero = NULL WHERE id_res = $1', [id]);
     }
-    await guardarEnfermedadMuerte(id, enf.idEnf);
+    await guardarEnfermedadMuerte(id, enf.idEnf, req);
     auditar(req, 'RES_ACTUALIZADA', `Res #${id} actualizada (estado=${datos.estado})`);
     return res.status(200).json({ message: 'Res actualizada.', res: await resAccesible(req, id) });
   } catch (error) {
@@ -693,8 +699,10 @@ export const crearCaso = async (req, res, next) => {
     if (!r) return;
     const { d, error } = await normalizarCasoComun(req.body || {}, 'res');
     if (error) return res.status(400).json({ message: error });
-    await query('INSERT INTO public.res_casos (id_res, fecha, id_enfermedad, estado, veterinario, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+    const ins = await query('INSERT INTO public.res_casos (id_res, fecha, id_enfermedad, estado, veterinario, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id_caso',
       [r.id_res, d.fecha, d.idEnf, d.estado, d.veterinario, d.notas, req.userId]);
+    if (d.idEnf) enSegundoPlano(() => avisarEnfermedad({ origen: 'res_caso', idRegistro: ins.rows[0].id_caso, especie: 'res', idEnfermedad: d.idEnf, estado: d.estado,
+      idFinca: r.id_finca, idPropietario: r.id_dueno ?? r.id_propietario, cantidad: 1, idActor: req.userId }));
     auditar(req, 'RES_CASO_CREADO', `Caso de enfermedad (${d.estado}) en res #${r.id_res}`);
     return res.status(201).json({ message: 'Caso registrado.' });
   } catch (error) { next(error); }
@@ -712,6 +720,8 @@ export const actualizarCaso = async (req, res, next) => {
        WHERE id_caso = $1 AND id_res = $2`,
       [entero(req.params.idCaso), r.id_res, d.fecha, d.idEnf, d.estado, d.veterinario, d.notas]);
     if (!up.rowCount) return res.status(404).json({ message: 'Caso no encontrado.' });
+    if (d.idEnf) enSegundoPlano(() => avisarEnfermedad({ origen: 'res_caso', idRegistro: entero(req.params.idCaso), especie: 'res', idEnfermedad: d.idEnf, estado: d.estado,
+      idFinca: r.id_finca, idPropietario: r.id_dueno ?? r.id_propietario, cantidad: 1, idActor: req.userId }));
     return res.status(200).json({ message: d.estado === 'confirmada' ? 'Caso confirmado.' : 'Caso actualizado.' });
   } catch (error) { next(error); }
 };

@@ -652,6 +652,7 @@
                 <label class="mc-campo mc-doble"><span>Síntomas que vio / notas</span><input type="text" maxlength="500" [(ngModel)]="cNotas" /></label>
               </div>
               @if (cEnf && sintomasDe(cEnf); as sin) { <p class="mc-nota">Síntomas de esta enfermedad: {{ sin }}</p> }
+              @if (esNotificable(cEnf)) { <p class="mc-ayuda mc-ayuda-rojo">⚠️ Es de notificación obligatoria. Aparte los cerdos enfermos y avise a la agencia del MIDA de su región. Al guardarla, AgroAzuero recibe un aviso.</p> }
               <div class="mc-pie-btns">
                 @if (cEditId) { <button type="button" class="mc-btn-sec" (click)="limpiarCaso()" [disabled]="guardando()">Cancelar</button> }
                 <button type="button" class="mc-btn-pri" (click)="guardarCaso(l)" [disabled]="guardando() || !cCerdos || (cEstado === 'confirmada' && !cEnf)">{{ guardando() ? 'Guardando…' : (cEditId ? '💾 Guardar caso' : '🤒 Anotar caso') }}</button>
@@ -872,6 +873,7 @@
                   <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="bNotas" /></label>
                   <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarBaja()" [disabled]="guardando() || !bCabezas || excede(bCabezas)">Registrar baja</button>
                 </div>
+                @if (bMotivo === 'muerte' && esNotificable(bEnf)) { <p class="mc-ayuda mc-ayuda-rojo">⚠️ Es de notificación obligatoria. Aparte los cerdos enfermos y avise a la agencia del MIDA de su región. Al guardarla, AgroAzuero recibe un aviso.</p> }
               </div>
             } @else {
               <p class="mc-ayuda">El lote ya no tiene cerdos. Si anula una venta en «Mis Ventas» o borra una baja, los cerdos vuelven al lote.</p>

@@ -1074,6 +1074,8 @@ export class MisResesComponent implements OnInit {
       if (res.ok && Array.isArray(data)) this.enfermedades.set(data.filter((e: any) => e.activo !== false));
     } catch { /* sin catálogo: se anota sin enfermedad */ }
   }
+  /** ¿La enfermedad es de notificación obligatoria (MIDA)? */
+  esNotificable(id: number | null | undefined): boolean { return !!id && !!this.enfermedades().find(e => e.id_enfermedad === Number(id))?.notificable; }
   sintomasDe(id: number | null): string { return this.enfermedades().find(e => e.id_enfermedad === Number(id))?.sintomas || ''; }
   /** Vacunas, medicamentos, veterinario…: los gastos del grupo «salud» dicen para qué enfermedad. */
   esGastoSalud(tipo: string): boolean { return !!tipo && this.catalogoGastos.tipo('res', tipo).grupo === 'salud'; }

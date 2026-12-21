@@ -561,6 +561,8 @@ export class MisAvesComponent implements OnInit {
       if (res.ok && Array.isArray(data)) this.enfermedades.set(data.filter((e: any) => e.activo !== false));
     } catch { /* sin catálogo: se anota sin enfermedad */ }
   }
+  /** ¿La enfermedad es de notificación obligatoria (MIDA)? */
+  esNotificable(id: number | null | undefined): boolean { return !!id && !!this.enfermedades().find(e => e.id_enfermedad === Number(id))?.notificable; }
   sintomasDe(id: number | null): string { return this.enfermedades().find(e => e.id_enfermedad === Number(id))?.sintomas || ''; }
   limpiarCaso(): void { this.cEditId = null; this.cFecha = hoy(); this.cAves = null; this.cEnf = null; this.cEstado = 'sospecha'; this.cVeterinario = ''; this.cNotas = ''; }
   editarCaso(c: Caso): void {
@@ -586,6 +588,11 @@ export class MisAvesComponent implements OnInit {
     if (!ok) return;
     try { const data = await this.pedir(`/lotes/${l.id_lote}/casos/${c.id_caso}`, 'DELETE'); avisar(data?.message || 'Caso borrado.', 'exito'); await this.alGuardar(data); if (this.cEditId === c.id_caso) this.limpiarCaso(); }
     catch (e: any) { avisar(e.message, 'error'); }
+  }
+  /** Enfermedad de notificación obligatoria anotada en un caso de los últimos 14 días (su nombre). */
+  notificables(l: Lote): string {
+    const desde = new Date(Date.now() - 5 * 3600000 - 14 * 86400000).toISOString().slice(0, 10);
+    return (l.casos_detalle || []).find(c => c.notificable && c.fecha >= desde)?.enfermedad || '';
   }
   /** Casos en sospecha de los últimos 14 días. */
   sospechas(l: Lote): Caso[] {
@@ -647,6 +654,8 @@ export class MisAvesComponent implements OnInit {
       if (c.dias_sin_pesar === null ? l.edad.dias_en_finca >= cada : c.dias_sin_pesar >= cada) t.push({ icono: '⚖️', tipo: 'info', boton: '⚖️ Anotar pesaje', accion: 'pesar',
         texto: c.dias_sin_pesar === null ? 'Aún no ha pesado este lote. Pese una muestra de 10 a 20 pollos.' : `Hace ${c.dias_sin_pesar} días del último pesaje. Pese una muestra de 10 a 20 pollos.` });
     }
+    const notif = this.notificables(l);
+    if (notif) t.unshift({ icono: '⚠️', tipo: 'rojo', boton: 'Ver casos', accion: 'caso', texto: `${notif} es de notificación obligatoria. Mantenga apartadas las aves enfermas y avise a la agencia del MIDA de su región.` });
     if (activo) {
       const sos = this.sospechas(l);
       if (sos.length) {

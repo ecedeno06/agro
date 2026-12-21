@@ -6,6 +6,7 @@ import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarVenta } from '../notificaciones/eventos.js';
 import { tiposGasto, tipoGastoValido } from '../helpers/tipos-gasto.js';
 import { enfermedadValida, normalizarCasoComun } from './enfermedades.controller.js';
+import { avisarEnfermedad } from '../notificaciones/avisos-enfermedades.js';
 import { APLICA, ensureCerdosSanidad, planSanitario, olvidarPlanSanitario, calendarioLote } from '../helpers/cerdos-sanidad.js';
 import { REFERENCIAS, ETAPAS, LB_POR_KG, ensureCerdosReferencias, referenciasCerdos, olvidarReferenciasCerdos, etapaDe } from '../helpers/cerdos-referencias.js';
 
@@ -1066,14 +1067,16 @@ export const crearBaja = async (req, res, next) => {
       if (await anteriorACompra(tx, f.fecha, lote)) return { status: 400, message: 'La fecha no puede ser anterior a la compra del lote.' };
       const quedan = await cabezasDisponibles(tx, lote);
       if (cabezas > quedan) return { status: 400, message: `Al lote solo le quedan ${quedan} cerdo(s).` };
-      await tx(
-        `INSERT INTO public.cerdos_bajas (id_lote, fecha, cabezas, motivo, notas, creado_por, id_enfermedad) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      const ins = await tx(
+        `INSERT INTO public.cerdos_bajas (id_lote, fecha, cabezas, motivo, notas, creado_por, id_enfermedad) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id_baja`,
         [lote.id_lote, f.fecha, cabezas, motivo, texto(b.notas, 500), req.userId, idEnf]
       );
       await ajustarEstado(tx, lote);
-      return { ok: true };
+      return { ok: true, idBaja: ins.rows[0].id_baja, lote };
     });
     if (resultado.status) return res.status(resultado.status).json({ message: resultado.message });
+    if (idEnf) enSegundoPlano(() => avisarEnfermedad({ origen: 'cerdo_baja', idRegistro: resultado.idBaja, especie: 'cerdo', idEnfermedad: idEnf, estado: 'muerte',
+      idFinca: resultado.lote.id_finca, idPropietario: resultado.lote.id_propietario, cantidad: cabezas, idActor: req.userId }));
     res.status(201).json({ message: 'Baja registrada.' });
   } catch (e) { next(e); }
 };
@@ -1424,8 +1427,10 @@ export const crearCaso = async (req, res, next) => {
     const b = req.body || {};
     const { d, error } = await normalizarCasoComun({ ...b, cantidad: b.cerdos }, 'cerdo', { fechaMin: lote.fecha_compra, maxCantidad: lote.cabezas, etiqueta: 'cerdos' });
     if (error) return res.status(400).json({ message: error });
-    await query('INSERT INTO public.cerdos_casos (id_lote, fecha, cerdos, id_enfermedad, estado, veterinario, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    const ins = await query('INSERT INTO public.cerdos_casos (id_lote, fecha, cerdos, id_enfermedad, estado, veterinario, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id_caso',
       [lote.id_lote, d.fecha, d.cantidad, d.idEnf, d.estado, d.veterinario, d.notas, req.userId]);
+    if (d.idEnf) enSegundoPlano(() => avisarEnfermedad({ origen: 'cerdo_caso', idRegistro: ins.rows[0].id_caso, especie: 'cerdo', idEnfermedad: d.idEnf, estado: d.estado,
+      idFinca: lote.id_finca, idPropietario: lote.id_propietario, cantidad: d.cantidad, idActor: req.userId }));
     res.status(201).json({ message: 'Caso de enfermos registrado.' });
   } catch (e) { next(e); }
 };
@@ -1443,6 +1448,8 @@ export const editarCaso = async (req, res, next) => {
       [entero(req.params.idCaso), lote.id_lote, d.fecha, d.cantidad, d.idEnf, d.estado, d.veterinario, d.notas]
     );
     if (!r.rowCount) return res.status(404).json({ message: 'Caso no encontrado.' });
+    if (d.idEnf) enSegundoPlano(() => avisarEnfermedad({ origen: 'cerdo_caso', idRegistro: entero(req.params.idCaso), especie: 'cerdo', idEnfermedad: d.idEnf, estado: d.estado,
+      idFinca: lote.id_finca, idPropietario: lote.id_propietario, cantidad: d.cantidad, idActor: req.userId }));
     res.json({ message: d.estado === 'confirmada' ? 'Caso confirmado.' : 'Caso actualizado.' });
   } catch (e) { next(e); }
 };
