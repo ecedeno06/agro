@@ -3,12 +3,13 @@ import {
   getReferencias, guardarReferencias, getLotes, getLote, crearLote, actualizarLote, eliminarLote,
   getGalpones, crearGalpon, editarGalpon, eliminarGalpon
 } from '../controllers/aves.controller.js';
+import { getRazas, crearRaza, editarRaza, eliminarRaza } from '../controllers/aves-razas.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 import requireSuperadmin from '../middlewares/require-superadmin.middleware.js';
 import { esRolGlobal } from '../security/scope.helper.js';
 
 const rolActivoSuperadmin = (req, res, next) => {
-  if (!esRolGlobal(req.userRol)) return res.status(403).json({ message: 'Solo el SUPERADMIN cambia las referencias de aves.' });
+  if (!esRolGlobal(req.userRol)) return res.status(403).json({ message: 'Solo el SUPERADMIN cambia las referencias y las razas de aves.' });
   next();
 };
 
@@ -18,6 +19,10 @@ router.use(authMiddleware);
 
 router.get('/referencias', getReferencias);
 router.put('/referencias', rolActivoSuperadmin, requireSuperadmin, guardarReferencias);
+router.get('/razas', getRazas);
+router.post('/razas', rolActivoSuperadmin, requireSuperadmin, crearRaza);
+router.put('/razas/:id', rolActivoSuperadmin, requireSuperadmin, editarRaza);
+router.delete('/razas/:id', rolActivoSuperadmin, requireSuperadmin, eliminarRaza);
 router.get('/galpones', getGalpones);
 router.post('/galpones', crearGalpon);
 router.put('/galpones/:idGalpon', editarGalpon);

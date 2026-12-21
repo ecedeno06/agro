@@ -22,6 +22,10 @@ interface Galpon {
 }
 interface GalponEdit { id_galpon?: number; id_finca: number | null; nombre: string; area_m2: number | null; notas: string; activo: boolean }
 interface Referencia { clave: string; nombre: string; valor: number; inicial: number; grupo: string }
+type TipoRaza = 'engorde' | 'postura' | 'ambos';
+interface Raza { id_raza: number; nombre: string; tipo: TipoRaza; descripcion: string | null; activo: boolean; lotes?: number }
+interface RazaEdit { id_raza?: number; nombre: string; tipo: TipoRaza; descripcion: string; activo: boolean }
+const OTRA = '__otra__';
 interface FincaOpcion { id_finca: number; nombre_finca: string }
 /** Una tarea de «Qué le toca»: el aviso y, si aplica, el botón que lo resuelve. */
 interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: 'editar' | 'galpones' }
@@ -48,6 +52,8 @@ export class MisAvesComponent implements OnInit {
   fincas = signal<FincaOpcion[]>([]);
   galpones = signal<Galpon[]>([]);
   referencias = signal<Referencia[]>([]);
+  razas = signal<Raza[]>([]);
+  readonly OTRA = OTRA;
   cargando = signal(false);
   guardando = signal(false);
   filtro = signal<'activo' | 'cerrado' | 'todos'>('activo');
@@ -56,6 +62,10 @@ export class MisAvesComponent implements OnInit {
   formLote = signal(false);
   formGalpones = signal(false);
   formRefs = signal(false);
+  formRazas = signal(false);
+  rEdit: RazaEdit | null = null;
+  /** Raza elegida en la lista (o «Otra», que se escribe en lRaza). */
+  lRazaSel = '';
   editandoLote = signal<Lote | null>(null);
   gEdit: GalponEdit | null = null;
   refsEdit: Record<string, number | null> = {};
@@ -66,7 +76,7 @@ export class MisAvesComponent implements OnInit {
   lModoCosto: 'total' | 'ave' = 'total'; lCosto: number | null = null; lPrecio: number | null = null;
 
   /** En el teléfono el lote (o un formulario) ocupa la pantalla y la lista se esconde. */
-  readonly enDetalle = computed(() => !!this.seleccionado() || this.formLote() || this.formGalpones() || this.formRefs());
+  readonly enDetalle = computed(() => !!this.seleccionado() || this.formLote() || this.formGalpones() || this.formRefs() || this.formRazas());
   readonly lista = computed(() => {
     const f = this.filtro();
     return this.lotes().filter(l => f === 'todos' || l.estado === f);
@@ -87,6 +97,7 @@ export class MisAvesComponent implements OnInit {
     this.cargar();
     this.cargarFincas();
     this.cargarReferencias();
+    this.cargarRazas();
     this.cargarGalpones();
   }
 
@@ -114,7 +125,7 @@ export class MisAvesComponent implements OnInit {
       this.lotes.set(Array.isArray(data) ? data : []);
       if (detalle) await detalle;
       // En pantalla ancha, abre el primer lote para que el panel no quede vacío
-      else if (this.lista().length && window.innerWidth > 1100 && !this.formLote() && !this.formGalpones() && !this.formRefs()) await this.abrir(this.lista()[0].id_lote);
+      else if (this.lista().length && window.innerWidth > 1100 && !this.formLote() && !this.formGalpones() && !this.formRefs() && !this.formRazas()) await this.abrir(this.lista()[0].id_lote);
     } catch (e: any) {
       avisar(e.message || 'Error de conexión.', 'error');
     } finally {
@@ -140,12 +151,12 @@ export class MisAvesComponent implements OnInit {
 
   /** Toca un lote de la lista. */
   elegir(id: number): void {
-    this.formLote.set(false); this.formGalpones.set(false); this.formRefs.set(false);
+    this.cerrarPaneles();
     this.abrir(id);
   }
   /** «← Mis lotes» (teléfono): vuelve a la lista. */
   volverLista(): void {
-    this.formLote.set(false); this.formGalpones.set(false); this.formRefs.set(false);
+    this.cerrarPaneles();
     this.seleccionado.set(null);
     setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 0);
   }
@@ -161,7 +172,7 @@ export class MisAvesComponent implements OnInit {
   refsGrupo(grupo: string): Referencia[] { return this.referencias().filter(r => r.grupo === grupo); }
   abrirReferencias(): void {
     this.refsEdit = Object.fromEntries(this.referencias().map(r => [r.clave, r.valor]));
-    this.formLote.set(false); this.formGalpones.set(false); this.formRefs.set(true);
+    this.cerrarPaneles(); this.formRefs.set(true);
     this.subirEnTelefono();
   }
   refsIniciales(): void { this.refsEdit = Object.fromEntries(this.referencias().map(r => [r.clave, r.inicial])); }
@@ -176,13 +187,44 @@ export class MisAvesComponent implements OnInit {
     } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
   }
 
+  // ---- Razas o líneas (catálogo; lo administra el superadmin) --------------
+  private cerrarPaneles(): void { this.formLote.set(false); this.formGalpones.set(false); this.formRefs.set(false); this.formRazas.set(false); }
+  async cargarRazas(): Promise<void> {
+    try { const r = await this.pedir('/razas'); this.razas.set(Array.isArray(r) ? r : []); } catch { /* lista vacía: queda «Otra» */ }
+  }
+  /** Razas que se ofrecen en un lote de engorde (activas, de engorde o doble propósito). */
+  razasLote(): Raza[] { return this.razas().filter(r => r.activo && r.tipo !== 'postura'); }
+  razaElegida(): string { return this.lRazaSel === OTRA ? this.lRaza.trim() : this.lRazaSel; }
+  tipoRazaTxt(t: TipoRaza): string { return t === 'engorde' ? '🍗 Engorde' : t === 'postura' ? '🥚 Postura' : '🔁 Ambos'; }
+  abrirRazas(): void { this.cerrarPaneles(); this.rEdit = null; this.cargarRazas(); this.formRazas.set(true); this.subirEnTelefono(); }
+  nuevaRaza(): void { this.rEdit = { nombre: '', tipo: 'engorde', descripcion: '', activo: true }; }
+  editarRaza(r: Raza): void { this.rEdit = { id_raza: r.id_raza, nombre: r.nombre, tipo: r.tipo, descripcion: r.descripcion || '', activo: r.activo }; }
+  async guardarRaza(): Promise<void> {
+    const r = this.rEdit;
+    if (!r) return;
+    this.guardando.set(true);
+    try {
+      const data = await this.pedir(r.id_raza ? `/razas/${r.id_raza}` : '/razas', r.id_raza ? 'PUT' : 'POST', r);
+      avisar(data?.message || 'Guardado.', 'exito');
+      this.rEdit = null;
+      await this.cargarRazas();
+      if (r.id_raza) await this.cargar();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarRaza(r: Raza): Promise<void> {
+    const ok = await confirmar(`¿Borrar la raza «${r.nombre}»? Solo se puede si ningún lote la usa.`, { titulo: 'Borrar raza', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try { const d = await this.pedir(`/razas/${r.id_raza}`, 'DELETE'); avisar(d?.message || 'Borrada.', 'exito'); await this.cargarRazas(); }
+    catch (e: any) { avisar(e.message, 'error'); }
+  }
+
   // ---- Lote (compra de pollitos) -------------------------------------------
   nuevoLote(): void {
     this.editandoLote.set(null);
     this.lNombre = ''; this.lFecha = hoy(); this.lFinca = this.fincas().length === 1 ? this.fincas()[0].id_finca : null; this.lGalpon = null;
     this.lAves = null; this.lEdad = 1; this.lPesoG = null; this.lRaza = ''; this.lProveedor = ''; this.lNotas = '';
-    this.lModoCosto = 'total'; this.lCosto = null; this.lPrecio = null;
-    this.formGalpones.set(false); this.formRefs.set(false); this.formLote.set(true);
+    this.lModoCosto = 'total'; this.lCosto = null; this.lPrecio = null; this.lRazaSel = '';
+    this.cerrarPaneles(); this.formLote.set(true);
     this.subirEnTelefono();
   }
   editarLote(l: Lote): void {
@@ -190,7 +232,8 @@ export class MisAvesComponent implements OnInit {
     this.lNombre = l.nombre; this.lFecha = l.fecha_ingreso; this.lFinca = l.id_finca; this.lGalpon = l.id_galpon;
     this.lAves = l.aves; this.lEdad = l.edad_ingreso_dias; this.lPesoG = l.peso_ingreso_g; this.lRaza = l.raza || '';
     this.lProveedor = l.proveedor || ''; this.lNotas = l.notas || ''; this.lModoCosto = 'total'; this.lCosto = l.costo_compra; this.lPrecio = null;
-    this.formGalpones.set(false); this.formRefs.set(false); this.formLote.set(true);
+    this.lRazaSel = !l.raza ? '' : (this.razasLote().find(r => r.nombre.toLowerCase() === l.raza!.toLowerCase())?.nombre ?? OTRA);
+    this.cerrarPaneles(); this.formLote.set(true);
     this.subirEnTelefono();
   }
   /** Costo total de la compra según el modo elegido. */
@@ -221,7 +264,7 @@ export class MisAvesComponent implements OnInit {
       const data = await this.pedir(e ? `/lotes/${e.id_lote}` : '/lotes', e ? 'PUT' : 'POST', {
         tipo: 'engorde', nombre: this.lNombre, fecha_ingreso: this.lFecha, id_finca: this.lFinca, id_galpon: this.lGalpon,
         aves: this.lAves, edad_ingreso_dias: this.lEdad, peso_ingreso_g: this.lPesoG, costo_compra: this.costoCompra() ?? 0,
-        raza: this.lRaza, proveedor: this.lProveedor, notas: this.lNotas, confirmar_galpon: confirmarGalpon
+        raza: this.razaElegida(), proveedor: this.lProveedor, notas: this.lNotas, confirmar_galpon: confirmarGalpon
       });
       avisar(data?.message || 'Guardado.', 'exito');
       this.formLote.set(false);
@@ -256,7 +299,7 @@ export class MisAvesComponent implements OnInit {
     try { const r = await this.pedir('/galpones'); this.galpones.set(Array.isArray(r) ? r : []); } catch { /* sin galpones */ }
   }
   abrirGalpones(): void {
-    this.formLote.set(false); this.formRefs.set(false); this.gEdit = null;
+    this.cerrarPaneles(); this.gEdit = null;
     this.cargarGalpones();
     this.formGalpones.set(true);
     this.subirEnTelefono();

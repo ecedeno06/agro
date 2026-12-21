@@ -443,7 +443,7 @@ export const GUIA: SeccionGuia[] = [
         pasos: [
           'Primero cree sus galeras: toque «🏠 Galeras», luego «➕ Nueva galera», y anote la finca donde está, el nombre y el área en m². Cada galera es parte de una finca. El sistema le dice cuántas aves de engorde caben y si la galera está libre, ocupada o en limpieza.',
           'Toque «➕ Registrar pollitos». Ponga un nombre al lote y la fecha de llegada. Elija la finca y, dentro de ella, la galera: la lista muestra solo las galeras de esa finca. Anote cuántos pollitos compró.',
-          'Anote la edad al llegar (1 si son pollitos de un día), el peso promedio en gramos si lo tiene, la raza o línea y el proveedor.',
+          'Anote la edad al llegar (1 si son pollitos de un día), el peso promedio en gramos si lo tiene, el proveedor y la raza o línea. Elija la raza de la lista; si la suya no está, elija «Otra…» y escríbala.',
           'En «Precio de la compra» elija «Total» o «Por pollito». El sistema calcula el costo total y el costo por pollito.',
           'Toque el lote para abrirlo. Arriba ve la galera y el espacio por ave. En «📌 Qué le toca» ve lo que conviene hacer ahora y desde qué fecha el lote está en edad de venta.',
           'En las cifras ve las aves vivas, la edad en días y semanas, el costo por pollito y el costo por ave.',

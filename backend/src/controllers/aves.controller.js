@@ -2,6 +2,7 @@ import { query, withTransaction } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { fincaAccesible } from './reses.controller.js';
+import { ensureAvesRazas } from './aves-razas.controller.js';
 import { REFERENCIAS_AVES, ensureAvesReferencias, referenciasAves, olvidarReferenciasAves } from '../helpers/aves-referencias.js';
 
 /**
@@ -84,6 +85,7 @@ export const ensureAves = async () => {
       )`);
     await query('CREATE INDEX IF NOT EXISTS aves_gastos_lote_idx ON public.aves_gastos (id_lote, fecha DESC)');
     await ensureAvesReferencias();
+    await ensureAvesRazas();
 
     // Menú "Mis Aves" (raíz). Al crearse hereda los permisos que el rol asociado tiene en Mis Reses.
     let menu = await query('SELECT id FROM public.menus WHERE ruta = $1 ORDER BY id LIMIT 1', [MENU]);
