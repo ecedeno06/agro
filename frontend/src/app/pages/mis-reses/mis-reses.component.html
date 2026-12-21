@@ -294,6 +294,9 @@
         <button type="button" [class.active]="pestana() === 'gastos'" (click)="pestana.set('gastos')">
           Gastos <span class="res-count" *ngIf="gastos().length">{{ gastos().length }}</span>
         </button>
+        <button type="button" [class.active]="pestana() === 'enfermos'" (click)="pestana.set('enfermos')">
+          🤒 Enfermos <span class="res-count" *ngIf="casos().length">{{ casos().length }}</span>
+        </button>
         <button type="button" [class.active]="pestana() === 'traslados'" (click)="pestana.set('traslados')">
           Traslados <span class="res-count" *ngIf="traslados().length">{{ traslados().length }}</span>
         </button>
@@ -439,6 +442,14 @@
             <input type="text" name="motivo" maxlength="300" placeholder="Ej. Vendida a subasta de Chitré"
                    [ngModel]="form().motivo_baja" (ngModelChange)="actualizarCampo('motivo_baja', $event)" [disabled]="guardando()" />
           </label>
+          <label class="res-field full" *ngIf="form().estado === 'muerta'">
+            <span>¿De qué enfermedad murió?</span>
+            <select name="enf_muerte" [ngModel]="form().id_enfermedad" (ngModelChange)="actualizarCampo('id_enfermedad', $event)" [disabled]="guardando()">
+              <option [ngValue]="null">No sé / no fue enfermedad</option>
+              <option *ngFor="let e of enfermedades()" [ngValue]="e.id_enfermedad">{{ e.nombre }}{{ e.notificable ? ' ⚠️' : '' }}</option>
+            </select>
+            <small class="res-sub" *ngIf="form().id_enfermedad && sintomasDe(form().id_enfermedad)">Síntomas: {{ sintomasDe(form().id_enfermedad) }}</small>
+          </label>
         </ng-container>
 
         <label class="res-field full">
@@ -474,6 +485,68 @@
           <span class="cell-strong">{{ identificador(c) }}</span>
           <span class="res-sub">{{ c.sexo === 'H' ? 'Hembra' : 'Macho' }} · {{ edad(c.fecha_nacimiento) }} · {{ etiqueta(estados, c.estado) }}</span>
         </button>
+      </div>
+
+      <!-- ENFERMOS: casos de enfermedad de la res (sospecha o confirmada) -->
+      <div *ngIf="pestana() === 'enfermos'" class="res-gastos">
+        <div *ngIf="casoError()" class="alert danger">{{ casoError() }}</div>
+        <p class="res-sub">Anote cuando la res se enferme, aunque solo sea sospecha. Cuando el veterinario lo confirme, toque «Confirmar».</p>
+        <form class="res-form gasto-form" (submit)="$event.preventDefault(); guardarCaso()">
+          <p class="res-section full">{{ cEditId ? 'Editar caso' : 'Nuevo caso' }}</p>
+          <label class="res-field">
+            <span>Fecha</span>
+            <input type="date" name="c_fecha" [(ngModel)]="cFecha" [disabled]="guardandoCaso()" />
+          </label>
+          <label class="res-field">
+            <span>Estado</span>
+            <select name="c_estado" [(ngModel)]="cEstado" [disabled]="guardandoCaso()">
+              <option value="sospecha">🤔 Sospecha</option>
+              <option value="confirmada">🩺 Confirmada por veterinario</option>
+            </select>
+          </label>
+          <label class="res-field" [class.full]="cEstado !== 'confirmada'">
+            <span>Enfermedad{{ cEstado === 'confirmada' ? ' *' : '' }}</span>
+            <select name="c_enf" [(ngModel)]="cEnf" [disabled]="guardandoCaso()">
+              <option [ngValue]="null">No sé todavía</option>
+              <option *ngFor="let e of enfermedades()" [ngValue]="e.id_enfermedad">{{ e.nombre }}{{ e.notificable ? ' ⚠️' : '' }}</option>
+            </select>
+          </label>
+          <label class="res-field" *ngIf="cEstado === 'confirmada'">
+            <span>Veterinario</span>
+            <input type="text" name="c_vet" maxlength="120" placeholder="Quién lo confirmó" [(ngModel)]="cVeterinario" [disabled]="guardandoCaso()" />
+          </label>
+          <p class="res-sub full" *ngIf="cEnf && sintomasDe(cEnf)">Síntomas de esta enfermedad: {{ sintomasDe(cEnf) }}</p>
+          <label class="res-field full">
+            <span>Síntomas que vio / notas</span>
+            <input type="text" name="c_notas" maxlength="500" [(ngModel)]="cNotas" [disabled]="guardandoCaso()" />
+          </label>
+          <div class="res-actions full">
+            <button type="submit" class="ui-btn-brand" [disabled]="guardandoCaso() || (cEstado === 'confirmada' && !cEnf)">
+              {{ guardandoCaso() ? 'Guardando...' : (cEditId ? 'Guardar caso' : '🤒 Anotar caso') }}
+            </button>
+            <button type="button" class="res-cancel" *ngIf="cEditId" (click)="limpiarCaso()" [disabled]="guardandoCaso()">Cancelar</button>
+          </div>
+        </form>
+
+        <p class="res-section">Historial</p>
+        <p class="res-sub" *ngIf="cargandoCasos() && casos().length === 0">Cargando casos...</p>
+        <p class="res-sub" *ngIf="!cargandoCasos() && casos().length === 0">Esta res no tiene casos de enfermedad anotados.</p>
+        <div class="gasto-row" *ngFor="let c of casos()" [class.selected]="cEditId === c.id_caso">
+          <span class="gasto-icono">{{ c.estado === 'confirmada' ? '🩺' : '🤔' }}</span>
+          <div class="gasto-info" (click)="editarCaso(c)">
+            <div class="gasto-linea">
+              <span class="cell-strong">{{ c.enfermedad || 'Enfermedad sin saber' }}<span *ngIf="c.notificable" title="De notificación obligatoria"> ⚠️</span></span>
+            </div>
+            <div class="res-sub">
+              {{ c.fecha }} · {{ c.estado === 'confirmada' ? 'Confirmada' + (c.veterinario ? ' por ' + c.veterinario : '') : 'Sospecha' }}
+            </div>
+            <div class="res-sub gasto-notas" *ngIf="c.notas">{{ c.notas }}</div>
+          </div>
+          <div class="ui-actions">
+            <button type="button" class="ui-btn-sec-chico" *ngIf="c.estado === 'sospecha'" (click)="confirmarCaso(c)">Confirmar</button>
+            <button type="button" class="ui-icon-btn h-rose" title="Borrar caso" (click)="borrarCaso(c)">🗑️</button>
+          </div>
+        </div>
       </div>
 
       <!-- TRASLADOS -->
@@ -594,6 +667,14 @@
                    [ngModel]="formGasto().proveedor" (ngModelChange)="actualizarGasto('proveedor', $event)" [disabled]="guardandoGasto()" />
           </label>
 
+          <label class="res-field full" *ngIf="esGastoSalud(formGasto().tipo)">
+            <span>Para qué enfermedad</span>
+            <select name="g_enf" [ngModel]="formGasto().id_enfermedad" (ngModelChange)="actualizarGasto('id_enfermedad', $event)" [disabled]="guardandoGasto()">
+              <option [ngValue]="null">Prevención / ninguna</option>
+              <option *ngFor="let e of enfermedades()" [ngValue]="e.id_enfermedad">{{ e.nombre }}</option>
+            </select>
+          </label>
+
           <label class="res-field full">
             <span>Notas</span>
             <textarea name="g_notas" rows="2" maxlength="1000" placeholder="Lote, próxima dosis, observaciones..."
@@ -634,6 +715,7 @@
               {{ g.fecha }} · {{ tipoGasto(g.tipo).t }}
               <ng-container *ngIf="g.cantidad != null"> · {{ g.cantidad }} {{ g.unidad || '' }}</ng-container>
               <ng-container *ngIf="g.proveedor"> · {{ g.proveedor }}</ng-container>
+              <ng-container *ngIf="g.enfermedad"> · para {{ g.enfermedad }}</ng-container>
             </div>
             <div class="res-sub gasto-notas" *ngIf="g.notas && !g.id_compra">{{ g.notas }}</div>
             <div class="res-sub gasto-compra" *ngIf="g.id_compra">

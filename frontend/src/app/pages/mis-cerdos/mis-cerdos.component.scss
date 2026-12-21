@@ -341,3 +341,8 @@
 }
 // La venta va al lado de su resumen: campos más anchos para que no se corten
 .mc-venta-form .mc-campos { grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); }
+
+/* Casos de enfermos */
+.mc-head-btns { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+.mc-pie-btns { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.6rem; }
+.mc-tabla tr.mc-fila-sel td { background: rgba(13, 148, 136, 0.08); }

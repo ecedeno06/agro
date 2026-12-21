@@ -289,3 +289,10 @@
 .res-con-foto { display: flex; align-items: center; gap: 0.6rem; }
 
 .res-foto-ficha { margin-top: 0.6rem; }
+
+/* Enfermos: botón «Confirmar» de un caso */
+.ui-btn-sec-chico {
+  padding: 0.3rem 0.7rem; font-size: 0.78rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--brand-600, #0d9488); background: transparent; color: var(--brand-700, #0f766e); font-weight: 600;
+  &:hover { background: rgba(13, 148, 136, 0.08); }
+}

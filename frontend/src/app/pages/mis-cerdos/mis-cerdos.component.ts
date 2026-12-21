@@ -33,7 +33,10 @@ interface Sanidad {
 interface Aplicacion {
   id_aplicacion: number; id_plan: number | null; fecha: string; producto: string; dosis: string | null; cerdos: number | null;
   dias_retiro: number; responsable: string | null; costo: number | null; id_gasto: number | null; notas: string | null; retiro_hasta: string;
+  id_enfermedad: number | null; enfermedad: string | null;
 }
+interface Enfermedad { id_enfermedad: number; nombre: string; sintomas: string | null; notificable: boolean }
+interface Caso { id_caso: number; fecha: string; cerdos: number; id_enfermedad: number | null; enfermedad: string | null; notificable: boolean | null; estado: 'sospecha' | 'confirmada'; veterinario: string | null; notas: string | null }
 interface Corral {
   id_corral: number; id_finca: number; nombre_finca: string; nombre: string; area_m2: number; notas: string | null; activo: boolean;
   estado: 'ocupado' | 'limpieza' | 'libre'; limpieza_hasta: string | null; lotes: { id_lote: number; nombre: string }[];
@@ -66,7 +69,7 @@ interface Lote {
   origen: 'compra' | 'camada'; nacidos_muertos: number | null; madre: string | null;
   gastos: number; vendidas: number; kg_vendidos: number; ingresos: number; gastos_venta: number; muertes: number; bajas: number;
   resumen: Resumen; crecimiento: Crecimiento | null; alimento: Alimento | null; sanidad?: Sanidad;
-  aplicaciones_detalle?: Aplicacion[];
+  aplicaciones_detalle?: Aplicacion[]; casos_detalle?: Caso[];
   indicadores?: Indicadores; presupuesto?: Presupuesto; proyeccion?: Proyeccion | null;
   id_corral: number | null; corral: { nombre: string; area_m2: number; m2_por_cerdo: number | null; apretado?: boolean } | null;
   machos: number | null; hembras: number | null; edad_ingreso_dias: number | null;
@@ -75,7 +78,7 @@ interface Lote {
 interface FincaOpcion { id_finca: number; nombre_finca: string }
 type Pestana = 'resumen' | 'numeros' | 'gastos' | 'pesajes' | 'sanidad' | 'ventas' | 'bajas';
 /** Una tarea de «Qué le toca»: el aviso y, si aplica, el botón que lleva a resolverlo. */
-interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: Pestana | 'precio' | 'calendario' | 'alimento' }
+interface Tarea { icono: string; texto: string; tipo: 'rojo' | 'alerta' | 'ok' | 'info'; boton?: string; accion?: Pestana | 'precio' | 'calendario' | 'alimento' | 'caso' }
 type Registro = 'gastos' | 'pesajes' | 'aplicaciones' | 'ventas' | 'bajas';
 
 const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
@@ -155,10 +158,15 @@ export class MisCerdosComponent implements OnInit {
   /** Gastos típicos de una venta de cerdos (se agregan con un toque). */
   readonly conceptosVenta = ['Transporte', 'Entrega', 'Comisión', 'Guía de movilización', 'Pesaje', 'Impuesto / tasa'];
   readonly numeroVenta = numeroVenta;
-  bFecha = hoy(); bCabezas: number | null = null; bMotivo = 'muerte'; bNotas = '';
+  bFecha = hoy(); bCabezas: number | null = null; bMotivo = 'muerte'; bNotas = ''; bEnf: number | null = null;
+  /** Catálogo de enfermedades de cerdos (Configuración › Enfermedades). */
+  enfermedades = signal<Enfermedad[]>([]);
+  // Caso de enfermos (nuevo o en edición)
+  cEditId: number | null = null; cFecha = hoy(); cCerdos: number | null = null; cEnf: number | null = null;
+  cEstado: 'sospecha' | 'confirmada' = 'sospecha'; cVeterinario = ''; cNotas = '';
   pFecha = hoy(); pCerdos: number | null = null; pLibras: number | null = null; pNotas = '';
   aFecha = hoy(); aProducto = ''; aPlan: number | null = null; aDosis = ''; aCerdos: number | null = null; aRetiro: number | null = null;
-  aCosto: number | null = null; aResponsable = ''; aNotas = '';
+  aCosto: number | null = null; aResponsable = ''; aNotas = ''; aEnf: number | null = null;
   /** Alimento: unidad, peso del saco (lb) y etapa del alimento. */
   gUnidadAli: 'saco' | 'quintal' | 'lb' | 'kg' = 'saco'; gPesoSaco: number | null = 100; gEtapa: Etapa | '' = '';
   readonly unidadesAli = [{ v: 'saco', t: 'Sacos' }, { v: 'quintal', t: 'Quintales (100 lb)' }, { v: 'lb', t: 'Libras' }, { v: 'kg', t: 'Kilos' }];
@@ -185,6 +193,7 @@ export class MisCerdosComponent implements OnInit {
     this.cargarFincas();
     this.cargarReferencias();
     this.cargarCorrales();
+    this.cargarEnfermedades();
     this.catalogoGastos.cargar().then(() => {
       const t = this.tiposGasto();
       if (t.length && !t.some(x => x.codigo === this.gTipo)) this.gTipo = t[0].codigo;
@@ -242,6 +251,7 @@ export class MisCerdosComponent implements OnInit {
     try {
       const data = await this.pedir(`/lotes/${id}`);
       if (this.seleccionado()?.id_lote !== data?.id_lote) {
+        this.limpiarCaso();
         this.pCerdos = data?.resumen?.cabezas_actuales || null;
         // Recuerda el último peso de saco del lote y propone la etapa actual
         const ultimo = (data?.gastos_detalle || []).find((g: any) => g.tipo === 'alimento' && Number(g.peso_saco_lb) > 0);
@@ -283,7 +293,7 @@ export class MisCerdosComponent implements OnInit {
     switch (p) {
       case 'gastos': return l.gastos_detalle?.length || 0;
       case 'pesajes': return l.pesajes_detalle?.length || 0;
-      case 'sanidad': return l.aplicaciones_detalle?.length || 0;
+      case 'sanidad': return (l.aplicaciones_detalle?.length || 0) + (l.casos_detalle?.length || 0);
       case 'ventas': return l.ventas_detalle?.length || 0;
       case 'bajas': return l.bajas_detalle?.length || 0;
       default: return 0;
@@ -296,6 +306,11 @@ export class MisCerdosComponent implements OnInit {
     const activo = l.estado === 'activo' && l.resumen.cabezas_actuales > 0;
     const s = l.sanidad, c = l.crecimiento;
     if (s?.retiro_hasta) t.push({ icono: '⛔', tipo: 'rojo', texto: `En días de retiro hasta el ${fecha(s.retiro_hasta)} por «${s.retiro_producto}». No venda para carne cerdos tratados antes de esa fecha.` });
+    const sos = this.sospechas(l);
+    if (activo && sos.length) {
+      const c0 = sos[0];
+      t.push({ icono: '🤒', tipo: 'alerta', boton: 'Ver casos', accion: 'caso', texto: `${sos.reduce((a, x) => a + x.cerdos, 0)} cerdo(s) con sospecha${c0.enfermedad ? ' de ' + c0.enfermedad : ' de enfermedad'} desde el ${fecha(c0.fecha)}. Apártelos y confirme con un veterinario.` });
+    }
     if (activo && (s?.hoy || s?.atrasadas)) t.push({ icono: '💉', tipo: 'alerta', boton: 'Anotar', accion: 'calendario',
       texto: s.hoy ? 'Hoy toca una aplicación del calendario sanitario.' : `Tiene ${s.atrasadas} aplicación(es) del calendario sin anotar.` });
     if (activo && c?.pasado) t.push({ icono: '⚠️', tipo: 'alerta', boton: '💰 Vender', accion: 'ventas', texto: `El peso promedio pasa de ${this.lb(this.ref('venta_max_kg'))} lb: cada día cuesta más alimento por libra. Conviene vender.` });
@@ -321,6 +336,8 @@ export class MisCerdosComponent implements OnInit {
       this.ir('sanidad');
       const item = l.sanidad?.calendario?.find(x => x.estado === 'hoy') || l.sanidad?.calendario?.find(x => x.estado === 'atrasada');
       if (item) this.anotarDelCalendario(item);
+    } else if (t.accion === 'caso') {
+      this.ir('sanidad');
     } else if (t.accion === 'alimento') {
       this.gTipo = 'alimento'; this.ir('gastos');
     } else if (t.accion === 'precio') {
@@ -690,8 +707,8 @@ export class MisCerdosComponent implements OnInit {
   registrarAplicacion(): Promise<void> {
     return this.registrar('aplicaciones', {
       fecha: this.aFecha, producto: this.aProducto, id_plan: this.aPlan, dosis: this.aDosis, cerdos: this.aCerdos,
-      dias_retiro: this.aRetiro, costo: this.aCosto, responsable: this.aResponsable, notas: this.aNotas
-    }, () => { this.aProducto = ''; this.aPlan = null; this.aDosis = ''; this.aRetiro = null; this.aCosto = null; this.aNotas = ''; });
+      dias_retiro: this.aRetiro, costo: this.aCosto, responsable: this.aResponsable, notas: this.aNotas, id_enfermedad: this.aEnf
+    }, () => { this.aProducto = ''; this.aPlan = null; this.aDosis = ''; this.aRetiro = null; this.aCosto = null; this.aNotas = ''; this.aEnf = null; });
   }
   nombrePlan(id: number | null): string { return this.seleccionado()?.sanidad?.calendario?.find(c => c.id_plan === id)?.nombre || ''; }
   readonly estadosCal: Record<EstadoCal, string> = { hecha: '✅ Hecha', atrasada: '⚠️ Atrasada', hoy: '📌 Hoy', proxima: '🗓️ Próxima', no_aplicada: '— No anotada' };
@@ -703,8 +720,53 @@ export class MisCerdosComponent implements OnInit {
 
   registrarBaja(): Promise<void> {
     return this.registrar('bajas', {
-      fecha: this.bFecha, cabezas: this.bCabezas, motivo: this.bMotivo, notas: this.bNotas
-    }, () => { this.bCabezas = null; this.bNotas = ''; });
+      fecha: this.bFecha, cabezas: this.bCabezas, motivo: this.bMotivo, notas: this.bNotas,
+      id_enfermedad: this.bMotivo === 'muerte' ? this.bEnf : null
+    }, () => { this.bCabezas = null; this.bNotas = ''; this.bEnf = null; });
+  }
+
+  // ---- Enfermedades y casos de enfermos ------------------------------------
+  private async cargarEnfermedades(): Promise<void> {
+    try {
+      const res = await fetch(`${environment.apiUrl}/enfermedades?especie=cerdo`, { headers: this.headers(), cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data)) this.enfermedades.set(data.filter((e: any) => e.activo !== false));
+    } catch { /* sin catálogo: se anota sin enfermedad */ }
+  }
+  sintomasDe(id: number | null): string { return this.enfermedades().find(e => e.id_enfermedad === Number(id))?.sintomas || ''; }
+  limpiarCaso(): void { this.cEditId = null; this.cFecha = hoy(); this.cCerdos = null; this.cEnf = null; this.cEstado = 'sospecha'; this.cVeterinario = ''; this.cNotas = ''; }
+  editarCaso(c: Caso): void {
+    this.cEditId = c.id_caso; this.cFecha = c.fecha; this.cCerdos = c.cerdos; this.cEnf = c.id_enfermedad; this.cEstado = c.estado;
+    this.cVeterinario = c.veterinario || ''; this.cNotas = c.notas || '';
+    setTimeout(() => document.getElementById('mc-form-caso')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+  }
+  /** «Confirmar»: abre el caso para elegir la enfermedad y el veterinario. */
+  confirmarCaso(c: Caso): void { this.editarCaso(c); this.cEstado = 'confirmada'; }
+  anotarCaso(): void { this.limpiarCaso(); this.ir('sanidad'); setTimeout(() => document.getElementById('mc-form-caso')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); }
+  async guardarCaso(l: Lote): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const cuerpo = { fecha: this.cFecha, cerdos: this.cCerdos, id_enfermedad: this.cEnf, estado: this.cEstado, veterinario: this.cVeterinario, notas: this.cNotas };
+      const data = await this.pedir(this.cEditId ? `/lotes/${l.id_lote}/casos/${this.cEditId}` : `/lotes/${l.id_lote}/casos`, this.cEditId ? 'PUT' : 'POST', cuerpo);
+      avisar(data?.message || 'Caso guardado.', 'exito');
+      this.limpiarCaso();
+      await this.cargar();
+    } catch (e: any) { avisar(e.message, 'error'); } finally { this.guardando.set(false); }
+  }
+  async borrarCaso(l: Lote, c: Caso): Promise<void> {
+    const ok = await confirmar(`¿Borrar el caso del ${c.fecha.split('-').reverse().join('/')} (${c.cerdos} cerdos)?`, { titulo: 'Borrar caso', aceptar: 'Borrar', peligro: true });
+    if (!ok) return;
+    try {
+      const data = await this.pedir(`/lotes/${l.id_lote}/casos/${c.id_caso}`, 'DELETE');
+      avisar(data?.message || 'Caso borrado.', 'exito');
+      if (this.cEditId === c.id_caso) this.limpiarCaso();
+      await this.cargar();
+    } catch (e: any) { avisar(e.message, 'error'); }
+  }
+  /** Casos en sospecha de los últimos 14 días. */
+  sospechas(l: Lote): Caso[] {
+    const desde = new Date(Date.parse(this.hoy) - 14 * 86400000).toISOString().slice(0, 10);
+    return (l.casos_detalle || []).filter(c => c.estado === 'sospecha' && c.fecha >= desde);
   }
 
   async borrar(tipo: Registro, id: number, conGasto = false): Promise<void> {

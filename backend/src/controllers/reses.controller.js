@@ -4,6 +4,7 @@ import { sincronizarPotreros } from '../helpers/ocupacion-potreros.helper.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { tipoGastoValido } from '../helpers/tipos-gasto.js';
+import { enfermedadValida, normalizarCasoComun } from './enfermedades.controller.js';
 
 /**
  * CRUD de reses (ganado bovino) del asociado. Cada res pertenece a una finca,
@@ -34,7 +35,7 @@ export const SELECT_RESES = `
          to_char(r.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso,
          r.estado,
          to_char(r.fecha_baja, 'YYYY-MM-DD') AS fecha_baja,
-         r.motivo_baja, r.foto_url, r.foto_mini, (r.foto IS NOT NULL) AS tiene_foto, r.notas, r.creado_por, r.creado_en, r.actualizado_en,
+         r.motivo_baja, r.id_enfermedad, (SELECT e.nombre FROM public.enfermedades e WHERE e.id_enfermedad = r.id_enfermedad) AS enfermedad, r.foto_url, r.foto_mini, (r.foto IS NOT NULL) AS tiene_foto, r.notas, r.creado_por, r.creado_en, r.actualizado_en,
          f.nombre_finca,
          COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS region,
          r.id_potrero, po.nombre AS nombre_potrero,
@@ -304,6 +305,8 @@ export const crearRes = async (req, res, next) => {
     }
     const { datos, error } = normalizar(req.body || {});
     if (error) return res.status(400).json({ message: error });
+    const enf = await enfermedadMuerte(datos.estado, req.body);
+    if (enf.error) return res.status(400).json({ message: enf.error });
 
     const finca = await fincaAccesible(req, datos.id_finca);
     if (!finca) return res.status(403).json({ message: 'La finca seleccionada no existe o no le pertenece.' });
@@ -322,12 +325,29 @@ export const crearRes = async (req, res, next) => {
       valores
     );
     const idRes = ins.rows[0].id_res;
+    await guardarEnfermedadMuerte(idRes, enf.idEnf);
     auditar(req, 'RES_CREADA', `Res #${idRes} (${datos.arete || datos.nombre || 'sin arete'}) en finca #${datos.id_finca}`);
     return res.status(201).json({ message: 'Res registrada exitosamente.', res: await resAccesible(req, idRes) });
   } catch (error) {
     next(error);
   }
 };
+
+/**
+ * Enfermedad de la que murió la res. Solo cuenta si está «muerta»; si no, se limpia.
+ * Si el cuerpo no trae id_enfermedad (p. ej. la app), se deja la que ya tenía (undefined).
+ */
+async function enfermedadMuerte(estado, body) {
+  if (estado !== 'muerta') return { idEnf: null };
+  if (!body || !('id_enfermedad' in body)) return { idEnf: undefined };
+  if (!body.id_enfermedad) return { idEnf: null };
+  if (!(await enfermedadValida(body.id_enfermedad, 'res'))) return { error: 'La enfermedad no está en el catálogo de reses.' };
+  return { idEnf: Number(body.id_enfermedad) };
+}
+async function guardarEnfermedadMuerte(idRes, idEnf) {
+  if (idEnf === undefined) return;
+  await query('UPDATE public.reses SET id_enfermedad = $2 WHERE id_res = $1', [idRes, idEnf]);
+}
 
 /** PUT /api/reses/:id */
 export const actualizarRes = async (req, res, next) => {
@@ -341,6 +361,8 @@ export const actualizarRes = async (req, res, next) => {
 
     const { datos, error } = normalizar(req.body || {});
     if (error) return res.status(400).json({ message: error });
+    const enf = await enfermedadMuerte(datos.estado, req.body);
+    if (enf.error) return res.status(400).json({ message: enf.error });
 
     // Cambiar de finca desde el formulario solo hacia fincas propias; los traslados
     // a fincas de terceros se hacen con "Mover hato".
@@ -362,6 +384,7 @@ export const actualizarRes = async (req, res, next) => {
     if (Number(datos.id_finca) !== Number(actual.id_finca)) {
       await query('UPDATE public.reses SET id_potrero = NULL WHERE id_res = $1', [id]);
     }
+    await guardarEnfermedadMuerte(id, enf.idEnf);
     auditar(req, 'RES_ACTUALIZADA', `Res #${id} actualizada (estado=${datos.estado})`);
     return res.status(200).json({ message: 'Res actualizada.', res: await resAccesible(req, id) });
   } catch (error) {
@@ -413,11 +436,12 @@ export const eliminarRes = async (req, res, next) => {
 const SELECT_GASTOS = `
   SELECT g.id_gasto, g.id_res, to_char(g.fecha, 'YYYY-MM-DD') AS fecha, g.tipo, g.descripcion,
          g.cantidad::float AS cantidad, g.unidad, g.monto::float AS monto, g.proveedor, g.notas,
+         g.id_enfermedad, (SELECT e.nombre FROM public.enfermedades e WHERE e.id_enfermedad = g.id_enfermedad) AS enfermedad,
          g.creado_en, g.id_compra, gc.total_reses AS compra_total_reses, gc.monto_total::float AS compra_monto_total, gc.metodo AS compra_metodo
   FROM public.res_gastos g
   LEFT JOIN public.gastos_compartidos gc ON gc.id_compra = g.id_compra`;
 
-const COLUMNAS_GASTO = ['fecha', 'tipo', 'descripcion', 'cantidad', 'unidad', 'monto', 'proveedor', 'notas'];
+const COLUMNAS_GASTO = ['fecha', 'tipo', 'descripcion', 'cantidad', 'unidad', 'monto', 'proveedor', 'notas', 'id_enfermedad'];
 
 const textoCorto = (v, max) => {
   if (v === undefined || v === null) return null;
@@ -435,7 +459,8 @@ function normalizarGasto(body) {
     unidad: textoCorto(body.unidad, 20),
     monto: body.monto === '' || body.monto == null ? 0 : Number(body.monto),
     proveedor: textoCorto(body.proveedor, 120),
-    notas: textoCorto(body.notas, 1000)
+    notas: textoCorto(body.notas, 1000),
+    id_enfermedad: entero(body.id_enfermedad) || null
   };
   if (!datos.fecha) return { error: 'La fecha del gasto no es válida.' };
   if (datos.fecha > hoy) return { error: 'La fecha del gasto no puede ser futura.' };
@@ -489,6 +514,7 @@ export const crearGasto = async (req, res, next) => {
     const { datos, error } = normalizarGasto(req.body || {});
     if (error) return res.status(400).json({ message: error });
     if (!(await tipoGastoValido('res', datos.tipo))) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
+    if (datos.id_enfermedad && !(await enfermedadValida(datos.id_enfermedad, 'res'))) return res.status(400).json({ message: 'La enfermedad no está en el catálogo de reses.' });
 
     const valores = [r.id_res, ...COLUMNAS_GASTO.map(c => datos[c]), req.userId];
     const ins = await query(
@@ -518,6 +544,7 @@ export const actualizarGasto = async (req, res, next) => {
     const { datos, error } = normalizarGasto(req.body || {});
     if (error) return res.status(400).json({ message: error });
     if (!(await tipoGastoValido('res', datos.tipo, parte.rows[0]?.tipo))) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
+    if (datos.id_enfermedad && !(await enfermedadValida(datos.id_enfermedad, 'res'))) return res.status(400).json({ message: 'La enfermedad no está en el catálogo de reses.' });
 
     const n = COLUMNAS_GASTO.length;
     const up = await query(
@@ -641,4 +668,61 @@ export const borrarFotoRes = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+// ---------------------------------------------------------------------------
+// Casos de enfermos de una res (sospecha o confirmada por veterinario)
+// ---------------------------------------------------------------------------
+/** GET /api/reses/:id/casos */
+export const getCasos = async (req, res, next) => {
+  try {
+    const r = await resParaGastos(req, res, 'ver');
+    if (!r) return;
+    const c = await query(
+      `SELECT c.id_caso, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, c.id_enfermedad, e.nombre AS enfermedad, e.notificable, c.estado, c.veterinario, c.notas
+       FROM public.res_casos c LEFT JOIN public.enfermedades e ON e.id_enfermedad = c.id_enfermedad
+       WHERE c.id_res = $1 ORDER BY c.fecha DESC, c.id_caso DESC`, [r.id_res]);
+    return res.status(200).json(c.rows);
+  } catch (error) { next(error); }
+};
+
+/** POST /api/reses/:id/casos */
+export const crearCaso = async (req, res, next) => {
+  try {
+    const r = await resParaGastos(req, res, 'crear');
+    if (!r) return;
+    const { d, error } = await normalizarCasoComun(req.body || {}, 'res');
+    if (error) return res.status(400).json({ message: error });
+    await query('INSERT INTO public.res_casos (id_res, fecha, id_enfermedad, estado, veterinario, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [r.id_res, d.fecha, d.idEnf, d.estado, d.veterinario, d.notas, req.userId]);
+    auditar(req, 'RES_CASO_CREADO', `Caso de enfermedad (${d.estado}) en res #${r.id_res}`);
+    return res.status(201).json({ message: 'Caso registrado.' });
+  } catch (error) { next(error); }
+};
+
+/** PUT /api/reses/:id/casos/:idCaso */
+export const actualizarCaso = async (req, res, next) => {
+  try {
+    const r = await resParaGastos(req, res, 'editar');
+    if (!r) return;
+    const { d, error } = await normalizarCasoComun(req.body || {}, 'res');
+    if (error) return res.status(400).json({ message: error });
+    const up = await query(
+      `UPDATE public.res_casos SET fecha = $3, id_enfermedad = $4, estado = $5, veterinario = $6, notas = $7, actualizado_en = now()
+       WHERE id_caso = $1 AND id_res = $2`,
+      [entero(req.params.idCaso), r.id_res, d.fecha, d.idEnf, d.estado, d.veterinario, d.notas]);
+    if (!up.rowCount) return res.status(404).json({ message: 'Caso no encontrado.' });
+    return res.status(200).json({ message: d.estado === 'confirmada' ? 'Caso confirmado.' : 'Caso actualizado.' });
+  } catch (error) { next(error); }
+};
+
+/** DELETE /api/reses/:id/casos/:idCaso */
+export const eliminarCaso = async (req, res, next) => {
+  try {
+    const r = await resParaGastos(req, res, 'eliminar');
+    if (!r) return;
+    const del = await query('DELETE FROM public.res_casos WHERE id_caso = $1 AND id_res = $2', [entero(req.params.idCaso), r.id_res]);
+    if (!del.rowCount) return res.status(404).json({ message: 'Caso no encontrado.' });
+    return res.status(200).json({ message: 'Caso borrado.' });
+  } catch (error) { next(error); }
 };

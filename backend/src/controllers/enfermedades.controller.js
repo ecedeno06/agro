@@ -6,7 +6,8 @@ import { registrarAuditoria } from '../security/auditoria.service.js';
  * Catálogo de enfermedades (global; lo administra el superadmin en Configuración › Enfermedades).
  *  - especies: a qué animales afecta ('ave', 'cerdo', 'res').
  *  - notificable: de notificación obligatoria (se reporta al MIDA). Los avisos llegan en la fase E3.
- *  - Se usa en Mis Aves (bajas, medicinas y casos de enfermos); cerdos y reses en la fase E2.
+ *  - Se usa en bajas (o muerte de la res), medicinas y casos de enfermos de aves, cerdos y reses.
+ *    Las columnas y tablas de cerdos y reses se crean aquí; las de aves, en aves.controller.js.
  *  - Una enfermedad usada no se borra: se desactiva.
  * La lista inicial es un punto de partida para que el superadmin la revise y corrija.
  */
@@ -71,6 +72,43 @@ export const ensureEnfermedades = async () => {
           [e.nombre, e.especies, e.sintomas, e.notificable]);
       }
     }
+    // Cerdos y reses: la enfermedad en la baja (o la muerte), en la medicina y en los casos de enfermos
+    await query('ALTER TABLE public.cerdos_bajas ADD COLUMN IF NOT EXISTS id_enfermedad integer REFERENCES public.enfermedades(id_enfermedad) ON DELETE SET NULL');
+    await query('ALTER TABLE public.cerdos_aplicaciones ADD COLUMN IF NOT EXISTS id_enfermedad integer REFERENCES public.enfermedades(id_enfermedad) ON DELETE SET NULL');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.cerdos_casos (
+        id_caso bigserial PRIMARY KEY,
+        id_lote bigint NOT NULL REFERENCES public.cerdos_lotes(id_lote) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        cerdos integer NOT NULL CHECK (cerdos > 0),
+        id_enfermedad integer REFERENCES public.enfermedades(id_enfermedad) ON DELETE SET NULL,
+        estado varchar(12) NOT NULL DEFAULT 'sospecha' CHECK (estado IN ('sospecha', 'confirmada')),
+        veterinario varchar(120),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS cerdos_casos_lote_idx ON public.cerdos_casos (id_lote, fecha DESC)');
+    await query('CREATE INDEX IF NOT EXISTS cerdos_casos_enf_idx ON public.cerdos_casos (id_enfermedad, fecha)');
+    await query('ALTER TABLE public.reses ADD COLUMN IF NOT EXISTS id_enfermedad integer REFERENCES public.enfermedades(id_enfermedad) ON DELETE SET NULL');
+    await query('ALTER TABLE public.res_gastos ADD COLUMN IF NOT EXISTS id_enfermedad integer REFERENCES public.enfermedades(id_enfermedad) ON DELETE SET NULL');
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.res_casos (
+        id_caso bigserial PRIMARY KEY,
+        id_res bigint NOT NULL REFERENCES public.reses(id_res) ON DELETE CASCADE,
+        fecha date NOT NULL,
+        id_enfermedad integer REFERENCES public.enfermedades(id_enfermedad) ON DELETE SET NULL,
+        estado varchar(12) NOT NULL DEFAULT 'sospecha' CHECK (estado IN ('sospecha', 'confirmada')),
+        veterinario varchar(120),
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        actualizado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS res_casos_res_idx ON public.res_casos (id_res, fecha DESC)');
+    await query('CREATE INDEX IF NOT EXISTS res_casos_enf_idx ON public.res_casos (id_enfermedad, fecha)');
+
     // Menú «Configuración › Enfermedades» (solo superadmin)
     const padre = await query("SELECT id FROM public.menus WHERE ruta = '/configuracion' AND padre_id IS NULL ORDER BY id LIMIT 1");
     const existe = await query('SELECT id FROM public.menus WHERE ruta = $1 LIMIT 1', [MENU]);
@@ -94,18 +132,47 @@ export const ensureEnfermedades = async () => {
   }
 };
 
-/** Usos de cada enfermedad en los registros (para no borrar las que ya se usaron). Las fases siguientes suman cerdos y reses. */
+/** Usos de cada enfermedad en los registros de aves, cerdos y reses (para no borrar las que ya se usaron). */
 const USOS_SQL = `
   SELECT id_enfermedad, COUNT(*)::int AS n FROM (
     SELECT id_enfermedad FROM public.aves_bajas WHERE id_enfermedad IS NOT NULL
     UNION ALL SELECT id_enfermedad FROM public.aves_aplicaciones WHERE id_enfermedad IS NOT NULL
     UNION ALL SELECT id_enfermedad FROM public.aves_casos WHERE id_enfermedad IS NOT NULL
+    UNION ALL SELECT id_enfermedad FROM public.cerdos_bajas WHERE id_enfermedad IS NOT NULL
+    UNION ALL SELECT id_enfermedad FROM public.cerdos_aplicaciones WHERE id_enfermedad IS NOT NULL
+    UNION ALL SELECT id_enfermedad FROM public.cerdos_casos WHERE id_enfermedad IS NOT NULL
+    UNION ALL SELECT id_enfermedad FROM public.reses WHERE id_enfermedad IS NOT NULL
+    UNION ALL SELECT id_enfermedad FROM public.res_gastos WHERE id_enfermedad IS NOT NULL
+    UNION ALL SELECT id_enfermedad FROM public.res_casos WHERE id_enfermedad IS NOT NULL
   ) u GROUP BY id_enfermedad`;
 
 const auditar = (req, evento, descripcion) =>
   registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers['user-agent'] }).catch(() => {});
 const texto = (v, max) => { if (v === undefined || v === null) return null; const s = String(v).trim().replace(/\s+/g, ' '); return s ? s.slice(0, max) : null; };
 const idValido = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
+
+/** Valida un caso de enfermos (común a aves, cerdos y reses). `cantidad`: null para una res. */
+export async function normalizarCasoComun(b, especie, { fechaMin, maxCantidad = null, etiqueta = 'animales' } = {}) {
+  const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+  const fecha = b.fecha ? String(b.fecha).slice(0, 10) : hoy;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(fecha))) return { error: 'La fecha no es válida.' };
+  if (fecha > hoy) return { error: 'La fecha no puede ser futura.' };
+  if (fechaMin && fecha < fechaMin) return { error: 'La fecha no puede ser anterior al ingreso.' };
+  let cantidad = null;
+  if (maxCantidad !== null) {
+    cantidad = Number(b.cantidad);
+    if (!Number.isInteger(cantidad) || cantidad <= 0) return { error: `Indique cuántos ${etiqueta} están enfermos.` };
+    if (cantidad > maxCantidad) return { error: `El lote tuvo ${maxCantidad} ${etiqueta}: no pueden estar enfermos más.` };
+  }
+  let idEnf = null;
+  if (b.id_enfermedad) {
+    if (!(await enfermedadValida(b.id_enfermedad, especie))) return { error: 'La enfermedad no está en el catálogo de esta especie.' };
+    idEnf = Number(b.id_enfermedad);
+  }
+  const estado = b.estado === 'confirmada' ? 'confirmada' : 'sospecha';
+  if (estado === 'confirmada' && !idEnf) return { error: 'Para confirmar, elija la enfermedad.' };
+  return { d: { fecha, cantidad, idEnf, estado, veterinario: texto(b.veterinario, 120), notas: texto(b.notas, 500) } };
+}
 
 /** ¿La enfermedad existe, está activa y afecta a esa especie? (para validar registros) */
 export async function enfermedadValida(id, especie) {

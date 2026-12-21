@@ -2,7 +2,7 @@ import { Router } from 'express';
 import {
   getReses, getResById, crearRes, actualizarRes, eliminarRes,
   getGastos, crearGasto, actualizarGasto, eliminarGasto, asignarPotrero,
-  getFotoRes, guardarFotoRes, borrarFotoRes
+  getFotoRes, guardarFotoRes, borrarFotoRes, getCasos, crearCaso, actualizarCaso, eliminarCaso
 } from '../controllers/reses.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
@@ -27,5 +27,10 @@ router.get('/:id/gastos', getGastos);
 router.post('/:id/gastos', crearGasto);
 router.put('/:id/gastos/:idGasto', actualizarGasto);
 router.delete('/:id/gastos/:idGasto', eliminarGasto);
+// Casos de enfermos de una res
+router.get('/:id/casos', getCasos);
+router.post('/:id/casos', crearCaso);
+router.put('/:id/casos/:idCaso', actualizarCaso);
+router.delete('/:id/casos/:idCaso', eliminarCaso);
 
 export default router;

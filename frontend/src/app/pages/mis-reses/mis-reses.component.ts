@@ -40,6 +40,8 @@ export interface Res {
   estado: string;
   fecha_baja?: string | null;
   motivo_baja?: string | null;
+  id_enfermedad?: number | null;
+  enfermedad?: string | null;
   notas?: string | null;
   total_crias?: number;
   total_gastos?: number;
@@ -83,7 +85,12 @@ export interface Gasto {
   /** Parte de un gasto compartido (no se edita sola: se anula la compra). */
   id_compra?: number | null;
   compra_total_reses?: number | null;
+  /** Para qué enfermedad (gastos de salud). */
+  id_enfermedad?: number | null;
+  enfermedad?: string | null;
 }
+interface Enfermedad { id_enfermedad: number; nombre: string; sintomas: string | null; notificable: boolean }
+interface CasoRes { id_caso: number; fecha: string; id_enfermedad: number | null; enfermedad: string | null; notificable: boolean | null; estado: 'sospecha' | 'confirmada'; veterinario: string | null; notas: string | null }
 
 interface FormGasto {
   fecha: string;
@@ -94,6 +101,7 @@ interface FormGasto {
   monto: number | null;
   proveedor: string;
   notas: string;
+  id_enfermedad: number | null;
 }
 
 interface FincaOpcion { id_finca: number; nombre_finca: string; }
@@ -119,10 +127,11 @@ interface FormRes {
   estado: string;
   fecha_baja: string;
   motivo_baja: string;
+  id_enfermedad: number | null;
   notas: string;
 }
 
-type Pestana = 'datos' | 'genealogia' | 'gastos' | 'traslados';
+type Pestana = 'datos' | 'genealogia' | 'gastos' | 'enfermos' | 'traslados';
 
 interface TrasladoRes {
   id_movimiento: number;
@@ -607,6 +616,7 @@ export class MisResesComponent implements OnInit {
     this.cargar();
     this.cargarFincas();
     this.cargarRazas();
+    this.cargarEnfermedades();
   }
 
   /** Llegó desde la pirámide de edades de Monitoreo: ?sexo=H&edad=2-3&region=... */
@@ -639,7 +649,7 @@ export class MisResesComponent implements OnInit {
       arete: '', nombre: '', sexo: '', id_raza: null, fecha_nacimiento: '',
       categoria: '', proposito: '', color: '', hierro: '',
       id_madre: null, id_padre: null, peso_actual: null,
-      origen: 'nacida', precio_compra: null, fecha_ingreso: '', estado: 'activa', fecha_baja: '', motivo_baja: '', notas: ''
+      origen: 'nacida', precio_compra: null, fecha_ingreso: '', estado: 'activa', fecha_baja: '', motivo_baja: '', id_enfermedad: null, notas: ''
     };
   }
 
@@ -788,6 +798,7 @@ export class MisResesComponent implements OnInit {
       estado: r.estado || 'activa',
       fecha_baja: r.fecha_baja || '',
       motivo_baja: r.motivo_baja || '',
+      id_enfermedad: r.id_enfermedad ?? null,
       notas: r.notas || ''
     });
     this.crias.set([]);
@@ -799,6 +810,9 @@ export class MisResesComponent implements OnInit {
     this.cargarCrias(r.id_res);
     this.cargarGastos(r.id_res);
     this.cargarTraslados(r.id_res);
+    this.limpiarCaso();
+    this.casos.set([]);
+    this.cargarCasos(r.id_res);
   }
 
   private async cargarCrias(id: number): Promise<void> {
@@ -904,7 +918,7 @@ export class MisResesComponent implements OnInit {
   private formGastoVacio(): FormGasto {
     return {
       fecha: new Date().toISOString().slice(0, 10),
-      tipo: '', descripcion: '', cantidad: null, unidad: '', monto: null, proveedor: '', notas: ''
+      tipo: '', descripcion: '', cantidad: null, unidad: '', monto: null, proveedor: '', notas: '', id_enfermedad: null
     };
   }
 
@@ -983,7 +997,8 @@ export class MisResesComponent implements OnInit {
       unidad: g.unidad || '',
       monto: g.monto,
       proveedor: g.proveedor || '',
-      notas: g.notas || ''
+      notas: g.notas || '',
+      id_enfermedad: g.id_enfermedad ?? null
     });
     this.gastoError.set('');
     this.gastoFormAbierto.set(true);
@@ -1013,7 +1028,7 @@ export class MisResesComponent implements OnInit {
     try {
       const res = await fetch(
         idGasto == null ? `${this.apiUrl}/${idRes}/gastos` : `${this.apiUrl}/${idRes}/gastos/${idGasto}`,
-        { method: idGasto == null ? 'POST' : 'PUT', headers: this.headers(), body: JSON.stringify(f) }
+        { method: idGasto == null ? 'POST' : 'PUT', headers: this.headers(), body: JSON.stringify({ ...f, id_enfermedad: this.esGastoSalud(f.tipo) ? f.id_enfermedad : null }) }
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo guardar el gasto.');
@@ -1039,5 +1054,75 @@ export class MisResesComponent implements OnInit {
     } catch (e: any) {
       this.gastoError.set(e.message || 'Error de conexión.');
     }
+  }
+
+  // ---------- Enfermedades y casos de enfermos ----------
+
+  /** Catálogo de enfermedades de reses (Configuración › Enfermedades). */
+  enfermedades = signal<Enfermedad[]>([]);
+  casos = signal<CasoRes[]>([]);
+  cargandoCasos = signal(false);
+  guardandoCaso = signal(false);
+  casoError = signal('');
+  cEditId: number | null = null; cFecha = new Date().toISOString().slice(0, 10); cEnf: number | null = null;
+  cEstado: 'sospecha' | 'confirmada' = 'sospecha'; cVeterinario = ''; cNotas = '';
+
+  private async cargarEnfermedades(): Promise<void> {
+    try {
+      const res = await fetch(`${environment.apiUrl}/enfermedades?especie=res`, { headers: this.headers(), cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data)) this.enfermedades.set(data.filter((e: any) => e.activo !== false));
+    } catch { /* sin catálogo: se anota sin enfermedad */ }
+  }
+  sintomasDe(id: number | null): string { return this.enfermedades().find(e => e.id_enfermedad === Number(id))?.sintomas || ''; }
+  /** Vacunas, medicamentos, veterinario…: los gastos del grupo «salud» dicen para qué enfermedad. */
+  esGastoSalud(tipo: string): boolean { return !!tipo && this.catalogoGastos.tipo('res', tipo).grupo === 'salud'; }
+
+  private async cargarCasos(id: number): Promise<void> {
+    this.cargandoCasos.set(true);
+    try {
+      const res = await fetch(`${this.apiUrl}/${id}/casos`, { headers: this.headers(), cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && this.editandoId() === id) this.casos.set(Array.isArray(data) ? data : []);
+    } catch { /* sin casos */ } finally { this.cargandoCasos.set(false); }
+  }
+  limpiarCaso(): void {
+    this.cEditId = null; this.cFecha = new Date().toISOString().slice(0, 10); this.cEnf = null;
+    this.cEstado = 'sospecha'; this.cVeterinario = ''; this.cNotas = ''; this.casoError.set('');
+  }
+  editarCaso(c: CasoRes): void {
+    this.cEditId = c.id_caso; this.cFecha = c.fecha; this.cEnf = c.id_enfermedad; this.cEstado = c.estado;
+    this.cVeterinario = c.veterinario || ''; this.cNotas = c.notas || ''; this.casoError.set('');
+  }
+  /** «Confirmar»: abre el caso para elegir la enfermedad y el veterinario. */
+  confirmarCaso(c: CasoRes): void { this.editarCaso(c); this.cEstado = 'confirmada'; }
+  async guardarCaso(): Promise<void> {
+    const idRes = this.editandoId();
+    if (idRes == null) return;
+    this.guardandoCaso.set(true);
+    this.casoError.set('');
+    try {
+      const cuerpo = { fecha: this.cFecha, id_enfermedad: this.cEnf, estado: this.cEstado, veterinario: this.cVeterinario, notas: this.cNotas };
+      const res = await fetch(this.cEditId ? `${this.apiUrl}/${idRes}/casos/${this.cEditId}` : `${this.apiUrl}/${idRes}/casos`,
+        { method: this.cEditId ? 'PUT' : 'POST', headers: this.headers(), body: JSON.stringify(cuerpo) });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo guardar el caso.');
+      this.limpiarCaso();
+      await this.cargarCasos(idRes);
+    } catch (e: any) {
+      this.casoError.set(e.message || 'Error de conexión.');
+    } finally { this.guardandoCaso.set(false); }
+  }
+  async borrarCaso(c: CasoRes): Promise<void> {
+    const idRes = this.editandoId();
+    if (idRes == null) return;
+    if (!await confirmar(`¿Borrar el caso del ${c.fecha.split('-').reverse().join('/')}?`)) return;
+    try {
+      const res = await fetch(`${this.apiUrl}/${idRes}/casos/${c.id_caso}`, { method: 'DELETE', headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo borrar el caso.');
+      if (this.cEditId === c.id_caso) this.limpiarCaso();
+      await this.cargarCasos(idRes);
+    } catch (e: any) { this.casoError.set(e.message || 'Error de conexión.'); }
   }
 }

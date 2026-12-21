@@ -387,7 +387,10 @@
             <header class="mc-head">
               <div><h3>⚖️ Crecimiento</h3>
                 <p>{{ c.ultimo_pesaje ? 'Último pesaje: ' + (c.ultimo_pesaje | date:'dd/MM/yyyy') + ' · ' + c.pesajes + ' pesaje(s)' : 'Aún sin pesajes. Pese algunos cerdos en la pestaña «⚖️ Pesajes».' }}</p></div>
-              <button type="button" class="mc-btn-sec" *ngIf="l.estado === 'activo'" (click)="ir('pesajes')">⚖️ Anotar pesaje</button>
+              <span class="mc-head-btns" *ngIf="l.estado === 'activo'">
+                <button type="button" class="mc-btn-sec" (click)="anotarCaso()">🤒 Anotar enfermos</button>
+                <button type="button" class="mc-btn-sec" (click)="ir('pesajes')">⚖️ Anotar pesaje</button>
+              </span>
             </header>
             <div class="mc-etapas">
               <div *ngFor="let e of etapas; let i = index" class="mc-etapa" [class.hecha]="i < etapaIdx(c)" [class.actual]="i === etapaIdx(c)">
@@ -631,6 +634,50 @@
 
           <!-- Sanidad -->
           @if (pestana() === 'sanidad') {
+            <!-- Casos de enfermos: cerdos enfermos que aún no mueren -->
+            <div class="mc-bloque mc-bloque-form" id="mc-form-caso">
+              <h4 class="mc-sub">🤒 Casos de enfermos</h4>
+              <p class="mc-nota">Anote los cerdos enfermos apenas los vea, aunque solo sea sospecha. Cuando el veterinario lo confirme, toque «Confirmar».</p>
+              <div class="mc-campos">
+                <label class="mc-campo"><span>Fecha</span><input type="date" [max]="hoy" [min]="l.fecha_compra" [(ngModel)]="cFecha" /></label>
+                <label class="mc-campo"><span>Cerdos enfermos *</span><input type="number" min="1" [max]="l.cabezas" step="1" [(ngModel)]="cCerdos" /></label>
+                <label class="mc-campo"><span>Enfermedad</span>
+                  <select [(ngModel)]="cEnf"><option [ngValue]="null">No sé todavía</option>
+                    @for (e of enfermedades(); track e.id_enfermedad) { <option [ngValue]="e.id_enfermedad">{{ e.nombre }}{{ e.notificable ? ' ⚠️' : '' }}</option> }</select></label>
+                <label class="mc-campo"><span>Estado</span>
+                  <select [(ngModel)]="cEstado"><option value="sospecha">🤔 Sospecha</option><option value="confirmada">🩺 Confirmada por veterinario</option></select></label>
+                @if (cEstado === 'confirmada') {
+                  <label class="mc-campo"><span>Veterinario</span><input type="text" maxlength="120" placeholder="Quién lo confirmó" [(ngModel)]="cVeterinario" /></label>
+                }
+                <label class="mc-campo mc-doble"><span>Síntomas que vio / notas</span><input type="text" maxlength="500" [(ngModel)]="cNotas" /></label>
+              </div>
+              @if (cEnf && sintomasDe(cEnf); as sin) { <p class="mc-nota">Síntomas de esta enfermedad: {{ sin }}</p> }
+              <div class="mc-pie-btns">
+                @if (cEditId) { <button type="button" class="mc-btn-sec" (click)="limpiarCaso()" [disabled]="guardando()">Cancelar</button> }
+                <button type="button" class="mc-btn-pri" (click)="guardarCaso(l)" [disabled]="guardando() || !cCerdos || (cEstado === 'confirmada' && !cEnf)">{{ guardando() ? 'Guardando…' : (cEditId ? '💾 Guardar caso' : '🤒 Anotar caso') }}</button>
+              </div>
+            </div>
+            @if (l.casos_detalle?.length) {
+              <table class="mc-tabla">
+                <thead><tr><th>Fecha</th><th class="num">Cerdos</th><th>Enfermedad</th><th>Estado</th><th>Notas</th><th></th></tr></thead>
+                <tbody>
+                  @for (c of l.casos_detalle; track c.id_caso) {
+                    <tr [class.mc-fila-sel]="cEditId === c.id_caso">
+                      <td>{{ c.fecha | date:'dd/MM/yyyy' }}</td>
+                      <td class="num">{{ c.cerdos }}</td>
+                      <td>{{ c.enfermedad || 'No sé todavía' }}@if (c.notificable) { <small class="mc-alerta-txt" title="De notificación obligatoria"> ⚠️</small> }</td>
+                      <td>{{ c.estado === 'confirmada' ? '🩺 Confirmada' + (c.veterinario ? ' (' + c.veterinario + ')' : '') : '🤔 Sospecha' }}</td>
+                      <td>{{ c.notas || '—' }}</td>
+                      <td class="mc-acciones-fila">
+                        @if (c.estado === 'sospecha') { <button type="button" class="mc-btn-sec mc-btn-chico" (click)="confirmarCaso(c)">Confirmar</button> }
+                        <button type="button" class="mc-ico-btn" title="Editar caso" (click)="editarCaso(c)">✏️</button>
+                        <button type="button" class="mc-ico-btn rojo" title="Borrar caso" (click)="borrarCaso(l, c)">🗑️</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+
             @if (l.sanidad?.calendario?.length) {
               <h4 class="mc-sub">Calendario sugerido</h4>
               <div class="mc-cal">
@@ -658,6 +705,9 @@
                 <label class="mc-campo"><span>Días de retiro</span><input type="number" min="0" max="365" step="1" placeholder="0" [(ngModel)]="aRetiro" /></label>
                 <label class="mc-campo"><span>Costo</span><input type="text" appMonto placeholder="0.00" [(ngModel)]="aCosto" /></label>
                 <label class="mc-campo"><span>Responsable</span><input type="text" maxlength="120" placeholder="Quién la aplicó" [(ngModel)]="aResponsable" /></label>
+                <label class="mc-campo"><span>Para qué enfermedad</span>
+                  <select [(ngModel)]="aEnf"><option [ngValue]="null">Prevención / ninguna</option>
+                    @for (e of enfermedades(); track e.id_enfermedad) { <option [ngValue]="e.id_enfermedad">{{ e.nombre }}</option> }</select></label>
                 <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="aNotas" /></label>
                 <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarAplicacion()" [disabled]="guardando() || !aProducto.trim()">💉 Anotar aplicación</button>
               </div>
@@ -669,7 +719,7 @@
                 <tbody>
                   <tr *ngFor="let a of l.aplicaciones_detalle">
                     <td>{{ a.fecha | date:'dd/MM/yyyy' }}</td>
-                    <td>{{ a.producto }}<small *ngIf="a.dosis"> · {{ a.dosis }}</small><small *ngIf="a.notas"> · {{ a.notas }}</small></td>
+                    <td>{{ a.producto }}<small *ngIf="a.enfermedad"> · para {{ a.enfermedad }}</small><small *ngIf="a.dosis"> · {{ a.dosis }}</small><small *ngIf="a.notas"> · {{ a.notas }}</small></td>
                     <td class="num">{{ a.cerdos || '—' }}</td>
                     <td>@if (a.dias_retiro) { <span [class.rojo]="a.retiro_hasta > hoy">{{ a.dias_retiro }} días · hasta {{ a.retiro_hasta | date:'dd/MM/yyyy' }}</span> } @else { — }</td>
                     <td>{{ a.responsable || '—' }}</td>
@@ -814,6 +864,11 @@
                     <small class="mc-mal-txt" *ngIf="excede(bCabezas)">Solo le quedan {{ l.resumen.cabezas_actuales }} en pie.</small></label>
                   <label class="mc-campo"><span>Motivo</span>
                     <select [(ngModel)]="bMotivo"><option *ngFor="let m of motivosBaja" [value]="m.v">{{ m.t }}</option></select></label>
+                  @if (bMotivo === 'muerte') {
+                    <label class="mc-campo"><span>¿De qué enfermedad?</span>
+                      <select [(ngModel)]="bEnf"><option [ngValue]="null">No sé / no fue enfermedad</option>
+                        @for (e of enfermedades(); track e.id_enfermedad) { <option [ngValue]="e.id_enfermedad">{{ e.nombre }}{{ e.notificable ? ' ⚠️' : '' }}</option> }</select></label>
+                  }
                   <label class="mc-campo mc-doble"><span>Notas</span><input type="text" maxlength="500" [(ngModel)]="bNotas" /></label>
                   <button type="button" class="mc-btn-pri mc-btn-mov" (click)="registrarBaja()" [disabled]="guardando() || !bCabezas || excede(bCabezas)">Registrar baja</button>
                 </div>
@@ -828,7 +883,7 @@
                   <tr *ngFor="let x of l.bajas_detalle">
                     <td>{{ x.fecha | date:'dd/MM/yyyy' }}</td>
                     <td class="num">{{ x.cabezas }}</td>
-                    <td>{{ motivoTexto(x.motivo) }}</td>
+                    <td>{{ motivoTexto(x.motivo) }}{{ x.enfermedad ? ': ' + x.enfermedad : '' }}</td>
                     <td>{{ x.notas || '—' }}</td>
                     <td class="mc-acciones-fila"><button type="button" class="mc-ico-btn rojo" title="Borrar baja" (click)="borrar('bajas', x.id_baja)">🗑️</button></td>
                   </tr>
