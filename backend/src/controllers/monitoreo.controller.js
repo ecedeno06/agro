@@ -65,7 +65,35 @@ export const getGanadoMonitoreo = async (req, res, next) => {
        GROUP BY 1, 2, 3`,
       [req.userId]
     );
-    return res.status(200).json({ filas: r.rows });
+    // Cerdos y aves vivos de los lotes activos propios (misma cuenta que Mis Cerdos y Mis Aves)
+    const [c, a] = await Promise.all([
+      query(
+        `SELECT COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS region,
+                COUNT(*)::int AS lotes,
+                SUM(GREATEST(0, l.cabezas - COALESCE(v.n, 0) - COALESCE(b.n, 0)))::int AS animales
+         FROM public.cerdos_lotes l
+         LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
+         LEFT JOIN LATERAL (SELECT SUM(cabezas) AS n FROM public.cerdos_ventas WHERE id_lote = l.id_lote) v ON true
+         LEFT JOIN LATERAL (SELECT SUM(cabezas) AS n FROM public.cerdos_bajas WHERE id_lote = l.id_lote) b ON true
+         WHERE l.id_propietario = $1 AND l.estado = 'activo'
+         GROUP BY 1`,
+        [req.userId]
+      ),
+      query(
+        `SELECT COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS region, l.tipo,
+                COUNT(*)::int AS lotes,
+                SUM(GREATEST(0, l.aves - COALESCE(b.n, 0) - COALESCE(m.n, 0) - COALESCE(v.n, 0)))::int AS animales
+         FROM public.aves_lotes l
+         LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
+         LEFT JOIN LATERAL (SELECT SUM(aves) AS n FROM public.aves_bajas WHERE id_lote = l.id_lote) b ON true
+         LEFT JOIN LATERAL (SELECT SUM(aves) AS n FROM public.aves_matanzas WHERE id_lote = l.id_lote) m ON true
+         LEFT JOIN LATERAL (SELECT SUM(aves) AS n FROM public.aves_ventas WHERE id_lote = l.id_lote) v ON true
+         WHERE l.id_propietario = $1 AND l.estado = 'activo'
+         GROUP BY 1, 2`,
+        [req.userId]
+      ),
+    ]);
+    return res.status(200).json({ filas: r.rows, cerdos: c.rows, aves: a.rows });
   } catch (error) {
     next(error);
   }

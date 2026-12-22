@@ -16,6 +16,7 @@ interface FincaResumen {
 }
 interface FilaProduccion { producto: string; unidad: string; region: string; cantidad: number; valor: number; registros: number; }
 interface FilaGanado { region: string; sexo: 'M' | 'H'; edad: string; cabezas: number; }
+interface FilaLote { region: string; tipo?: 'engorde' | 'postura'; lotes: number; animales: number; }
 interface MesCuota { anio: number; mes: number; cuota: number; total: number; saldo: number; pagado: number; vencimiento: string; estado: string; }
 interface Barra { etiqueta: string; valor: number; pct: number; texto: string; ayuda: string; }
 
@@ -117,6 +118,23 @@ export class MonitoreoComponent implements OnInit {
   hoverGanado = signal<string | null>(null);
 
   totalCabezas = computed(() => this.ganado().reduce((s, f) => s + f.cabezas, 0));
+  cerdos = signal<FilaLote[]>([]);
+  aves = signal<FilaLote[]>([]);
+  totalCerdos = computed(() => this.cerdos().reduce((s, f) => s + f.animales, 0));
+  totalAves = computed(() => this.aves().reduce((s, f) => s + f.animales, 0));
+  lotesCerdos = computed(() => this.cerdos().reduce((s, f) => s + f.lotes, 0));
+  lotesAves = computed(() => this.aves().reduce((s, f) => s + f.lotes, 0));
+  /** Cerdos y aves vivos por región; cada barra se mide contra el máximo de su especie. */
+  porRegionMenores = computed(() => {
+    const m = new Map<string, { cerdos: number; lc: number; engorde: number; postura: number; la: number }>();
+    const de = (r: string) => m.get(r) || { cerdos: 0, lc: 0, engorde: 0, postura: 0, la: 0 };
+    for (const f of this.cerdos()) { const a = de(f.region); a.cerdos += f.animales; a.lc += f.lotes; m.set(f.region, a); }
+    for (const f of this.aves()) { const a = de(f.region); a[f.tipo === 'postura' ? 'postura' : 'engorde'] += f.animales; a.la += f.lotes; m.set(f.region, a); }
+    const lista = [...m.entries()].map(([region, a]) => ({ region, ...a, aves: a.engorde + a.postura }));
+    const maxC = Math.max(1, ...lista.map(x => x.cerdos)), maxA = Math.max(1, ...lista.map(x => x.aves));
+    return lista.sort((x, y) => x.region.localeCompare(y.region))
+      .map(x => ({ ...x, pctC: (x.cerdos / maxC) * 100, pctA: (x.aves / maxA) * 100 }));
+  });
   ganadoPorRegion = computed(() => {
     const m = new Map<string, { M: number; H: number }>();
     for (const f of this.ganado()) {
@@ -258,6 +276,8 @@ export class MonitoreoComponent implements OnInit {
       const r = await fetch(`${this.apiBaseUrl}/monitoreo/ganado`, { headers: this.getAuthHeaders() });
       const d = r.ok ? await r.json() : { filas: [] };
       this.ganado.set(d.filas || []);
+      this.cerdos.set(d.cerdos || []);
+      this.aves.set(d.aves || []);
     } catch {
       this.ganado.set([]);
     } finally {
