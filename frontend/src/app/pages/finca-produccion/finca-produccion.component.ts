@@ -197,7 +197,12 @@ export class FincaProduccionComponent implements OnInit, OnChanges {
     await this.onCategoriaChange(catId);
     this.formSubproductoId.set(item.subproducto_id || item.producto_id || null);
     this.showForm.set(true);
-    setTimeout(() => document.querySelector('.fp-der')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 0);
+    this.irAlFormulario();
+  }
+
+  /** Lleva la vista al formulario de abajo («Agregar producción» / «Editar producción»). */
+  irAlFormulario(): void {
+    setTimeout(() => document.querySelector('.fp-der')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
   }
 
   cerrarForm(): void {
