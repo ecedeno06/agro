@@ -18,7 +18,7 @@ interface Detalle { fecha: string; especie: string; tipo: 'caso' | 'muerte'; est
 interface Datos {
   modo: Modo; desde: string; hasta: string; vacio?: boolean; brote: { dias: number; fincas: number };
   totales: { casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; fincas: number; notificables: number };
-  enfermedades: EnfStat[]; zonas: Zona[]; semanas: Semana[]; productos: Producto[]; brotes: Brote[]; detalle?: Detalle[]; fincas_mapa?: Record<string, { lat: number | null; lng: number | null; area: any }>;
+  enfermedades: EnfStat[]; zonas: Zona[]; semanas: Semana[]; productos: Producto[]; brotes: Brote[]; detalle?: Detalle[]; fincas_mapa?: Record<string, { lat: number | null; lng: number | null; area: any; tamano?: number | null }>;
 }
 interface EnfCatalogo { id_enfermedad: number; nombre: string }
 
@@ -48,7 +48,8 @@ export class EnfermedadesEstadisticasComponent implements OnInit, OnDestroy {
   readonly pidiendoPara = signal(false);
 
   /** Ventana con el mapa de una sola finca (desde «Registros»). */
-  readonly fincaMapa = signal<{ nombre: string; zona: string; sinUbicacion: boolean } | null>(null);
+  readonly fincaMapa = signal<{ nombre: string; zona: string; sinUbicacion: boolean; lat: number; lng: number; asociado: string | null; tamano: number | null; registros: number; enfermos: number; muertes: number; enfermedades: string } | null>(null);
+  private limites: L.LatLngBounds | null = null;
   readonly mapaGrande = signal(false);
   private mapa: L.Map | null = null;
 
@@ -62,30 +63,73 @@ export class EnfermedadesEstadisticasComponent implements OnInit, OnDestroy {
     }
     const zona = [r.distrito, r.provincia].filter(Boolean).join(', ');
     this.mapaGrande.set(false);
-    this.fincaMapa.set({ nombre: r.finca || 'Finca', zona, sinUbicacion: lat == null || lng == null });
+    const regs = (this.datos()?.detalle || []).filter(x => x.id_finca === r.id_finca);
+    const info = {
+      nombre: r.finca || 'Finca', zona, sinUbicacion: lat == null || lng == null, lat: lat ?? 0, lng: lng ?? 0,
+      asociado: r.asociado || null, tamano: m?.tamano ?? null, registros: regs.length,
+      enfermos: regs.filter(x => x.tipo === 'caso').reduce((s, x) => s + x.animales, 0),
+      muertes: regs.filter(x => x.tipo === 'muerte').reduce((s, x) => s + x.animales, 0),
+      enfermedades: [...new Set(regs.map(x => x.enfermedad + (x.notificable ? ' ⚠️' : '')))].join(', '),
+    };
+    this.fincaMapa.set(info);
     if (lat == null || lng == null) return;
-    setTimeout(() => this.dibujarMapa(lat!, lng!, area, r.finca || 'Finca'), 0);
+    setTimeout(() => this.dibujarMapa(lat!, lng!, area, info), 0);
   }
 
-  private dibujarMapa(lat: number, lng: number, area: [number, number][], nombre: string): void {
+  private dibujarMapa(lat: number, lng: number, area: [number, number][], f: { nombre: string; tamano: number | null; asociado: string | null }): void {
     this.mapa?.remove();
     const satelite = L.tileLayer('https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', { maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], attribution: '&copy; Google Maps' });
     const calles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' });
     this.mapa = L.map('ee-mapa-finca', { center: [lat, lng], zoom: 15, layers: [satelite] });
     L.control.layers({ 'Satélite': satelite, 'Calles': calles }, {}, { position: 'topright' }).addTo(this.mapa);
     L.marker([lat, lng], { icon: L.divIcon({ className: 'ee-pin', html: '📍', iconSize: [30, 30], iconAnchor: [15, 28] }) })
-      .addTo(this.mapa).bindTooltip(nombre, { direction: 'top', offset: [0, -26] });
+      .addTo(this.mapa).bindTooltip(this.etiquetaFinca(f), { permanent: true, direction: 'top', offset: [0, -26], className: 'ee-etiqueta' });
     if (area.length >= 3) {
       const pol = L.polygon(area, { color: '#facc15', weight: 3, fillOpacity: 0.15 }).addTo(this.mapa);
-      this.mapa.fitBounds(pol.getBounds(), { padding: [30, 30], maxZoom: 18 });
-    }
+      this.limites = pol.getBounds();
+    } else this.limites = L.latLngBounds([lat, lng], [lat, lng]);
+    this.centrarMapa();
   }
 
-  cerrarMapa(): void { this.mapa?.remove(); this.mapa = null; this.fincaMapa.set(null); }
+  private etiquetaFinca(f: { nombre: string; tamano: number | null; asociado: string | null }): string {
+    const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as any)[ch]);
+    const linea2 = [f.tamano ? f.tamano.toLocaleString('es-PA', { maximumFractionDigits: 2 }) + ' ha' : '', f.asociado || ''].filter(Boolean).map(esc).join(' · ');
+    return '<b>' + esc(f.nombre) + '</b>' + (linea2 ? '<br><span>' + linea2 + '</span>' : '');
+  }
+
+  centrarMapa(): void {
+    if (!this.mapa || !this.limites) return;
+    this.mapa.fitBounds(this.limites, { padding: [50, 50], maxZoom: 17 });
+  }
+
+  comoLlegar(): void {
+    const f = this.fincaMapa(); if (!f) return;
+    window.open('https://www.google.com/maps/dir/?api=1&destination=' + f.lat + ',' + f.lng + '&travelmode=driving', '_blank', 'noopener');
+  }
+
+  abrirWaze(): void {
+    const f = this.fincaMapa(); if (!f) return;
+    window.open('https://waze.com/ul?ll=' + f.lat + ',' + f.lng + '&navigate=yes', '_blank', 'noopener');
+  }
+
+  async compartirFinca(): Promise<void> {
+    const f = this.fincaMapa(); if (!f) return;
+    const texto = '🏡 ' + f.nombre + (f.zona ? ' (' + f.zona + ')' : '') + '\n📍 Google Maps: https://www.google.com/maps?q=' + f.lat + ',' + f.lng + '\n🚗 Waze: https://waze.com/ul?ll=' + f.lat + ',' + f.lng + '&navigate=yes';
+    if ((navigator as any).share) { try { await (navigator as any).share({ title: f.nombre, text: texto }); return; } catch (e: any) { if (e?.name === 'AbortError') return; } }
+    window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+  }
+
+  async copiarUbicacion(): Promise<void> {
+    const f = this.fincaMapa(); if (!f) return;
+    try { await navigator.clipboard.writeText(f.lat.toFixed(6) + ', ' + f.lng.toFixed(6)); avisar('Coordenadas copiadas.', 'exito'); }
+    catch { avisar('No se pudieron copiar las coordenadas.', 'error'); }
+  }
+
+  cerrarMapa(): void { this.mapa?.remove(); this.mapa = null; this.limites = null; this.fincaMapa.set(null); }
 
   maximizarMapa(): void {
     this.mapaGrande.update(v => !v);
-    setTimeout(() => this.mapa?.invalidateSize(), 220);
+    setTimeout(() => { this.mapa?.invalidateSize(); this.centrarMapa(); }, 220);
   }
 
   ngOnDestroy(): void { this.mapa?.remove(); }

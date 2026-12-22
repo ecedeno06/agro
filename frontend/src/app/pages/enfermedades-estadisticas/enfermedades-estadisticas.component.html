@@ -34,7 +34,27 @@
           <button type="button" class="ee-mapa-btn" (click)="cerrarMapa()" aria-label="Cerrar">✕</button>
         </div>
         @if (fm.sinUbicacion) { <p class="ee-ventana-nota">Esta finca no tiene su ubicación marcada en el mapa.</p> }
-        @else { <div id="ee-mapa-finca" class="ee-mapa-caja"></div> }
+        @else {
+          <div class="ee-mapa-info">
+            @if (fm.asociado) { <span>👤 <b>{{ fm.asociado }}</b></span> }
+            @if (fm.tamano) { <span>📐 <b>{{ fm.tamano | number:'1.0-2' }}</b> ha</span> }
+            <span>📋 <b>{{ fm.registros }}</b> {{ fm.registros === 1 ? 'registro' : 'registros' }}</span>
+            @if (fm.enfermos) { <span class="c-amber">🤒 <b>{{ fm.enfermos }}</b> enfermos</span> }
+            @if (fm.muertes) { <span class="c-rose">✝️ <b>{{ fm.muertes }}</b> muertos</span> }
+            @if (fm.enfermedades) { <span class="ee-mapa-enf">🦠 {{ fm.enfermedades }}</span> }
+          </div>
+          <div class="ee-mapa-zona">
+            <div id="ee-mapa-finca" class="ee-mapa-caja"></div>
+            <button type="button" class="ee-mapa-centrar" (click)="centrarMapa()" title="Centrar en la finca" aria-label="Centrar en la finca">🎯</button>
+          </div>
+          <div class="ee-mapa-acciones">
+            <button type="button" class="ee-mapa-btn" (click)="centrarMapa()">🎯 Centrar</button>
+            <button type="button" class="ee-mapa-btn prim" (click)="comoLlegar()">🧭 Cómo llegar</button>
+            <button type="button" class="ee-mapa-btn waze" (click)="abrirWaze()">🚗 Waze</button>
+            <button type="button" class="ee-mapa-btn" (click)="compartirFinca()">📤 Compartir</button>
+            <button type="button" class="ee-mapa-btn" (click)="copiarUbicacion()" title="Copiar las coordenadas">📋 {{ fm.lat.toFixed(5) }}, {{ fm.lng.toFixed(5) }}</button>
+          </div>
+        }
       </div>
     </div>
   }
