@@ -76,29 +76,33 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
       : m === 'capitulo' ? 'Su capítulo por zona y semana. No se muestran nombres de asociados ni de fincas.'
       : m === 'global' ? (!this.capTodos() ? `${this.capTexto()}, con el detalle para dar seguimiento.` : 'Todos los capítulos, con el detalle para dar seguimiento.') : '';
   });
-  /** Tres gráficas diarias una al lado de la otra (todos los días del período): casos, enfermos y muertos. */
-  readonly graficas = computed(() => {
+  /** Una sola gráfica diaria: casos, enfermos y muertos juntos en cada día, misma escala. */
+  readonly grafica = computed(() => {
     const d = this.datos();
-    if (!d || d.vacio) return [];
+    if (!d || d.vacio) return null;
     const dias = diasCompletos(diasDe(d), d.desde, d.hasta);
     const n = dias.length;
-    // Cada gráfica mide unos 330 px: una cifra necesita ~16 px, así que se separan por «salto» días.
-    const salto = Math.max(1, Math.ceil(16 / (330 / Math.max(n, 1))));
-    const marcas = new Set(n <= 1 ? [0] : [0, Math.round((n - 1) / 3), Math.round((2 * (n - 1)) / 3), n - 1]);
-    return SERIES_SEMANA.map(se => {
-      const vals = dias.map(x => Number(x[se.clave]) || 0);
-      const max = Math.max(1, ...vals);
-      const total = vals.reduce((x, y) => x + y, 0);
-      // Cifras sin pisarse: si dos quedan muy cerca, se ve la más alta.
-      const conCifra = new Set<number>();
-      let ultima = -Infinity;
-      vals.forEach((v, i) => {
-        if (!v) return;
-        if (i - ultima >= salto) { conCifra.add(i); ultima = i; }
-        else if (v > vals[ultima]) { conCifra.delete(ultima); conCifra.add(i); ultima = i; }
-      });
-      return { ...se, total, barras: dias.map((x, i) => ({ dia: x.dia, v: vals[i], alto: Math.round((vals[i] / max) * 100), cifra: conCifra.has(i), rotulo: marcas.has(i) })) };
+    const max = Math.max(1, ...dias.map(x => Math.max(x.casos, x.enfermos, x.muertes)));
+    const series = SERIES_SEMANA.map(se => ({ ...se, total: dias.reduce((t, x) => t + (Number(x[se.clave]) || 0), 0) }));
+    // Cifras sin pisarse (la gráfica mide ~1000 px; cada columnita de cifras ~22 px): queda el día más afectado.
+    const salto = Math.max(1, Math.ceil(22 / (1000 / Math.max(n, 1))));
+    const conCifra = new Set<number>();
+    let ultima = -Infinity;
+    const peso = (x: DiaPdf) => x.casos + x.enfermos + x.muertes;
+    dias.forEach((x, i) => {
+      if (!peso(x)) return;
+      if (i - ultima >= salto) { conCifra.add(i); ultima = i; }
+      else if (peso(x) > peso(dias[ultima])) { conCifra.delete(ultima); conCifra.add(i); ultima = i; }
     });
+    const marcas = new Set(n <= 1 ? [0] : Array.from({ length: 7 }, (_, k) => Math.round((k * (n - 1)) / 6)));
+    return {
+      series,
+      tope: max,
+      dias: dias.map((x, i) => ({
+        dia: x.dia, peso: peso(x), cifra: conCifra.has(i), rotulo: marcas.has(i),
+        barras: series.map(se => ({ tono: se.tono, v: Number(x[se.clave]) || 0, alto: Math.round(((Number(x[se.clave]) || 0) / max) * 100) })),
+      })),
+    };
   });
   readonly maxSemana = computed(() => Math.max(1, ...(this.datos()?.semanas || []).map(s => s.casos + s.muertes)));
   readonly maxEnf = computed(() => Math.max(1, ...(this.datos()?.enfermedades || []).map(e => e.casos + e.muertes)));

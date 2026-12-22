@@ -135,21 +135,19 @@ tr.ee-fila-brote td { background: var(--ee-rose-bg); }
 .ee-filtros .ee-cap-lista label.ee-cap-todos { font-weight: 700; }
 .ee-cap-aviso { margin: 0.3rem 0.55rem 0; font-size: 0.78rem; color: var(--ee-rose); font-weight: 600; }
 
-/* Por día: tres gráficas una al lado de la otra */
+/* Por día: una sola gráfica (casos, enfermos y muertos juntos en cada día) */
 .bg-sky { background: var(--ee-sky); } .bg-amber { background: var(--ee-amber); } .bg-rose { background: var(--ee-rose); }
-.ee-grafs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-@media (max-width: 900px) { .ee-grafs { grid-template-columns: 1fr; } }
-.ee-graf { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
-.ee-graf-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.82rem; }
-.ee-graf-tit { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; color: var(--text-main);
-  i { width: 10px; height: 10px; border-radius: 3px; } }
-.ee-graf-total { font-size: 0.8rem; }
-.ee-graf-barras { display: flex; gap: 1px; height: 150px; padding: 0.4rem 0.4rem 0.2rem; border-radius: 10px; background: var(--surface-raised);
-  border-bottom: 1px solid var(--border-color); }
-.ee-gb { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; position: relative;
-  small { position: absolute; bottom: -0.05rem; font-size: 0.6rem; color: var(--text-muted); white-space: nowrap; transform: translateY(100%); } }
-.ee-gb:first-child small { left: 0; } .ee-gb:last-child small { right: 0; }
-.ee-gb-col { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-top: 1rem; min-height: 0;
-  i { width: 100%; max-width: 16px; min-width: 2px; border-radius: 2px 2px 0 0; min-height: 2px; } }
-.ee-gb-v { font-size: 0.7rem; font-weight: 700; line-height: 1; margin-bottom: 2px; white-space: nowrap; }
-.ee-graf { padding-bottom: 0.9rem; }
+.ee-leyenda-g { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; font-size: 0.82rem; color: var(--text-muted);
+  span { display: inline-flex; align-items: center; gap: 0.4rem; }
+  i { width: 10px; height: 10px; border-radius: 3px; }
+  b { font-size: 0.95rem; } }
+.ee-dias { display: flex; height: 220px; padding: 0.5rem 0.5rem 1.2rem; border-radius: 10px; background: var(--surface-raised); }
+.ee-dia { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative; border-bottom: 1px solid var(--border-color);
+  &.con:hover { background: rgba(var(--primary-rgb), 0.08); }
+  small { position: absolute; bottom: 0; left: 50%; transform: translate(-50%, 115%); font-size: 0.62rem; color: var(--text-muted); white-space: nowrap; } }
+.ee-dia:first-child small { left: 0; transform: translate(0, 115%); } .ee-dia:last-child small { left: auto; right: 0; transform: translate(0, 115%); }
+.ee-dia-col { flex: 1; position: relative; padding-top: 2.6rem; display: flex; align-items: flex-end; justify-content: center; }
+.ee-dia-barras { position: relative; height: 100%; display: flex; align-items: flex-end; gap: 1px;
+  i { width: 4px; min-height: 2px; border-radius: 2px 2px 0 0; } }
+.ee-dia-cifras { position: absolute; left: 50%; transform: translate(-50%, -4px); display: flex; flex-direction: column; align-items: center; line-height: 1.05; z-index: 1;
+  b { font-size: 0.68rem; } }

@@ -62,17 +62,20 @@ function lectura(dias: DiaPdf[]): string {
   return partes.join(' ');
 }
 
-/** Una gráfica (SVG) de una serie: cada barra con su tamaño y su cifra encima. */
-function graficaSerie(dias: DiaPdf[], serie: SerieDiaria, ancho: number): Content {
-  const H = 120, izq = 20, der = 4, arriba = 12, abajo = 14;
+/**
+ * Una sola gráfica diaria (SVG) con las tres series en la misma escala: en cada día,
+ * tres barras juntas (casos, enfermos y muertos) y encima sus cifras en el color de
+ * cada serie. Si las cifras de dos días se pisan, quedan las del día más afectado.
+ */
+function graficaUnica(dias: DiaPdf[], ancho: number): Content {
+  const H = 190, izq = 24, der = 6, arriba = 30, abajo = 16;
   const altoUtil = H - arriba - abajo, anchoUtil = ancho - izq - der;
-  const valores = dias.map(s => Number(s[serie.clave]) || 0);
-  const total = valores.reduce((a, b) => a + b, 0);
-  const maxDato = Math.max(1, ...valores);
+  const maxDato = Math.max(1, ...dias.map(s => Math.max(s.casos, s.enfermos, s.muertes)));
   const p = paso(maxDato), tope = Math.ceil(maxDato / p) * p;
   const y = (v: number) => arriba + altoUtil - (v / tope) * altoUtil;
   const banda = anchoUtil / dias.length;
-  const barra = Math.max(1.6, Math.min(14, banda * 0.75));
+  // Mínimo legible aunque el período sea largo (los días con registros suelen estar separados).
+  const barra = Math.max(3.2, Math.min(9, (banda * 0.86) / 3));
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const txt = (x: number, yy: number, t: string, color: string, anchor = 'middle', size = 6, peso = 'normal') =>
     `<text x="${x.toFixed(1)}" y="${yy.toFixed(1)}" font-size="${size}" fill="${color}" text-anchor="${anchor}" font-weight="${peso}">${esc(t)}</text>`;
@@ -80,49 +83,62 @@ function graficaSerie(dias: DiaPdf[], serie: SerieDiaria, ancho: number): Conten
   const p2: string[] = [];
   for (let v = 0; v <= tope; v += p) {
     p2.push(`<line x1="${izq}" y1="${y(v).toFixed(1)}" x2="${ancho - der}" y2="${y(v).toFixed(1)}" stroke="${v === 0 ? '#94a3b8' : GUIA}" stroke-width="${v === 0 ? 0.7 : 0.4}"/>`);
-    p2.push(txt(izq - 3, y(v) + 2, n(v), GRIS, 'end', 5.5));
+    p2.push(txt(izq - 4, y(v) + 2, n(v), GRIS, 'end', 6));
   }
-  // Barras y cifras (si dos cifras se pisan, queda la más alta)
-  let finUltima = -Infinity;
-  const cifras: { x: number; y: number; t: string; v: number; fin: number }[] = [];
+  // Barras
+  const etiquetas: { i: number; cx: number; peso: number }[] = [];
   dias.forEach((s, i) => {
-    const v = valores[i];
-    if (!v) return;
-    const cx = izq + banda * i + banda / 2, yy = y(v);
-    p2.push(`<rect x="${(cx - barra / 2).toFixed(2)}" y="${yy.toFixed(1)}" width="${barra.toFixed(2)}" height="${(y(0) - yy).toFixed(1)}" fill="${serie.color}"/>`);
-    const t = n(v), w = t.length * 3.8 + 2, cifra = { x: cx, y: yy - 2.5, t, v, fin: cx + w / 2 };
-    if (cx - w / 2 >= finUltima) { cifras.push(cifra); finUltima = cifra.fin; }
-    else if (v > cifras[cifras.length - 1].v) { cifras[cifras.length - 1] = cifra; finUltima = cifra.fin; }
+    if (!s.casos && !s.enfermos && !s.muertes) return;
+    const cx = izq + banda * i + banda / 2;
+    SERIES_DIARIAS.forEach((se, k) => {
+      const v = Number(s[se.clave]) || 0;
+      if (!v) return;
+      const x = cx - (barra * 3) / 2 + barra * k, yy = y(v);
+      p2.push(`<rect x="${x.toFixed(2)}" y="${yy.toFixed(1)}" width="${(barra - 0.3).toFixed(2)}" height="${(y(0) - yy).toFixed(1)}" fill="${se.color}"/>`);
+    });
+    etiquetas.push({ i, cx, peso: s.casos + s.enfermos + s.muertes });
   });
-  for (const c of cifras) p2.push(txt(c.x, c.y, c.t, serie.tinta, 'middle', 6.5, 'bold'));
-  // Fechas: unas 4 en el eje
-  const marcas = Math.min(dias.length, 4);
+  // Cifras: columnita de tres números (casos, enfermos, muertos) sobre las barras del día
+  const anchoEt = Math.max(12, barra * 3 + 2), elegidas: typeof etiquetas = [];
+  for (const e of etiquetas) {
+    const ult = elegidas[elegidas.length - 1];
+    if (!ult || e.cx - ult.cx >= anchoEt) elegidas.push(e);
+    else if (e.peso > ult.peso) elegidas[elegidas.length - 1] = e;
+  }
+  for (const e of elegidas) {
+    const s = dias[e.i];
+    const tope3 = y(Math.max(s.casos, s.enfermos, s.muertes));
+    const vals = SERIES_DIARIAS.map(se => ({ v: Number(s[se.clave]) || 0, se })).filter(x => x.v);
+    vals.forEach((x, k) => p2.push(txt(e.cx, tope3 - 3 - (vals.length - 1 - k) * 7, n(x.v), x.se.tinta, 'middle', 6.5, 'bold')));
+  }
+  // Fechas
+  const marcas = Math.min(dias.length, 7);
   for (let k = 0; k < marcas; k++) {
     const i = marcas === 1 ? 0 : Math.round((k * (dias.length - 1)) / (marcas - 1));
     const cx = izq + banda * i + banda / 2;
-    p2.push(txt(Math.min(Math.max(cx, izq + 10), ancho - der - 10), y(0) + 9, ddmm(dias[i].dia), GRIS, 'middle', 5.5));
+    p2.push(txt(Math.min(Math.max(cx, izq + 10), ancho - der - 10), y(0) + 10, ddmm(dias[i].dia), GRIS, 'middle', 6));
   }
-
-  return {
-    stack: [
-      { text: [{ text: '■ ', color: serie.color }, { text: serie.titulo, bold: true }], fontSize: 8.5, color: TINTA },
-      { text: [{ text: `${n(total)} ${total === 1 ? serie.unidad[0] : serie.unidad[1]}`, bold: true, color: serie.tinta }, ' en el período'], fontSize: 7.5, color: GRIS, margin: [0, 1, 0, 2] },
-      { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${ancho}" height="${H}" viewBox="0 0 ${ancho} ${H}">${p2.join('')}</svg>`, width: ancho }
-    ]
-  } as Content;
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${ancho}" height="${H}" viewBox="0 0 ${ancho} ${H}">${p2.join('')}</svg>`, width: ancho } as Content;
 }
 
 /**
- * Tres gráficas diarias una al lado de la otra (casos, enfermos y muertos), con la
- * lectura debajo. `ancho` es el ancho total disponible. Vacío si no hay datos.
+ * Una sola gráfica diaria con casos, enfermos y muertos (misma escala), la leyenda
+ * con el total de cada uno y la lectura debajo. Vacío si no hay datos.
  */
 export function graficasDiariasPdf(dias: DiaPdf[], desde: string, hasta: string, ancho: number): Content[] {
   const todos = diasCompletos(dias, desde, hasta);
   if (!todos.some(s => s.casos || s.enfermos || s.muertes)) return [];
-  const gap = 12, w = Math.floor((ancho - gap * 2) / 3);
+  const leyenda: any[] = [];
+  SERIES_DIARIAS.forEach((se, k) => {
+    const total = todos.reduce((a, s) => a + (Number(s[se.clave]) || 0), 0);
+    leyenda.push({ text: '■ ', color: se.color }, `${se.titulo}: `, { text: `${n(total)}`, bold: true, color: se.tinta }, k < 2 ? '      ' : '');
+  });
   return [
-    { text: 'Por día. Cada gráfica tiene su propia escala.', fontSize: 8, color: GRIS, margin: [0, 0, 0, 4] } as Content,
-    { columns: SERIES_DIARIAS.map(se => ({ width: w, stack: [graficaSerie(todos, se, w)] })), columnGap: gap } as Content,
+    { columns: [
+        { text: leyenda, fontSize: 8.5, color: TINTA },
+        { text: 'Por día · totales del período', fontSize: 7.5, color: GRIS, alignment: 'right', width: 'auto' }
+      ], margin: [0, 0, 0, 4] } as Content,
+    graficaUnica(todos, ancho),
     ...(lectura(todos) ? [{ text: lectura(todos), fontSize: 8.5, color: TINTA, margin: [0, 6, 0, 0] } as Content] : [])
   ];
 }
