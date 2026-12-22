@@ -112,6 +112,14 @@ export class EnfermedadesEstadisticasComponent implements OnInit, OnDestroy {
     window.open('https://waze.com/ul?ll=' + f.lat + ',' + f.lng + '&navigate=yes', '_blank', 'noopener');
   }
 
+  /** WhatsApp con el enlace de Waze (y el de Google Maps) para llegar a la finca. */
+  enviarWhatsApp(): void {
+    const f = this.fincaMapa(); if (!f) return;
+    const ll = f.lat.toFixed(6) + ',' + f.lng.toFixed(6);
+    const texto = '🏡 ' + f.nombre + (f.zona ? ' (' + f.zona + ')' : '') + '\n🚗 Waze: https://waze.com/ul?ll=' + ll + '&navigate=yes\n📍 Google Maps: https://www.google.com/maps?q=' + ll;
+    window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+  }
+
   async compartirFinca(): Promise<void> {
     const f = this.fincaMapa(); if (!f) return;
     const texto = '🏡 ' + f.nombre + (f.zona ? ' (' + f.zona + ')' : '') + '\n📍 Google Maps: https://www.google.com/maps?q=' + f.lat + ',' + f.lng + '\n🚗 Waze: https://waze.com/ul?ll=' + f.lat + ',' + f.lng + '&navigate=yes';

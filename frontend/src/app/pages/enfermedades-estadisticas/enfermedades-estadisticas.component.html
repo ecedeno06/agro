@@ -51,6 +51,7 @@
             <button type="button" class="ee-mapa-btn" (click)="centrarMapa()">🎯 Centrar</button>
             <button type="button" class="ee-mapa-btn prim" (click)="comoLlegar()">🧭 Cómo llegar</button>
             <button type="button" class="ee-mapa-btn waze" (click)="abrirWaze()">🚗 Waze</button>
+            <button type="button" class="ee-mapa-btn wa" (click)="enviarWhatsApp()" title="Enviar el enlace de Waze por WhatsApp">💬 WhatsApp (Waze)</button>
             <button type="button" class="ee-mapa-btn" (click)="compartirFinca()">📤 Compartir</button>
             <button type="button" class="ee-mapa-btn" (click)="copiarUbicacion()" title="Copiar las coordenadas">📋 {{ fm.lat.toFixed(5) }}, {{ fm.lng.toFixed(5) }}</button>
           </div>
