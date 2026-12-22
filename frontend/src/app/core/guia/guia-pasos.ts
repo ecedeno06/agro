@@ -55,7 +55,7 @@ export const GUIA: SeccionGuia[] = [
           'A la izquierda está el menú con todas las opciones; con «‹» lo puede contraer.',
           'Arriba corre la cinta de anuncios de su capítulo. Toque un anuncio para verlo completo, con el teléfono de quien lo publicó y los botones «Llamar» y «WhatsApp».',
           'Las tarjetas muestran sus fincas, hectáreas, producción por región y producto, sus cuotas y la pirámide de edades de su ganado.',
-          'Las tarjetas «Cerdos» y «Aves» cuentan los animales vivos de sus lotes activos. «🐾 Animales por región» muestra en una sola gráfica, por provincia, sus reses (machos y hembras), sus cerdos y sus aves, todos en la misma escala para comparar. Toque la barra de reses para ver sus edades, o la de cerdos o aves para abrir «Mis Cerdos» o «Mis Aves».',
+          'Las tarjetas «Cerdos» y «Aves» cuentan los animales vivos de sus lotes activos. «🐾 Animales por región» muestra en una sola gráfica, por provincia, sus reses (machos y hembras), sus cerdos y sus aves, todos en la misma escala para comparar. Toque una barra para abrir «Mis Reses» (con las reses de esa provincia), «Mis Cerdos» o «Mis Aves».',
           'Toque una barra de «Edades del ganado» y lo lleva a «Mis Reses» con esos animales filtrados (por ejemplo, hembras de 2 a 3 años). Arriba verá «Dónde están»: en qué finca y potrero se encuentran; toque uno para ver solo esas.',
           'Arriba a la derecha puede cambiar a tema oscuro y, tocando su nombre, cambiar su foto o cerrar sesión.',
           'La campana 🔔 muestra sus avisos (anuncios, cuotas, ventas, movimientos de ganado, cobros de alquiler). Con ✓ marca uno como leído sin abrirlo y con «Limpiar leídas» borra los ya leídos; se sincroniza con su teléfono.',

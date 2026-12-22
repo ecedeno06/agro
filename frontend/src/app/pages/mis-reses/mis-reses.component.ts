@@ -550,9 +550,9 @@ export class MisResesComponent implements OnInit {
   /** Texto del filtro que llegó desde Monitoreo: "Hembras · 2 a 3 años · Los Santos". */
   filtroMonitoreo = computed(() => {
     const rango = RANGOS_EDAD[this.fRangoEdad()];
-    if (!rango) return '';
+    if (!rango && !this.fRegion()) return '';
     const sexo = this.filtroSexo() === 'M' ? 'Machos' : this.filtroSexo() === 'H' ? 'Hembras' : 'Reses';
-    return [sexo, rango.texto.toLowerCase(), this.fRegion()].filter(Boolean).join(' · ');
+    return [sexo, rango?.texto.toLowerCase(), this.fRegion()].filter(Boolean).join(' · ');
   });
 
   quitarFiltroMonitoreo(): void {
@@ -623,13 +623,14 @@ export class MisResesComponent implements OnInit {
   private aplicarFiltroMonitoreo(): void {
     const q = this.ruta.snapshot.queryParamMap;
     const edad = q.get('edad') || '';
-    if (!RANGOS_EDAD[edad]) return;
+    const region = (q.get('region') || '').slice(0, 120);
+    if (!RANGOS_EDAD[edad] && !region) return;
     const sexo = q.get('sexo');
     this.limpiarFiltros();
     this.filtroEstado.set('activa');
     if (sexo === 'M' || sexo === 'H') this.filtroSexo.set(sexo);
-    this.fRangoEdad.set(edad);
-    this.fRegion.set((q.get('region') || '').slice(0, 120));
+    this.fRangoEdad.set(RANGOS_EDAD[edad] ? edad : '');
+    this.fRegion.set(region);
     this.fSoloPropias.set(true);
   }
 

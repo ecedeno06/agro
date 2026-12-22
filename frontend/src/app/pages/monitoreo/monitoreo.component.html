@@ -152,15 +152,15 @@
           <div class="mo-region">
             <span class="mo-region-nombre">{{ r.region }}</span>
             @if (r.reses) {
-              <button type="button" class="mo-hfila clic" [class.activa]="fRegionGanado() === r.region"
-                      [title]="r.region + ': ' + r.M + ' machos, ' + r.H + ' hembras · toque para ver sus edades'" (click)="filtrarRegionGanado(r.region)">
+              <a class="mo-hfila clic" routerLink="/dashboard/mis-reses" [queryParams]="{ region: r.region }"
+                 [title]="r.region + ': ' + r.M + ' machos, ' + r.H + ' hembras · ver en Mis Reses'">
                 <span class="mo-hetiqueta">🐄 Reses</span>
                 <span class="mo-hpista apilada">
                   @if (r.M) { <i class="m" [style.width.%]="r.pctM"></i> }
                   @if (r.H) { <i class="h" [style.width.%]="r.pctH"></i> }
                 </span>
                 <span class="mo-hvalor">{{ r.reses | number }} <small>{{ r.M }} M · {{ r.H }} H</small></span>
-              </button>
+              </a>
             }
             @if (r.lc) {
               <a class="mo-hfila clic" routerLink="/dashboard/mis-cerdos" [title]="r.region + ': ' + r.cerdos + ' cerdos · ver Mis Cerdos'">
