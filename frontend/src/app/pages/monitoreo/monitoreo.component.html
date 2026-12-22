@@ -139,27 +139,46 @@
     </section>
   }
 
-  <!-- Ganado por región -->
+  <!-- Animales por región: reses, cerdos y aves en la misma escala -->
   <section class="glass-card mo-panel">
     <div class="mo-titulo">
-      <h2>🐄 Ganado por región</h2>
-      <span class="mo-leyenda"><i class="m"></i>Machos <i class="h"></i>Hembras</span>
+      <h2>🐾 Animales por región</h2>
+      <span class="mo-leyenda"><i class="m"></i>Machos <i class="h"></i>Hembras <i class="c"></i>Cerdos <i class="a"></i>Aves</span>
     </div>
     @if (cargandoGanado()) { <p class="mo-sub">Cargando…</p> }
     @else {
       <div class="mo-hbarras">
-        @for (r of ganadoPorRegion(); track r.region) {
-          <button type="button" class="mo-hfila clic" [class.activa]="fRegionGanado() === r.region"
-                  [title]="r.region + ': ' + r.M + ' machos, ' + r.H + ' hembras · toque para ver sus edades'" (click)="filtrarRegionGanado(r.region)">
-            <span class="mo-hetiqueta">{{ r.region }}</span>
-            <span class="mo-hpista apilada">
-              @if (r.M) { <i class="m" [style.width.%]="r.pctM"></i> }
-              @if (r.H) { <i class="h" [style.width.%]="r.pctH"></i> }
-            </span>
-            <span class="mo-hvalor">{{ r.total }} <small>{{ r.M }} M · {{ r.H }} H</small></span>
-          </button>
+        @for (r of animalesPorRegion(); track r.region) {
+          <div class="mo-region">
+            <span class="mo-region-nombre">{{ r.region }}</span>
+            @if (r.reses) {
+              <button type="button" class="mo-hfila clic" [class.activa]="fRegionGanado() === r.region"
+                      [title]="r.region + ': ' + r.M + ' machos, ' + r.H + ' hembras · toque para ver sus edades'" (click)="filtrarRegionGanado(r.region)">
+                <span class="mo-hetiqueta">🐄 Reses</span>
+                <span class="mo-hpista apilada">
+                  @if (r.M) { <i class="m" [style.width.%]="r.pctM"></i> }
+                  @if (r.H) { <i class="h" [style.width.%]="r.pctH"></i> }
+                </span>
+                <span class="mo-hvalor">{{ r.reses | number }} <small>{{ r.M }} M · {{ r.H }} H</small></span>
+              </button>
+            }
+            @if (r.lc) {
+              <a class="mo-hfila clic" routerLink="/dashboard/mis-cerdos" [title]="r.region + ': ' + r.cerdos + ' cerdos · ver Mis Cerdos'">
+                <span class="mo-hetiqueta">🐖 Cerdos</span>
+                <span class="mo-hpista"><i class="c" [style.width.%]="r.pctC"></i></span>
+                <span class="mo-hvalor">{{ r.cerdos | number }} <small>{{ r.lc }} {{ r.lc === 1 ? 'lote' : 'lotes' }}</small></span>
+              </a>
+            }
+            @if (r.la) {
+              <a class="mo-hfila clic" routerLink="/dashboard/mis-aves" [title]="r.region + ': ' + r.aves + ' aves · ver Mis Aves'">
+                <span class="mo-hetiqueta">🐔 Aves</span>
+                <span class="mo-hpista"><i class="a" [style.width.%]="r.pctA"></i></span>
+                <span class="mo-hvalor">{{ r.aves | number }} <small>@if (r.engorde && r.postura) { {{ r.engorde | number }} eng. · {{ r.postura | number }} post. } @else { {{ r.postura ? 'postura' : 'engorde' }} · {{ r.la }} {{ r.la === 1 ? 'lote' : 'lotes' }} }</small></span>
+              </a>
+            }
+          </div>
         }
-        @if (!ganadoPorRegion().length) { <p class="mo-sub">No tienes reses activas registradas.</p> }
+        @if (!animalesPorRegion().length) { <p class="mo-sub">No tienes reses, cerdos ni aves activos registrados.</p> }
       </div>
     }
   </section>
@@ -202,38 +221,6 @@
       <p class="mo-sub">No tienes reses activas registradas.</p>
     }
   </section>
-
-  @if (!cargandoGanado() && porRegionMenores().length) {
-    <section class="glass-card mo-panel mo-panel-ancho">
-      <div class="mo-titulo">
-        <h2>🐖 Cerdos y aves por región</h2>
-        <span class="mo-leyenda"><i class="c"></i>Cerdos <i class="a"></i>Aves</span>
-      </div>
-      <div class="mo-hbarras">
-        @for (r of porRegionMenores(); track r.region) {
-          <div class="mo-menores">
-            <span class="mo-hetiqueta">{{ r.region }}</span>
-            <div class="mo-menores-barras">
-              @if (r.cerdos || r.lc) {
-                <a class="mo-hfila clic" routerLink="/dashboard/mis-cerdos" [title]="r.region + ': ' + r.cerdos + ' cerdos en ' + r.lc + (r.lc === 1 ? ' lote' : ' lotes') + ' · ver Mis Cerdos'">
-                  <span class="mo-hetiqueta">🐖 Cerdos</span>
-                  <span class="mo-hpista"><i class="c" [style.width.%]="r.pctC"></i></span>
-                  <span class="mo-hvalor">{{ r.cerdos | number }} <small>{{ r.lc }} {{ r.lc === 1 ? 'lote' : 'lotes' }}</small></span>
-                </a>
-              }
-              @if (r.aves || r.la) {
-                <a class="mo-hfila clic" routerLink="/dashboard/mis-aves" [title]="r.region + ': ' + r.aves + ' aves en ' + r.la + (r.la === 1 ? ' lote' : ' lotes') + ' · ver Mis Aves'">
-                  <span class="mo-hetiqueta">🐔 Aves</span>
-                  <span class="mo-hpista"><i class="a" [style.width.%]="r.pctA"></i></span>
-                  <span class="mo-hvalor">{{ r.aves | number }} <small>@if (r.engorde && r.postura) { {{ r.engorde | number }} engorde · {{ r.postura | number }} postura } @else { {{ r.postura ? 'postura' : 'engorde' }} · {{ r.la }} {{ r.la === 1 ? 'lote' : 'lotes' }} }</small></span>
-                </a>
-              }
-            </div>
-          </div>
-        }
-      </div>
-    </section>
-  }
 </div>
 
 <!-- Estado general de las cuotas del capítulo (solo tesorero / superadmin) -->

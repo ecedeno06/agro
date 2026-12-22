@@ -124,16 +124,19 @@ export class MonitoreoComponent implements OnInit {
   totalAves = computed(() => this.aves().reduce((s, f) => s + f.animales, 0));
   lotesCerdos = computed(() => this.cerdos().reduce((s, f) => s + f.lotes, 0));
   lotesAves = computed(() => this.aves().reduce((s, f) => s + f.lotes, 0));
-  /** Cerdos y aves vivos por región; cada barra se mide contra el máximo de su especie. */
-  porRegionMenores = computed(() => {
-    const m = new Map<string, { cerdos: number; lc: number; engorde: number; postura: number; la: number }>();
-    const de = (r: string) => m.get(r) || { cerdos: 0, lc: 0, engorde: 0, postura: 0, la: 0 };
-    for (const f of this.cerdos()) { const a = de(f.region); a.cerdos += f.animales; a.lc += f.lotes; m.set(f.region, a); }
-    for (const f of this.aves()) { const a = de(f.region); a[f.tipo === 'postura' ? 'postura' : 'engorde'] += f.animales; a.la += f.lotes; m.set(f.region, a); }
-    const lista = [...m.entries()].map(([region, a]) => ({ region, ...a, aves: a.engorde + a.postura }));
-    const maxC = Math.max(1, ...lista.map(x => x.cerdos)), maxA = Math.max(1, ...lista.map(x => x.aves));
-    return lista.sort((x, y) => x.region.localeCompare(y.region))
-      .map(x => ({ ...x, pctC: (x.cerdos / maxC) * 100, pctA: (x.aves / maxA) * 100 }));
+  /** Reses, cerdos y aves por región, todas en la misma escala (el animal con más cabezas marca el 100 %). */
+  animalesPorRegion = computed(() => {
+    type R = { M: number; H: number; cerdos: number; lc: number; engorde: number; postura: number; la: number };
+    const m = new Map<string, R>();
+    const de = (r: string) => { let a = m.get(r); if (!a) { a = { M: 0, H: 0, cerdos: 0, lc: 0, engorde: 0, postura: 0, la: 0 }; m.set(r, a); } return a; };
+    for (const f of this.ganado()) de(f.region)[f.sexo] += f.cabezas;
+    for (const f of this.cerdos()) { const a = de(f.region); a.cerdos += f.animales; a.lc += f.lotes; }
+    for (const f of this.aves()) { const a = de(f.region); a[f.tipo === 'postura' ? 'postura' : 'engorde'] += f.animales; a.la += f.lotes; }
+    const lista = [...m.entries()].map(([region, a]) => ({ region, ...a, reses: a.M + a.H, aves: a.engorde + a.postura }));
+    const max = Math.max(1, ...lista.flatMap(x => [x.reses, x.cerdos, x.aves]));
+    const pct = (n: number) => (n / max) * 100;
+    return lista.sort((x, y) => (y.reses + y.cerdos + y.aves) - (x.reses + x.cerdos + x.aves))
+      .map(x => ({ ...x, pctM: pct(x.M), pctH: pct(x.H), pctC: pct(x.cerdos), pctA: pct(x.aves) }));
   });
   ganadoPorRegion = computed(() => {
     const m = new Map<string, { M: number; H: number }>();
