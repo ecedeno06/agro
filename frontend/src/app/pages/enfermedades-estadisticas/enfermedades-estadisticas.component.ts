@@ -3,6 +3,13 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../../core/avisos/avisos';
+import { semanasCompletas } from '../../core/pdf/enfermedades-grafica-pdf';
+
+const SERIES_SEMANA = [
+  { clave: 'casos' as const, titulo: 'Casos anotados', unidad: ['caso', 'casos'], tono: 'sky' },
+  { clave: 'enfermos' as const, titulo: 'Animales enfermos', unidad: ['animal', 'animales'], tono: 'amber' },
+  { clave: 'muertes' as const, titulo: 'Animales muertos', unidad: ['animal', 'animales'], tono: 'rose' },
+];
 
 type Modo = 'propio' | 'capitulo' | 'global';
 interface EnfStat { id_enfermedad: number | null; nombre: string; notificable: boolean; casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; tratados: number; fincas: number; especies: string[] }
@@ -52,10 +59,13 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
   idEnf: number | null = null;
   /** Superadmin: capítulos elegidos (vacío = todos). */
   readonly capitulos = signal<{ id: number; nombre: string }[]>([]);
+  /** Capítulos marcados (como el filtro de Excel). Todos marcados = sin filtro. */
   readonly capSel = signal<number[]>([]);
+  readonly capTodos = computed(() => this.capSel().length === this.capitulos().length);
   readonly capTexto = computed(() => {
     const sel = this.capSel(), todos = this.capitulos();
-    if (!sel.length || sel.length === todos.length) return 'Todos los capítulos';
+    if (this.capTodos()) return 'Todos los capítulos';
+    if (!sel.length) return 'Ningún capítulo';
     const nombres = todos.filter(c => sel.includes(c.id)).map(c => c.nombre);
     return nombres.length <= 2 ? nombres.join(', ') : `${nombres.length} capítulos`;
   });
@@ -64,7 +74,20 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
     const m = this.datos()?.modo;
     return m === 'propio' ? 'Solo sus fincas y animales.'
       : m === 'capitulo' ? 'Su capítulo por zona y semana. No se muestran nombres de asociados ni de fincas.'
-      : m === 'global' ? (this.capSel().length ? `${this.capTexto()}, con el detalle para dar seguimiento.` : 'Todos los capítulos, con el detalle para dar seguimiento.') : '';
+      : m === 'global' ? (!this.capTodos() ? `${this.capTexto()}, con el detalle para dar seguimiento.` : 'Todos los capítulos, con el detalle para dar seguimiento.') : '';
+  });
+  /** Tres gráficas por semana (todas las semanas del período): casos, enfermos y muertos. */
+  readonly graficas = computed(() => {
+    const d = this.datos();
+    if (!d || d.vacio) return [];
+    const sem = semanasCompletas(d.semanas || [], d.desde, d.hasta);
+    const cada = Math.max(1, Math.ceil(sem.length / 10));
+    return SERIES_SEMANA.map(se => {
+      const vals = sem.map(s => Number(s[se.clave]) || 0);
+      const max = Math.max(1, ...vals);
+      const total = vals.reduce((x, y) => x + y, 0);
+      return { ...se, total, barras: sem.map((s, i) => ({ semana: s.semana, v: vals[i], alto: Math.round((vals[i] / max) * 100), rotulo: i % cada === 0 || i === sem.length - 1 })) };
+    });
   });
   readonly maxSemana = computed(() => Math.max(1, ...(this.datos()?.semanas || []).map(s => s.casos + s.muertes)));
   readonly maxEnf = computed(() => Math.max(1, ...(this.datos()?.enfermedades || []).map(e => e.casos + e.muertes)));
@@ -102,32 +125,34 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
       const d = await r.json().catch(() => null);
       if (r.ok && Array.isArray(d)) this.capitulos.set(d.map((c: any) => ({ id: Number(c.id_capitulo), nombre: c.nombre_capitulo || `Capítulo ${c.id_capitulo}` }))
         .sort((a: { nombre: string }, b: { nombre: string }) => a.nombre.localeCompare(b.nombre)));
+      this.capSel.set(this.capitulos().map(c => c.id));
     } catch { /* el filtro no aparece */ }
   }
 
-  /** Marca o desmarca un capítulo (null = «Todos»). */
-  marcarCapitulo(id: number | null, marcado: boolean): void {
-    if (id == null) this.capSel.set([]);
+  /** Marca o desmarca un capítulo; null = «Todos los capítulos» (marca o desmarca todos). */
+  marcarCapitulo(id: number | null, ev: Event): void {
+    const marcado = (ev.target as HTMLInputElement).checked;
+    if (id == null) this.capSel.set(marcado ? this.capitulos().map(c => c.id) : []);
     else {
       const sel = new Set(this.capSel());
       if (marcado) sel.add(id); else sel.delete(id);
-      // Todos marcados equivale a «Todos»
-      this.capSel.set(sel.size === this.capitulos().length ? [] : [...sel]);
+      this.capSel.set(this.capitulos().map(c => c.id).filter(x => sel.has(x)));
     }
-    this.cargar();
+    if (this.capSel().length) this.cargar();
   }
 
   private url(modo?: string): string {
     const q = new URLSearchParams({ desde: this.desde, hasta: this.hasta });
     if (this.especie) q.set('especie', this.especie);
     if (this.idEnf) q.set('id_enfermedad', String(this.idEnf));
-    if (this.capSel().length) q.set('capitulo', this.capSel().join(','));
+    if (this.capitulos().length && !this.capTodos() && this.capSel().length) q.set('capitulo', this.capSel().join(','));
     if (modo) q.set('modo', modo);
     return `${this.api}/estadisticas?${q}`;
   }
 
   async cargar(): Promise<void> {
     if (!this.desde || !this.hasta || this.desde > this.hasta) { avisar('Revise las fechas: «Desde» no puede ser después de «Hasta».', 'error'); return; }
+    if (this.capitulos().length && !this.capSel().length) return; // ningún capítulo marcado
     this.cargando.set(true);
     try {
       const r = await fetch(this.url(), { headers: this.headers(), cache: 'no-store' });

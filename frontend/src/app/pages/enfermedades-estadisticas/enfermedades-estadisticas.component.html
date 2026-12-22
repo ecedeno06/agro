@@ -67,10 +67,11 @@
         <details #capDet>
           <summary>{{ capTexto() }}</summary>
           <div class="ee-cap-lista">
-            <label class="ee-cap-todos"><input type="checkbox" [checked]="!capSel().length" (change)="marcarCapitulo(null, true)" /> Todos los capítulos</label>
+            <label class="ee-cap-op ee-cap-todos"><input type="checkbox" [checked]="capTodos()" [indeterminate]="capSel().length > 0 && !capTodos()" (change)="marcarCapitulo(null, $event)" /><span>Todos los capítulos</span></label>
             @for (c of capitulos(); track c.id) {
-              <label><input type="checkbox" [checked]="capSel().includes(c.id)" (change)="marcarCapitulo(c.id, $any($event.target).checked)" /> {{ c.nombre }}</label>
+              <label class="ee-cap-op"><input type="checkbox" [checked]="capSel().includes(c.id)" (change)="marcarCapitulo(c.id, $event)" /><span>{{ c.nombre }}</span></label>
             }
+            @if (!capSel().length) { <p class="ee-cap-aviso">Marque al menos un capítulo.</p> }
             <button type="button" class="ee-btn-sec" (click)="capDet.open = false">Listo</button>
           </div>
         </details>
@@ -166,19 +167,26 @@
           <!-- Por semana -->
           <section class="ee-card s5">
             <div class="ee-card-head"><span class="ee-ico t-amber">📈</span>
-              <div><h3>Por semana</h3><p>Pase el cursor sobre una barra para ver el detalle.</p></div></div>
-            <div class="ee-semanas">
-              @for (s of d.semanas; track s.semana) {
-                <div class="ee-sem" [title]="'Semana del ' + fecha(s.semana) + ': ' + s.casos + ' casos, ' + s.muertes + ' muertes'">
-                  <div class="ee-col">
-                    <i class="m" [style.height.%]="alto(s.muertes)"></i>
-                    <i class="c" [style.height.%]="alto(s.casos)"></i>
-                  </div>
-                  <small>{{ semanaTxt(s.semana) }}</small>
+              <div><h3>Por semana</h3><p>Todas las semanas del período (inician el lunes). Cada gráfica tiene su propia escala.</p></div></div>
+            @for (g of graficas(); track g.clave) {
+              <div class="ee-graf">
+                <div class="ee-graf-head">
+                  <span class="ee-graf-tit"><i [class]="'bg-' + g.tono"></i>{{ g.titulo }}</span>
+                  <span class="ee-graf-total">Total: <b [class]="'c-' + g.tono">{{ g.total }} {{ g.total === 1 ? g.unidad[0] : g.unidad[1] }}</b></span>
                 </div>
-              }
-            </div>
-            <p class="ee-leyenda"><i class="c"></i> Casos de enfermos <i class="m"></i> Animales muertos</p>
+                <div class="ee-graf-barras">
+                  @for (b of g.barras; track b.semana) {
+                    <div class="ee-gb" [title]="'Semana del ' + fecha(b.semana) + ': ' + b.v + ' ' + (b.v === 1 ? g.unidad[0] : g.unidad[1])">
+                      <div class="ee-gb-col">
+                        @if (b.v) { <span class="ee-gb-v" [class]="'ee-gb-v c-' + g.tono">{{ b.v }}</span> }
+                        <i [class]="'bg-' + g.tono" [style.height.%]="b.alto" [class.cero]="!b.v"></i>
+                      </div>
+                      <small>{{ b.rotulo ? semanaTxt(b.semana) : '' }}</small>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
           </section>
 
           <!-- Por zona -->
