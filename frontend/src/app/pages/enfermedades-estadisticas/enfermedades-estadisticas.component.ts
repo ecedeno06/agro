@@ -1,5 +1,6 @@
-import { RouterLink } from '@angular/router';
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import * as L from 'leaflet';
+import { leerPoligono } from '../../core/geo/potreros-geo';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -17,7 +18,7 @@ interface Detalle { fecha: string; especie: string; tipo: 'caso' | 'muerte'; est
 interface Datos {
   modo: Modo; desde: string; hasta: string; vacio?: boolean; brote: { dias: number; fincas: number };
   totales: { casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; fincas: number; notificables: number };
-  enfermedades: EnfStat[]; zonas: Zona[]; semanas: Semana[]; productos: Producto[]; brotes: Brote[]; detalle?: Detalle[];
+  enfermedades: EnfStat[]; zonas: Zona[]; semanas: Semana[]; productos: Producto[]; brotes: Brote[]; detalle?: Detalle[]; fincas_mapa?: Record<string, { lat: number | null; lng: number | null; area: any }>;
 }
 interface EnfCatalogo { id_enfermedad: number; nombre: string }
 
@@ -28,11 +29,11 @@ interface EnfCatalogo { id_enfermedad: number; nombre: string }
 @Component({
   selector: 'app-enfermedades-estadisticas',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule],
   templateUrl: './enfermedades-estadisticas.component.html',
   styleUrls: ['../capitulos/capitulos.component.scss', './enfermedades-estadisticas.component.scss']
 })
-export class EnfermedadesEstadisticasComponent implements OnInit {
+export class EnfermedadesEstadisticasComponent implements OnInit, OnDestroy {
   private readonly api = `${environment.apiUrl}/enfermedades`;
   readonly especies = [{ v: '', t: 'Todas las especies' }, { v: 'ave', t: '🐔 Aves' }, { v: 'cerdo', t: '🐖 Cerdos' }, { v: 'res', t: '🐄 Reses' }];
   readonly periodos = [{ v: 30, t: 'Últimos 30 días' }, { v: 90, t: 'Últimos 3 meses' }, { v: 180, t: 'Últimos 6 meses' }, { v: 365, t: 'Último año' }, { v: 0, t: 'Otras fechas…' }];
@@ -45,6 +46,49 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
   readonly generandoEntidad = signal(false);
   /** Ventana para escribir a quién va el informe para la entidad antes de descargarlo. */
   readonly pidiendoPara = signal(false);
+
+  /** Ventana con el mapa de una sola finca (desde «Registros»). */
+  readonly fincaMapa = signal<{ nombre: string; zona: string; sinUbicacion: boolean } | null>(null);
+  readonly mapaGrande = signal(false);
+  private mapa: L.Map | null = null;
+
+  verFinca(r: Detalle): void {
+    const m = r.id_finca ? this.datos()?.fincas_mapa?.[r.id_finca] : null;
+    const area = leerPoligono(m?.area);
+    let lat = m?.lat ?? null, lng = m?.lng ?? null;
+    if ((lat == null || lng == null) && area.length) {
+      lat = area.reduce((s, p) => s + p[0], 0) / area.length;
+      lng = area.reduce((s, p) => s + p[1], 0) / area.length;
+    }
+    const zona = [r.distrito, r.provincia].filter(Boolean).join(', ');
+    this.mapaGrande.set(false);
+    this.fincaMapa.set({ nombre: r.finca || 'Finca', zona, sinUbicacion: lat == null || lng == null });
+    if (lat == null || lng == null) return;
+    setTimeout(() => this.dibujarMapa(lat!, lng!, area, r.finca || 'Finca'), 0);
+  }
+
+  private dibujarMapa(lat: number, lng: number, area: [number, number][], nombre: string): void {
+    this.mapa?.remove();
+    const satelite = L.tileLayer('https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}', { maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], attribution: '&copy; Google Maps' });
+    const calles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' });
+    this.mapa = L.map('ee-mapa-finca', { center: [lat, lng], zoom: 15, layers: [satelite] });
+    L.control.layers({ 'Satélite': satelite, 'Calles': calles }, {}, { position: 'topright' }).addTo(this.mapa);
+    L.marker([lat, lng], { icon: L.divIcon({ className: 'ee-pin', html: '📍', iconSize: [30, 30], iconAnchor: [15, 28] }) })
+      .addTo(this.mapa).bindTooltip(nombre, { direction: 'top', offset: [0, -26] });
+    if (area.length >= 3) {
+      const pol = L.polygon(area, { color: '#facc15', weight: 3, fillOpacity: 0.15 }).addTo(this.mapa);
+      this.mapa.fitBounds(pol.getBounds(), { padding: [30, 30], maxZoom: 18 });
+    }
+  }
+
+  cerrarMapa(): void { this.mapa?.remove(); this.mapa = null; this.fincaMapa.set(null); }
+
+  maximizarMapa(): void {
+    this.mapaGrande.update(v => !v);
+    setTimeout(() => this.mapa?.invalidateSize(), 220);
+  }
+
+  ngOnDestroy(): void { this.mapa?.remove(); }
   static readonly PARA_DEFECTO = 'Ministerio de Desarrollo Agropecuario (MIDA) · Dirección Nacional de Salud Animal';
   readonly paraDefecto = EnfermedadesEstadisticasComponent.PARA_DEFECTO;
   para = '';

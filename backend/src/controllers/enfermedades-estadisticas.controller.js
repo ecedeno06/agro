@@ -110,7 +110,7 @@ export const getEstadisticas = async (req, res, next) => {
     const conNombres = modo === 'global' || modo === 'propio' || modo === 'entidad';
     const columnas = `x.*, x.fecha::text AS dia, e.nombre AS enfermedad, COALESCE(e.notificable, false) AS notificable,
       NULLIF(TRIM(f.id_privincia::text), '') AS provincia, NULLIF(TRIM(f.id_distrito::text), '') AS distrito
-      ${conNombres ? ", f.nombre_finca, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS asociado" : ''}
+      ${conNombres ? ", f.nombre_finca, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS asociado, f.mapa_latitud::float AS f_lat, f.mapa_logitud::float AS f_lng, f.ubicacion_mapa AS f_area" : ''}
       ${modo === 'entidad' ? ", NULLIF(TRIM(f.id_corregimiento::text), '') AS corregimiento, f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng, NULLIF(TRIM(u.telefono), '') AS telefono" : ''}`;
     const joins = `LEFT JOIN public.enfermedades e ON e.id_enfermedad = x.id_enfermedad
       LEFT JOIN public.fincas f ON f.id_finca = x.id_finca
@@ -265,6 +265,14 @@ export const getEstadisticas = async (req, res, next) => {
         lugar_tipo: r.lugar_tipo, lugar: r.lugar || null, grupo: r.grupo || null,
         provincia: r.provincia, distrito: r.distrito, ...(modo === 'global' ? { asociado: r.asociado || null } : {}),
       }));
+      // Ubicación de cada finca del detalle (una vez por finca), para verla en el mapa sin salir de la pantalla
+      const mapa = {};
+      for (const r of eventos.slice(0, 300)) {
+        if (!r.id_finca || mapa[r.id_finca]) continue;
+        const lat = Number.isFinite(r.f_lat) && r.f_lat ? r.f_lat : null, lng = Number.isFinite(r.f_lng) && r.f_lng ? r.f_lng : null;
+        if (lat != null && lng != null || r.f_area) mapa[r.id_finca] = { lat, lng, area: r.f_area || null };
+      }
+      respuesta.fincas_mapa = mapa;
     }
     res.json(respuesta);
   } catch (e) { next(e); }

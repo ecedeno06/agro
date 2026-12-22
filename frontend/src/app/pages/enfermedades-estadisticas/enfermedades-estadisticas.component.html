@@ -25,6 +25,20 @@
     </div>
   </section>
 
+  @if (fincaMapa(); as fm) {
+    <div class="ee-velo" (click)="cerrarMapa()">
+      <div class="ee-ventana ee-mapa-v" [class.grande]="mapaGrande()" role="dialog" aria-labelledby="ee-mapa-t" (click)="$event.stopPropagation()">
+        <div class="ee-mapa-cab">
+          <div><h2 id="ee-mapa-t">🏡 {{ fm.nombre }}</h2>@if (fm.zona) { <small>{{ fm.zona }}</small> }</div>
+          @if (!fm.sinUbicacion) { <button type="button" class="ee-mapa-btn" (click)="maximizarMapa()" [title]="mapaGrande() ? 'Restaurar' : 'Maximizar'">{{ mapaGrande() ? '🗗 Restaurar' : '⛶ Maximizar' }}</button> }
+          <button type="button" class="ee-mapa-btn" (click)="cerrarMapa()" aria-label="Cerrar">✕</button>
+        </div>
+        @if (fm.sinUbicacion) { <p class="ee-ventana-nota">Esta finca no tiene su ubicación marcada en el mapa.</p> }
+        @else { <div id="ee-mapa-finca" class="ee-mapa-caja"></div> }
+      </div>
+    </div>
+  }
+
   @if (pidiendoPara()) {
     <div class="ee-velo" (click)="pidiendoPara.set(false)">
       <div class="ee-ventana" role="dialog" aria-labelledby="ee-para-t" (click)="$event.stopPropagation()">
@@ -254,7 +268,7 @@
                         </td>
                         <td>{{ r.enfermedad }}{{ r.notificable ? ' ⚠️' : '' }}</td>
                         <td class="num">{{ r.animales }}</td>
-                        <td>@if (r.finca && r.id_finca) { <a class="ee-finca" [routerLink]="['/dashboard/mapafincas']" [queryParams]="{ finca: r.id_finca }" title="Ver la finca en el mapa">{{ r.finca }}<small>📍 Ver en mapa</small></a> } @else { {{ r.finca || '—' }} }</td>
+                        <td>@if (r.finca && r.id_finca) { <button type="button" class="ee-finca" (click)="verFinca(r)" title="Ver la finca en el mapa">{{ r.finca }}<small>📍 Ver en mapa</small></button> } @else { {{ r.finca || '—' }} }</td>
                         <td><span [class.ee-sin]="!r.lugar">{{ lugarTxt(r) }}</span>@if (r.grupo) { <small class="ee-grupo">{{ grupoTxt(r) }}</small> }</td>
                         <td>{{ r.distrito || '—' }}{{ r.provincia ? ', ' + r.provincia : '' }}</td>
                         @if (d.modo === 'global') { <td>{{ r.asociado || '—' }}</td> }

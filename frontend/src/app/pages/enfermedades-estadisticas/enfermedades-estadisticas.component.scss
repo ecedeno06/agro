@@ -160,3 +160,16 @@ i.e, .ee-apil-leyenda i.e { background: var(--ee-amber); } i.m, .ee-apil-leyenda
 .ee-finca small { font-size: .72rem; font-weight: 700; color: rgb(var(--primary-rgb)); }
 .ee-finca:hover { color: rgb(var(--primary-rgb)); }
 .ee-finca:hover small { text-decoration: underline; }
+
+button.ee-finca { background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; }
+
+/* Ventana con el mapa de la finca */
+.ee-mapa-v { width: min(100%, 46rem); padding: 1rem; transition: width .2s, height .2s;
+  &.grande { width: calc(100vw - 2rem); height: calc(100vh - 2rem); display: flex; flex-direction: column;
+    .ee-mapa-caja { flex: 1; height: auto; } } }
+.ee-mapa-cab { display: flex; align-items: flex-start; gap: .5rem; margin-bottom: .75rem;
+  > div { flex: 1; min-width: 0; } h2 { margin: 0; font-size: 1.05rem; } small { color: var(--text-muted); font-size: .8rem; } }
+.ee-mapa-btn { border: 1px solid var(--border-color); background: var(--surface-raised); color: var(--text-main); border-radius: 10px; padding: .4rem .7rem; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+  &:hover { border-color: rgb(var(--primary-rgb)); } }
+.ee-mapa-caja { height: min(60vh, 26rem); border-radius: 12px; overflow: hidden; border: 1px solid var(--border-color); }
+:host ::ng-deep .ee-pin { font-size: 26px; line-height: 30px; text-align: center; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
