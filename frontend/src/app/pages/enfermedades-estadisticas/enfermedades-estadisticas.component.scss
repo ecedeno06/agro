@@ -154,3 +154,9 @@ i.e, .ee-apil-leyenda i.e { background: var(--ee-amber); } i.m, .ee-apil-leyenda
   span { display: inline-flex; align-items: center; gap: 0.4rem; }
   i { width: 11px; height: 11px; border-radius: 3px; }
   b { font-size: 0.95rem; color: var(--text-main); } }
+
+/* Finca con enlace al mapa */
+.ee-finca { display: inline-flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; }
+.ee-finca small { font-size: .72rem; font-weight: 700; color: rgb(var(--primary-rgb)); }
+.ee-finca:hover { color: rgb(var(--primary-rgb)); }
+.ee-finca:hover small { text-decoration: underline; }

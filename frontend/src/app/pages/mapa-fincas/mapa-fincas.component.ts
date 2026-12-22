@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, effect, signal, computed } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, effect, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
@@ -6,6 +6,7 @@ import { environment } from '../../../environments/environment';
 import { colorPotrero, leerPoligono as leerPoligonoGeo } from '../../core/geo/potreros-geo';
 import { estadoPotrero } from '../../core/geo/potrero-estado';
 import { avisar } from '../../core/avisos/avisos';
+import { ActivatedRoute } from '@angular/router';
 
 type PotreroCapa = {
   id_potrero: number; id_finca: number; nombre: string; pasto: string; hectareas: number;
@@ -530,8 +531,11 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  /** Finca pedida en el enlace (?finca=id), p. ej. desde Enfermedades. */
+  private fincaPedida = Number(inject(ActivatedRoute).snapshot.queryParamMap.get('finca')) || null;
+
   ngOnInit(): void {
-    this.cargarFincas();
+    this.cargarFincas().then(() => this.abrirFincaPedida());
     this.cargarCapas();
   }
 
@@ -1149,6 +1153,17 @@ export class MapaFincasComponent implements OnInit, AfterViewInit, OnDestroy {
       .filter((p: any) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
       .map((p: any) => [Number(p[1]), Number(p[0])] as [number, number]);
     return puntos.length >= 3 ? puntos : [];
+  }
+
+  /** Centra el mapa en la finca del enlace, cuando ya están los marcadores. */
+  private abrirFincaPedida(intentos = 20): void {
+    const id = this.fincaPedida;
+    if (!id) return;
+    if (!this.vistaInicializada || !this.map) { if (intentos > 0) setTimeout(() => this.abrirFincaPedida(intentos - 1), 150); return; }
+    this.fincaPedida = null;
+    const f = this.fincas().find(x => x.id_finca === id);
+    if (!f || f.mapa_latitud == null || f.mapa_logitud == null) { avisar('Esa finca no tiene su ubicación marcada en el mapa.', 'info'); return; }
+    setTimeout(() => this.enfocarFinca(f), 200);
   }
 
   enfocarFinca(f: FincaMapa): void {

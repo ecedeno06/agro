@@ -261,7 +261,7 @@ export const getEstadisticas = async (req, res, next) => {
     if (conNombres) {
       respuesta.detalle = eventos.slice(0, 300).map(r => ({
         fecha: r.dia, especie: r.especie, tipo: r.tipo, estado: r.estado, animales: Number(r.animales) || 0,
-        enfermedad: nombreEnf(r), notificable: r.notificable, finca: r.nombre_finca || null,
+        enfermedad: nombreEnf(r), notificable: r.notificable, finca: r.nombre_finca || null, id_finca: r.id_finca || null,
         lugar_tipo: r.lugar_tipo, lugar: r.lugar || null, grupo: r.grupo || null,
         provincia: r.provincia, distrito: r.distrito, ...(modo === 'global' ? { asociado: r.asociado || null } : {}),
       }));

@@ -254,7 +254,7 @@
                         </td>
                         <td>{{ r.enfermedad }}{{ r.notificable ? ' ⚠️' : '' }}</td>
                         <td class="num">{{ r.animales }}</td>
-                        <td>{{ r.finca || '—' }}</td>
+                        <td>@if (r.finca && r.id_finca) { <a class="ee-finca" [routerLink]="['/dashboard/mapafincas']" [queryParams]="{ finca: r.id_finca }" title="Ver la finca en el mapa">{{ r.finca }}<small>📍 Ver en mapa</small></a> } @else { {{ r.finca || '—' }} }</td>
                         <td><span [class.ee-sin]="!r.lugar">{{ lugarTxt(r) }}</span>@if (r.grupo) { <small class="ee-grupo">{{ grupoTxt(r) }}</small> }</td>
                         <td>{{ r.distrito || '—' }}{{ r.provincia ? ', ' + r.provincia : '' }}</td>
                         @if (d.modo === 'global') { <td>{{ r.asociado || '—' }}</td> }

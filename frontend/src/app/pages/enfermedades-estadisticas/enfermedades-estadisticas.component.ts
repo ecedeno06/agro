@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +13,7 @@ interface Zona { provincia: string; distrito: string; enfermedad: string; notifi
 interface Semana { semana: string; casos: number; enfermos: number; muertes: number }
 interface Producto { enfermedad: string; producto: string; veces: number; animales: number }
 interface Brote { enfermedad: string; notificable: boolean; provincia: string; distrito: string; fincas: number }
-interface Detalle { fecha: string; especie: string; tipo: 'caso' | 'muerte'; estado: string | null; animales: number; enfermedad: string; notificable: boolean; finca: string | null; lugar_tipo?: 'galera' | 'corral' | 'potrero'; lugar?: string | null; grupo?: string | null; provincia: string | null; distrito: string | null; asociado?: string | null }
+interface Detalle { fecha: string; especie: string; tipo: 'caso' | 'muerte'; estado: string | null; animales: number; enfermedad: string; notificable: boolean; finca: string | null; id_finca?: number | null; lugar_tipo?: 'galera' | 'corral' | 'potrero'; lugar?: string | null; grupo?: string | null; provincia: string | null; distrito: string | null; asociado?: string | null }
 interface Datos {
   modo: Modo; desde: string; hasta: string; vacio?: boolean; brote: { dias: number; fincas: number };
   totales: { casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; fincas: number; notificables: number };
@@ -27,7 +28,7 @@ interface EnfCatalogo { id_enfermedad: number; nombre: string }
 @Component({
   selector: 'app-enfermedades-estadisticas',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './enfermedades-estadisticas.component.html',
   styleUrls: ['../capitulos/capitulos.component.scss', './enfermedades-estadisticas.component.scss']
 })
