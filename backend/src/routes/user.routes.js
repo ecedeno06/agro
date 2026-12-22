@@ -16,6 +16,10 @@ router.put('/cambiar-password', authMiddleware, userController.cambiarPassword);
 // Actualizar datos de contacto/personales propios (Requiere estar autenticado)
 router.put('/perfil', authMiddleware, userController.actualizarPerfilPropio);
 
+// Margen de ganancia deseado: cada venta propone el precio recomendado con él
+router.get('/margen-venta', authMiddleware, userController.getMargenVenta);
+router.put('/margen-venta', authMiddleware, userController.guardarMargenVenta);
+
 // Generar una contraseña segura según políticas de .env
 router.get('/generar-password', authMiddleware, userController.generarPassword);
 

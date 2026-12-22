@@ -1,10 +1,12 @@
-import { Component, EventEmitter, HostListener, Input, OnInit, Output, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, OnInit, Output, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { DatosVenta, adjuntarComprobanteVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { PrecioRecomendadoComponent, UnidadPrecio } from '../../core/ventas/precio-recomendado.component';
+import { precioMinimo } from '../../core/ventas/margen-venta';
 
 export interface ResVenta {
   id_res: number;
@@ -33,7 +35,7 @@ interface VentaLista extends Omit<DatosVenta, 'reses'> { soy_comprador: boolean;
 @Component({
   selector: 'app-venta-reses',
   standalone: true,
-  imports: [CommonModule, FormsModule, MontoDirective],
+  imports: [CommonModule, FormsModule, MontoDirective, PrecioRecomendadoComponent],
   templateUrl: './venta-reses.component.html',
   styleUrls: ['./venta-reses.component.scss']
 })
@@ -71,6 +73,26 @@ export class VentaResesComponent implements OnInit {
   notas = signal('');
 
   calculo = signal<Calculo | null>(null);
+  /** Margen deseado de esta venta (arranca con el de «Mi perfil»). */
+  margenVenta = signal<number | null>(null);
+  /** Ya hay precio: el cálculo trae lo que se recibe (sin precio solo trae el costo). */
+  conPrecio = computed(() => (this.calculo()?.bruto ?? 0) > 0);
+  /** Precio mínimo de cada res para ganar el margen (su costo ÷ (1 − margen) + su parte de los gastos). */
+  minimos = computed(() => {
+    const c = this.calculo();
+    const r = c ? precioMinimo(c.filas.map(f => f.costo), c.totalGastos, this.margenVenta() ?? 0) : null;
+    return r?.renglones ?? [];
+  });
+  /** Formas de cobrar del precio recomendado: por kg (si todas tienen peso) y por cabeza (promedio). */
+  unidadesPrecio = computed<UnidadPrecio[]>(() => {
+    const c = this.calculo();
+    if (!c) return [];
+    const todasConPeso = c.filas.every(f => (f.peso ?? 0) > 0);
+    return [
+      { clave: 'kg', etiqueta: 'por kg', cantidad: todasConPeso ? c.totalKg : null, usar: this.modalidad() === 'kg' },
+      { clave: 'cabeza', etiqueta: c.filas.length > 1 ? 'por res (promedio)' : 'por res', cantidad: c.filas.length, usar: this.modalidad() === 'cabeza' }
+    ];
+  });
   errorCalculo = signal('');
   calculando = signal(false);
   guardando = signal(false);
@@ -85,6 +107,7 @@ export class VentaResesComponent implements OnInit {
     this.items.set(this.reses.map(r => ({ id_res: r.id_res, peso: r.peso_actual ? Number(r.peso_actual) : null, precio: null })));
     this.vista.set(this.reses.length ? this.vistaInicial : 'lista');
     if (this.vista() === 'lista') this.cargarLista();
+    else this.previsualizar();
   }
 
   @HostListener('document:keydown.escape')
@@ -165,9 +188,15 @@ export class VentaResesComponent implements OnInit {
     };
   }
 
+  /** «Usar» del precio recomendado: lo pone como precio por kg o por cabeza. */
+  usarPrecio(e: { clave: string; precio: number }): void {
+    if (e.clave === 'kg') { this.precioKg.set(e.precio); this.recalcular(); }
+    else { this.precioCabeza.set(e.precio); this.aplicarPrecioCabezaATodas(); }
+  }
+
+  /** Calcula aunque falte el precio: así se ve el costo y el precio recomendado desde el inicio. */
   private async previsualizar(): Promise<void> {
-    const listo = this.modalidad() === 'kg' ? Number(this.precioKg()) > 0 : Number(this.precioCabeza()) > 0 || this.items().every(i => Number(i.precio) > 0);
-    if (!listo) { this.calculo.set(null); this.errorCalculo.set(''); return; }
+    if (!this.items().length) { this.calculo.set(null); this.errorCalculo.set(''); return; }
     this.calculando.set(true);
     try {
       const res = await fetch(`${environment.apiUrl}/ventas/previsualizar`, { method: 'POST', headers: this.headers(), body: JSON.stringify(this.cuerpo()) });
@@ -186,7 +215,7 @@ export class VentaResesComponent implements OnInit {
 
   async guardar(): Promise<void> {
     const c = this.calculo();
-    if (!c) { this.error.set(this.errorCalculo() || 'Complete el precio de la venta.'); return; }
+    if (!c || !(c.bruto > 0)) { this.error.set(this.errorCalculo() || 'Complete el precio de la venta.'); return; }
     if (this.compradorTipo() === 'asociado' && !this.idComprador()) { this.error.set('Seleccione el asociado comprador.'); return; }
     if (this.compradorTipo() === 'externo' && !this.compradorNombre().trim()) { this.error.set('Indique el nombre del comprador.'); return; }
     if (this.formaPago() === 'credito' && !this.vence()) { this.error.set('Indique la fecha en que vence el crédito.'); return; }

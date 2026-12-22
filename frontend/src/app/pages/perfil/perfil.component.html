@@ -132,6 +132,23 @@
       </button>
     </div>
   </form>
+
+  <section class="pf-tarjeta animate-in pf-margen">
+    <h2 class="pf-seccion">💰 Precio de venta</h2>
+    <div class="pf-grid">
+      <label class="pf-campo">
+        <span>Margen de ganancia deseado (%)</span>
+        <input type="number" min="0" max="90" step="1" [ngModel]="margen()" (ngModelChange)="margen.set($event === '' || $event == null ? null : +$event)" [disabled]="guardandoMargen()" />
+      </label>
+      <div class="pf-campo pf-margen-boton">
+        <button type="button" class="btn btn-accent" (click)="guardarMargen()" [disabled]="guardandoMargen() || !margenCambiado()">{{ guardandoMargen() ? 'Guardando...' : '✔ Guardar margen' }}</button>
+      </div>
+    </div>
+    <p class="pf-ayuda">Cada venta (reses, cerdos, aves y productos) le muestra el <b>precio recomendado</b>: el mínimo para ganar este margen. Se calcula así: costo ÷ (1 − margen) + gastos de la venta. En cada venta puede cambiar el margen solo para esa venta.</p>
+    @if (ejemploMargen(); as ej) {
+      <p class="pf-ayuda">Ejemplo: una res que le costó B/. 750.00, con {{ margen() }} % de margen, se vende en B/. {{ ej | number:'1.2-2' }} o más.</p>
+    }
+  </section>
 }
 
 <!-- ============ DIRECCIONES ============ -->

@@ -80,3 +80,4 @@ table { width: 100%; border-collapse: collapse; font-size: 0.8rem;
 .pv-sale { color: #f59e0b !important; }
 /* Dos filas de encabezado: solo la primera queda fija al desplazar */
 .pv-tabla .ui-filter-row th { position: static; }
+.pv-bajo { color: var(--danger-color); font-weight: 700; }

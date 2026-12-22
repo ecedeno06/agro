@@ -7,6 +7,7 @@ import { MontoDirective } from '../../core/directives/monto.directive';
 import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 import { adjuntarComprobanteVenta, verComprobanteAdjunto, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 import { SessionService } from '../../core/services/session.service';
+import { PrecioRecomendadoComponent, UnidadPrecio } from '../../core/ventas/precio-recomendado.component';
 
 interface Resumen {
   cabezas_actuales: number; costo_total: number; utilidad: number; margen_pct: number | null;
@@ -90,7 +91,7 @@ const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 @Component({
   selector: 'app-mis-cerdos',
   standalone: true,
-  imports: [CommonModule, FormsModule, MontoDirective],
+  imports: [CommonModule, FormsModule, MontoDirective, PrecioRecomendadoComponent],
   templateUrl: './mis-cerdos.component.html',
   styleUrls: ['./mis-cerdos.component.scss']
 })
@@ -155,6 +156,8 @@ export class MisCerdosComponent implements OnInit {
   vLibras: number | null = null; vCanal: number | null = null; vSalida: number | null = null;
   vDocumento = ''; vTelefono = ''; vGuia = ''; vFormaPago: 'contado' | 'credito' = 'contado'; vVence = '';
   vGastos: { concepto: string; monto: number | null }[] = [];
+  /** Margen deseado de esta venta (arranca con el de «Mi perfil»). */
+  vMargen: number | null = null;
   /** Gastos típicos de una venta de cerdos (se agregan con un toque). */
   readonly conceptosVenta = ['Transporte', 'Entrega', 'Comisión', 'Guía de movilización', 'Pesaje', 'Impuesto / tasa'];
   readonly numeroVenta = numeroVenta;
@@ -633,6 +636,20 @@ export class MisCerdosComponent implements OnInit {
   }
   ventaGastos(): number { return this.vGastos.reduce((s, g) => s + (Number(g.monto) || 0), 0); }
   ventaNeto(): number { return this.ventaBruto() - this.ventaGastos(); }
+  /** Costo de los cerdos que se venden: (compra + gastos del lote) ÷ cerdos del lote × cerdos vendidos. */
+  costoVenta(l: Lote): number | null {
+    return this.vCabezas && !this.excede(this.vCabezas) ? Math.round(l.resumen.costo_por_cabeza * this.vCabezas * 100) / 100 : null;
+  }
+  unidadesPrecio(): UnidadPrecio[] {
+    const canal = this.vModalidad === 'lb_canal';
+    return [
+      { clave: 'lb', etiqueta: canal ? 'por libra en canal' : 'por libra en pie', cantidad: canal ? this.vCanal : this.vLibras, usar: this.vModalidad !== 'cabeza' },
+      { clave: 'cabeza', etiqueta: 'por cerdo', cantidad: this.vCabezas, usar: this.vModalidad === 'cabeza' }
+    ];
+  }
+  usarPrecio(e: { clave: string; precio: number }): void {
+    if (e.clave === 'cabeza') this.vPrecioCabeza = e.precio; else this.vPrecioLb = e.precio;
+  }
   ventaLista(): boolean {
     if (this.vCanal && this.vLibras && this.vCanal >= this.vLibras) return false;
     return !!this.vCabezas && !this.excede(this.vCabezas) && this.ventaBruto() > 0 && !!this.vComprador.trim() && this.ventaGastos() <= this.ventaBruto()

@@ -82,12 +82,12 @@ async function cargarReses(req, items) {
  *  - cabeza: precio indicado por res (o el precio por cabeza general).
  * Los gastos de la venta se reparten en proporción al precio de cada res.
  */
-function calcularVenta(reses, body) {
+function calcularVenta(reses, body, { sinPrecio = false } = {}) {
   const modalidad = body.modalidad === 'cabeza' ? 'cabeza' : 'kg';
   const porId = new Map((Array.isArray(body.items) ? body.items : []).map(i => [Number(i.id_res), i]));
   const precioKg = Number(body.precio_kg);
   const precioCabeza = Number(body.precio_cabeza);
-  if (modalidad === 'kg' && !(precioKg > 0)) return { error: 'Indique el precio por kg.' };
+  if (modalidad === 'kg' && !(precioKg > 0) && !sinPrecio) return { error: 'Indique el precio por kg.' };
 
   const filas = [];
   for (const r of reses) {
@@ -96,12 +96,12 @@ function calcularVenta(reses, body) {
     const nombre = r.arete || r.nombre || `#${r.id_res}`;
     let precio;
     if (modalidad === 'kg') {
-      if (!(peso > 0) || peso > 5000) return { error: `Indique el peso de venta de la res ${nombre}.` };
-      precio = r2(peso * precioKg);
+      if (peso > 5000 || (!(peso > 0) && !sinPrecio)) return { error: `Indique el peso de venta de la res ${nombre}.` };
+      precio = peso > 0 && precioKg > 0 ? r2(peso * precioKg) : 0;
     } else {
       precio = item.precio != null && item.precio !== '' ? Number(item.precio) : precioCabeza;
-      if (!(precio > 0)) return { error: `Indique el precio de la res ${nombre}.` };
-      precio = r2(precio);
+      if (!(precio > 0) && !sinPrecio) return { error: `Indique el precio de la res ${nombre}.` };
+      precio = precio > 0 ? r2(precio) : 0;
     }
     filas.push({
       id_res: Number(r.id_res), arete: r.arete || null, nombre: r.nombre || null, nombre_finca: r.nombre_finca || null,
@@ -118,7 +118,7 @@ function calcularVenta(reses, body) {
     .slice(0, 20);
   const totalGastos = r2(gastos.reduce((s, g) => s + g.monto, 0));
   const bruto = r2(filas.reduce((s, f) => s + f.precio, 0));
-  if (totalGastos > bruto) return { error: 'Los gastos de la venta no pueden ser mayores que el total vendido.' };
+  if (totalGastos > bruto && !(sinPrecio && bruto === 0)) return { error: 'Los gastos de la venta no pueden ser mayores que el total vendido.' };
   const partes = repartirExacto(totalGastos, filas.map(f => f.precio));
   filas.forEach((f, i) => {
     f.gasto = partes[i];
@@ -147,7 +147,8 @@ export const previsualizarVenta = async (req, res, next) => {
     if (!(await tienePermiso(req, 'editar'))) return res.status(403).json({ message: 'Su rol no tiene permiso para vender reses.' });
     const carga = await cargarReses(req, req.body?.items);
     if (carga.error) return res.status(400).json({ message: carga.error });
-    const calc = calcularVenta(carga.reses, req.body || {});
+    // Sin precio todavía: devuelve el costo de cada res para proponer el precio recomendado
+    const calc = calcularVenta(carga.reses, req.body || {}, { sinPrecio: true });
     if (calc.error) return res.status(400).json({ message: calc.error });
     return res.status(200).json(calc);
   } catch (error) {

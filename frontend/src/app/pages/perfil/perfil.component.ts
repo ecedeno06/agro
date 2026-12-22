@@ -7,7 +7,8 @@ import { DireccionesComponent } from './direcciones/direcciones.component';
 import { SelectorFotoComponent } from '../../core/components/selector-foto/selector-foto.component';
 import { environment } from '../../../environments/environment';
 import { dividirTelefono, combinarTelefono, CODIGO_TELEFONO_DEFECTO } from '../../core/utils/telefono.util';
-import { confirmar } from '../../core/avisos/avisos';
+import { avisar, confirmar } from '../../core/avisos/avisos';
+import { MargenVentaService, precioMinimo } from '../../core/ventas/margen-venta';
 
 type PaisTelefonoOpcion = { codigo_iso2: string; nombre: string; codigo_telefono: string | null };
 type CategoriaOcupacionOpcion = { id: number; nombre_es: string; activo: boolean };
@@ -26,6 +27,23 @@ export class PerfilComponent implements OnInit {
   readonly user = this.sessionService.user;
 
   private readonly apiBaseUrl = environment.apiUrl;
+
+  // ---------- Margen de ganancia deseado (precio recomendado en las ventas) ----------
+  private readonly margenServicio = inject(MargenVentaService);
+  readonly margen = signal<number | null>(null);
+  readonly guardandoMargen = signal(false);
+  /** Ejemplo con un costo de B/. 750 (sin gastos de venta). */
+  readonly ejemploMargen = computed(() => precioMinimo([750], 0, this.margen() ?? 0)?.total ?? null);
+  readonly margenCambiado = computed(() => this.margen() !== null && this.margen() !== this.margenServicio.margen());
+
+  async guardarMargen(): Promise<void> {
+    const m = Number(this.margen());
+    if (!(m >= 0 && m <= 90)) { avisar('El margen debe estar entre 0 y 90 %.', 'error'); return; }
+    this.guardandoMargen.set(true);
+    try { avisar(await this.margenServicio.guardar(m), 'exito'); }
+    catch (e: any) { avisar(e.message || 'Error de conexión.', 'error'); }
+    finally { this.guardandoMargen.set(false); }
+  }
 
   // --- Pestañas de la página de perfil ---
   readonly activeTab = signal<'perfil' | 'direcciones' | 'privacidad'>('perfil');
@@ -177,6 +195,7 @@ export class PerfilComponent implements OnInit {
     await this.sessionService.fetchFreshUserProfile().catch(() => {});
     this.inicializarFormularioPerfil();
     this.cargarPaisesTelefono();
+    this.margenServicio.cargar().then(m => this.margen.set(m));
     await this.cargarCatalogoOcupaciones();
   }
 

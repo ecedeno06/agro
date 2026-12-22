@@ -89,6 +89,10 @@
         </div>
         <p class="vr-nota">El costo de cada res suma su precio de compra (si fue comprada) y los gastos que tiene registrados: alimento, vacunas, transporte…</p>
         <p class="vr-nota" *ngIf="modalidad() === 'cabeza'">El precio por cabeza se aplica a todas; cambie el de una res si fue distinto.</p>
+        <app-precio-recomendado *ngIf="calculo() as c" [costo]="c.totalCosto" [gastos]="c.totalGastos" [neto]="conPrecio() ? c.neto : 0"
+          [unidades]="unidadesPrecio()" [(margen)]="margenVenta" etiquetaCosto="Costo de las reses" (usar)="usarPrecio($event)"
+          sinCosto="Estas reses no tienen precio de compra ni gastos registrados: no hay costo para recomendar un precio."
+          [nota]="modalidad() === 'kg' && !unidadesPrecio()[0].cantidad ? 'Escriba el peso de todas las reses para ver el mínimo por kg.' : ''"></app-precio-recomendado>
       </section>
 
       <!-- Gastos de la venta -->
@@ -127,7 +131,7 @@
       <section class="vr-resumen">
         <div class="alert danger" *ngIf="errorCalculo()">{{ errorCalculo() }}</div>
         <p class="vr-sub" *ngIf="calculando()">Calculando…</p>
-        <ng-container *ngIf="calculo() as c">
+        <ng-container *ngIf="conPrecio() && calculo() as c">
           <div class="vr-tabla">
             <table>
               <thead>
@@ -137,13 +141,14 @@
                   <th class="num">Neto</th>
                   <th class="num" title="Precio de compra (si fue comprada) + gastos registrados en la res: alimento, vacunas, transporte...">Costo</th>
                   <th class="num">Ganancia</th>
+                  <th class="num" title="Precio mínimo de la res para ganar el margen deseado">Mínimo</th>
                 </tr>
               </thead>
               <tbody>
-                <tr *ngFor="let f of c.filas">
+                <tr *ngFor="let f of c.filas; let i = index">
                   <td>{{ identificador(f) }}</td>
                   <td class="num">{{ f.peso ? (f.peso | number) + ' kg' : '—' }}</td>
-                  <td class="num">{{ f.precio | number:'1.2-2' }}</td>
+                  <td class="num" [class.vr-neg]="f.costo > 0 && minimos()[i] && f.precio < minimos()[i] - 0.005">{{ f.precio | number:'1.2-2' }}</td>
                   <td class="num">{{ f.gasto | number:'1.2-2' }}</td>
                   <td class="num"><strong>{{ f.neto | number:'1.2-2' }}</strong></td>
                   <td class="num vr-costo" [title]="(f.precio_compra != null ? 'Compra ' + (f.precio_compra | number:'1.2-2') : 'Nacida en el hato') + ' + gastos ' + (f.gastos_previos | number:'1.2-2')">
@@ -151,6 +156,7 @@
                     <small>{{ f.precio_compra != null ? 'compra + gastos' : 'gastos' }}</small>
                   </td>
                   <td class="num" [class.vr-pos]="f.ganancia >= 0" [class.vr-neg]="f.ganancia < 0"><strong>{{ f.ganancia | number:'1.2-2' }}</strong></td>
+                  <td class="num vr-costo">{{ f.costo > 0 && minimos()[i] ? (minimos()[i] | number:'1.2-2') : '—' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -169,7 +175,7 @@
       </section>
 
       <div class="vr-acciones">
-        <button type="button" class="ui-btn-brand" (click)="guardar()" [disabled]="guardando() || calculando() || !calculo()">
+        <button type="button" class="ui-btn-brand" (click)="guardar()" [disabled]="guardando() || calculando() || !conPrecio()">
           {{ guardando() ? 'Registrando…' : 'Registrar venta' }}
         </button>
         <button type="button" class="vr-cancelar" (click)="cerrar.emit()" [disabled]="guardando()">Cancelar</button>

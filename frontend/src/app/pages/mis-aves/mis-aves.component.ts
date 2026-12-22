@@ -5,6 +5,7 @@ import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { SessionService } from '../../core/services/session.service';
+import { PrecioRecomendadoComponent, UnidadPrecio } from '../../core/ventas/precio-recomendado.component';
 import { adjuntarComprobanteVenta, verComprobanteAdjunto, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 
 type TipoLote = 'engorde' | 'postura';
@@ -131,7 +132,7 @@ const hoy = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 @Component({
   selector: 'app-mis-aves',
   standalone: true,
-  imports: [CommonModule, FormsModule, MontoDirective],
+  imports: [CommonModule, FormsModule, MontoDirective, PrecioRecomendadoComponent],
   templateUrl: './mis-aves.component.html',
   styleUrls: ['../mis-cerdos/mis-cerdos.component.scss', './mis-aves.component.scss']
 })
@@ -171,6 +172,8 @@ export class MisAvesComponent implements OnInit {
   vLineas: LineaVenta[] = [];
   vComprador = ''; vDocumento = ''; vTelefono = ''; vNotas = ''; vFormaPago: 'contado' | 'credito' = 'contado'; vVence = '';
   vGastos: { concepto: string; monto: number | null }[] = [];
+  /** Margen deseado de esta venta (arranca con el de «Mi perfil»). */
+  vMargen: number | null = null;
   readonly conceptosVenta = ['Transporte', 'Entrega', 'Comisión', 'Bolsas y hielo', 'Impuesto / tasa'];
   tiposGasto = signal<TipoGasto[]>([]);
   readonly causas = CAUSAS;
@@ -928,6 +931,33 @@ export class MisAvesComponent implements OnInit {
   }
   ventaGastos(): number { return this.vGastos.reduce((s, g) => s + (Number(g.monto) || 0), 0); }
   ventaNeto(): number { return Math.round((this.ventaBruto() - this.ventaGastos()) * 100) / 100; }
+  /** Libras de pelado que se venden. */
+  librasPelado(): number { return this.vLineas.reduce((a, x) => a + (Number(x.lb) || 0), 0); }
+  /**
+   * Costo de lo que se vende, como en el reporte de ventas: (compra + gastos del lote) ÷ aves del lote
+   * × aves vendidas. En pelado, las aves son las libras ÷ las libras peladas por pollo del lote.
+   */
+  costoVenta(l: Lote): number | null {
+    const porAve = l.aves ? l.resumen.costo_total / l.aves : 0;
+    let aves = 0;
+    if (this.vClase === 'pie') aves = this.vAves && !this.excedeVentaPie(l) ? this.vAves : 0;
+    else {
+      const lb = this.librasPelado();
+      const porPollo = l.resumen.lb_pelado_por_pollo;
+      aves = porPollo ? lb / porPollo : this.vLineas.reduce((a, x) => a + (x.producto === 'entero' ? Number(x.pollos) || 0 : 0), 0);
+    }
+    return aves > 0 && porAve > 0 ? Math.round(porAve * aves * 100) / 100 : null;
+  }
+  unidadesPrecio(): UnidadPrecio[] {
+    if (this.vClase === 'pelado') return [{ clave: 'lb', etiqueta: 'por libra (promedio)', cantidad: this.librasPelado() }];
+    return [
+      { clave: 'lb', etiqueta: 'por libra en pie', cantidad: this.vLibras, usar: this.vModalidad === 'lb' },
+      { clave: 'ave', etiqueta: 'por ave', cantidad: this.vAves, usar: this.vModalidad === 'ave' }
+    ];
+  }
+  usarPrecio(e: { clave: string; precio: number }): void {
+    if (e.clave === 'ave') this.vPrecioAve = e.precio; else this.vPrecioLb = e.precio;
+  }
   ventaLista(l: Lote): boolean {
     const base = this.ventaBruto() > 0 && !!this.vComprador.trim() && this.ventaGastos() <= this.ventaBruto() && (this.vFormaPago === 'contado' || !!this.vVence);
     if (!base) return false;

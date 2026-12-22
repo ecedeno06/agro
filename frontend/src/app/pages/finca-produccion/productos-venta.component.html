@@ -189,18 +189,23 @@
     </div>
 
     <div class="alert danger" *ngIf="errorCalculo()">{{ errorCalculo() }}</div>
+    <app-precio-recomendado *ngIf="recomendado() as r" [costo]="r.costo" [gastos]="r.gastos" [neto]="r.neto" [unidades]="r.unidades"
+      [(margen)]="margenVenta" etiquetaCosto="Costo de producirlo" (usar)="usarPrecio($event)"
+      [nota]="(r.unidades.length ? '' : 'El mínimo de cada producto está en la columna «Mínimo». ') + (r.sinCosto ? 'Solo cuenta los productos con gastos anotados en «💵 Gastos».' : '')"></app-precio-recomendado>
     <ng-container *ngIf="calculo() as c">
       <div class="pv-tabla">
         <table>
-          <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th></tr></thead>
+          <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Total</th><th class="num">Gastos</th><th class="num">Neto</th>
+            <th class="num" *ngIf="recomendado()" title="Precio mínimo por unidad para ganar el margen deseado">Mínimo</th></tr></thead>
           <tbody>
             <tr *ngFor="let f of c.filas" [class.pv-falta]="f.sin_existencia">
               <td>{{ f.producto }}<small *ngIf="f.sin_existencia"> · solo hay {{ f.existencia | number:'1.0-2' }}</small></td>
               <td class="num">{{ f.cantidad | number:'1.0-2' }} {{ f.unidad || '' }}</td>
-              <td class="num">{{ f.precio_unitario | number:'1.2-4' }}</td>
+              <td class="num" [class.pv-bajo]="recomendado()?.minimos?.get(f.id_finca_producto) && f.precio_unitario > 0 && f.precio_unitario < recomendado()!.minimos.get(f.id_finca_producto)! - 0.00005">{{ f.precio_unitario > 0 ? (f.precio_unitario | number:'1.2-4') : '—' }}</td>
               <td class="num">{{ f.total | number:'1.2-2' }}</td>
               <td class="num">{{ f.gasto | number:'1.2-2' }}</td>
               <td class="num"><strong>{{ f.neto | number:'1.2-2' }}</strong></td>
+              <td class="num" *ngIf="recomendado()">{{ recomendado()!.minimos.get(f.id_finca_producto) != null ? (recomendado()!.minimos.get(f.id_finca_producto) | number:'1.2-2') : '—' }}</td>
             </tr>
           </tbody>
         </table>
@@ -226,7 +231,7 @@
     </div>
 
     <div class="pv-acciones">
-      <button type="button" class="ui-btn-brand" (click)="guardarVenta()" [disabled]="guardando() || !calculo() || faltaExistencia()">
+      <button type="button" class="ui-btn-brand" (click)="guardarVenta()" [disabled]="guardando() || !conPrecio() || faltaExistencia()">
         {{ guardando() ? 'Registrando…' : 'Registrar venta' }}
       </button>
       <button type="button" class="pv-chip" (click)="cerrarPanel()">Cancelar</button>

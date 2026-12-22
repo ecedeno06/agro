@@ -818,6 +818,10 @@
                   <div class="mc-linea" *ngIf="vModalidad !== 'lb_pie' && precioLbPrevio() !== null"><span>Por libra en pie</span><b>{{ b(precioLbPrevio()) }}</b></div>
                   <div class="mc-linea" *ngIf="vModalidad !== 'cabeza' && vPrecioLb"><span>Equivale por kg</span><b>{{ b(vPrecioLb * 2.20462) }}</b></div>
                   <div class="mc-linea" *ngIf="vCabezas && ventaBruto()"><span>Por cerdo</span><b>{{ b(ventaBruto() / vCabezas) }}</b></div>
+                  <app-precio-recomendado [costo]="costoVenta(l)" [gastos]="ventaGastos()" [neto]="ventaBruto() > 0 ? ventaNeto() : 0" [unidades]="unidadesPrecio()"
+                    [(margen)]="vMargen" etiquetaCosto="Costo de los cerdos" (usar)="usarPrecio($event)"
+                    [sinCosto]="vCabezas ? 'El lote no tiene costo de compra ni gastos: anótelos para recomendar un precio.' : 'Escriba cuántos cerdos vende para ver el precio recomendado.'"
+                    nota="Costo por cerdo: compra y gastos del lote entre los cerdos con que empezó."></app-precio-recomendado>
                   <button type="button" class="mc-btn-pri mc-btn-lleno" (click)="registrarVenta()" [disabled]="guardando() || !ventaLista()">
                     {{ guardando() ? 'Guardando…' : '💰 Registrar venta' }}</button>
                   <small>Queda en «Mis Ventas» con su comprobante.</small>

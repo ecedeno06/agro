@@ -6,6 +6,8 @@ import { MontoDirective } from '../../core/directives/monto.directive';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { DatosVenta, adjuntarComprobanteVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 import { EntregasLecheComponent, Entrega } from './entregas-leche.component';
+import { PrecioRecomendadoComponent, UnidadPrecio } from '../../core/ventas/precio-recomendado.component';
+import { arribaCentavo, precioMinimo } from '../../core/ventas/margen-venta';
 
 export interface ProductoFinca { id_finca_producto: number; producto: string; categoria: string | null; icono: string | null; unidad: string | null; precio: number; stock: number; activo: boolean; }
 interface Linea { id_finca_producto: number | null; cantidad: number | null; precio: number | null; }
@@ -30,7 +32,7 @@ interface VentaLista { id_venta: number; fecha: string; comprador_nombre: string
 @Component({
   selector: 'app-productos-venta',
   standalone: true,
-  imports: [CommonModule, FormsModule, MontoDirective, EntregasLecheComponent],
+  imports: [CommonModule, FormsModule, MontoDirective, EntregasLecheComponent, PrecioRecomendadoComponent],
   templateUrl: './productos-venta.component.html',
   styleUrls: ['./productos-venta.component.scss']
 })
@@ -132,6 +134,36 @@ export class ProductosVentaComponent implements OnChanges {
   notas = signal('');
   calculo = signal<{ filas: FilaCalc[]; bruto: number; totalGastos: number; neto: number } | null>(null);
   errorCalculo = signal('');
+  /** Todas las líneas tienen precio (sin precio, el cálculo solo trae el costo de producir). */
+  conPrecio = computed(() => !!this.calculo()?.filas.length && this.calculo()!.filas.every(f => f.precio_unitario > 0));
+  /** Margen deseado de esta venta (arranca con el de «Mi perfil»). */
+  margenVenta = signal<number | null>(null);
+  /**
+   * Precio recomendado: solo con los productos que tienen gastos anotados. Si solo una parte de lo
+   * que se vende tiene costo, el resto se supone al mismo costo por unidad.
+   */
+  recomendado = computed(() => {
+    const filas = (this.calculo()?.filas || []).filter(f => f.costo != null && (f.con_costo ?? 0) > 0);
+    if (!filas.length) return null;
+    const todas = filas.length === this.calculo()!.filas.length;
+    const costos = filas.map(f => this.r2((f.costo! / f.con_costo!) * f.cantidad));
+    const gastos = todas ? this.calculo()!.totalGastos : this.r2(filas.reduce((s, f) => s + f.gasto, 0));
+    const r = precioMinimo(costos, gastos, this.margenVenta() ?? 0);
+    const minimos = new Map(filas.map((f, i) => [f.id_finca_producto, r ? arribaCentavo(r.renglones[i] / f.cantidad) : null]));
+    const unidades: UnidadPrecio[] = filas.length === 1
+      ? [{ clave: String(filas[0].id_finca_producto), etiqueta: `por ${filas[0].unidad || 'unidad'} de ${filas[0].producto}`, cantidad: filas[0].cantidad, usar: true }]
+      : [];
+    return {
+      costo: this.r2(costos.reduce((s, c) => s + c, 0)), gastos, unidades, minimos,
+      neto: this.conPrecio() ? this.r2(filas.reduce((s, f) => s + f.neto, 0)) : 0,
+      sinCosto: filas.length < this.calculo()!.filas.length
+    };
+  });
+  /** «Usar» del precio recomendado: lo pone en la línea de ese producto. */
+  usarPrecio(e: { clave: string; precio: number }): void {
+    const i = this.lineas().findIndex(l => String(l.id_finca_producto) === e.clave);
+    if (i >= 0) this.editarLinea(i, 'precio', e.precio);
+  }
   /** Total de la venta al momento, mientras se escribe (mismo redondeo que el servidor). */
   totales = computed(() => {
     const bruto = this.r2(this.lineas().reduce((s, l) => s + this.totalLinea(l), 0));
@@ -147,7 +179,7 @@ export class ProductosVentaComponent implements OnChanges {
   /** Costo de producir y ganancia de la venta (según los gastos anotados en «💵 Gastos»). */
   rentabilidad = computed(() => {
     const filas = (this.calculo()?.filas || []).filter(f => f.con_costo !== undefined);
-    if (!filas.length) return null;
+    if (!filas.length || !this.conPrecio()) return null;
     const con = filas.filter(f => f.costo != null);
     const u = (f: FilaCalc) => f.unidad || 'unidad';
     return {
@@ -404,7 +436,8 @@ export class ProductosVentaComponent implements OnChanges {
   }
 
   private async previsualizar(): Promise<void> {
-    const listas = this.lineas().filter(l => l.id_finca_producto && Number(l.cantidad) > 0 && Number(l.precio) > 0);
+    // Basta producto y cantidad: sin precio igual trae el costo para recomendar el precio
+    const listas = this.lineas().filter(l => l.id_finca_producto && Number(l.cantidad) > 0);
     if (!listas.length || listas.length !== this.lineas().filter(l => l.id_finca_producto).length) { this.calculo.set(null); this.errorCalculo.set(''); return; }
     try {
       const res = await fetch(`${environment.apiUrl}/ventas-productos/previsualizar`, { method: 'POST', headers: this.headers(), body: JSON.stringify(this.cuerpo()) });
@@ -423,7 +456,7 @@ export class ProductosVentaComponent implements OnChanges {
 
   async guardarVenta(): Promise<void> {
     const c = this.calculo();
-    if (!c) { this.error.set(this.errorCalculo() || 'Complete producto, cantidad y precio.'); return; }
+    if (!c || !this.conPrecio()) { this.error.set(this.errorCalculo() || 'Complete producto, cantidad y precio.'); return; }
     if (this.faltaExistencia()) { this.error.set('No alcanza la existencia de algún producto: registre la producción primero.'); return; }
     if (this.compradorTipo() === 'asociado' && !this.idComprador()) { this.error.set('Seleccione el asociado comprador.'); return; }
     if (this.compradorTipo() === 'externo' && !this.compradorNombre().trim()) { this.error.set('Indique el nombre del comprador.'); return; }

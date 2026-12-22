@@ -1051,3 +1051,42 @@ export const eliminarAvatar = async (req, res, next) => {
   }
 };
 
+
+// ---------------------------------------------------------------------------
+// Margen de ganancia deseado (Mi perfil): con él cada venta propone el precio
+// mínimo = costo ÷ (1 − margen) + gastos de la venta. En cada venta se puede
+// cambiar solo para esa venta.
+// ---------------------------------------------------------------------------
+export const MARGEN_VENTA_DEFECTO = 25;
+let margenListo = null;
+function asegurarMargen() {
+  margenListo ??= query(
+    `ALTER TABLE public.usuarios ADD COLUMN IF NOT EXISTS margen_venta numeric(5,2) NOT NULL DEFAULT ${MARGEN_VENTA_DEFECTO}
+       CHECK (margen_venta >= 0 AND margen_venta < 100)`
+  ).catch(e => { margenListo = null; throw e; });
+  return margenListo;
+}
+
+/** GET /api/usuarios/margen-venta */
+export const getMargenVenta = async (req, res, next) => {
+  try {
+    await asegurarMargen();
+    const r = await query('SELECT margen_venta::float AS margen FROM public.usuarios WHERE "idUsuario" = $1', [req.userId]);
+    return res.status(200).json({ margen: r.rows[0]?.margen ?? MARGEN_VENTA_DEFECTO });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** PUT /api/usuarios/margen-venta { margen } */
+export const guardarMargenVenta = async (req, res, next) => {
+  try {
+    const margen = Math.round(Number(req.body?.margen) * 100) / 100;
+    if (!(margen >= 0 && margen <= 90)) return res.status(400).json({ message: 'El margen debe estar entre 0 y 90 %.' });
+    await asegurarMargen();
+    await query('UPDATE public.usuarios SET margen_venta = $1 WHERE "idUsuario" = $2', [margen, req.userId]);
+    return res.status(200).json({ margen, message: `Margen de ganancia guardado: ${margen} %.` });
+  } catch (error) {
+    next(error);
+  }
+};

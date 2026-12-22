@@ -326,7 +326,7 @@ export const eliminarRegistroProduccion = async (req, res, next) => {
 // ---------------------------------------------------------------------------
 
 /** Valida las líneas y calcula totales, gastos repartidos y neto. */
-async function calcularVentaProductos(req, body) {
+async function calcularVentaProductos(req, body, { sinPrecio = false } = {}) {
   const finca = await fincaPropia(req, entero(body.finca_id));
   if (!finca) return { error: 'Finca no encontrada o no es suya.' };
   const lineas = (Array.isArray(body.items) ? body.items : []).filter(i => entero(i?.id_finca_producto));
@@ -344,10 +344,10 @@ async function calcularVentaProductos(req, body) {
     const cantidad = r2(Number(l.cantidad));
     const precio = Math.round(Number(l.precio) * 10000) / 10000;
     if (!(cantidad > 0)) return { error: `Indique la cantidad de ${p.producto}.` };
-    if (!(precio > 0)) return { error: `Indique el precio de ${p.producto}.` };
+    if (!(precio > 0) && !sinPrecio) return { error: `Indique el precio de ${p.producto}.` };
     filas.push({
       id_finca_producto: Number(p.id_finca_producto), producto: p.producto, unidad: p.unidad, existencia: p.stock,
-      cantidad, precio_unitario: precio, total: r2(cantidad * precio), sin_existencia: cantidad > p.stock
+      cantidad, precio_unitario: precio > 0 ? precio : 0, total: precio > 0 ? r2(cantidad * precio) : 0, sin_existencia: cantidad > p.stock
     });
   }
   const gastos = (Array.isArray(body.gastos) ? body.gastos : [])
@@ -355,7 +355,7 @@ async function calcularVentaProductos(req, body) {
     .filter(g => g.monto > 0).slice(0, 20);
   const totalGastos = r2(gastos.reduce((s, g) => s + g.monto, 0));
   const bruto = r2(filas.reduce((s, f) => s + f.total, 0));
-  if (totalGastos > bruto) return { error: 'Los gastos de la venta no pueden ser mayores que el total vendido.' };
+  if (totalGastos > bruto && !(sinPrecio && bruto === 0)) return { error: 'Los gastos de la venta no pueden ser mayores que el total vendido.' };
   const partes = repartirExacto(totalGastos, filas.map(f => f.total));
   filas.forEach((f, i) => { f.gasto = partes[i]; f.neto = r2(f.total - partes[i]); });
   return { finca, filas, gastos, totalGastos, bruto, neto: r2(bruto - totalGastos) };
@@ -379,7 +379,8 @@ async function agregarCostos(req, c, fecha) {
 /** POST /api/ventas-productos/previsualizar */
 export const previsualizarVentaProductos = async (req, res, next) => {
   try {
-    const c = await calcularVentaProductos(req, req.body || {});
+    // Sin precio todavía: igual calcula el costo para proponer el precio recomendado
+    const c = await calcularVentaProductos(req, req.body || {}, { sinPrecio: true });
     if (c.error) return res.status(400).json({ message: c.error });
     await agregarCostos(req, c, hoyISO());
     return res.status(200).json({ filas: c.filas, bruto: c.bruto, totalGastos: c.totalGastos, neto: c.neto });

@@ -973,6 +973,10 @@
                   <div class="mc-linea"><span>Gastos de venta</span><b class="rojo">− {{ b(ventaGastos()) }}</b></div>
                   <div class="mc-linea mc-linea-neto"><span>Neto</span><b [class.verde]="ventaNeto() > 0" [class.rojo]="ventaNeto() < 0">{{ b(ventaNeto()) }}</b></div>
                   @if (vClase === 'pie' && vAves && ventaBruto()) { <div class="mc-linea"><span>Por ave</span><b>{{ b(ventaBruto() / vAves) }}</b></div> }
+                  <app-precio-recomendado [costo]="costoVenta(l)" [gastos]="ventaGastos()" [neto]="ventaBruto() > 0 ? ventaNeto() : 0" [unidades]="unidadesPrecio()"
+                    [(margen)]="vMargen" etiquetaCosto="Costo de las aves" (usar)="usarPrecio($event)"
+                    [sinCosto]="(vClase === 'pie' ? vAves : librasPelado()) ? 'El lote no tiene costo de compra ni gastos: anótelos para recomendar un precio.' : (vClase === 'pie' ? 'Escriba cuántas aves vende para ver el precio recomendado.' : 'Escriba las libras que vende para ver el precio recomendado.')"
+                    [nota]="vClase === 'pelado' ? 'Es el promedio por libra de todo lo que vende: las piezas finas pueden ir más caras y las otras más baratas.' : 'Costo por ave: compra y gastos del lote entre las aves con que empezó.'"></app-precio-recomendado>
                   <button type="button" class="mc-btn-pri mc-btn-lleno" (click)="registrarVenta(l)" [disabled]="guardando() || !ventaLista(l)">
                     {{ guardando() ? 'Guardando…' : '💰 Registrar venta' }}</button>
                   <small>Queda en «Mis Ventas» con su comprobante.</small>
