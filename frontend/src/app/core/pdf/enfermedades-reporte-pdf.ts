@@ -5,7 +5,7 @@
 // con su finca, galera, corral o potrero. Respeta el alcance de cada perfil.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { graficaSemanalPdf } from './enfermedades-grafica-pdf';
+import { graficasDiariasPdf, diasDe, type DiaPdf } from './enfermedades-grafica-pdf';
 import { cargarPdfMake, encabezadoPdf, tituloPdf, piePdf, MARGEN_PIE_PDF, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformeEnfermedades {
@@ -17,6 +17,7 @@ export interface DatosInformeEnfermedades {
   brote: { dias: number; fincas: number };
   enfermedades: { nombre: string; notificable: boolean; especies: string[]; casos: number; enfermos: number; muertes: number; tratamientos: number; fincas: number }[];
   semanas: { semana: string; casos: number; enfermos: number; muertes: number }[];
+  dias?: DiaPdf[];
   zonas: { provincia: string; distrito: string; enfermedad: string; notificable: boolean; fincas: number; casos: number; enfermos: number; muertes: number }[];
   productos: { enfermedad: string; producto: string; veces: number; animales: number }[];
   detalle?: {
@@ -128,9 +129,9 @@ export function documento(d: DatosInformeEnfermedades): TDocumentDefinitions {
       ])
     ));
 
-    const grafica = graficaSemanalPdf(d.semanas, d.desde || '', d.hasta || '', 770);
+    const grafica = graficasDiariasPdf(diasDe(d), d.desde || '', d.hasta || '', 770);
     if (grafica.length) {
-      c.push({ stack: [{ text: 'Por semana', style: 'seccion' }, ...grafica.slice(0, 2)], unbreakable: true } as any, ...grafica.slice(2));
+      c.push({ stack: [{ text: 'Por día', style: 'seccion' }, ...grafica], unbreakable: true } as any);
     }
 
     c.push({ text: 'Por zona', style: 'seccion' });

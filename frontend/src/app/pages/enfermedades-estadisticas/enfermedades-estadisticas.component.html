@@ -139,7 +139,7 @@
       } @else {
         <div class="ee-grid">
           <!-- Por enfermedad -->
-          <section class="ee-card s7">
+          <section class="ee-card s12">
             <div class="ee-card-head"><span class="ee-ico t-teal">🦠</span>
               <div><h3>Por enfermedad</h3><p>Casos y muertes de cada enfermedad.</p></div>
               <span class="ee-pill">{{ d.enfermedades.length }}</span></div>
@@ -164,29 +164,31 @@
             </div>
           </section>
 
-          <!-- Por semana -->
-          <section class="ee-card s5">
+          <!-- Por día: tres gráficas una al lado de la otra -->
+          <section class="ee-card s12">
             <div class="ee-card-head"><span class="ee-ico t-amber">📈</span>
-              <div><h3>Por semana</h3><p>Todas las semanas del período (inician el lunes). Cada gráfica tiene su propia escala.</p></div></div>
-            @for (g of graficas(); track g.clave) {
-              <div class="ee-graf">
-                <div class="ee-graf-head">
-                  <span class="ee-graf-tit"><i [class]="'bg-' + g.tono"></i>{{ g.titulo }}</span>
-                  <span class="ee-graf-total">Total: <b [class]="'c-' + g.tono">{{ g.total }} {{ g.total === 1 ? g.unidad[0] : g.unidad[1] }}</b></span>
-                </div>
-                <div class="ee-graf-barras">
-                  @for (b of g.barras; track b.semana) {
-                    <div class="ee-gb" [title]="'Semana del ' + fecha(b.semana) + ': ' + b.v + ' ' + (b.v === 1 ? g.unidad[0] : g.unidad[1])">
-                      <div class="ee-gb-col">
-                        @if (b.v) { <span class="ee-gb-v" [class]="'ee-gb-v c-' + g.tono">{{ b.v }}</span> }
-                        <i [class]="'bg-' + g.tono" [style.height.%]="b.alto" [class.cero]="!b.v"></i>
+              <div><h3>Por día</h3><p>Todos los días del período. Cada gráfica tiene su propia escala; pase el cursor sobre una barra para ver el día.</p></div></div>
+            <div class="ee-grafs">
+              @for (g of graficas(); track g.clave) {
+                <div class="ee-graf">
+                  <div class="ee-graf-head">
+                    <span class="ee-graf-tit"><i [class]="'bg-' + g.tono"></i>{{ g.titulo }}</span>
+                    <span class="ee-graf-total"><b [class]="'c-' + g.tono">{{ g.total }} {{ g.total === 1 ? g.unidad[0] : g.unidad[1] }}</b></span>
+                  </div>
+                  <div class="ee-graf-barras">
+                    @for (b of g.barras; track b.dia) {
+                      <div class="ee-gb" [title]="fecha(b.dia) + ': ' + b.v + ' ' + (b.v === 1 ? g.unidad[0] : g.unidad[1])">
+                        <div class="ee-gb-col">
+                          @if (b.cifra) { <span [class]="'ee-gb-v c-' + g.tono">{{ b.v }}</span> }
+                          @if (b.v) { <i [class]="'bg-' + g.tono" [style.height.%]="b.alto"></i> }
+                        </div>
+                        @if (b.rotulo) { <small>{{ semanaTxt(b.dia) }}</small> }
                       </div>
-                      <small>{{ b.rotulo ? semanaTxt(b.semana) : '' }}</small>
-                    </div>
-                  }
+                    }
+                  </div>
                 </div>
-              </div>
-            }
+              }
+            </div>
           </section>
 
           <!-- Por zona -->

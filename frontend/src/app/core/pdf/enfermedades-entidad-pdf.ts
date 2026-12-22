@@ -7,7 +7,7 @@
 // Lo preparan el superadmin y la administración de cada capítulo.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { graficaSemanalPdf } from './enfermedades-grafica-pdf';
+import { graficasDiariasPdf, diasDe, type DiaPdf } from './enfermedades-grafica-pdf';
 import { cargarPdfMake, encabezadoPdf, tituloPdf, piePdf, MARGEN_PIE_PDF, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformeEntidad {
@@ -22,6 +22,7 @@ export interface DatosInformeEntidad {
   brote: { dias: number; fincas: number };
   enfermedades: { nombre: string; notificable: boolean; especies: string[]; casos: number; enfermos: number; muertes: number; tratamientos: number; fincas: number }[];
   semanas: { semana: string; casos: number; enfermos: number; muertes: number }[];
+  dias?: DiaPdf[];
   zonas: { provincia: string; distrito: string; enfermedad: string; notificable: boolean; fincas: number; casos: number; enfermos: number; muertes: number }[];
   notificables_detalle?: {
     fecha: string; especie: string; tipo: 'caso' | 'muerte'; estado: string | null; animales: number; enfermedad: string;
@@ -229,14 +230,15 @@ export function documento(d: DatosInformeEntidad): TDocumentDefinitions {
     if (d.zonas.some(z => z.fincas >= d.brote.fincas)) c.push({ text: 'Las filas en rojo son posibles brotes.', style: 'nota', margin: [0, 3, 0, 0] });
   }
 
-  // Evolución semanal: columnas por semana (todas las semanas del período) y la tabla de las semanas con registros.
-  const grafica = graficaSemanalPdf(d.semanas, d.desde, d.hasta, 515);
+  // Evolución diaria: tres gráficas una al lado de la otra y la tabla de los días con registros.
+  const dias = diasDe(d);
+  const grafica = graficasDiariasPdf(dias, d.desde, d.hasta, 515);
   if (grafica.length) {
-    c.push({ stack: [{ text: 'Evolución semanal', style: 'seccion' }, ...grafica.slice(0, 2)], unbreakable: true } as any, ...grafica.slice(2));
-    const conDatos = d.semanas.filter(s => s.casos || s.enfermos || s.muertes);
-    if (conDatos.length <= 12) c.push({ ...(tabla(
-      [{ t: 'Semana del', w: 'auto' }, { t: 'Casos anotados', num: true, w: '*' }, { t: 'Animales enfermos', num: true, w: '*' }, { t: 'Animales muertos', num: true, w: '*' }],
-      conDatos.map(s => [fecha(s.semana), n(s.casos), n(s.enfermos), s.muertes ? { text: n(s.muertes), color: ROJO, bold: true } : '0'])
+    c.push({ stack: [{ text: 'Evolución diaria', style: 'seccion' }, ...grafica], unbreakable: true } as any);
+    const conDatos = dias.filter(s => s.casos || s.enfermos || s.muertes);
+    if (conDatos.length <= 15) c.push({ ...(tabla(
+      [{ t: 'Día', w: 'auto' }, { t: 'Casos anotados', num: true, w: '*' }, { t: 'Animales enfermos', num: true, w: '*' }, { t: 'Animales muertos', num: true, w: '*' }],
+      conDatos.map(s => [fecha(s.dia), n(s.casos), n(s.enfermos), s.muertes ? { text: n(s.muertes), color: ROJO, bold: true } : '0'])
     ) as any), margin: [0, 8, 0, 0] });
   }
 

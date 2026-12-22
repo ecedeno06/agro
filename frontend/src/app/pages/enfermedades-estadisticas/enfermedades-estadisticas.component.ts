@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../../core/avisos/avisos';
-import { semanasCompletas } from '../../core/pdf/enfermedades-grafica-pdf';
+import { diasCompletos, diasDe, type DiaPdf } from '../../core/pdf/enfermedades-grafica-pdf';
 
 const SERIES_SEMANA = [
   { clave: 'casos' as const, titulo: 'Casos anotados', unidad: ['caso', 'casos'], tono: 'sky' },
@@ -21,7 +21,7 @@ interface Detalle { fecha: string; especie: string; tipo: 'caso' | 'muerte'; est
 interface Datos {
   modo: Modo; desde: string; hasta: string; vacio?: boolean; brote: { dias: number; fincas: number };
   totales: { casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; fincas: number; notificables: number };
-  enfermedades: EnfStat[]; zonas: Zona[]; semanas: Semana[]; productos: Producto[]; brotes: Brote[]; detalle?: Detalle[];
+  enfermedades: EnfStat[]; zonas: Zona[]; semanas: Semana[]; dias?: DiaPdf[]; productos: Producto[]; brotes: Brote[]; detalle?: Detalle[];
 }
 interface EnfCatalogo { id_enfermedad: number; nombre: string }
 
@@ -76,17 +76,28 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
       : m === 'capitulo' ? 'Su capítulo por zona y semana. No se muestran nombres de asociados ni de fincas.'
       : m === 'global' ? (!this.capTodos() ? `${this.capTexto()}, con el detalle para dar seguimiento.` : 'Todos los capítulos, con el detalle para dar seguimiento.') : '';
   });
-  /** Tres gráficas por semana (todas las semanas del período): casos, enfermos y muertos. */
+  /** Tres gráficas diarias una al lado de la otra (todos los días del período): casos, enfermos y muertos. */
   readonly graficas = computed(() => {
     const d = this.datos();
     if (!d || d.vacio) return [];
-    const sem = semanasCompletas(d.semanas || [], d.desde, d.hasta);
-    const cada = Math.max(1, Math.ceil(sem.length / 10));
+    const dias = diasCompletos(diasDe(d), d.desde, d.hasta);
+    const n = dias.length;
+    // Cada gráfica mide unos 330 px: una cifra necesita ~16 px, así que se separan por «salto» días.
+    const salto = Math.max(1, Math.ceil(16 / (330 / Math.max(n, 1))));
+    const marcas = new Set(n <= 1 ? [0] : [0, Math.round((n - 1) / 3), Math.round((2 * (n - 1)) / 3), n - 1]);
     return SERIES_SEMANA.map(se => {
-      const vals = sem.map(s => Number(s[se.clave]) || 0);
+      const vals = dias.map(x => Number(x[se.clave]) || 0);
       const max = Math.max(1, ...vals);
       const total = vals.reduce((x, y) => x + y, 0);
-      return { ...se, total, barras: sem.map((s, i) => ({ semana: s.semana, v: vals[i], alto: Math.round((vals[i] / max) * 100), rotulo: i % cada === 0 || i === sem.length - 1 })) };
+      // Cifras sin pisarse: si dos quedan muy cerca, se ve la más alta.
+      const conCifra = new Set<number>();
+      let ultima = -Infinity;
+      vals.forEach((v, i) => {
+        if (!v) return;
+        if (i - ultima >= salto) { conCifra.add(i); ultima = i; }
+        else if (v > vals[ultima]) { conCifra.delete(ultima); conCifra.add(i); ultima = i; }
+      });
+      return { ...se, total, barras: dias.map((x, i) => ({ dia: x.dia, v: vals[i], alto: Math.round((vals[i] / max) * 100), cifra: conCifra.has(i), rotulo: marcas.has(i) })) };
     });
   });
   readonly maxSemana = computed(() => Math.max(1, ...(this.datos()?.semanas || []).map(s => s.casos + s.muertes)));
@@ -181,7 +192,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
           { etiqueta: 'Enfermedad', valor: this.catalogo().find(e => e.id_enfermedad === this.idEnf)?.nombre || 'Todas' },
           ...(d.modo === 'global' ? [{ etiqueta: 'Capítulos', valor: this.capTexto() }] : []),
         ],
-        totales: d.totales, brotes: d.brotes, brote: d.brote, enfermedades: d.enfermedades, semanas: d.semanas,
+        totales: d.totales, brotes: d.brotes, brote: d.brote, enfermedades: d.enfermedades, semanas: d.semanas, dias: d.dias,
         zonas: d.zonas, productos: d.productos, detalle: d.detalle,
       });
     } catch (e: any) {
@@ -222,7 +233,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit {
           { etiqueta: 'Alcance', valor: alcance },
         ],
         totales: d.totales, previo: d.previo, especies: d.especies, brotes: d.brotes, brote: d.brote,
-        enfermedades: d.enfermedades, semanas: d.semanas, zonas: d.zonas, notificables_detalle: d.notificables_detalle,
+        enfermedades: d.enfermedades, semanas: d.semanas, dias: d.dias, zonas: d.zonas, notificables_detalle: d.notificables_detalle,
       });
     } catch (e: any) {
       avisar(e.message || 'No se pudo preparar el informe.', 'error');
