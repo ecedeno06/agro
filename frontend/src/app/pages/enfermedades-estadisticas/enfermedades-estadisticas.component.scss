@@ -135,19 +135,22 @@ tr.ee-fila-brote td { background: var(--ee-rose-bg); }
 .ee-filtros .ee-cap-lista label.ee-cap-todos { font-weight: 700; }
 .ee-cap-aviso { margin: 0.3rem 0.55rem 0; font-size: 0.78rem; color: var(--ee-rose); font-weight: 600; }
 
-/* Por día: una sola gráfica (casos, enfermos y muertos juntos en cada día) */
-.bg-sky { background: var(--ee-sky); } .bg-amber { background: var(--ee-amber); } .bg-rose { background: var(--ee-rose); }
-.ee-leyenda-g { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; font-size: 0.82rem; color: var(--text-muted);
+/* Por semana: barras apiladas (enfermos abajo, muertos encima) */
+.ee-apil { display: flex; gap: 0.4rem; height: 240px; padding: 0.9rem 0.6rem 1.5rem 0.3rem; border-radius: 10px; background: var(--surface-raised); }
+.ee-apil-eje { position: relative; width: 1.6rem; flex-shrink: 0;
+  span { position: absolute; right: 0; transform: translateY(50%); font-size: 0.68rem; color: var(--text-muted); } }
+.ee-apil-area { position: relative; flex: 1; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--border-color); }
+.ee-apil-guia { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--border-color); opacity: 0.6; pointer-events: none; }
+.ee-apil-sem { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; z-index: 1;
+  &:hover { background: rgba(var(--primary-rgb), 0.07); }
+  small { position: absolute; bottom: 0; left: 50%; transform: translate(-50%, 120%); font-size: 0.66rem; color: var(--text-muted); white-space: nowrap; } }
+.ee-apil-barra { position: relative; width: min(70%, 28px); min-width: 4px; display: flex; flex-direction: column;
+  i { flex-basis: 0; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 0.66rem; font-weight: 700; color: #fff; min-height: 2px; overflow: hidden; }
+  i.m { border-radius: 3px 3px 0 0; }
+  i.e:first-child { border-radius: 3px 3px 0 0; } }
+.ee-apil-total { position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -3px); font-size: 0.72rem; font-weight: 700; color: var(--text-main); white-space: nowrap; }
+i.e, .ee-apil-leyenda i.e { background: var(--ee-amber); } i.m, .ee-apil-leyenda i.m { background: var(--ee-rose); }
+.ee-apil-leyenda { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem 1.5rem; font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem;
   span { display: inline-flex; align-items: center; gap: 0.4rem; }
-  i { width: 10px; height: 10px; border-radius: 3px; }
-  b { font-size: 0.95rem; } }
-.ee-dias { display: flex; height: 220px; padding: 0.5rem 0.5rem 1.2rem; border-radius: 10px; background: var(--surface-raised); }
-.ee-dia { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative; border-bottom: 1px solid var(--border-color);
-  &.con:hover { background: rgba(var(--primary-rgb), 0.08); }
-  small { position: absolute; bottom: 0; left: 50%; transform: translate(-50%, 115%); font-size: 0.62rem; color: var(--text-muted); white-space: nowrap; } }
-.ee-dia:first-child small { left: 0; transform: translate(0, 115%); } .ee-dia:last-child small { left: auto; right: 0; transform: translate(0, 115%); }
-.ee-dia-col { flex: 1; position: relative; padding-top: 2.6rem; display: flex; align-items: flex-end; justify-content: center; }
-.ee-dia-barras { position: relative; height: 100%; display: flex; align-items: flex-end; gap: 1px;
-  i { width: 4px; min-height: 2px; border-radius: 2px 2px 0 0; } }
-.ee-dia-cifras { position: absolute; left: 50%; transform: translate(-50%, -4px); display: flex; flex-direction: column; align-items: center; line-height: 1.05; z-index: 1;
-  b { font-size: 0.68rem; } }
+  i { width: 11px; height: 11px; border-radius: 3px; }
+  b { font-size: 0.95rem; color: var(--text-main); } }

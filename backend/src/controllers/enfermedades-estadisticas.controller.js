@@ -164,15 +164,6 @@ export const getEstadisticas = async (req, res, next) => {
     }
     const semanas = [...sem.values()].sort((a, b) => a.semana.localeCompare(b.semana));
 
-    // Por día (para las gráficas diarias)
-    const dia = new Map();
-    for (const r of eventos) {
-      const k = String(r.dia).slice(0, 10);
-      if (!dia.has(k)) dia.set(k, { dia: k, casos: 0, enfermos: 0, muertes: 0 });
-      const x = dia.get(k);
-      if (r.tipo === 'caso') { x.casos++; x.enfermos += Number(r.animales) || 0; } else x.muertes += Number(r.animales) || 0;
-    }
-    const dias = [...dia.values()].sort((a, b) => a.dia.localeCompare(b.dia));
 
     // Productos usados por enfermedad (insumo para proveedores; sin dueños)
     const prod = new Map();
@@ -222,7 +213,7 @@ export const getEstadisticas = async (req, res, next) => {
         fincas: fincasTot.size,
         notificables: eventos.filter(r => r.notificable).length,
       },
-      enfermedades, zonas: porZona, semanas, dias, productos, region_mes: regionMes, brotes,
+      enfermedades, zonas: porZona, semanas, productos, region_mes: regionMes, brotes,
     };
     // Informe para la entidad: totales anónimos y, solo en las enfermedades de notificación obligatoria, dónde y de quién
     if (modo === 'entidad') {

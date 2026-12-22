@@ -164,34 +164,35 @@
             </div>
           </section>
 
-          <!-- Por día: una sola gráfica con casos, enfermos y muertos -->
+          <!-- Por semana: barras apiladas (enfermos + muertos) -->
           @if (grafica(); as g) {
             <section class="ee-card s12">
               <div class="ee-card-head"><span class="ee-ico t-amber">📈</span>
-                <div><h3>Por día</h3><p>Todos los días del período. Pase el cursor sobre un día para ver sus cifras.</p></div></div>
-              <div class="ee-leyenda-g">
-                @for (se of g.series; track se.clave) {
-                  <span><i [class]="'bg-' + se.tono"></i>{{ se.titulo }}: <b [class]="'c-' + se.tono">{{ se.total }}</b></span>
-                }
-              </div>
-              <div class="ee-dias">
-                @for (x of g.dias; track x.dia) {
-                  <div class="ee-dia" [class.con]="x.peso" [title]="fecha(x.dia) + ' · casos: ' + x.barras[0].v + ' · enfermos: ' + x.barras[1].v + ' · muertos: ' + x.barras[2].v">
-                    <div class="ee-dia-col">
-                      @if (x.cifra) {
-                        <span class="ee-dia-cifras" [style.bottom.%]="x.barras[0].alto > x.barras[1].alto ? (x.barras[0].alto > x.barras[2].alto ? x.barras[0].alto : x.barras[2].alto) : (x.barras[1].alto > x.barras[2].alto ? x.barras[1].alto : x.barras[2].alto)">
-                          @for (b of x.barras; track b.tono) { @if (b.v) { <b [class]="'c-' + b.tono">{{ b.v }}</b> } }
-                        </span>
-                      }
-                      @if (x.peso) {
-                        <div class="ee-dia-barras">
-                          @for (b of x.barras; track b.tono) { <i [class]="'bg-' + b.tono" [style.height.%]="b.alto"></i> }
+                <div><h3>Por semana</h3><p>Enfermos y muertos apilados: el alto total son los animales afectados. Pase el cursor sobre una barra para ver la semana.</p></div></div>
+              <div class="ee-apil">
+                <div class="ee-apil-eje">
+                  @for (v of g.ejes; track v) { <span [style.bottom.%]="(v / g.tope) * 100">{{ v }}</span> }
+                </div>
+                <div class="ee-apil-area">
+                  @for (v of g.ejes; track v) { <i class="ee-apil-guia" [style.bottom.%]="(v / g.tope) * 100"></i> }
+                  @for (s of g.semanas; track s.semana) {
+                    <div class="ee-apil-sem" [title]="'Semana del ' + fecha(s.semana) + ' · enfermos: ' + s.enfermos + ' · muertos: ' + s.muertes + ' · afectados: ' + s.total">
+                      @if (s.total) {
+                        <div class="ee-apil-barra" [style.height.%]="s.altoE + s.altoM">
+                          <span class="ee-apil-total">{{ s.total }}</span>
+                          @if (s.muertes) { <i class="m" [style.flex-grow]="s.muertes">@if (s.enfermos && s.altoM >= 9) { {{ s.muertes }} }</i> }
+                          @if (s.enfermos) { <i class="e" [style.flex-grow]="s.enfermos">@if (s.muertes && s.altoE >= 9) { {{ s.enfermos }} }</i> }
                         </div>
                       }
+                      @if (s.rotulo) { <small>{{ semanaTxt(s.semana) }}</small> }
                     </div>
-                    @if (x.rotulo) { <small>{{ semanaTxt(x.dia) }}</small> }
-                  </div>
-                }
+                  }
+                </div>
+              </div>
+              <div class="ee-apil-leyenda">
+                <span><i class="e"></i>Animales enfermos: <b class="c-amber">{{ g.enfermos }}</b></span>
+                <span><i class="m"></i>Animales muertos: <b class="c-rose">{{ g.muertes }}</b></span>
+                <span>Afectados: <b>{{ g.enfermos + g.muertes }}</b></span>
               </div>
             </section>
           }
