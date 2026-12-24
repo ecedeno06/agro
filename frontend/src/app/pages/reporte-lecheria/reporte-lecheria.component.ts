@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { IaBotonComponent } from '../../core/ia/ia-boton.component';
 import { IaService } from '../../core/ia/ia.service';
+import { LecheriaResultadosComponent } from './lecheria-resultados.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -35,7 +36,7 @@ const ORDEN: Record<EstadoLeche, number> = { disponible: 0, descanso: 1, ocupado
 @Component({
   selector: 'app-reporte-lecheria',
   standalone: true,
-  imports: [CommonModule, FormsModule, IaBotonComponent],
+  imports: [CommonModule, FormsModule, IaBotonComponent, LecheriaResultadosComponent],
   templateUrl: './reporte-lecheria.component.html',
   styleUrls: ['../reporte-produccion/reporte-produccion.component.scss', './reporte-lecheria.component.scss']
 })
@@ -44,6 +45,8 @@ export class ReporteLecheriaComponent implements OnInit {
   readonly hoy = hoyLocal();
   readonly estados = ESTADOS_LECHE;
 
+  /** Pestaña: resultados de la leche (primero) o estado de los potreros. */
+  pestana = signal<'resultados' | 'potreros'>('resultados');
   cargando = signal(true);
   error = signal('');
   modo = signal<'global' | 'capitulo'>('capitulo');

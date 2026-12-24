@@ -620,10 +620,15 @@ export const GUIA: SeccionGuia[] = [
       },
       {
         id: 'reporte-lecheria', icono: '🥛', titulo: 'Informe de Lechería',
-        resumen: 'Fincas y potreros con pasto apto para lechería de su capítulo y si están disponibles, en descanso u ocupados.',
+        resumen: 'Cuánta leche produjo, cuánto vendió y gastó, cuánto se perdió y cuánto le deben; además, los potreros con pasto apto para lechería y si están disponibles, en descanso u ocupados.',
         pasos: [
-          'Entre a «Reportes» › «Lechería».',
-          'Las tarjetas cuentan los potreros disponibles, en descanso (con los días que faltan), ocupados y no disponibles; tóquelas para filtrar.',
+          'Entre a «Reportes» › «Lechería». Abre en la pestaña «🥛 Producción y ventas».',
+          'Elija el período con «Semana», «Quincena», «Mes» o «Año», o escriba las fechas «Desde» y «Hasta». Al abrir muestra el mes en curso. Puede ver una sola finca con «Finca».',
+          'Las tarjetas le dicen lo ordeñado (con el promedio por día y los turnos), lo que le pagaron ya con descuentos, los gastos y el costo por litro, la merma, el resultado (lo cobrado menos los gastos) y los litros entregados a la planta que todavía no le pagan.',
+          'La merma suma la leche que anotó como pérdida y los litros que entregó pero la planta no le pagó.',
+          'Debajo ve el ordeño de cada día, a dónde fue la leche (planta, venta directa, terneros, casa, pérdida u otro uso), los gastos por tipo y una tabla por finca. Pulse «Exportar CSV» para llevarla a Excel.',
+          'Usted ve solo sus fincas. El capítulo ve los totales de cada finca, nunca el detalle de sus gastos.',
+          'En la pestaña «🌱 Potreros», las tarjetas cuentan los potreros disponibles, en descanso (con los días que faltan), ocupados y no disponibles; tóquelas para filtrar.',
           'Filtre por provincia, pasto o búsqueda, o marque «Solo en alquiler». Con 📍 abre la ubicación en el mapa.',
           'Pulse «Exportar CSV» para llevar la lista a Excel.',
         ],
@@ -635,7 +640,7 @@ export const GUIA: SeccionGuia[] = [
         resumen: 'Una inteligencia artificial le responde dudas sobre el sistema, le explica sus reportes en palabras y le recomienda qué hacer con sus potreros.',
         pasos: [
           'En «Guía del asociado», arriba, use «✨ Pregúntele a la guía»: escriba su duda (por ejemplo, «¿cómo alquilo un potrero?») y pulse «Preguntar». También puede tocar una de las preguntas de ejemplo. Debajo de la respuesta, «➜ Ir a …» lo lleva a la pantalla. En la app del teléfono está en «Inicio».',
-          'En «Reporte de producción», «Lechería» y «Alquiler de pasto», pulse «✨ Explicar con IA»: le resume lo que muestran las cifras de la pantalla, con lo importante y una sugerencia. Use primero los filtros si quiere que explique solo una parte.',
+          'En «Reporte de producción», «Lechería» (pestaña «🌱 Potreros») y «Alquiler de pasto», pulse «✨ Explicar con IA»: le resume lo que muestran las cifras de la pantalla, con lo importante y una sugerencia. Use primero los filtros si quiere que explique solo una parte.',
           'En «Mis Fincas», pulse «✨ Recomendaciones para mis potreros»: revisa sus potreros (ocupación, descanso y capacidad) y le dice cuáles están listos para recibir ganado, cuáles deben seguir descansando y cuáles conviene rotar.',
           'Debajo de cada respuesta puede «📋 Copiar» el texto o pulsar «↻ Volver a generar».',
         ],

@@ -3,15 +3,30 @@
     <div>
       <h1>🥛 Lechería</h1>
       <div class="desc">
-        Fincas y potreros con pasto apto para lechería y su estado: disponibles, en descanso u ocupados.
-        <span class="rp-alcance">{{ modo() === 'global' ? 'Todos los capítulos' : 'Fincas de tu capítulo' }}</span>
+        @if (pestana() === 'resultados') {
+          Producción, ventas, gastos y merma de la leche en el período que elija.
+        } @else {
+          Fincas y potreros con pasto apto para lechería y su estado: disponibles, en descanso u ocupados.
+          <span class="rp-alcance">{{ modo() === 'global' ? 'Todos los capítulos' : 'Fincas de tu capítulo' }}</span>
+        }
       </div>
     </div>
-    <div class="rp-acciones">
-      <button type="button" class="rp-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
-      <button type="button" class="rp-btn" (click)="exportar()" [disabled]="!lista().length">⬇ Exportar CSV</button>
-    </div>
+    @if (pestana() === 'potreros') {
+      <div class="rp-acciones">
+        <button type="button" class="rp-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
+        <button type="button" class="rp-btn" (click)="exportar()" [disabled]="!lista().length">⬇ Exportar CSV</button>
+      </div>
+    }
   </div>
+
+  <div class="rp-tabs" role="tablist">
+    <button type="button" role="tab" [class.activa]="pestana() === 'resultados'" [attr.aria-selected]="pestana() === 'resultados'" (click)="pestana.set('resultados')">🥛 Producción y ventas</button>
+    <button type="button" role="tab" [class.activa]="pestana() === 'potreros'" [attr.aria-selected]="pestana() === 'potreros'" (click)="pestana.set('potreros')">🌱 Potreros</button>
+  </div>
+
+  @if (pestana() === 'resultados') {
+    <app-lecheria-resultados></app-lecheria-resultados>
+  } @else {
 
 <!-- IA: explica lo que se ve en pantalla -->
   <div class="ia-fila">
@@ -116,4 +131,5 @@
       <b>Ocupado</b>: tiene reses o una entrada de ganado abierta. <b>No disponible</b>: la finca o el potrero está En venta o Inutilizada.
     </p>
   </div>
+  }
 </div>

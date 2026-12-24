@@ -1,0 +1,49 @@
+// Lechería › Producción y ventas (usa los estilos comunes de reporte-produccion.component.scss)
+:host { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.lr-atajos {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--surface-color); height: 36px; box-sizing: border-box;
+  button {
+    border: none; background: none; padding: 0 12px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 0.82rem; font-weight: 600; color: var(--text-muted);
+    &:hover { color: var(--text-main); }
+    &.activo { background: var(--brand-600); color: #fff; }
+  }
+}
+.lr-botones { display: flex; gap: 8px; margin-left: auto; }
+
+.lr-vacio {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 2rem 1rem; text-align: center; color: var(--text-muted);
+  span { font-size: 2rem; }
+  strong { color: var(--text-main); }
+  p { margin: 0; max-width: 34rem; font-size: 0.85rem; }
+}
+
+/* Ordeño por día: una barra por día */
+.lr-dias {
+  display: flex; align-items: flex-end; gap: 3px; height: 160px; padding-top: 6px;
+  border-bottom: 1px solid var(--viz-base, var(--border-color));
+  &.lr-muchos { gap: 1px; }
+}
+.lr-dia {
+  flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end;
+  i { display: block; width: 100%; min-height: 0; background: var(--viz-serie, #257de0); border-radius: 3px 3px 0 0; }
+  &:hover i { filter: brightness(1.15); }
+}
+.lr-eje { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+/* A dónde fue la leche */
+.lr-apilada {
+  display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; margin-bottom: 10px;
+  i { display: block; height: 100%; min-width: 3px; }
+}
+.lr-destino { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 3px 0; }
+.lr-punto { width: 10px; height: 10px; border-radius: 3px; }
+.lr-valor {
+  font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-main); white-space: nowrap;
+  small { font-weight: 500; color: var(--text-muted); margin-left: 4px; }
+}
+
+.lr-sub { font-size: 11px; color: var(--text-muted); font-weight: 400; }
+.lr-rojo { color: #dc3c3d !important; font-weight: 700; }
+.lr-verde { color: #0aac23 !important; font-weight: 700; }
+.lr-ambar { color: #d97706 !important; font-weight: 700; }

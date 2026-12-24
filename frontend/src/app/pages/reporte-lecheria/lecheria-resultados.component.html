@@ -1,0 +1,179 @@
+<!-- Filtros: período, capítulo y finca -->
+<div class="glass-card rp-filtros">
+  <div class="lr-atajos" role="group" aria-label="Período">
+    <button type="button" [class.activo]="atajo() === 'semana'" (click)="elegirAtajo('semana')">Semana</button>
+    <button type="button" [class.activo]="atajo() === 'quincena'" (click)="elegirAtajo('quincena')">Quincena</button>
+    <button type="button" [class.activo]="atajo() === 'mes'" (click)="elegirAtajo('mes')">Mes</button>
+    <button type="button" [class.activo]="atajo() === 'anio'" (click)="elegirAtajo('anio')">Año</button>
+  </div>
+  <label class="rp-campo"><span>Desde</span>
+    <input type="date" [ngModel]="desde()" (ngModelChange)="cambiarFecha('desde', $event)" [max]="hasta()" /></label>
+  <label class="rp-campo"><span>Hasta</span>
+    <input type="date" [ngModel]="hasta()" (ngModelChange)="cambiarFecha('hasta', $event)" [min]="desde()" /></label>
+  @if (modo() === 'global') {
+    <label class="rp-campo"><span>Capítulo</span>
+      <select [ngModel]="fCapitulo()" (ngModelChange)="cambiarCapitulo($event)">
+        <option value="">Todos</option>
+        @for (c of capitulos(); track c.id_capitulo) { <option [value]="c.id_capitulo">{{ c.nombre_capitulo }}</option> }
+      </select></label>
+  }
+  <label class="rp-campo"><span>Finca</span>
+    <select [ngModel]="fFinca()" (ngModelChange)="fFinca.set($event)">
+      <option value="">Todas</option>
+      @for (f of fincas(); track f.id) { <option [value]="f.id">{{ f.nombre }}</option> }
+    </select></label>
+  <div class="lr-botones">
+    <button type="button" class="rp-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
+    <button type="button" class="rp-btn" (click)="exportar()" [disabled]="!lista().length">⬇ Exportar CSV</button>
+  </div>
+</div>
+
+@if (error()) { <div class="alert danger">{{ error() }}</div> }
+
+@if (!cargando() && !lista().length && !error()) {
+  <div class="glass-card lr-vacio">
+    <span>🥛</span>
+    <strong>No hay leche registrada{{ modo() === 'propio' ? ' en sus fincas' : '' }}.</strong>
+    <p>Los resultados salen de la leche anotada en Mis Fincas › pestaña «🚜 Producción»: el ordeño, las entregas a la planta, los pagos, las salidas sin venta y los gastos.</p>
+  </div>
+} @else {
+  <!-- Indicadores -->
+  <div class="rp-kpis">
+    <div class="rp-kpi principal">
+      <small>🥛 Ordeñado</small>
+      <strong>{{ cargando() ? '—' : litros(tot().ordeno) }}</strong>
+      <span>{{ litros(tot().porDia) }} por día · mañana {{ litros(tot().manana) }} · tarde {{ litros(tot().tarde) }}</span>
+    </div>
+    <div class="rp-kpi">
+      <small>💰 Ventas (neto)</small>
+      <strong>{{ cargando() ? '—' : dinero(tot().neto) }}</strong>
+      <span>{{ litros(tot().vendido) }} pagados
+        @if (tot().precioLitro) { · {{ dinero(tot().precioLitro) }}/l }
+        @if (tot().descuentos) { · descuentos {{ dinero(tot().descuentos) }} }</span>
+    </div>
+    <div class="rp-kpi">
+      <small>💵 Gastos</small>
+      <strong>{{ cargando() ? '—' : dinero(tot().gasto) }}</strong>
+      <span>@if (tot().costoLitro) { {{ dinero(tot().costoLitro) }} por litro ordeñado } @else { sin gastos en el período }
+        @if (tot().propio) { · trabajo propio {{ dinero(tot().propio) }} aparte }</span>
+    </div>
+    <div class="rp-kpi" [class.baja]="tot().merma > 0">
+      <small>📉 Merma</small>
+      <strong>{{ cargando() ? '—' : litros(tot().merma) }}</strong>
+      <span>{{ num(tot().mermaPct, 1) }} % del ordeño · pérdida {{ litros(tot().perdida) }} · no pagado {{ litros(tot().no_pagado) }}</span>
+    </div>
+    <div class="rp-kpi" [class.sube]="tot().resultado > 0" [class.baja]="tot().resultado < 0">
+      <small>📊 Resultado</small>
+      <strong>{{ cargando() ? '—' : dinero(tot().resultado) }}</strong>
+      <span>neto − gastos @if (tot().margen !== null) { · margen {{ num(tot().margen!, 1) }} % }</span>
+    </div>
+    <div class="rp-kpi">
+      <small>⏳ Por cobrar</small>
+      <strong>{{ cargando() ? '—' : litros(tot().por_cobrar) }}</strong>
+      <span>entregados a la planta sin pagar
+        @if (tot().porCobrarValor) { · aprox. {{ dinero(tot().porCobrarValor) }} }</span>
+    </div>
+  </div>
+
+  <div class="rp-graficos">
+    <!-- Ordeño por día -->
+    <div class="glass-card rp-panel rp-ancho">
+      <div class="rp-titulo"><h2>Ordeño por día</h2><span class="rp-sub">{{ fecha(desde()) }} a {{ fecha(hasta()) }} · máximo {{ litros(barras().max) }}</span></div>
+      @if (barras().max > 0) {
+        <div class="lr-dias" [class.lr-muchos]="barras().dias.length > 45">
+          @for (d of barras().dias; track d.fecha) {
+            <div class="lr-dia" [title]="fecha(d.fecha) + ': ' + litros(d.litros)">
+              <i [style.height.%]="(d.litros / barras().max) * 100"></i>
+            </div>
+          }
+        </div>
+        <div class="lr-eje"><span>{{ fecha(desde()) }}</span><span>{{ fecha(hasta()) }}</span></div>
+      } @else {
+        <p class="rp-nota">No hay ordeño anotado en este período.</p>
+      }
+    </div>
+
+    <!-- A dónde fue la leche -->
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>¿A dónde fue la leche?</h2><span class="rp-sub">{{ litros(reparto().total) }} salieron</span></div>
+      @if (reparto().total > 0) {
+        <div class="lr-apilada" aria-hidden="true">
+          @for (d of reparto().filas; track d.clave) {
+            @if (d.litros > 0) { <i [style.width.%]="d.pct" [style.background]="d.color"></i> }
+          }
+        </div>
+      }
+      <div class="rp-hbarras">
+        @for (d of reparto().filas; track d.clave) {
+          <div class="lr-destino">
+            <span class="lr-punto" [style.background]="d.color"></span>
+            <span class="rp-hetiqueta">{{ d.icono }} {{ d.texto }}</span>
+            <span class="lr-valor">{{ litros(d.litros) }} <small>{{ num(d.pct, 1) }} %</small></span>
+          </div>
+        }
+      </div>
+      <p class="rp-nota">Existencia hoy: {{ litros(tot().existencia) }}.</p>
+    </div>
+
+    <!-- Gastos por tipo -->
+    <div class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Gastos por tipo</h2><span class="rp-sub">{{ dinero(tot().gasto) }}</span></div>
+      @if (gastosTipo().length) {
+        <div class="rp-hbarras">
+          @for (g of gastosTipo(); track g.tipo) {
+            <div class="rp-hfila">
+              <span class="rp-hetiqueta">{{ g.icono }} {{ g.nombre }}</span>
+              <span class="rp-hpista"><i [style.width.%]="maxGasto() ? (g.monto / maxGasto()) * 100 : 0"></i></span>
+              <span class="rp-hvalor">{{ dinero(g.monto) }}</span>
+            </div>
+          }
+        </div>
+      } @else {
+        <p class="rp-nota">No hay gastos de la leche en este período. Se anotan con «💵 Gastos» en la tarjeta de la leche.</p>
+      }
+    </div>
+  </div>
+
+  <!-- Tabla por finca y producto -->
+  <div class="glass-card rp-panel">
+    <div class="rp-titulo"><h2>Resultados por finca</h2><span class="rp-sub">{{ lista().length }} producto(s) de leche</span></div>
+    <div class="rp-tabla-caja">
+      <table class="rp-tabla">
+        <thead>
+          <tr>
+            <th>Finca</th>
+            @if (modo() !== 'propio') { <th>Propietario</th> }
+            <th>Producto</th>
+            <th class="num">Ordeñado</th><th class="num">A planta</th><th class="num">Por cobrar</th><th class="num">Venta directa</th>
+            <th class="num">Neto</th><th class="num">Merma</th><th class="num">Gastos</th><th class="num">Costo/l</th><th class="num">Resultado</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of lista(); track f.id) {
+            <tr>
+              <td>{{ f.nombre_finca }}<div class="lr-sub">{{ f.provincia }}</div></td>
+              @if (modo() !== 'propio') { <td>{{ f.propietario }}</td> }
+              <td>{{ f.producto }}@if (!f.activo) { <div class="lr-sub">inactiva</div> }</td>
+              <td class="num">{{ litros(f.ordeno) }}@if (f.dias_ordeno) { <div class="lr-sub">{{ f.dias_ordeno }} día(s)</div> }</td>
+              <td class="num">{{ f.entregado ? litros(f.entregado) : '—' }}</td>
+              <td class="num" [class.lr-ambar]="f.por_cobrar > 0">{{ f.por_cobrar ? litros(f.por_cobrar) : '—' }}</td>
+              <td class="num">{{ f.directo ? litros(f.directo) : '—' }}</td>
+              <td class="num">{{ f.neto ? dinero(f.neto) : '—' }}</td>
+              <td class="num" [class.lr-rojo]="merma(f) > 0">{{ merma(f) ? litros(merma(f)) : '—' }}</td>
+              <td class="num">{{ f.gasto ? dinero(f.gasto) : '—' }}</td>
+              <td class="num">{{ costoLitro(f) !== null ? dinero(costoLitro(f)!) : '—' }}</td>
+              <td class="num" [class.lr-verde]="resultado(f) > 0" [class.lr-rojo]="resultado(f) < 0">{{ f.neto || f.gasto ? dinero(resultado(f)) : '—' }}</td>
+            </tr>
+          } @empty {
+            <tr><td [attr.colspan]="modo() !== 'propio' ? 12 : 11" class="rp-vacio">{{ cargando() ? 'Cargando…' : 'Sin datos.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="rp-nota">
+      <b>Ventas</b>: los pagos de la planta y las ventas directas con fecha en el período, ya con descuentos. <b>Merma</b>: la leche anotada como pérdida
+      más los litros entregados que la planta no pagó. <b>Gastos</b>: los gastos de la leche del período, sin el trabajo propio. <b>Resultado</b>: neto − gastos.
+      @if (modo() !== 'propio') { Se muestran solo totales por finca. }
+    </p>
+  </div>
+}

@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
+import { tiposGasto } from '../helpers/tipos-gasto.js';
 
 /** ¿El rol de la sesión tiene 'ver' sobre el menú "Lechería" en Roles y Permisos? */
 async function puedeVer(req) {
@@ -141,6 +142,146 @@ export const getReporteLecheria = async (req, res, next) => {
       ? (await query('SELECT id_capitulo, nombre_capitulo FROM public.capitulo ORDER BY nombre_capitulo')).rows
       : [];
     return res.status(200).json({ modo, capitulos, filas });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Resultados de la leche: producción, ventas, salidas sin venta y gastos
+// ---------------------------------------------------------------------------
+
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const esAsociado = (req) => ['aso', 'asociado'].includes(String(req.userRol || '').trim().toLowerCase());
+/** Leche recién ordeñada (mismo criterio que esLeche en productos-venta). */
+const ES_LECHE = `(lower(COALESCE(cp.nombre, c.nombre, '')) ~ '^leche\\M' AND lower(COALESCE(cp.nombre, c.nombre, '')) !~ '(polvo|condensada|evaporada)')`;
+
+/**
+ * GET /api/reportes/lecheria/resultados?desde=&hasta=&capitulo=
+ * Por cada producto de leche de una finca, en el período:
+ *  - ordeño (mañana, tarde, sin turno), entregas a planta y las que siguen por cobrar;
+ *  - ventas (incluye los pagos de la planta): litros pagados, bruto, descuentos y neto;
+ *    litros entregados que la planta no pagó;
+ *  - salidas sin venta: animales, casa, pérdida, otro;
+ *  - gastos de los ciclos (la siembra repartida cuenta su parte) y trabajo propio aparte.
+ * Además, el ordeño por día y los gastos por tipo (solo totales).
+ * Alcance como Producción vs gastos: asociado solo lo suyo; demás roles, su capítulo;
+ * superadmin todo o un capítulo. Nunca devuelve un gasto suelto.
+ */
+export const getResultadosLecheria = async (req, res, next) => {
+  try {
+    if (!(await puedeVer(req))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para ver el informe de lechería. Se asigna en Roles y Permisos.' });
+    }
+    const { esGlobal, idCapitulo } = resolverScope(req);
+    const hoy = new Date().toISOString().slice(0, 10);
+    const desde = FECHA_RE.test(String(req.query.desde || '')) ? String(req.query.desde) : hoy.slice(0, 8) + '01';
+    const hasta = FECHA_RE.test(String(req.query.hasta || '')) ? String(req.query.hasta) : hoy;
+    if (desde > hasta) return res.status(400).json({ message: 'La fecha «Desde» no puede ser posterior a «Hasta».' });
+
+    const params = [desde, hasta];
+    let alcance, modo;
+    const delCapitulo = (n) => `f.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${n})`;
+    if (esGlobal) {
+      const cap = Number(req.query.capitulo);
+      if (Number.isInteger(cap) && cap > 0) { params.push(cap); alcance = delCapitulo(3); } else alcance = 'TRUE';
+      modo = 'global';
+    } else if (esAsociado(req)) {
+      params.push(req.userId);
+      alcance = '(f.id_propietario = $3 OR f.id_propietario_legal = $3)';
+      modo = 'propio';
+    } else {
+      if (idCapitulo == null) return res.status(200).json({ desde, hasta, modo: 'capitulo', capitulos: [], filas: [], serie: [], gastos_tipo: [] });
+      params.push(idCapitulo);
+      alcance = delCapitulo(3);
+      modo = 'capitulo';
+    }
+
+    const lp = `
+      lp AS (
+        SELECT fp.id, fp.finca_id, f.nombre_finca,
+               TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS propietario,
+               COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS provincia,
+               COALESCE(cp.nombre, c.nombre, 'Leche') AS producto, COALESCE(um.abrev, um.nombre, 'l') AS unidad,
+               COALESCE(fp.stock, 0)::float AS existencia, COALESCE(fp.precio, 0)::float AS precio, fp.activo
+        FROM public.finca_productos fp
+        JOIN public.fincas f ON f.id_finca = fp.finca_id
+        LEFT JOIN public.usuarios u ON u."idUsuario" = f.id_propietario
+        LEFT JOIN public.categorias c ON c.id = fp.categoria_producto
+        LEFT JOIN public.catalogo_productos cp ON cp.id = COALESCE(fp.subproducto_id, fp.producto_id)
+        LEFT JOIN public.unidades_medida um ON um.id = cp.unidad_medida_id
+        WHERE ${ES_LECHE} AND ${alcance}
+      )`;
+
+    const [filas, serie, gastos, capitulos] = await Promise.all([
+      query(
+        `WITH ${lp}
+         SELECT lp.*,
+           COALESCE(o.total, 0)::float AS ordeno, COALESCE(o.manana, 0)::float AS manana, COALESCE(o.tarde, 0)::float AS tarde, COALESCE(o.dias, 0)::int AS dias_ordeno,
+           COALESCE(e.entregado, 0)::float AS entregado, COALESCE(e.por_cobrar, 0)::float AS por_cobrar,
+           COALESCE(v.litros, 0)::float AS vendido, COALESCE(v.directo, 0)::float AS directo, COALESCE(v.bruto, 0)::float AS bruto, COALESCE(v.descuentos, 0)::float AS descuentos,
+           COALESCE(v.neto, 0)::float AS neto, COALESCE(v.no_pagado, 0)::float AS no_pagado, COALESCE(v.ventas, 0)::int AS ventas,
+           COALESCE(s.animales, 0)::float AS animales, COALESCE(s.casa, 0)::float AS casa,
+           COALESCE(s.perdida, 0)::float AS perdida, COALESCE(s.otro, 0)::float AS otro,
+           COALESCE(g.gasto, 0)::float AS gasto, COALESCE(g.propio, 0)::float AS propio
+         FROM lp
+         LEFT JOIN LATERAL (
+           SELECT SUM(pr.cantidad) AS total, SUM(pr.cantidad) FILTER (WHERE pr.turno = 'manana') AS manana,
+                  SUM(pr.cantidad) FILTER (WHERE pr.turno = 'tarde') AS tarde, COUNT(DISTINCT pr.fecha) AS dias
+           FROM public.produccion_registros pr
+           WHERE pr.id_finca_producto = lp.id AND NOT pr.demo AND pr.fecha BETWEEN $1 AND $2
+         ) o ON true
+         LEFT JOIN LATERAL (
+           SELECT SUM(pe.cantidad) AS entregado, SUM(pe.cantidad) FILTER (WHERE pe.id_venta IS NULL) AS por_cobrar
+           FROM public.produccion_entregas pe
+           WHERE pe.id_finca_producto = lp.id AND pe.fecha BETWEEN $1 AND $2
+         ) e ON true
+         LEFT JOIN LATERAL (
+           SELECT SUM(vp.cantidad) AS litros, SUM(vp.cantidad) FILTER (WHERE vt.liquidacion IS NULL) AS directo, SUM(vp.total) AS bruto, SUM(vp.gasto) AS descuentos, SUM(vp.neto) AS neto, COUNT(*) AS ventas,
+                  SUM(GREATEST(COALESCE((vt.liquidacion->>'entregado')::numeric, 0) - COALESCE((vt.liquidacion->>'pagado')::numeric, 0), 0)) AS no_pagado
+           FROM public.venta_productos vp
+           JOIN public.ventas vt ON vt.id_venta = vp.id_venta AND vt.estado = 'activa'
+           WHERE vp.id_finca_producto = lp.id AND vt.fecha BETWEEN $1 AND $2
+         ) v ON true
+         LEFT JOIN LATERAL (
+           SELECT SUM(ps.cantidad) FILTER (WHERE ps.destino = 'animales') AS animales, SUM(ps.cantidad) FILTER (WHERE ps.destino = 'casa') AS casa,
+                  SUM(ps.cantidad) FILTER (WHERE ps.destino = 'perdida') AS perdida, SUM(ps.cantidad) FILTER (WHERE ps.destino = 'otro') AS otro
+           FROM public.produccion_salidas ps
+           WHERE ps.id_finca_producto = lp.id AND ps.fecha BETWEEN $1 AND $2
+         ) s ON true
+         LEFT JOIN LATERAL (
+           SELECT SUM(CASE WHEN pg.trabajo_propio THEN 0 ELSE pg.monto / GREATEST(pg.anios, 1) END) AS gasto,
+                  SUM(CASE WHEN pg.trabajo_propio THEN pg.monto / GREATEST(pg.anios, 1) ELSE 0 END) AS propio
+           FROM public.produccion_gastos pg
+           JOIN public.produccion_ciclos pc ON pc.id_ciclo = pg.id_ciclo
+           WHERE pc.id_finca_producto = lp.id AND pg.fecha BETWEEN $1 AND $2
+         ) g ON true
+         ORDER BY lp.nombre_finca, lp.producto
+         LIMIT 5000`, params),
+      query(
+        `WITH ${lp}
+         SELECT to_char(pr.fecha, 'YYYY-MM-DD') AS fecha, SUM(pr.cantidad)::float AS litros
+         FROM public.produccion_registros pr JOIN lp ON lp.id = pr.id_finca_producto
+         WHERE NOT pr.demo AND pr.fecha BETWEEN $1 AND $2
+         GROUP BY pr.fecha ORDER BY pr.fecha`, params),
+      query(
+        `WITH ${lp}
+         SELECT pg.tipo, SUM(pg.monto / GREATEST(pg.anios, 1))::float AS monto
+         FROM public.produccion_gastos pg
+         JOIN public.produccion_ciclos pc ON pc.id_ciclo = pg.id_ciclo
+         JOIN lp ON lp.id = pc.id_finca_producto
+         WHERE NOT pg.trabajo_propio AND pg.fecha BETWEEN $1 AND $2
+         GROUP BY pg.tipo ORDER BY 2 DESC`, params),
+      esGlobal ? query('SELECT id_capitulo, nombre_capitulo FROM public.capitulo ORDER BY nombre_capitulo') : Promise.resolve({ rows: [] })
+    ]);
+
+    const tipos = (await tiposGasto()).filter(t => t.ambito === 'produccion');
+    const gastos_tipo = gastos.rows.map(g => {
+      const t = tipos.find(x => x.codigo === g.tipo);
+      return { tipo: g.tipo, nombre: t?.nombre || g.tipo || 'Otro', icono: t?.icono || '📦', monto: g.monto };
+    });
+    const filasOk = filas.rows.map(x => ({ ...x, id: Number(x.id), finca_id: Number(x.finca_id) }));
+    return res.status(200).json({ desde, hasta, modo, capitulos: capitulos.rows, filas: filasOk, serie: serie.rows, gastos_tipo });
   } catch (error) {
     next(error);
   }
