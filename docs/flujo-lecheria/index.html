@@ -103,6 +103,7 @@ tr.neg td { color:var(--rojo); }
       <li>Informe de Lechería y PDF</li>
       <li>Ejemplo completo de un mes</li>
       <li>Correcciones y quién ve qué</li>
+      <li>Ciclo de la vaca: reproducción, parto y secado (propuesto)</li>
       <li>Lo que falta</li>
     </ol>
   </div>
@@ -377,7 +378,7 @@ No pagado (merma) = litros entregados − litros pagados</div>
   </ul>
 </section>
 
-<!-- ============ 12-13 ============ -->
+<!-- ============ 12-14 ============ -->
 <section class="pagina">
   <h2>12. Correcciones y quién ve qué</h2>
   <table class="evitar">
@@ -396,13 +397,90 @@ No pagado (merma) = litros entregados − litros pagados</div>
     <tr><td><b>Superadmin</b></td><td>Todos los capítulos o uno, también solo con totales por finca.</td></tr>
   </table>
 
-  <h2 style="margin-top:14px">13. Lo que falta</h2>
+</section>
+
+<!-- ============ 13. CICLO DE LA VACA ============ -->
+<section>
+  <h2>13. Ciclo de la vaca: reproducción, parto y secado</h2>
+  <div class="regla"><b>Propuesto, todavía no está en el sistema.</b> Hoy cada res guarda su madre, su padre, su fecha de nacimiento y si nació en la finca o se compró, y existe el tipo de gasto «Inseminación». Los celos, servicios, preñez, secado y partos no se anotan aún. Esta sección muestra cómo funcionarían (fases L6 a L8 del plan).</div>
+
+  <p style="margin-top:8px">La leche depende del ciclo de cada vaca: <b>el parto inicia la lactancia y el secado la termina</b>. Una vaca bien manejada pare cada 12 a 13 meses.</p>
+
+  <div class="flujo evitar" style="grid-template-columns:1fr 22px 1fr 22px 1fr 22px 1fr">
+    <div class="col">
+      <div class="caja verde"><span class="t">① Parto</span>Fecha, tipo (normal o asistido) y cría viva o muerta. La cría queda registrada con su madre y su padre.</div>
+      <div class="fl-ab">↓</div>
+      <div class="caja teal"><span class="t">② Lactancia</span>Entra al ordeño. Cuenta los días en leche (unos 305).</div>
+    </div>
+    <div class="fl">→</div>
+    <div class="col">
+      <div class="caja lila"><span class="t">③ Espera</span>45 a 60 días después del parto antes de servirla.</div>
+      <div class="fl-ab">↓</div>
+      <div class="caja lila"><span class="t">④ Celo y servicio</span>Monta con toro o inseminación (toro o pajilla).</div>
+    </div>
+    <div class="fl">→</div>
+    <div class="col">
+      <div class="caja amar"><span class="t">⑤ ¿Repite celo?</span>A los 21 días: si repite, se sirve de nuevo.</div>
+      <div class="fl-ab">↓</div>
+      <div class="caja amar"><span class="t">⑥ Diagnóstico</span>Palpación o ecografía a los 35–45 días: preñada o vacía.</div>
+    </div>
+    <div class="fl">→</div>
+    <div class="col">
+      <div class="caja azul"><span class="t">⑦ Gestación</span>283 días. El sistema calcula la fecha probable de parto.</div>
+      <div class="fl-ab">↓</div>
+      <div class="caja rojo"><span class="t">⑧ Secado</span>60 días antes del parto: sale del ordeño y descansa. Vuelve a ①.</div>
+    </div>
+  </div>
+
+  <h3>Un año en la vida de una vaca</h3>
+  <div class="barra evitar" style="height:24px;font-size:8.4pt;color:#fff;font-weight:600">
+    <div style="width:16%;background:#0f766e;display:flex;align-items:center;justify-content:center">Espera</div>
+    <div style="width:67.5%;background:#257de0;display:flex;align-items:center;justify-content:center">Ordeño y preñez (servida y preñada)</div>
+    <div style="width:16.5%;background:#d03a3a;display:flex;align-items:center;justify-content:center">Seca</div>
+  </div>
+  <div class="ley"><span style="--c:#0f766e">Parto → día 60</span><span style="--c:#257de0">Ordeño hasta el día 305; preñada hacia el día 85</span><span style="--c:#d03a3a">Seca 60 días antes del siguiente parto (día 365)</span></div>
+
+  <h3>Cómo se conecta con la leche</h3>
+  <ul>
+    <li>Al anotar el <b>parto</b>, la vaca pasa a «en ordeño» y la cría entra a «Mis Reses» con su madre y su padre.</li>
+    <li>Al anotar el <b>secado</b>, la vaca deja de contar en las vacas en ordeño y en los litros por vaca.</li>
+    <li>Si una vaca recibe un <b>antibiótico</b>, su leche de los días de retiro se anota como pérdida, con aviso.</li>
+    <li>El informe de Lechería sumaría <b>vacas en ordeño, vacas secas y litros por vaca por día</b>.</li>
+  </ul>
+
+  <h3>Avisos que daría el sistema</h3>
+  <table class="evitar">
+    <tr><th>Cuándo</th><th>Aviso</th></tr>
+    <tr><td>21 días después del servicio</td><td>Revise si la vaca repite celo.</td></tr>
+    <tr><td>35 a 45 días después del servicio</td><td>Toca diagnosticar la preñez.</td></tr>
+    <tr><td>60 días antes del parto</td><td>Toca secar la vaca.</td></tr>
+    <tr><td>7 días antes del parto</td><td>Parto próximo: prepare el potrero de maternidad.</td></tr>
+    <tr><td>Más de 90 días vacía después del parto</td><td>Vaca vacía: revise con el veterinario.</td></tr>
+  </table>
+
+  <div class="evitar"><h3>Indicadores del hato</h3>
+  <table>
+    <tr><th>Indicador</th><th>Qué mide</th><th class="n">Meta</th></tr>
+    <tr><td>Intervalo entre partos</td><td>Días entre dos partos de la misma vaca</td><td class="n">365–400 días</td></tr>
+    <tr><td>Días abiertos</td><td>Del parto a la nueva preñez</td><td class="n">menos de 120</td></tr>
+    <tr><td>Servicios por preñez</td><td>Cuántos servicios hacen falta para preñar</td><td class="n">menos de 2</td></tr>
+    <tr><td>Tasa de preñez</td><td>Vacas preñadas de las que se pueden servir</td><td class="n">más de 50 %</td></tr>
+    <tr><td>Edad al primer parto</td><td>De novilla a vaca</td><td class="n">24–30 meses</td></tr>
+    <tr><td>Días secas</td><td>Del secado al parto</td><td class="n">45–60 días</td></tr>
+  </table></div>
+</section>
+
+
+<section class="pagina">
+  <h2 style="margin-top:16px">14. Lo que falta</h2>
   <p>Estas partes todavía no están en el sistema. El plan de trabajo está en <b>PLAN-LECHERIA.md</b>, en la raíz del proyecto.</p>
   <table class="evitar">
     <tr><th>Pendiente</th><th>Para qué sirve</th></tr>
     <tr><td>Cobro de pagos a crédito de la planta</td><td>Registrar abonos hasta saldar el pago a crédito.</td></tr>
     <tr><td>Queso y derivados</td><td>Convertir leche en queso: rendimiento (litros por kilo), costo del queso y su venta en kilos.</td></tr>
-    <tr><td>Control por vaca</td><td>Litros por vaca, vacas en ordeño o secas, retiro por antibiótico y lactancia.</td></tr>
+    <tr><td>Reproducción, parto y secado</td><td>Celos, servicios, preñez, secado y partos de cada vaca, con la cría registrada sola (sección 13).</td></tr>
+    <tr><td>Calendario y avisos reproductivos</td><td>Repetir celo, diagnóstico, secado, parto próximo y vacas vacías.</td></tr>
+    <tr><td>Producción por vaca</td><td>Días en leche, litros por vaca y retiro por antibiótico.</td></tr>
     <tr><td>Calidad de la leche</td><td>Grasa, sólidos y conteo bacteriano del recibo, que explican el precio y la bonificación.</td></tr>
     <tr><td>Ordeño, entregas y pagos desde la app</td><td>Anotar en el corral desde el teléfono, sin internet si hace falta.</td></tr>
     <tr><td>Recordatorios</td><td>Aviso si no se anotó el ordeño del día o si una quincena sigue sin cobrar.</td></tr>

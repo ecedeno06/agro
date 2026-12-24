@@ -11,8 +11,22 @@ Escrito el 2026-12-24. Se consulta antes de iniciar cada fase y las preguntas se
 | Informe «🥛 Producción y ventas»: ordeño, ventas, gastos, merma, resultado, por cobrar, CSV | Reportes › Lechería; `GET /api/reportes/lecheria/resultados` | Hecha (2026-12-24, d62ec77) |
 | Informe PDF de lechería | `core/pdf/reporte-lecheria-pdf.ts` | Hecha (2026-12-24, 2d2f40b) |
 
+## Lo que hay hoy de reproducción
+Las reses guardan madre, padre, fecha de nacimiento y origen (nacida o comprada), y existe el tipo de gasto «Inseminación». No hay eventos reproductivos, preñez, secado ni partos.
+
+## Indicadores reproductivos (L6, con su meta de referencia)
+| Indicador | Cómo se calcula | Referencia |
+|---|---|---|
+| Intervalo entre partos | Días entre dos partos de la misma vaca | 365–400 días |
+| Días abiertos | Del parto a la nueva preñez | Menos de 120 |
+| Servicios por preñez | Servicios ÷ preñeces confirmadas | Menos de 2 |
+| Tasa de preñez | Vacas preñadas ÷ vacas aptas | Más de 50 % |
+| Edad al primer parto | Nacimiento → primer parto | 24–30 meses |
+| Días secas | Secado → parto | 45–60 días |
+| Natalidad y mortalidad de crías | Crías vivas ÷ partos; muertes antes del destete | — |
+
 ## Lo que falta (fases)
-Orden recomendado: primero lo que cierra el ciclo del dinero (L1), luego lo que más usa el productor a diario (L2 y L3), y al final lo que agrega análisis.
+Orden recomendado: primero lo que cierra el ciclo del dinero (L1), luego lo que más usa el productor a diario (L2 y L3), después la reproducción (L6 y L7, que también sirve a la ganadería de carne) y al final lo que agrega análisis. L6 puede adelantarse si el capítulo lo pide.
 
 | Fase | Qué | Por qué | Estado |
 |---|---|---|---|
@@ -21,8 +35,10 @@ Orden recomendado: primero lo que cierra el ciclo del dinero (L1), luego lo que 
 | L3 | **Recordatorios push**: ordeño del día sin anotar (hora configurable por el asociado) y entregas de un período ya vencido sin liquidar (por semana/quincena/mes según la costumbre del comprador). Va en `backend/src/notificaciones` | Sin datos diarios el costo por litro y la merma no sirven | Pendiente |
 | L4 | **Queso y derivados** (antes «fase 3» de lácteos): transformar leche en queso; descuenta litros de la existencia, suma kilos de queso; costo = costo de esa leche + cuajo/sal/empaque; rendimiento litros por kilo con semáforo; venta del queso en kilos. Informe: leche procesada, kilos, rendimiento, resultado del queso | El asociado también hace queso (decisión del 2026-12-10) | Pendiente |
 | L5 | **Calidad de la leche en el pago**: grasa %, sólidos %, conteo bacteriano/células somáticas y temperatura opcionales en la liquidación; tendencia por período y relación con precio y bonificación | Explica por qué cambia el precio de la planta | Pendiente |
-| L6 | **Control por vaca** (antes «fase 4»): usa reses con propósito `leche` o `doble`; estado en ordeño/seca, parto y días en lactancia, pesaje de leche por vaca (mensual o el que elija), retiro por antibiótico (la leche de ese período va a pérdida con aviso). Litros por vaca y por día en el informe | Saber qué vacas rinden y cuáles conviene secar o vender | Pendiente |
-| L7 | **Comparativos y metas**: mes contra mes y mismo mes del año anterior, precio por litro de cada comprador, meta de litros por día y por vaca; lechería en el informe de la app | Decidir a qué planta venderle y si la finca mejora | Pendiente |
+| L6 | **Reproducción de la vaca**: eventos por res hembra (celo, servicio por monta o inseminación con toro o pajilla, diagnóstico de preñez por palpación o ecografía, aborto, secado, parto). Fecha probable de parto (283 días), fecha sugerida de secado (60 días antes), estado reproductivo (vacía, servida, preñada, seca, recién parida). Al anotar el parto: cría(s) registradas solas como res nueva con madre, padre, sexo y peso, o nacida muerta; la vaca vuelve a ordeño. Ficha reproductiva de cada vaca e indicadores del hato | Sin reproducción no hay leche: el parto inicia la lactancia y el secado la termina | Pendiente |
+| L7 | **Calendario y avisos reproductivos**: repetir celo a los 21 días del servicio, diagnóstico a los 35–45 días, secado, parto próximo (7 días antes), vacas vacías más de 90 días después del parto, novillas en edad de servicio. Push y lista «📌 Qué le toca» como en cerdos | Que no se pase un celo, un secado ni un parto | Pendiente |
+| L8 | **Producción por vaca** (antes «fase 4»): días en leche y curva de lactancia desde el parto, pesaje de leche por vaca, retiro por antibiótico (la leche de ese período va a pérdida con aviso), litros por vaca y por día en el informe | Saber qué vacas rinden y cuáles conviene secar o vender | Pendiente |
+| L9 | **Comparativos y metas**: mes contra mes y mismo mes del año anterior, precio por litro de cada comprador, meta de litros por día y por vaca; lechería en el informe de la app | Decidir a qué planta venderle y si la finca mejora | Pendiente |
 
 ## Preguntas por fase (se hacen una a una al iniciarla)
 - **L1:** ¿Los abonos los registra solo el asociado o también el tesorero? ¿El aviso de vencimiento va por push? ¿Se puede anular un abono?
@@ -30,8 +46,10 @@ Orden recomendado: primero lo que cierra el ciclo del dinero (L1), luego lo que 
 - **L3:** ¿A qué hora avisar el ordeño sin anotar? ¿Cuántos días después del período se avisa la liquidación pendiente?
 - **L4:** ¿Qué derivados además del queso (queso blanco, prensado, mantequilla, suero)? ¿El suero se registra como subproducto? ¿Rendimiento de referencia editable por el superadmin, como en cerdos?
 - **L5:** ¿Qué parámetros trae el recibo de las plantas de la región? ¿Obligatorios u opcionales?
-- **L6:** ¿Pesaje por vaca mensual o diario? ¿El retiro por antibiótico sale del plan sanitario de la res o se anota aparte?
-- **L7:** ¿Las metas las pone el asociado o el capítulo?
+- **L6:** ¿Aplica solo a vacas de leche y doble propósito, o también a vacas de cría de carne? ¿Se registran los toros y las pajillas (raza, código) como catálogo? ¿Quién anota la palpación: el asociado o también el veterinario? ¿El parto registra la cría en «Mis Reses» de una vez?
+- **L7:** ¿Las referencias (21 días de celo, 283 de gestación, 60 de secado, días vacía) son editables por el superadmin, globales como en cerdos?
+- **L8:** ¿Pesaje por vaca mensual o diario? ¿El retiro por antibiótico sale de la sanidad de la res o se anota aparte?
+- **L9:** ¿Las metas las pone el asociado o el capítulo?
 
 ## Reglas para todas las fases
 - Web, backend, app y guía (`frontend/src/app/core/guia/guia-pasos.ts`, paso `app-movil` si cambia la app) en el mismo cambio.
