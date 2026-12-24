@@ -206,6 +206,100 @@ export class LecheriaResultadosComponent implements OnInit {
     return f.perdida + f.no_pagado;
   }
 
+  generandoPdf = signal(false);
+
+  /** Texto del alcance: mis fincas, el capítulo o todos. */
+  private alcance(): string {
+    if (this.modo() === 'propio') return 'Mis fincas';
+    if (this.modo() === 'capitulo') return 'Fincas del capítulo';
+    const c = this.capitulos().find(x => String(x.id_capitulo) === this.fCapitulo());
+    return c ? `Capítulo ${c.nombre_capitulo}` : 'Todos los capítulos';
+  }
+
+  /** Informe en PDF con lo que se ve en pantalla (mismos filtros). */
+  async informePdf(): Promise<void> {
+    if (this.generandoPdf()) return;
+    this.generandoPdf.set(true);
+    try {
+      const t = this.tot();
+      const propio = this.modo() === 'propio';
+      const periodo = `${this.fecha(this.desde())} a ${this.fecha(this.hasta())}`;
+      const finca = this.fincas().find(f => String(f.id) === this.fFinca());
+      const nombres: Record<string, string> = { semana: 'Esta semana', quincena: 'Esta quincena', mes: 'Este mes', anio: 'Este año' };
+      const n = this.lista().length;
+      const resumen = [
+        `Se ordeñaron ${this.litros(t.ordeno)} en ${n} producto(s) de leche: ${this.litros(t.porDia)} por día en promedio (mañana ${this.litros(t.manana)}, tarde ${this.litros(t.tarde)}).`,
+        t.vendido > 0
+          ? `Se cobraron ${this.dinero(t.neto)} netos por ${this.litros(t.vendido)} (${this.dinero(t.precioLitro)} por litro)${t.descuentos ? `, después de ${this.dinero(t.descuentos)} en descuentos` : ''}.`
+          : 'No hubo ventas ni pagos de la planta en el período.',
+        t.gasto > 0
+          ? `Los gastos sumaron ${this.dinero(t.gasto)}: ${this.dinero(t.costoLitro)} por litro ordeñado${t.propio ? `. El trabajo propio (${this.dinero(t.propio)}) va aparte` : ''}.`
+          : 'No se anotaron gastos de la leche en el período.',
+        `Resultado: ${this.dinero(t.resultado)}${t.margen !== null ? ` (margen ${this.num(t.margen, 1)} %)` : ''}.`,
+        t.merma > 0
+          ? `Merma: ${this.litros(t.merma)}, el ${this.num(t.mermaPct, 1)} % del ordeño (pérdida ${this.litros(t.perdida)}, no pagado por la planta ${this.litros(t.no_pagado)}).`
+          : 'No hubo merma en el período.',
+        ...(t.por_cobrar > 0 ? [`Quedan ${this.litros(t.por_cobrar)} entregados a la planta sin pagar${t.porCobrarValor ? ` (aprox. ${this.dinero(t.porCobrarValor)})` : ''}.`] : [])
+      ];
+      const rojo = '#c00000', verde = '#0a7d1f';
+      const columnas = [
+        { texto: 'Finca' }, ...(propio ? [] : [{ texto: 'Propietario' }]), { texto: 'Producto' },
+        { texto: 'Ordeñado', num: true }, { texto: 'A planta', num: true }, { texto: 'Por cobrar', num: true }, { texto: 'Venta directa', num: true },
+        { texto: 'Neto', num: true }, { texto: 'Merma', num: true }, { texto: 'Gastos', num: true }, { texto: 'Costo/l', num: true }, { texto: 'Resultado', num: true }
+      ];
+      const guion = (v: number, f: (x: number) => string) => (v ? f(v) : '—');
+      const filas = this.lista().map(f => {
+        const r = this.resultado(f), m = this.merma(f), cl = this.costoLitro(f);
+        const celdas = [f.nombre_finca, ...(propio ? [] : [f.propietario]), f.producto,
+          this.litros(f.ordeno), guion(f.entregado, x => this.litros(x)), guion(f.por_cobrar, x => this.litros(x)), guion(f.directo, x => this.litros(x)),
+          guion(f.neto, x => this.dinero(x)), guion(m, x => this.litros(x)), guion(f.gasto, x => this.dinero(x)),
+          cl !== null ? this.dinero(cl) : '—', f.neto || f.gasto ? this.dinero(r) : '—'];
+        const colores = celdas.map((_, j) => (j === celdas.length - 1 ? (r > 0 ? verde : r < 0 ? rojo : null) : j === celdas.length - 4 && m > 0 ? rojo : null));
+        return { celdas, colores };
+      });
+      const totales = ['Total', ...(propio ? [] : ['']), '',
+        this.litros(t.ordeno), this.litros(t.entregado), this.litros(t.por_cobrar), this.litros(t.directo),
+        this.dinero(t.neto), this.litros(t.merma), this.dinero(t.gasto), t.costoLitro ? this.dinero(t.costoLitro) : '—', this.dinero(t.resultado)];
+      const maxG = this.maxGasto();
+      const { verInformeLecheria } = await import('../../core/pdf/reporte-lecheria-pdf');
+      await verInformeLecheria({
+        alcance: this.alcance(), propio, periodo,
+        nombreArchivo: `Informe-de-lecheria-${this.desde()}-a-${this.hasta()}.pdf`,
+        filtros: [
+          { etiqueta: 'Período', valor: `${periodo}${this.atajo() ? ` (${nombres[this.atajo()]})` : ''}` },
+          { etiqueta: 'Alcance', valor: this.alcance() },
+          { etiqueta: 'Finca', valor: finca?.nombre || 'Todas' }
+        ],
+        resumen,
+        kpis: [
+          { etiqueta: 'Ordeñado', valor: this.litros(t.ordeno), sub: `${this.litros(t.porDia)} por día`, color: '#0f766e' },
+          { etiqueta: 'Ventas (neto)', valor: this.dinero(t.neto), sub: `${this.litros(t.vendido)} pagados${t.precioLitro ? ` · ${this.dinero(t.precioLitro)}/l` : ''}` },
+          { etiqueta: 'Gastos', valor: this.dinero(t.gasto), sub: t.costoLitro ? `${this.dinero(t.costoLitro)} por litro` : 'sin gastos' },
+          { etiqueta: 'Merma', valor: this.litros(t.merma), sub: `${this.num(t.mermaPct, 1)} % del ordeño`, color: t.merma > 0 ? rojo : undefined },
+          { etiqueta: 'Resultado', valor: this.dinero(t.resultado), sub: t.margen !== null ? `margen ${this.num(t.margen, 1)} %` : 'neto − gastos', color: t.resultado > 0 ? verde : t.resultado < 0 ? rojo : undefined },
+          { etiqueta: 'Por cobrar', valor: this.litros(t.por_cobrar), sub: t.porCobrarValor ? `aprox. ${this.dinero(t.porCobrarValor)}` : 'entregados sin pagar', color: t.por_cobrar > 0 ? '#b45309' : undefined }
+        ],
+        dias: this.barras().dias.map(d => ({ etiqueta: this.fecha(d.fecha), litros: d.litros })),
+        maxDia: this.barras().max,
+        destinos: this.reparto().filas.map(d => ({ texto: d.texto, color: d.color, litros: this.litros(d.litros), pct: d.pct })),
+        existencia: this.litros(t.existencia),
+        gastos: this.gastosTipo().map(g => ({ etiqueta: g.nombre, pct: maxG ? (g.monto / maxG) * 100 : 0, texto: this.dinero(g.monto) })),
+        totalGastos: this.dinero(t.gasto),
+        columnas, filas, totales,
+        notas: [
+          'Ventas: los pagos de la planta y las ventas directas con fecha en el período, ya con descuentos.',
+          'Merma: la leche anotada como pérdida más los litros entregados que la planta no pagó.',
+          'Gastos: los gastos de la leche del período, sin el trabajo propio. Resultado: neto − gastos.',
+          ...(propio ? [] : ['Se muestran solo totales por finca; nunca el detalle de un gasto.'])
+        ]
+      });
+    } catch (e: any) {
+      this.error.set(e?.message || 'No se pudo generar el PDF.');
+    } finally {
+      this.generandoPdf.set(false);
+    }
+  }
+
   exportar(): void {
     const propio = this.modo() === 'propio';
     const enc = ['Finca', ...(propio ? [] : ['Propietario']), 'Provincia', 'Producto', 'Ordeño (l)', 'Mañana (l)', 'Tarde (l)', 'Entregado a planta (l)',

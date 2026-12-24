@@ -626,7 +626,7 @@ export const GUIA: SeccionGuia[] = [
           'Elija el período con «Semana», «Quincena», «Mes» o «Año», o escriba las fechas «Desde» y «Hasta». Al abrir muestra el mes en curso. Puede ver una sola finca con «Finca».',
           'Las tarjetas le dicen lo ordeñado (con el promedio por día y los turnos), lo que le pagaron ya con descuentos, los gastos y el costo por litro, la merma, el resultado (lo cobrado menos los gastos) y los litros entregados a la planta que todavía no le pagan.',
           'La merma suma la leche que anotó como pérdida y los litros que entregó pero la planta no le pagó.',
-          'Debajo ve el ordeño de cada día, a dónde fue la leche (planta, venta directa, terneros, casa, pérdida u otro uso), los gastos por tipo y una tabla por finca. Pulse «Exportar CSV» para llevarla a Excel.',
+          'Debajo ve el ordeño de cada día, a dónde fue la leche (planta, venta directa, terneros, casa, pérdida u otro uso), los gastos por tipo y una tabla por finca. Pulse «Exportar CSV» para llevarla a Excel, o «📄 Informe PDF» para un informe con resumen, gráficas y la tabla, listo para descargar o imprimir.',
           'Usted ve solo sus fincas. El capítulo ve los totales de cada finca, nunca el detalle de sus gastos.',
           'En la pestaña «🌱 Potreros», las tarjetas cuentan los potreros disponibles, en descanso (con los días que faltan), ocupados y no disponibles; tóquelas para filtrar.',
           'Filtre por provincia, pasto o búsqueda, o marque «Solo en alquiler». Con 📍 abre la ubicación en el mapa.',
