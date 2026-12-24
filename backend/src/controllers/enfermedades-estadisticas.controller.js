@@ -81,9 +81,9 @@ export const getEstadisticas = async (req, res, next) => {
     const idEnf = Number(req.query.id_enfermedad) > 0 ? Number(req.query.id_enfermedad) : null;
     const proveedores = req.query.modo === 'proveedores';
     if (proveedores && !esGlobal) return res.status(403).json({ message: 'Solo el superadmin prepara el informe para proveedores.' });
-    // Informe para la entidad que vigila las enfermedades: superadmin (todos o un capítulo) y administración (su capítulo)
+    // Informe para la entidad que vigila las enfermedades: superadmin (todos o un capítulo), administración (su capítulo)
+    // y el asociado (solo sus propios animales, para reportar él mismo al MIDA)
     const entidad = req.query.modo === 'entidad';
-    if (entidad && !esGlobal && esAsociado(req)) return res.status(403).json({ message: 'El informe para la entidad lo prepara la administración del capítulo o el superadmin.' });
 
     // Alcance por dueño de los animales
     const params = [desde, hasta, especie, idEnf];
@@ -97,7 +97,7 @@ export const getEstadisticas = async (req, res, next) => {
         cond = `x.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = ANY($${params.length}::int[]))`;
       } else cond = 'TRUE';
     } else if (esAsociado(req)) {
-      modo = 'propio';
+      modo = entidad ? 'entidad' : 'propio';
       params.push(req.userId);
       cond = `x.id_propietario = $${params.length}`;
     } else {
@@ -243,6 +243,13 @@ export const getEstadisticas = async (req, res, next) => {
         lat: Number.isFinite(r.lat) && r.lat ? r.lat : null, lng: Number.isFinite(r.lng) && r.lng ? r.lng : null,
         lugar_tipo: r.lugar_tipo, lugar: r.lugar || null, grupo: r.grupo || null,
       }));
+      if (!esGlobal && esAsociado(req)) {
+        // El asociado reporta lo suyo: el informe sale a su nombre, no del capítulo
+        const u = await query(`SELECT TRIM(CONCAT(nombre, ' ', COALESCE(apellidos, ''))) AS nombre FROM public.usuarios WHERE "idUsuario" = $1`, [req.userId]);
+        respuesta.productor = u.rows[0]?.nombre || 'Productor';
+        delete respuesta.region_mes;
+        return res.json(respuesta);
+      }
       const ids = esGlobal ? caps : (Number(idCapitulo) > 0 ? [Number(idCapitulo)] : []);
       if (ids.length) {
         const nom = (await query('SELECT nombre_capitulo FROM public.capitulo WHERE id_capitulo = ANY($1::int[]) ORDER BY nombre_capitulo', [ids])).rows.map(r => r.nombre_capitulo);

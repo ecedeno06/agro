@@ -289,7 +289,8 @@ export class EnfermedadesEstadisticasComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Informe ejecutivo para la entidad que vigila las enfermedades (MIDA, Salud Animal): superadmin y administración del capítulo.
+   * Informe ejecutivo para la entidad que vigila las enfermedades (MIDA, Salud Animal): superadmin, administración del capítulo
+   * y el asociado (solo sus propios animales).
    * Totales anónimos; solo las de notificación obligatoria llevan finca, responsable y ubicación.
    */
   abrirInformeEntidad(): void {
@@ -309,7 +310,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit, OnDestroy {
       if (d?.vacio) throw new Error('No tiene un capítulo activo para preparar el informe.');
       const { verInformeEntidad } = await import('../../core/pdf/enfermedades-entidad-pdf');
       const nombreCap = (c: string) => (/^cap[ií]tulo/i.test(c) ? c : 'Capítulo ' + c);
-      const alcance = d.capitulos?.length ? d.capitulos.map(nombreCap).join(', ') : d.capitulo ? nombreCap(d.capitulo) : (this.datos()?.modo === 'global' ? 'Todos los capítulos' : 'Su capítulo');
+      const alcance = d.productor ? `Productor ${d.productor}` : d.capitulos?.length ? d.capitulos.map(nombreCap).join(', ') : d.capitulo ? nombreCap(d.capitulo) : (this.datos()?.modo === 'global' ? 'Todos los capítulos' : 'Su capítulo');
       await verInformeEntidad({
         alcance,
         destinatario: para,

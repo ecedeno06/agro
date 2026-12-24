@@ -11,7 +11,7 @@
           <span>{{ generandoPdf() ? 'Preparando…' : '📄 Descargar PDF' }}</span>
         </button>
       }
-      @if (datos()?.modo === 'global' || datos()?.modo === 'capitulo') {
+      @if (datos()?.modo === 'global' || datos()?.modo === 'capitulo' || datos()?.modo === 'propio') {
         <button type="button" class="ee-btn-sec" (click)="abrirInformeEntidad()" [disabled]="generandoEntidad() || cargando()"
           title="Informe ejecutivo para el MIDA (Salud Animal). Solo las enfermedades de notificación obligatoria llevan finca, responsable y ubicación.">
           <span>{{ generandoEntidad() ? 'Preparando…' : '🏛️ Informe para el MIDA' }}</span>

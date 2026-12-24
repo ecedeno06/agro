@@ -627,10 +627,11 @@ export const GUIA: SeccionGuia[] = [
           '«Por zona» agrupa por provincia y distrito. «💊 Productos más usados» muestra las medicinas que anotó para cada enfermedad, y «Registros» la lista de lo anotado, con la finca y dónde estaban los animales: la galera (aves), el corral (cerdos) o el potrero (reses), con el lote o la res. Pulse el nombre de la finca («📍 Ver en mapa») para ver esa finca en un mapa sin salir de la pantalla, con su información arriba. «🎯 Centrar» vuelve a la finca, «🧭 Cómo llegar» abre la ruta en Google Maps, «🚗 Waze» abre Waze, «💬 WhatsApp (Waze)» envía por WhatsApp el enlace de Waze para llegar, «📤 Compartir» envía la ubicación (por ejemplo, por WhatsApp) y el botón de las coordenadas las copia. «⛶ Maximizar» agranda el mapa y «✕» lo cierra.',
           'Si aparece «🚨 Posibles brotes», la misma enfermedad se anotó en 3 o más fincas de un distrito en las últimas 2 semanas.',
           'Pulse «📄 Descargar PDF» para tener el informe con los filtros que eligió: las cifras, los posibles brotes, la gráfica por semana (enfermos y muertos apilados, con sus cifras y la leyenda con los totales), las tablas por enfermedad y zona, los productos más usados y los registros. Puede guardarlo o imprimirlo.',
+          'Para reportar al MIDA, pulse «🏛️ Informe para el MIDA». En «Para» ya viene el MIDA (Dirección Nacional de Salud Animal); puede cambiarlo por la agencia de su región. Pulse «📄 Descargar». El informe sale a su nombre, solo con sus fincas y animales del período que eligió, y las enfermedades ⚠️ van con la finca, su teléfono y la ubicación. Fírmelo y entréguelo o envíelo a la agencia.',
         ],
         consejos: [
           'Los datos salen de lo que anota en «Mis Aves», «Mis Cerdos» y «Mis Reses»: las bajas o la muerte con su enfermedad, las medicinas con «Para qué enfermedad» y los casos de enfermos.',
-          'Usted ve solo sus fincas y animales. La administración de su capítulo ve totales por zona y semana, sin su nombre ni el de su finca.',
+          'Usted ve solo sus fincas y animales. La administración de su capítulo ve totales por zona y semana, sin su nombre ni el de su finca. La excepción son las enfermedades ⚠️ de notificación obligatoria: en el informe para el MIDA que prepara el capítulo van su nombre, su finca, su teléfono y la ubicación.',
           'Los informes que AgroAzuero comparte con proveedores de medicamentos son anónimos: solo totales por provincia y mes.',
         ],
         imagenes: [],
