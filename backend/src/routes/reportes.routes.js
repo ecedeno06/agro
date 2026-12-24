@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getReporteProduccion, getReporteGanaderia, generarDemoProduccion, borrarDemoProduccion, generarDemoGanaderia, borrarDemoGanaderia } from '../controllers/reporte-produccion.controller.js';
+import { getReporteProduccion, getReporteGanaderia, getReporteLotesAnimales, generarDemoProduccion, borrarDemoProduccion, generarDemoGanaderia, borrarDemoGanaderia } from '../controllers/reporte-produccion.controller.js';
 import { getReportePotreros } from '../controllers/reporte-potreros.controller.js';
 import { getReporteLecheria, getResultadosLecheria } from '../controllers/reporte-lecheria.controller.js';
 import { getReporteBalance } from '../controllers/reporte-balance.controller.js';
@@ -12,6 +12,7 @@ router.use(authMiddleware);
 
 router.get('/produccion', getReporteProduccion);
 router.get('/ganaderia', getReporteGanaderia);
+router.get('/lotes-animales', getReporteLotesAnimales);
 router.get('/potreros', getReportePotreros);
 router.get('/lecheria', getReporteLecheria);
 router.get('/lecheria/resultados', getResultadosLecheria);

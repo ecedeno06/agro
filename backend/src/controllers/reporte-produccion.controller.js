@@ -93,6 +93,87 @@ export const getReporteGanaderia = async (req, res, next) => {
 };
 
 /**
+ * GET /api/reportes/lotes-animales?desde=&hasta=&capitulo=
+ * Lotes de cerdos y de aves (engorde y postura) con sus movimientos, para las
+ * pestañas «Cerdos» y «Aves»: inventario mensual, entradas, ventas, bajas y proyección.
+ * Mismo permiso y alcance que el reporte de ganadería, por DUEÑO del lote. Sin gastos.
+ * Movimientos (ev): v = venta en pie, b = baja, m = matanza (aves), p = venta de pelados
+ * (aves; no baja las aves vivas). Las ventas anuladas ya no existen (se borran al anular).
+ */
+export const getReporteLotesAnimales = async (req, res, next) => {
+  try {
+    if (!(await puedeVer(req))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para ver el reporte de producción. Se asigna en Roles y Permisos.' });
+    }
+    const { esGlobal, idCapitulo } = resolverScope(req);
+    const hoy = new Date().toISOString().slice(0, 10);
+    const d = new Date();
+    const hace24 = new Date(d.getFullYear(), d.getMonth() - 23, 1).toISOString().slice(0, 10);
+    const desde = FECHA_RE.test(String(req.query.desde || '')) ? String(req.query.desde) : hace24;
+    const hasta = FECHA_RE.test(String(req.query.hasta || '')) ? String(req.query.hasta) : hoy;
+
+    const params = [hasta];
+    const delCapitulo = (n) => `l.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $${n})`;
+    let alcance;
+    if (esGlobal) {
+      const cap = Number(req.query.capitulo);
+      if (Number.isInteger(cap) && cap > 0) { params.push(cap); alcance = delCapitulo(params.length); } else alcance = 'TRUE';
+    } else if (esAsociado(req)) {
+      params.push(req.userId);
+      alcance = `l.id_propietario = $${params.length}`;
+    } else {
+      if (idCapitulo == null) return res.status(200).json({ desde, hasta, cerdos: [], aves: [] });
+      params.push(idCapitulo);
+      alcance = delCapitulo(params.length);
+    }
+
+    const ubicacion = `
+      COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS provincia,
+      COALESCE(NULLIF(TRIM(f.id_distrito::text), ''), 'Sin distrito') AS distrito,
+      COALESCE(NULLIF(TRIM(f.id_corregimiento::text), ''), 'Sin corregimiento') AS corregimiento,
+      COALESCE(f.nombre_finca, 'Sin finca') AS nombre_finca, f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng`;
+    const ev = (tabla, tipo, cant, extra = '') => `
+      SELECT x.id_lote, to_char(x.fecha, 'YYYY-MM-DD') AS f, '${tipo}' AS t, x.${cant}::int AS n, ${tipo === 'v' || tipo === 'p' ? 'x.monto::float' : '0::float'} AS monto
+      FROM public.${tabla} x WHERE x.id_lote = ANY($1::bigint[]) AND x.fecha <= $2 ${extra}`;
+
+    const [rc, ra] = await Promise.all([
+      query(
+        `SELECT l.id_lote, l.nombre, l.origen AS clase, l.cabezas AS cantidad, l.estado, l.id_finca, l.id_propietario,
+                to_char(l.fecha_compra, 'YYYY-MM-DD') AS alta, ${ubicacion}
+         FROM public.cerdos_lotes l LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
+         WHERE ${alcance} AND l.fecha_compra <= $1
+         ORDER BY l.fecha_compra LIMIT 20000`, params),
+      query(
+        `SELECT l.id_lote, l.nombre, l.tipo AS clase, l.aves AS cantidad, l.estado, l.id_finca, l.id_propietario,
+                to_char(l.fecha_ingreso, 'YYYY-MM-DD') AS alta, ${ubicacion}
+         FROM public.aves_lotes l LEFT JOIN public.fincas f ON f.id_finca = l.id_finca
+         WHERE ${alcance} AND l.fecha_ingreso <= $1
+         ORDER BY l.fecha_ingreso LIMIT 20000`, params)
+    ]);
+    const idsC = rc.rows.map(x => x.id_lote), idsA = ra.rows.map(x => x.id_lote);
+    const [ec, ea] = await Promise.all([
+      idsC.length ? query(`${ev('cerdos_ventas', 'v', 'cabezas')} UNION ALL ${ev('cerdos_bajas', 'b', 'cabezas')}`, [idsC, hasta]) : { rows: [] },
+      idsA.length ? query(
+        `${ev('aves_ventas', 'v', 'aves', "AND x.clase = 'pie'")} UNION ALL ${ev('aves_ventas', 'p', 'pollos', "AND x.clase = 'pelado'")}
+         UNION ALL ${ev('aves_bajas', 'b', 'aves')} UNION ALL ${ev('aves_matanzas', 'm', 'aves')}`, [idsA, hasta]) : { rows: [] }
+    ]);
+    const unir = (lotes, eventos) => {
+      const por = new Map();
+      for (const e of eventos) {
+        const k = String(e.id_lote);
+        if (!por.has(k)) por.set(k, []);
+        por.get(k).push({ f: e.f, t: e.t, n: Number(e.n) || 0, monto: Number(e.monto) || 0 });
+      }
+      return lotes.map(l => ({ ...l, ev: por.get(String(l.id_lote)) || [] }));
+    };
+    const cerdos = unir(rc.rows, ec.rows), aves = unir(ra.rows, ea.rows);
+    return res.status(200).json({ desde, hasta, cerdos, aves, poligonos: await poligonosSinPunto([...cerdos, ...aves].filter(x => x.id_finca != null)) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * POST /api/reportes/ganaderia/demo { meses }
  * Simula un hato de PRUEBA (reses con demo = true) en las fincas propias de la
  * sesión: un inventario inicial y, mes a mes, nacimientos, compras, ventas y

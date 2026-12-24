@@ -579,6 +579,24 @@ export const GUIA: SeccionGuia[] = [
         ruta: '/dashboard/reporte-potreros',
       },
       {
+        id: 'reporte-produccion', icono: '🌾', titulo: 'Reporte de producción',
+        resumen: 'Lo que producen sus fincas mes a mes, con su tendencia y la proyección de los próximos meses: productos, ganado, cerdos y aves.',
+        pasos: [
+          'Entre a «Reportes» › «Producción». Elija el período y, si quiere, la provincia, el distrito y el corregimiento. En «Proyección a» elija cuántos meses proyectar.',
+          'Arriba elija la pestaña: «🌾 Productos», «🐄 Ganadería», «🐖 Cerdos» o «🐔 Aves».',
+          '«🐖 Cerdos» y «🐔 Aves» muestran los animales vivos de sus lotes al cierre de cada mes, las entradas, lo vendido con su monto, las bajas con la mortalidad y la proyección. Con «Tipo de lote» separe los cerdos comprados de las camadas, o el engorde de la postura.',
+          'En «🐔 Aves» también ve las aves que pasaron a matanza y los pollos pelados vendidos.',
+          'Toque una barra para filtrar. Debajo están la tabla por sector y tipo, y el mapa de calor por finca.',
+          'Pulse «🖨 Imprimir informe PDF», «⬇ Exportar CSV» o «✨ Explicar con IA».',
+        ],
+        consejos: [
+          'Los gastos no aparecen en este reporte. Para ver la ganancia use «Producción vs gastos».',
+          'Las ventas anuladas no cuentan.',
+        ],
+        imagenes: [],
+        ruta: '/dashboard/reporte-produccion',
+      },
+      {
         id: 'reporte-balance', icono: '💹', titulo: 'Producción vs gastos',
         resumen: 'Compare lo que producen sus fincas con lo que le cuestan, por región, finca, potrero y producto, y vea la proyección de los próximos meses.',
         pasos: [

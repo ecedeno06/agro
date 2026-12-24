@@ -3,7 +3,7 @@
     <div>
       <h1>🌾 Reporte de producción</h1>
       <div class="desc">
-        Producción agrícola y ganadera por tipo, producto y sector, con proyección.
+        Producción agrícola, ganado, cerdos y aves por tipo, producto y sector, con proyección.
         <span class="rp-alcance">
           {{ modo() === 'global' ? 'Todos los capítulos' : modo() === 'propio' ? 'Solo tus fincas' : 'Fincas de tu capítulo' }}
         </span>
@@ -11,10 +11,12 @@
     </div>
     <div class="rp-acciones">
       <button type="button" class="rp-btn" (click)="cargar()" [disabled]="cargando()">⟳ Actualizar</button>
-      <button type="button" class="rp-btn rp-pdf" (click)="imprimirPdf()" [disabled]="generandoPdf() || cargando() || (rubro() === 'ganaderia' ? !resesFiltradas().length : !datos().length)" title="Informe ejecutivo en PDF con los datos y gráficos de esta pantalla">🖨 {{ generandoPdf() ? 'Generando…' : 'Imprimir informe PDF' }}</button>
-      <button type="button" class="rp-btn" (click)="exportar()" [disabled]="rubro() === 'ganaderia' ? !tablaGanVisible().length : !tablaVisible().length">⬇ Exportar CSV</button>
+      <button type="button" class="rp-btn rp-pdf" (click)="imprimirPdf()" [disabled]="generandoPdf() || cargando() || (rubro() === 'ganaderia' ? !resesFiltradas().length : esLotes() ? !lotesFiltrados().length : !datos().length)" title="Informe ejecutivo en PDF con los datos y gráficos de esta pantalla">🖨 {{ generandoPdf() ? 'Generando…' : 'Imprimir informe PDF' }}</button>
+      <button type="button" class="rp-btn" (click)="exportar()" [disabled]="rubro() === 'ganaderia' ? !tablaGanVisible().length : esLotes() ? !tablaLotesVisible().length : !tablaVisible().length">⬇ Exportar CSV</button>
+      @if (!esLotes()) {
       <button type="button" class="rp-btn rp-demo" (click)="generarDemo()" [disabled]="generandoDemo()"
               [title]="rubro() === 'ganaderia' ? 'Crea un hato de prueba en tus fincas para ver la proyección' : 'Crea producción de prueba en tus fincas para ver la proyección'">🧪 Generar datos de prueba</button>
+      }
       @if (registrosDemo()) {
         <button type="button" class="rp-btn rp-peligro" (click)="borrarDemo()" [disabled]="generandoDemo()">🗑 Borrar datos de prueba</button>
       }
@@ -28,8 +30,10 @@
   @if (error()) { <div class="alert danger">{{ error() }}</div> }
   <!-- Rubro -->
   <div class="rp-tabs" role="tablist">
-    <button type="button" role="tab" [class.activa]="!(rubro() === 'ganaderia')" (click)="cambiarRubro('productos')">🌾 Productos <small>{{ filas().length ? '' : '(sin registros)' }}</small></button>
+    <button type="button" role="tab" [class.activa]="rubro() === 'productos'" (click)="cambiarRubro('productos')">🌾 Productos <small>{{ filas().length ? '' : '(sin registros)' }}</small></button>
     <button type="button" role="tab" [class.activa]="rubro() === 'ganaderia'" (click)="cambiarRubro('ganaderia')">🐄 Ganadería <small>{{ reses().length ? '' : '(sin reses)' }}</small></button>
+    <button type="button" role="tab" [class.activa]="rubro() === 'cerdos'" (click)="cambiarRubro('cerdos')">🐖 Cerdos <small>{{ lotesCerdos().length ? '' : '(sin lotes)' }}</small></button>
+    <button type="button" role="tab" [class.activa]="rubro() === 'aves'" (click)="cambiarRubro('aves')">🐔 Aves <small>{{ lotesAves().length ? '' : '(sin lotes)' }}</small></button>
   </div>
 
   @if (registrosDemo()) {
@@ -54,7 +58,13 @@
           @for (c of capitulos(); track c.id_capitulo) { <option [value]="c.id_capitulo">{{ c.nombre_capitulo }}</option> }
         </select></label>
     }
-    @if (!(rubro() === 'ganaderia')) {
+    @if (esLotes()) {
+    <label class="rp-campo"><span>Tipo de lote</span>
+      <select [ngModel]="fClase()" (ngModelChange)="fClase.set($event)">
+        <option value="">Todos</option>
+        @for (c of clases(); track c) { <option [value]="c">{{ c }}</option> }
+      </select></label>
+    } @else if (rubro() === 'productos') {
     <label class="rp-campo"><span>Tipo de producto</span>
       <select [ngModel]="fTipo()" (ngModelChange)="cambiarTipo($event)">
         <option value="">Todos</option>
@@ -113,7 +123,40 @@
   </div>
 
   <!-- Pastillas -->
-  @if (rubro() === 'ganaderia') {
+  @if (esLotes()) {
+  <div class="rp-kpis">
+    <div class="rp-kpi principal">
+      <small>{{ tituloAnimales() }} al cierre</small>
+      <strong>{{ cargando() ? '—' : num(kpisLotes().alCierre) }}</strong>
+      <span>{{ kpisLotes().lotes }} {{ kpisLotes().lotes === 1 ? 'lote' : 'lotes' }} · {{ kpisLotes().fincas }} {{ kpisLotes().fincas === 1 ? 'finca' : 'fincas' }}</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Entradas</small>
+      <strong>{{ cargando() ? '—' : num(kpisLotes().entradas) }}</strong>
+      <span>{{ kpisLotes().entradasPor || 'en el período' }}</span>
+    </div>
+    <div class="rp-kpi">
+      <small>Vendidos</small>
+      <strong>{{ cargando() ? '—' : num(kpisLotes().ventas + kpisLotes().pelados) }}</strong>
+      <span>{{ kpisLotes().montoVentas ? 'B/. ' + dinero(kpisLotes().montoVentas) : 'en el período' }}{{ kpisLotes().pelados ? ' · ' + num(kpisLotes().pelados) + ' pelados' : '' }}</span>
+    </div>
+    <div class="rp-kpi" [class.baja]="kpisLotes().mortalidad > 5">
+      <small>Bajas{{ rubro() === 'aves' ? ' / matanza' : '' }}</small>
+      <strong>{{ cargando() ? '—' : num(kpisLotes().bajas) + (rubro() === 'aves' ? ' / ' + num(kpisLotes().matanza) : '') }}</strong>
+      <span>mortalidad {{ num(kpisLotes().mortalidad) }} %</span>
+    </div>
+    <div class="rp-kpi" [class.sube]="kpisLotes().tendencia > 0.5" [class.baja]="kpisLotes().tendencia < -0.5">
+      <small>Tendencia</small>
+      <strong>{{ cargando() ? '—' : (kpisLotes().tendencia > 0.5 ? '▲ ' : kpisLotes().tendencia < -0.5 ? '▼ ' : '● ') + (kpisLotes().variacion >= 0 ? '+' : '') + num(kpisLotes().variacion) + ' por mes' }}</strong>
+      <span>{{ (kpisLotes().tendencia >= 0 ? '+' : '') + num(kpisLotes().tendencia) }} % por mes</span>
+    </div>
+    <div class="rp-kpi proy">
+      <small>Proyección a {{ horizonte() }} meses</small>
+      <strong>{{ cargando() ? '—' : textoMedida(kpisLotes().proyeccion) }}</strong>
+      <span>inventario esperado</span>
+    </div>
+  </div>
+  } @else if (rubro() === 'ganaderia') {
   <div class="rp-kpis">
     <div class="rp-kpi principal">
       <small>Cabezas al cierre</small>
@@ -179,11 +222,11 @@
   <!-- Serie mensual + proyección -->
   <section class="glass-card rp-panel">
     <div class="rp-titulo">
-      <h2>{{ rubro() === 'ganaderia' ? 'Inventario del hato (cabezas al cierre de cada mes) y proyección' : 'Producción mensual y proyección' }}</h2>
+      <h2>{{ rubro() === 'ganaderia' ? 'Inventario del hato (cabezas al cierre de cada mes) y proyección' : esLotes() ? tituloAnimales() + ' al cierre de cada mes y proyección' : 'Producción mensual y proyección' }}</h2>
       <span class="rp-leyenda"><i class="hist"></i>Registrado <i class="proy"></i>Proyectado ({{ horizonte() }} meses)</span>
     </div>
     @if (cargando()) { <p class="rp-sub">Cargando…</p> }
-    @else if (rubro() === 'ganaderia' ? !resesFiltradas().length : !datos().length) { <p class="rp-sub">{{ rubro() === 'ganaderia' ? 'No hay reses con estos filtros.' : 'No hay producción registrada con estos filtros.' }}</p> }
+    @else if (rubro() === 'ganaderia' ? !resesFiltradas().length : esLotes() ? !lotesFiltrados().length : !datos().length) { <p class="rp-sub">{{ rubro() === 'ganaderia' ? 'No hay reses con estos filtros.' : esLotes() ? 'No hay lotes de ' + nombreAnimal() + ' con estos filtros.' : 'No hay producción registrada con estos filtros.' }}</p> }
     @else {
       <div class="rp-svg-caja">
         <svg [attr.viewBox]="'0 0 ' + G.w + ' ' + G.h" class="rp-svg" role="img" aria-label="Producción mensual y proyección">
@@ -218,11 +261,78 @@
           </div>
         }
       </div>
-      <p class="rp-nota">{{ rubro() === 'ganaderia' ? 'Inventario = reses activas al cierre de cada mes (según su nacimiento o ingreso y su baja). La proyección sigue la tendencia lineal de los meses completos.' : 'La proyección sigue la tendencia lineal de los meses completos desde el primer mes con producción. El mes en curso no se usa porque aún está incompleto.' }}</p>
+      <p class="rp-nota">{{ esLotes() ? 'Inventario = ' + nombreAnimal() + ' vivos de los lotes al cierre de cada mes (entradas menos ventas en pie, bajas' + (rubro() === 'aves' ? ' y matanza' : '') + '). La proyección sigue la tendencia lineal de los meses completos.' : rubro() === 'ganaderia' ? 'Inventario = reses activas al cierre de cada mes (según su nacimiento o ingreso y su baja). La proyección sigue la tendencia lineal de los meses completos.' : 'La proyección sigue la tendencia lineal de los meses completos desde el primer mes con producción. El mes en curso no se usa porque aún está incompleto.' }}</p>
     }
   </section>
 
-  @if (rubro() === 'ganaderia') {
+  @if (esLotes()) {
+  <div class="rp-graficos">
+    <section class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Por tipo</h2><span class="rp-sub">toque para filtrar</span></div>
+      <div class="rp-hbarras">
+        @for (b of lotesPorClase(); track b.etiqueta) {
+          <button type="button" class="rp-hfila" [class.activa]="fClase() === b.etiqueta" [title]="b.etiqueta + ': ' + b.texto + ' (' + b.sub + ')'"
+                  (click)="fClase.set(fClase() === b.etiqueta ? '' : b.etiqueta)">
+            <span class="rp-hetiqueta">{{ b.etiqueta }}</span><span class="rp-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </button>
+        }
+        @if (!lotesPorClase().length) { <p class="rp-sub">Sin {{ nombreAnimal() }} al cierre.</p> }
+      </div>
+      <span class="rp-sub">{{ nombreAnimal() }} al cierre</span>
+    </section>
+    <section class="glass-card rp-panel">
+      <div class="rp-titulo"><h2>Por sector · {{ nombresNivel[nivel()] }}</h2><span class="rp-sub">ubicación de la finca</span></div>
+      <div class="rp-hbarras">
+        @for (b of lotesPorSector(); track b.etiqueta) {
+          <div class="rp-hfila" [title]="b.etiqueta + ': ' + b.texto + ' (' + b.sub + ')'">
+            <span class="rp-hetiqueta">{{ b.etiqueta }}</span><span class="rp-hpista"><i [style.width.%]="b.pct"></i></span>
+            <span class="rp-hvalor">{{ b.texto }}<small>{{ b.sub }}</small></span>
+          </div>
+        }
+        @if (!lotesPorSector().length) { <p class="rp-sub">Sin {{ nombreAnimal() }} al cierre.</p> }
+      </div>
+      <span class="rp-sub">{{ nombreAnimal() }} al cierre</span>
+    </section>
+  </div>
+
+  <section class="glass-card rp-panel">
+    <div class="rp-titulo">
+      <h2>Detalle por sector y tipo</h2>
+      <span class="rp-sub">{{ tablaLotesVisible().length }} filas · movimientos del período · proyección a {{ horizonte() }} meses</span>
+    </div>
+    <div class="rp-tabla-caja">
+      <table class="rp-tabla">
+        <thead>
+          <tr>
+            @for (c of columnasLotes; track c.clave) {
+              <th (click)="ordenarLotes(c.clave)">{{ c.texto }} <span class="rp-orden">{{ iconoOrdenLotes(c.clave) }}</span></th>
+            }
+          </tr>
+          <tr class="rp-fila-filtros">
+            @for (c of columnasLotes; track c.clave) {
+              <th><input type="search" placeholder="Filtrar" [ngModel]="filtrosColLotes()[c.clave] || ''" (ngModelChange)="filtrarColLotes(c.clave, $event)" [attr.aria-label]="'Filtrar ' + c.texto" /></th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of tablaLotesVisible(); track r.sector + r.clase) {
+            <tr>
+              @for (c of columnasLotes; track c.clave) {
+                <td [class.num]="c.num" [class.sube]="c.clave === 'tendencia' && r.tendencia > 0.5" [class.baja]="(c.clave === 'tendencia' && r.tendencia < -0.5) || (c.clave === 'mortalidad' && r.mortalidad > 5)">
+                  @if (c.clave === 'sector') { <strong>{{ r.sector }}</strong> } @else { {{ textoCeldaLote(r, c.clave) }} }
+                </td>
+              }
+            </tr>
+          }
+          @if (!tablaLotesVisible().length) {
+            <tr><td [attr.colspan]="columnasLotes.length" class="rp-vacio">{{ cargando() ? 'Cargando…' : 'Sin lotes con estos filtros.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+  } @else if (rubro() === 'ganaderia') {
   <div class="rp-graficos">
     <section class="glass-card rp-panel">
       <div class="rp-titulo"><h2>Por categoría</h2><span class="rp-leyenda"><i class="h"></i>Hembras <i class="m"></i>Machos</span></div>
@@ -407,7 +517,7 @@
   <div class="rp-mapa-grid">
     <section class="glass-card rp-panel">
       <div class="rp-titulo">
-        <h2>🗺️ Mapa de calor · {{ rubro() === 'ganaderia' ? 'ganado (cabezas al cierre)' : (porCantidad() ? fProducto() + ' (' + unidad() + ')' : 'producción (valor estimado)') }}</h2>
+        <h2>🗺️ Mapa de calor · {{ rubro() === 'ganaderia' ? 'ganado (cabezas al cierre)' : esLotes() ? nombreAnimal() + ' al cierre' : (porCantidad() ? fProducto() + ' (' + unidad() + ')' : 'producción (valor estimado)') }}</h2>
         <span class="rp-sub">según los filtros de arriba</span>
       </div>
       <div class="rp-mapa-caja" #cajaMapa [class.rp-max]="maximizado()">

@@ -41,7 +41,7 @@ export class IaService {
     return this.pedir<RespuestaIA & { paso: PasoIA | null }>('/guia', { pregunta, contexto, historial: historial.map(m => ({ role: m.role, content: m.content })) })
       .then(d => { this.alResponder(d); return d; });
   }
-  resumen(reporte: 'produccion' | 'ganaderia' | 'lecheria' | 'alquiler' | 'potreros', datos: unknown): Promise<RespuestaIA> {
+  resumen(reporte: 'produccion' | 'ganaderia' | 'cerdos' | 'aves' | 'lecheria' | 'alquiler' | 'potreros', datos: unknown): Promise<RespuestaIA> {
     return this.pedir<RespuestaIA>('/resumen', { reporte, datos }).then(d => this.alResponder(d));
   }
   potreros(): Promise<RespuestaIA> { return this.pedir<RespuestaIA>('/potreros', {}).then(d => this.alResponder(d)); }

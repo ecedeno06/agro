@@ -106,6 +106,8 @@ const REPORTES = {
   lecheria: 'Informe de lechería (fincas y potreros con pasto apto para leche y su estado)',
   alquiler: 'Alquiler de pasto (cobros, pagos y días sin cobrar)',
   potreros: 'Reporte de potreros (ocupación, descanso y capacidad)',
+  cerdos: 'Reporte de cerdos (inventario por mes de los lotes, entradas por compra o camada, ventas, bajas, mortalidad y proyección)',
+  aves: 'Reporte de aves (inventario por mes de los lotes de engorde y postura, ingresos de aves, ventas en pie y de pelados, matanza, bajas, mortalidad y proyección)',
 };
 
 /** POST /api/ia/resumen { reporte, datos } — explica las cifras que el usuario está viendo. */

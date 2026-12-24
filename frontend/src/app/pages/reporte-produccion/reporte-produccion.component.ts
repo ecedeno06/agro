@@ -27,6 +27,19 @@ interface FilaGan {
   sector: string; categoria: string; cabezas: number; hembras: number; machos: number; pesoProm: number;
   nacimientos: number; compras: number; ventas: number; bajas: number; tendencia: number; proyeccion: number;
 }
+/** Lotes de cerdos y aves (pestañas «Cerdos» y «Aves»). ev: v venta en pie, b baja, m matanza, p venta de pelados. */
+interface EvLote { f: string; t: 'v' | 'b' | 'm' | 'p'; n: number; monto: number; }
+interface LoteRep {
+  id_lote: number; nombre: string; clase: string; cantidad: number; estado: string;
+  id_finca: number; id_propietario: number; alta: string;
+  provincia: string; distrito: string; corregimiento: string; nombre_finca: string; lat: number | null; lng: number | null;
+  ev: EvLote[];
+}
+interface FilaLote {
+  sector: string; clase: string; lotes: number; alCierre: number; entradas: number;
+  ventas: number; montoVentas: number; bajas: number; mortalidad: number; tendencia: number; proyeccion: number;
+}
+type Rubro = 'productos' | 'ganaderia' | 'cerdos' | 'aves';
 interface PuntoMes { mes: string; etiqueta: string; valor: number; proyectado: boolean; enCurso: boolean; }
 interface FilaTabla {
   producto: string; unidad: string; tipo: string; sector: string; fincas: number;
@@ -86,7 +99,7 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
   productos = computed(() => this.unicos(this.filas().filter(f => !this.fTipo() || f.tipo === this.fTipo()).map(f => f.producto)));
   /** Ubicaciones del rubro que se está viendo (productos o ganado). */
   private ubicaciones = computed<{ provincia: string; distrito: string; corregimiento: string }[]>(() =>
-    this.rubro() === 'ganaderia' ? this.reses() : this.filas());
+    this.rubro() === 'ganaderia' ? this.reses() : this.esLotes() ? this.lotesRubro() : this.filas());
   provincias = computed(() => this.unicos(this.ubicaciones().map(f => f.provincia)));
   distritos = computed(() => this.unicos(this.ubicaciones().filter(f => !this.fProvincia() || f.provincia === this.fProvincia()).map(f => f.distrito)));
   corregimientos = computed(() => this.unicos(this.ubicaciones()
@@ -108,12 +121,13 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
   private medida(f: { cantidad: number; valor: number }): number { return this.porCantidad() ? f.cantidad : f.valor; }
   textoMedida(v: number): string {
     if (this.rubro() === 'ganaderia') return `${this.num(v)} ${Math.round(v) === 1 ? 'cabeza' : 'cabezas'}`;
+    if (this.esLotes()) return `${this.num(v)} ${this.nombreAnimal(v)}`;
     return this.porCantidad() ? `${this.num(v)} ${this.unidad()}`.trim() : `B/. ${this.dinero(v)}`;
   }
   corto(v: number): string {
     const a = Math.abs(v);
     const s = a >= 1e6 ? `${this.num(v / 1e6)} M` : a >= 1e3 ? `${this.num(v / 1e3)} k` : this.num(v);
-    return this.porCantidad() || this.rubro() === 'ganaderia' ? s : `B/. ${s}`;
+    return this.porCantidad() || this.rubro() !== 'productos' ? s : `B/. ${s}`;
   }
 
   // ---------- Serie mensual y proyección ----------
@@ -163,7 +177,7 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
   }
 
   serieCompleta = computed<PuntoMes[]>(() => {
-    const hist = this.rubro() === 'ganaderia' ? this.serieInventario() : this.serieHistorica();
+    const hist = this.rubro() === 'ganaderia' ? this.serieInventario() : this.esLotes() ? this.serieLotes() : this.serieHistorica();
     const h = this.horizonte();
     const proy = this.proyectar(this.valoresAjuste(hist), h);
     const puntos: PuntoMes[] = hist.map(s => ({ mes: s.mes, etiqueta: this.etiquetaMes(s.mes), valor: s.valor, proyectado: false, enCurso: s.enCurso }));
@@ -196,7 +210,7 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
   });
 
   // =================== GANADERÍA ===================
-  rubro = signal<'productos' | 'ganaderia'>('productos');
+  rubro = signal<Rubro>('productos');
   reses = signal<ResReporte[]>([]);
   fCategoria = signal('');
   fSexo = signal('');
@@ -376,6 +390,176 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
   }
   filtrarColGan(k: string, v: string): void { this.filtrosColGan.set({ ...this.filtrosColGan(), [k]: v }); }
 
+  // =================== CERDOS Y AVES (por lotes) ===================
+  lotesCerdos = signal<LoteRep[]>([]);
+  lotesAves = signal<LoteRep[]>([]);
+  fClase = signal('');
+  esLotes = computed(() => this.rubro() === 'cerdos' || this.rubro() === 'aves');
+  lotesRubro = computed(() => this.rubro() === 'aves' ? this.lotesAves() : this.rubro() === 'cerdos' ? this.lotesCerdos() : []);
+  private readonly nombresClase: Record<string, string> = { compra: 'Comprados', camada: 'Camadas (nacidos)', engorde: 'Engorde', postura: 'Postura' };
+  claseLote(l: LoteRep): string { return this.nombresClase[l.clase] || l.clase || 'Sin tipo'; }
+  clases = computed(() => this.unicos(this.lotesRubro().map(l => this.claseLote(l))));
+  /** «cerdo/cerdos» o «ave/aves» según la pestaña. */
+  nombreAnimal(v = 2): string {
+    const uno = Math.round(v) === 1;
+    return this.rubro() === 'aves' ? (uno ? 'ave' : 'aves') : (uno ? 'cerdo' : 'cerdos');
+  }
+
+  lotesFiltrados = computed(() => this.lotesRubro().filter(l =>
+    (!this.fClase() || this.claseLote(l) === this.fClase()) &&
+    (!this.fProvincia() || l.provincia === this.fProvincia()) &&
+    (!this.fDistrito() || l.distrito === this.fDistrito()) &&
+    (!this.fCorregimiento() || l.corregimiento === this.fCorregimiento())
+  ));
+
+  /** Animales vivos del lote al cierre de `fecha` (antes de `fecha` si `antes`): entraron − ventas en pie − bajas − matanza. */
+  private vivosLote(l: LoteRep, fecha: string, antes = false): number {
+    const cuenta = (f: string) => antes ? f < fecha : f <= fecha;
+    if (!cuenta(l.alta)) return 0;
+    const salen = l.ev.filter(e => e.t !== 'p' && cuenta(e.f)).reduce((s, e) => s + e.n, 0);
+    return Math.max(0, l.cantidad - salen);
+  }
+  private inventarioLotes(lista: LoteRep[]): { mes: string; valor: number; enCurso: boolean }[] {
+    const mesActual = this.hoy.slice(0, 7);
+    return this.mesesRango().map(m => {
+      const fin = this.finDeMes(m);
+      return { mes: m, valor: lista.reduce((s, l) => s + this.vivosLote(l, fin), 0), enCurso: m === mesActual };
+    });
+  }
+  serieLotes = computed(() => this.inventarioLotes(this.lotesFiltrados()));
+  private finPeriodo(): string { return this.hasta() > this.hoy ? this.hoy : this.hasta(); }
+
+  /** Movimientos del período: entradas, ventas (en pie y pelados), bajas y matanza; mortalidad sobre lo que hubo. */
+  private movLotes(lista: LoteRep[]) {
+    const d = this.desde(), h = this.hasta();
+    const en = (f: string) => f >= d && f <= h;
+    let entradas = 0, ventas = 0, pelados = 0, montoVentas = 0, bajas = 0, matanza = 0, inicio = 0;
+    const porClase = new Map<string, number>();
+    for (const l of lista) {
+      if (en(l.alta)) { entradas += l.cantidad; porClase.set(this.claseLote(l), (porClase.get(this.claseLote(l)) || 0) + l.cantidad); }
+      inicio += this.vivosLote(l, d, true);
+      for (const e of l.ev) {
+        if (!en(e.f)) continue;
+        if (e.t === 'v') { ventas += e.n; montoVentas += e.monto; }
+        else if (e.t === 'p') { pelados += e.n; montoVentas += e.monto; }
+        else if (e.t === 'b') bajas += e.n;
+        else if (e.t === 'm') matanza += e.n;
+      }
+    }
+    const base = inicio + entradas;
+    return {
+      entradas, ventas, pelados, montoVentas, bajas, matanza,
+      mortalidad: base ? (bajas / base) * 100 : 0,
+      entradasPor: [...porClase.entries()].map(([k, n]) => `${k.toLowerCase()} ${this.num(n)}`).join(' · ')
+    };
+  }
+
+  kpisLotes = computed(() => {
+    const lista = this.lotesFiltrados();
+    const fin = this.finPeriodo();
+    const vivos = lista.map(l => ({ l, n: this.vivosLote(l, fin) })).filter(x => x.n > 0);
+    const valores = this.valoresAjuste(this.serieLotes());
+    const { b } = this.ajuste(valores);
+    const promedio = valores.length ? valores.reduce((s, v) => s + v, 0) / valores.length : 0;
+    const proy = this.serieCompleta().filter(p => p.proyectado);
+    return {
+      alCierre: vivos.reduce((s, x) => s + x.n, 0),
+      lotes: vivos.length,
+      fincas: new Set(vivos.map(x => x.l.id_finca)).size,
+      productores: new Set(vivos.map(x => x.l.id_propietario)).size,
+      tendencia: promedio ? (b / promedio) * 100 : 0,
+      variacion: b,
+      proyeccion: proy.length ? proy[proy.length - 1].valor : 0,
+      ...this.movLotes(lista)
+    };
+  });
+
+  /** Barras por clave con los animales al cierre (solo los grupos que tienen animales). */
+  private hbarrasLotes(clave: (l: LoteRep) => string) {
+    const fin = this.finPeriodo();
+    const m = new Map<string, { n: number; lotes: number }>();
+    for (const l of this.lotesFiltrados()) {
+      const n = this.vivosLote(l, fin);
+      if (n <= 0) continue;
+      const k = clave(l);
+      const a = m.get(k) || { n: 0, lotes: 0 };
+      a.n += n; a.lotes += 1;
+      m.set(k, a);
+    }
+    const lista = [...m.entries()].sort((x, y) => y[1].n - x[1].n);
+    const max = Math.max(1, ...lista.map(([, a]) => a.n));
+    return lista.map(([k, a]) => ({ etiqueta: k, pct: (a.n / max) * 100, texto: this.textoMedida(a.n), sub: `${a.lotes} ${a.lotes === 1 ? 'lote' : 'lotes'}` }));
+  }
+  lotesPorClase = computed(() => this.hbarrasLotes(l => this.claseLote(l)));
+  lotesPorSector = computed(() => this.hbarrasLotes(l => this.sectorDe(l)));
+
+  // Tabla sector × tipo
+  readonly columnasLotes: { clave: keyof FilaLote; texto: string; num?: boolean }[] = [
+    { clave: 'sector', texto: 'Sector' }, { clave: 'clase', texto: 'Tipo' },
+    { clave: 'lotes', texto: 'Lotes', num: true }, { clave: 'alCierre', texto: 'Al cierre', num: true },
+    { clave: 'entradas', texto: 'Entradas', num: true }, { clave: 'ventas', texto: 'Vendidos', num: true },
+    { clave: 'montoVentas', texto: 'Ventas B/.', num: true }, { clave: 'bajas', texto: 'Bajas', num: true },
+    { clave: 'mortalidad', texto: 'Mortalidad', num: true }, { clave: 'tendencia', texto: 'Tendencia', num: true },
+    { clave: 'proyeccion', texto: 'Proyección', num: true }
+  ];
+  filtrosColLotes = signal<Record<string, string>>({});
+  ordenLotes = signal<{ col: keyof FilaLote; asc: boolean }>({ col: 'alCierre', asc: false });
+
+  tablaLotes = computed<FilaLote[]>(() => {
+    const h = this.horizonte();
+    const fin = this.finPeriodo();
+    const grupos = new Map<string, LoteRep[]>();
+    for (const l of this.lotesFiltrados()) {
+      const k = `${this.sectorDe(l)}|${this.claseLote(l)}`;
+      grupos.set(k, [...(grupos.get(k) || []), l]);
+    }
+    return [...grupos.entries()].map(([k, lista]) => {
+      const [sector, clase] = k.split('|');
+      const alCierre = lista.reduce((s, l) => s + this.vivosLote(l, fin), 0);
+      const vals = this.valoresAjuste(this.inventarioLotes(lista));
+      const { b } = this.ajuste(vals);
+      const prom = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0;
+      const proy = this.proyectar(vals, h);
+      const mov = this.movLotes(lista);
+      return {
+        sector, clase, lotes: lista.filter(l => this.vivosLote(l, fin) > 0).length, alCierre,
+        entradas: mov.entradas, ventas: mov.ventas + mov.pelados, montoVentas: mov.montoVentas, bajas: mov.bajas, mortalidad: mov.mortalidad,
+        tendencia: prom ? (b / prom) * 100 : 0,
+        proyeccion: proy.length ? Math.round(proy[proy.length - 1]) : alCierre
+      };
+    });
+  });
+  tablaLotesVisible = computed(() => {
+    const fc = this.filtrosColLotes();
+    const { col, asc } = this.ordenLotes();
+    return this.tablaLotes()
+      .filter(r => Object.entries(fc).every(([k, v]) => !v || this.textoCeldaLote(r, k as keyof FilaLote).toLowerCase().includes(v.toLowerCase())))
+      .sort((a, b) => {
+        const x = a[col], y = b[col];
+        const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+        return asc ? c : -c;
+      });
+  });
+  textoCeldaLote(r: FilaLote, k: keyof FilaLote): string {
+    if (k === 'montoVentas') return r.montoVentas ? `B/. ${this.dinero(r.montoVentas)}` : '—';
+    if (k === 'mortalidad') return `${this.num(r.mortalidad)} %`;
+    if (k === 'tendencia') return `${r.tendencia >= 0 ? '+' : ''}${this.num(r.tendencia)}%/mes`;
+    if (typeof r[k] === 'number') return this.num(r[k] as number);
+    return String(r[k] ?? '');
+  }
+  ordenarLotes(col: keyof FilaLote): void {
+    const o = this.ordenLotes();
+    this.ordenLotes.set({ col, asc: o.col === col ? !o.asc : false });
+  }
+  iconoOrdenLotes(col: keyof FilaLote): string {
+    const o = this.ordenLotes();
+    return o.col === col ? (o.asc ? '▲' : '▼') : '';
+  }
+  filtrarColLotes(k: string, v: string): void { this.filtrosColLotes.set({ ...this.filtrosColLotes(), [k]: v }); }
+
+  /** Título de la pestaña de lotes para el gráfico, el mapa y el PDF. */
+  tituloAnimales(): string { return this.rubro() === 'aves' ? 'Aves' : 'Cerdos'; }
+
   // Geometría del gráfico mensual
   readonly G = { w: 720, h: 250, izq: 60, der: 12, arr: 16, abj: 30 };
   hoverMes = signal<number | null>(null);
@@ -512,11 +696,11 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
     const { mapaCalorPng } = await import('../../core/geo/mapa-estatico.util');
     const imagen = await mapaCalorPng(pts.map(p => ({
       lat: p.lat, lng: p.lng, valor: p.valor, nombre: p.finca,
-      texto: gan ? `${this.num(p.valor)} cab.` : this.corto(p.valor)
+      texto: gan ? `${this.num(p.valor)} cab.` : this.esLotes() ? this.textoMedida(p.valor) : this.corto(p.valor)
     })));
     return {
       imagen,
-      titulo: `Mapa de calor · ${gan ? 'ganado (cabezas al cierre)' : (this.porCantidad() ? `${this.fProducto()} (${this.unidad()})` : 'producción (valor estimado)')}`,
+      titulo: `Mapa de calor · ${gan ? 'ganado (cabezas al cierre)' : this.esLotes() ? `${this.nombreAnimal()} al cierre` : (this.porCantidad() ? `${this.fProducto()} (${this.unidad()})` : 'producción (valor estimado)')}`,
       ranking: this.rankingFincas().map(p => ({ finca: p.finca, sector: p.sector, texto: this.textoMedida(p.valor) })),
       sinUbicacion: this.sinUbicacion()
     };
@@ -581,6 +765,18 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
         it.cant += 1; it.valor += 1;
         x.items.set(c, it);
       }
+    } else if (this.esLotes()) {
+      const fin = this.finPeriodo();
+      for (const l of this.lotesFiltrados()) {
+        const n = this.vivosLote(l, fin);
+        if (n <= 0 || l.lat == null || l.lng == null) continue;
+        const x = agregar(l.id_finca, { nombre: l.nombre_finca, sector: this.sectorDe(l), lat: l.lat, lng: l.lng });
+        x.valor += n;
+        const c = this.claseLote(l);
+        const it = x.items.get(c) || { cant: 0, unidad: this.nombreAnimal(), valor: 0 };
+        it.cant += n; it.valor += n;
+        x.items.set(c, it);
+      }
     } else {
       for (const f of this.datos()) {
         if (f.lat == null || f.lng == null) continue;
@@ -606,7 +802,9 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
   sinUbicacion = computed(() => {
     const ids = this.rubro() === 'ganaderia'
       ? this.activasAlFinal(this.resesFiltradas()).filter(r => r.lat == null || r.lng == null).map(r => r.id_finca)
-      : this.datos().filter(f => f.lat == null || f.lng == null).map(f => f.id_finca);
+      : this.esLotes()
+        ? this.lotesFiltrados().filter(l => (l.lat == null || l.lng == null) && this.vivosLote(l, this.finPeriodo()) > 0).map(l => l.id_finca)
+        : this.datos().filter(f => f.lat == null || f.lng == null).map(f => f.id_finca);
     return new Set(ids).size;
   });
   maxRanking = computed(() => Math.max(1, ...this.puntosMapa().map(p => p.valor)));
@@ -630,7 +828,7 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
       const etiqueta = `<strong class="tc-titulo">${titulo}</strong>` +
         lineas.slice(0, 3).map(l => `<span class="tc-prod">${this.esc(l)}</span>`).join('') +
         (lineas.length > 3 ? `<span class="tc-prod">+${lineas.length - 3} más</span>` : '') +
-        `<span class="tc-valor">${this.esc(this.corto(f.valor))}${this.rubro() === 'ganaderia' ? ' cab.' : ''}</span>`;
+        `<span class="tc-valor">${this.esc(this.corto(f.valor))}${this.rubro() === 'ganaderia' ? ' cab.' : this.esLotes() ? ' ' + this.nombreAnimal() : ''}</span>`;
       const detalle = unica ? unica.detalle
         : `<b>${f.miembros.length} fincas</b><br>${this.esc(this.textoMedida(f.valor))}<br><i>Acerque el mapa para separarlas.</i>`;
       dibujarFoco(this.capa, [f.lat, f.lng], max ? f.valor / max : 0, etiqueta, detalle,
@@ -714,11 +912,13 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
   limpiar(): void {
     this.fTipo.set(''); this.fProducto.set(''); this.fProvincia.set(''); this.fDistrito.set(''); this.fCorregimiento.set('');
     this.fCategoria.set(''); this.fSexo.set(''); this.fProposito.set(''); this.fRaza.set('');
-    this.filtrosCol.set({}); this.filtrosColGan.set({});
+    this.fClase.set('');
+    this.filtrosCol.set({}); this.filtrosColGan.set({}); this.filtrosColLotes.set({});
   }
 
-  cambiarRubro(r: 'productos' | 'ganaderia'): void {
+  cambiarRubro(r: Rubro): void {
     this.rubro.set(r);
+    this.fClase.set(''); this.filtrosColLotes.set({});
     // Las ubicaciones de un rubro pueden no existir en el otro
     this.fProvincia.set(''); this.fDistrito.set(''); this.fCorregimiento.set('');
   }
@@ -732,9 +932,10 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
       const token = localStorage.getItem('agro_session_token');
       const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
       // Productos y ganadería en paralelo
-      const [r, rg] = await Promise.all([
+      const [r, rg, rl] = await Promise.all([
         fetch(`${this.api}/reportes/produccion?${q}`, { headers }),
-        fetch(`${this.api}/reportes/ganaderia?${q}`, { headers })
+        fetch(`${this.api}/reportes/ganaderia?${q}`, { headers }),
+        fetch(`${this.api}/reportes/lotes-animales?${q}`, { headers })
       ]);
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.message || 'No se pudo cargar el reporte.');
@@ -743,10 +944,15 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
       if (d.capitulos?.length) this.capitulos.set(d.capitulos);
       const g = await rg.json().catch(() => ({}));
       this.reses.set(rg.ok ? this.ubicar(g.reses || [], g.poligonos) : []);
+      const lt = await rl.json().catch(() => ({}));
+      this.lotesCerdos.set(rl.ok ? this.ubicar(lt.cerdos || [], lt.poligonos) : []);
+      this.lotesAves.set(rl.ok ? this.ubicar(lt.aves || [], lt.poligonos) : []);
     } catch (e: any) {
       this.error.set(e.message || 'Error de conexión');
       this.filas.set([]);
       this.reses.set([]);
+      this.lotesCerdos.set([]);
+      this.lotesAves.set([]);
     } finally {
       this.cargando.set(false);
     }
@@ -769,6 +975,7 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
 
   exportar(): void {
     if (this.rubro() === 'ganaderia') { this.exportarGan(); return; }
+    if (this.esLotes()) { this.exportarLotes(); return; }
     const enc =['Producto', 'Unidad', 'Tipo', 'Sector', 'Fincas', 'Producido', 'Promedio mensual', 'Tendencia %/mes', `Proyección ${this.horizonte()} meses`, 'Valor proyectado B/.'];
     const filas = this.tablaVisible().map(r => [r.producto, r.unidad, r.tipo, r.sector, r.fincas, r.cantidad.toFixed(2), r.promedio.toFixed(2), r.tendencia.toFixed(1), r.proyCantidad.toFixed(2), r.proyValor.toFixed(2)]);
     const csv = [enc, ...filas].map(f => f.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
@@ -785,6 +992,16 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
     const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url; a.download = `reporte-ganaderia-${this.hoy}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  private exportarLotes(): void {
+    const enc = this.columnasLotes.map(c => c.clave === 'proyeccion' ? `Proyección ${this.horizonte()} meses` : c.texto);
+    const filas = this.tablaLotesVisible().map(r => this.columnasLotes.map(c => this.textoCeldaLote(r, c.clave)));
+    const csv = [enc, ...filas].map(f => f.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `reporte-${this.rubro()}-${this.hoy}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -843,7 +1060,76 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Informe ejecutivo de cerdos o aves (mismo formato que el de ganadería). */
+  private async pdfLotes(alcance: string, filtrosBase: { etiqueta: string; valor: string }[]): Promise<void> {
+    const k = this.kpisLotes();
+    const h = this.horizonte();
+    const animal = this.nombreAnimal();
+    const aves = this.rubro() === 'aves';
+    const tendTxt = k.tendencia > 0.5 ? 'en crecimiento' : k.tendencia < -0.5 ? 'en disminución' : 'estable';
+    const clase = this.lotesPorClase()[0], sector = this.lotesPorSector()[0];
+    const resumen = [
+      `Al cierre: ${this.num(k.alCierre)} ${animal} en ${k.lotes} lote(s), ${k.fincas} finca(s) de ${k.productores} productor(es).`,
+      `En el período: ${this.num(k.entradas)} entradas${k.entradasPor ? ` (${k.entradasPor})` : ''}, ${this.num(k.ventas)} vendidos en pie${aves ? `, ${this.num(k.pelados)} pollos pelados vendidos y ${this.num(k.matanza)} aves a matanza` : ''}.`,
+      ...(k.montoVentas ? [`Ventas por B/. ${this.dinero(k.montoVentas)}.`] : []),
+      `Bajas: ${this.num(k.bajas)} (mortalidad de ${this.num(k.mortalidad)} % sobre los animales del período).`,
+      `El inventario está ${tendTxt} (${k.variacion >= 0 ? '+' : ''}${this.num(k.variacion)} ${animal} por mes).`,
+      `Proyección: ${Math.round(k.proyeccion)} ${animal} dentro de ${h} meses si se mantiene la tendencia.`,
+      ...(clase ? [`Tipo principal: ${clase.etiqueta} (${clase.texto}).`] : []),
+      ...(sector ? [`Sector con más ${animal} (${this.nombresNivel[this.nivel()].toLowerCase()}): ${sector.etiqueta} (${sector.texto}).`] : [])
+    ];
+    const { verInformeProduccion } = await import('../../core/pdf/reporte-produccion-pdf');
+    const mapa = await this.datosMapaPdf();
+    await verInformeProduccion({
+      mapa, tituloDetalle: 'Detalle por sector y tipo',
+      titulo: `Informe de ${animal}`,
+      alcance, filtros: [...filtrosBase, { etiqueta: 'Tipo', valor: this.fClase() || 'Todos' }], resumen,
+      kpis: [
+        { etiqueta: `${this.tituloAnimales()} al cierre`, valor: this.num(k.alCierre), sub: `${k.lotes} lote(s)`, color: '#0F766E' },
+        { etiqueta: 'Entradas', valor: this.num(k.entradas), sub: k.entradasPor || 'en el período' },
+        { etiqueta: 'Vendidos', valor: this.num(k.ventas + k.pelados), sub: k.montoVentas ? `B/. ${this.dinero(k.montoVentas)}` : 'en el período' },
+        { etiqueta: 'Bajas', valor: this.num(k.bajas), sub: `mortalidad ${this.num(k.mortalidad)} %`, color: k.mortalidad > 5 ? '#c00000' : undefined },
+        { etiqueta: `Proyección ${h} meses`, valor: `${Math.round(k.proyeccion)}`, sub: animal, color: '#257de0' }
+      ],
+      medida: `${animal} al cierre de cada mes`,
+      serie: this.serieCompleta().map(x => ({ etiqueta: x.etiqueta, valor: x.valor, proyectado: x.proyectado, enCurso: x.enCurso })),
+      ticks: this.grafico().ticks.map(t => ({ valor: t.valor, texto: this.corto(t.valor) })),
+      horizonte: h,
+      graficos: [
+        { titulo: 'Por tipo', sub: `${animal} al cierre`, barras: this.lotesPorClase() },
+        { titulo: `Por sector · ${this.nombresNivel[this.nivel()]}`, sub: `${animal} al cierre · ubicación de la finca`, barras: this.lotesPorSector() }
+      ],
+      columnas: this.columnasLotes.map(c => ({ texto: c.texto, num: c.num })),
+      filas: this.tablaLotesVisible().map(r => this.columnasLotes.map(c => this.textoCeldaLote(r, c.clave))),
+      demo: 0,
+      notaSerie: `Inventario: ${animal} vivos de los lotes al cierre de cada mes (entradas menos ventas en pie, bajas${aves ? ' y matanza' : ''}). La proyección sigue la tendencia lineal de los meses completos.`
+    });
+  }
+
   async imprimirPdf(): Promise<void> {
+    if (this.esLotes()) {
+      this.generandoPdf.set(true);
+      try {
+        const alcance = this.modo() === 'global'
+          ? (this.fCapitulo() ? (this.capitulos().find(c => String(c.id_capitulo) === this.fCapitulo())?.nombre_capitulo || 'Capítulo') : 'Todos los capítulos')
+          : this.modo() === 'propio' ? `Mis ${this.nombreAnimal()}` : `${this.tituloAnimales()} del capítulo`;
+        const fecha = (iso: string) => iso ? iso.split('-').reverse().join('/') : '';
+        await this.pdfLotes(alcance, [
+          { etiqueta: 'Período', valor: `${fecha(this.desde())} al ${fecha(this.hasta())}` },
+          { etiqueta: 'Alcance', valor: alcance },
+          { etiqueta: 'Provincia', valor: this.fProvincia() || 'Todas' },
+          { etiqueta: 'Distrito', valor: this.fDistrito() || 'Todos' },
+          { etiqueta: 'Corregimiento', valor: this.fCorregimiento() || 'Todos' },
+          { etiqueta: 'Sector por', valor: this.nombresNivel[this.nivel()] },
+          { etiqueta: 'Proyección', valor: `${this.horizonte()} meses` }
+        ]);
+      } catch (e: any) {
+        avisar(e.message || 'No se pudo generar el PDF.', 'error');
+      } finally {
+        this.generandoPdf.set(false);
+      }
+      return;
+    }
     if (this.rubro() === 'ganaderia') {
       this.generandoPdf.set(true);
       try {
@@ -937,6 +1223,12 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
     const meses = this.serieCompleta().map(p => ({ mes: p.etiqueta, valor: r(p.valor), proyectado: p.proyectado || undefined, en_curso: p.enCurso || undefined }));
     const base = { periodo: { desde: this.desde(), hasta: this.hasta() }, alcance: this.modo() === 'propio' ? 'mis fincas' : this.modo() === 'global' ? 'todos los capítulos' : 'fincas del capítulo' };
     const redondear = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([a, v]) => [a, typeof v === 'number' ? r(v) : v]));
+    if (this.esLotes()) {
+      return { ...base, tipo: this.rubro() === 'aves' ? 'aves (lotes de engorde y postura)' : 'cerdos (lotes por compra o camada)',
+        filtros: { tipo: this.fClase() || 'todos' },
+        indicadores: redondear(this.kpisLotes() as unknown as Record<string, unknown>),
+        inventario_por_mes: meses, por_tipo: barras(this.lotesPorClase()), por_sector: barras(this.lotesPorSector(), 8) };
+    }
     if (this.rubro() === 'ganaderia') {
       return { ...base, tipo: 'ganadería (cabezas de ganado)', indicadores: redondear(this.kpisGan() as unknown as Record<string, unknown>),
         inventario_por_mes: meses, por_categoria: barras(this.ganPorCategoria()), por_raza: barras(this.ganPorRaza(), 8),
@@ -948,16 +1240,16 @@ export class ReporteProduccionComponent implements OnInit, OnDestroy {
       por_mes: meses, por_tipo: barras(this.porTipo()), por_producto: barras(this.porProducto(), 12), por_sector: barras(this.porSector(), 8),
       productos: this.tabla().slice(0, 15).map(t => ({ producto: t.producto, unidad: t.unidad, cantidad: r(t.cantidad), valor: r(t.valor, 2), tendencia_pct_mes: r(t.tendencia), proyeccion_valor: r(t.proyValor, 2) })) };
   }
-  explicarIA = () => this.ia.resumen(this.rubro() === 'ganaderia' ? 'ganaderia' : 'produccion', this.datosIA());
+  explicarIA = () => this.ia.resumen(this.rubro() === 'productos' ? 'produccion' : this.rubro() as 'ganaderia' | 'cerdos' | 'aves', this.datosIA());
 
   // ---------- Datos de prueba ----------
   generandoDemo = signal(false);
   /** Registros de prueba propios (los que «Borrar datos de prueba» puede quitar). */
-  registrosDemo = computed(() => this.rubro() === 'ganaderia'
+  registrosDemo = computed(() => this.esLotes() ? 0 : this.rubro() === 'ganaderia'
     ? this.reses().filter(r => r.demo_mio).length
     : this.filas().reduce((s, f) => s + (f.demo_mio || 0), 0));
   /** Registros de prueba de otros usuarios que también entran en el reporte (vista de varios capítulos). */
-  registrosDemoAjenos = computed(() => (this.rubro() === 'ganaderia'
+  registrosDemoAjenos = computed(() => this.esLotes() ? 0 : (this.rubro() === 'ganaderia'
     ? this.reses().filter(r => r.demo).length
     : this.filas().reduce((s, f) => s + (f.demo || 0), 0)) - this.registrosDemo());
 
