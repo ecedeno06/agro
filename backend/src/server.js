@@ -1,5 +1,5 @@
 import dotenv from 'dotenv';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import app from './app.js';
@@ -23,6 +23,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // archivo (no contra process.cwd()) para que funcione igual sin importar
 // desde qué directorio se arranque el proceso (npm run dev, botón "Run"
 // del IDE, etc.).
+// backend/.env.local (si existe) va primero y sus valores mandan; sirve para
+// probar contra una base de datos local sin tocar producción.
+const ENV_LOCAL = path.resolve(__dirname, '..', '.env.local');
+if (existsSync(ENV_LOCAL)) {
+  dotenv.config({ path: ENV_LOCAL, quiet: true });
+  console.log('⚠️  Usando backend/.env.local → base de datos ' + process.env.DB_HOST + '/' + process.env.DB_NAME);
+}
 dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
 const PORT = process.env.PORT || 3000;

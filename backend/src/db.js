@@ -8,6 +8,9 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Si existe backend/.env.local (base de datos local para probar ramas), sus
+// valores mandan: dotenv no pisa variables ya cargadas.
+dotenv.config({ path: path.resolve(__dirname, '../.env.local'), quiet: true });
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const { Pool } = pg;
