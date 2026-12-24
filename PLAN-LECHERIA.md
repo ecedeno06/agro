@@ -1,0 +1,44 @@
+# Plan: lo que le falta a la lechería en AgroAzuero
+
+Escrito el 2026-12-24. Se consulta antes de iniciar cada fase y las preguntas se hacen una a una. El flujo actual está en `docs/AgroAzuero-flujo-lecheria.pdf` (fuente `docs/flujo-lecheria/index.html`).
+
+## Lo que ya está hecho
+| Parte | Dónde | Estado |
+|---|---|---|
+| Ordeño por turno (mañana/tarde), salidas sin venta (animales, casa, pérdida, otro) | Finca › «🚜 Producción» › «📥 Producción»; `produccion_registros`, `produccion_salidas`; `productos-venta.controller.js` | Hecha (2026-12-10) |
+| Entregas a planta sin precio (por cobrar) y pago por período (liquidación → una venta con `ventas.liquidacion`) | «🚚 Entregas», «💵 Registrar pago»; `produccion_entregas`; `entregas.controller.js` | Hecha (2026-12-10) |
+| Gastos por ciclo, costo y ganancia (PEPS), precio recomendado | «💵 Gastos»; `produccion_ciclos`, `produccion_gastos`; `helpers/costo-produccion.helper.js` | Hecha |
+| Informe «🥛 Producción y ventas»: ordeño, ventas, gastos, merma, resultado, por cobrar, CSV | Reportes › Lechería; `GET /api/reportes/lecheria/resultados` | Hecha (2026-12-24, d62ec77) |
+| Informe PDF de lechería | `core/pdf/reporte-lecheria-pdf.ts` | Hecha (2026-12-24, 2d2f40b) |
+
+## Lo que falta (fases)
+Orden recomendado: primero lo que cierra el ciclo del dinero (L1), luego lo que más usa el productor a diario (L2 y L3), y al final lo que agrega análisis.
+
+| Fase | Qué | Por qué | Estado |
+|---|---|---|---|
+| L1 | **Cobro de pagos a crédito** (abonos): registrar abonos a una venta a crédito hasta saldarla; «Por cobrar» del informe separa *litros sin liquidar* y *dinero liquidado sin cobrar*; aviso de vencimiento. Sirve también para reses y productos (`ventas.saldo` ya existe) | Hoy un pago a crédito de la planta queda con saldo para siempre; el resultado lo cuenta como cobrado | Pendiente |
+| L2 | **Ordeño, entregas y pago desde la app** (agro-movil): pantalla de ordeño rápido por finca (mañana/tarde, salidas, entrega), lista de entregas por cobrar y registrar pago. Guardar sin señal y enviar al volver (cola local) | El ordeño se anota en el corral, dos veces al día; hoy solo se puede en la web | Pendiente |
+| L3 | **Recordatorios push**: ordeño del día sin anotar (hora configurable por el asociado) y entregas de un período ya vencido sin liquidar (por semana/quincena/mes según la costumbre del comprador). Va en `backend/src/notificaciones` | Sin datos diarios el costo por litro y la merma no sirven | Pendiente |
+| L4 | **Queso y derivados** (antes «fase 3» de lácteos): transformar leche en queso; descuenta litros de la existencia, suma kilos de queso; costo = costo de esa leche + cuajo/sal/empaque; rendimiento litros por kilo con semáforo; venta del queso en kilos. Informe: leche procesada, kilos, rendimiento, resultado del queso | El asociado también hace queso (decisión del 2026-12-10) | Pendiente |
+| L5 | **Calidad de la leche en el pago**: grasa %, sólidos %, conteo bacteriano/células somáticas y temperatura opcionales en la liquidación; tendencia por período y relación con precio y bonificación | Explica por qué cambia el precio de la planta | Pendiente |
+| L6 | **Control por vaca** (antes «fase 4»): usa reses con propósito `leche` o `doble`; estado en ordeño/seca, parto y días en lactancia, pesaje de leche por vaca (mensual o el que elija), retiro por antibiótico (la leche de ese período va a pérdida con aviso). Litros por vaca y por día en el informe | Saber qué vacas rinden y cuáles conviene secar o vender | Pendiente |
+| L7 | **Comparativos y metas**: mes contra mes y mismo mes del año anterior, precio por litro de cada comprador, meta de litros por día y por vaca; lechería en el informe de la app | Decidir a qué planta venderle y si la finca mejora | Pendiente |
+
+## Preguntas por fase (se hacen una a una al iniciarla)
+- **L1:** ¿Los abonos los registra solo el asociado o también el tesorero? ¿El aviso de vencimiento va por push? ¿Se puede anular un abono?
+- **L2:** ¿La app guarda sin señal (cola local) o basta con avisar que no hay conexión? ¿Incluir el pago de la planta o solo ordeño y entregas en esta fase?
+- **L3:** ¿A qué hora avisar el ordeño sin anotar? ¿Cuántos días después del período se avisa la liquidación pendiente?
+- **L4:** ¿Qué derivados además del queso (queso blanco, prensado, mantequilla, suero)? ¿El suero se registra como subproducto? ¿Rendimiento de referencia editable por el superadmin, como en cerdos?
+- **L5:** ¿Qué parámetros trae el recibo de las plantas de la región? ¿Obligatorios u opcionales?
+- **L6:** ¿Pesaje por vaca mensual o diario? ¿El retiro por antibiótico sale del plan sanitario de la res o se anota aparte?
+- **L7:** ¿Las metas las pone el asociado o el capítulo?
+
+## Reglas para todas las fases
+- Web, backend, app y guía (`frontend/src/app/core/guia/guia-pasos.ts`, paso `app-movil` si cambia la app) en el mismo cambio.
+- Solo el asociado ve el detalle de sus gastos; capítulo y superadmin, totales por finca.
+- Pruebas contra la base de producción solo de lectura (`BEGIN READ ONLY`/`ROLLBACK`, nunca `SET` de sesión en el pooler).
+- Cada fase: commit y push a main al terminar.
+
+## Pendiente fuera de fases
+- La captura `19-reporte-lecheria` de la guía muestra solo los potreros; falta una de la pestaña «🥛 Producción y ventas».
+- Probar el informe de lechería con datos reales cuando haya ordeño anotado en producción.

@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Flujo de la lechería en AgroAzuero</title>
+<style>
+@page { size: A4; margin: 14mm 14mm 16mm; }
+:root {
+  --ink:#13211f; --mut:#55635f; --line:#d6e2df; --soft:#f3f7f6;
+  --teal:#0f766e; --teal2:#e3f3f0; --azul:#257de0; --azul2:#e6f0fc;
+  --verde:#0e9f6e; --verde2:#e2f6ec; --amar:#c27c00; --amar2:#fff3dc;
+  --rojo:#d03a3a; --rojo2:#fde7e7; --lila:#7c4ddb; --lila2:#efe8fc;
+}
+* { box-sizing:border-box; }
+html { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+body { margin:0; font-family:"Segoe UI", Roboto, Arial, sans-serif; color:var(--ink); font-size:10.2pt; line-height:1.45; }
+h1 { font-size:24pt; margin:0 0 6px; color:var(--teal); letter-spacing:-.3px; }
+h2 { font-size:14.5pt; margin:0 0 8px; color:var(--teal); border-bottom:2px solid var(--teal2); padding-bottom:4px; }
+h3 { font-size:11pt; margin:12px 0 5px; }
+p { margin:0 0 7px; }
+ul, ol { margin:0 0 8px; padding-left:18px; }
+li { margin-bottom:3px; }
+.pagina { page-break-after:always; break-after:page; }
+.pagina:last-child { page-break-after:auto; break-after:auto; }
+.evitar { break-inside:avoid; page-break-inside:avoid; }
+.mut { color:var(--mut); }
+.peq { font-size:8.8pt; }
+b.btn, span.btn { font-weight:600; white-space:nowrap; }
+
+/* Portada */
+.portada { padding-top:30mm; }
+.etq { display:inline-block; background:var(--teal2); color:var(--teal); font-weight:700; font-size:9pt; padding:3px 10px; border-radius:20px; margin-bottom:14px; letter-spacing:.4px; text-transform:uppercase; }
+.sub { font-size:12.5pt; color:var(--mut); max-width:150mm; margin-bottom:22px; }
+.indice { border:1px solid var(--line); border-radius:12px; padding:14px 18px; max-width:150mm; }
+.indice ol { columns:2; column-gap:28px; margin:0; }
+.indice li { break-inside:avoid; }
+.meta { margin-top:20px; font-size:9pt; color:var(--mut); }
+
+/* Diagrama general */
+.flujo { display:grid; grid-template-columns:1fr 26px 1fr 26px 1fr; align-items:stretch; gap:0; margin:10px 0 4px; }
+.caja { border:1.5px solid var(--line); border-radius:10px; padding:8px 10px; background:#fff; font-size:9pt; }
+.caja .t { font-weight:700; font-size:9.8pt; margin-bottom:2px; display:block; }
+.caja.teal { border-color:var(--teal); background:var(--teal2); }
+.caja.azul { border-color:var(--azul); background:var(--azul2); }
+.caja.verde { border-color:var(--verde); background:var(--verde2); }
+.caja.amar { border-color:var(--amar); background:var(--amar2); }
+.caja.rojo { border-color:var(--rojo); background:var(--rojo2); }
+.caja.lila { border-color:var(--lila); background:var(--lila2); }
+.fl { display:flex; align-items:center; justify-content:center; color:var(--teal); font-weight:700; font-size:14pt; }
+.fl-ab { text-align:center; color:var(--teal); font-weight:700; font-size:14pt; line-height:1; margin:3px 0; }
+.col { display:flex; flex-direction:column; gap:6px; }
+.fila3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.fila2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+/* Pasos */
+.paso { display:grid; grid-template-columns:34px 1fr; gap:10px; margin-bottom:10px; }
+.num { width:30px; height:30px; border-radius:50%; background:var(--teal); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; font-size:11pt; }
+.donde { background:var(--soft); border-left:3px solid var(--teal); padding:5px 9px; border-radius:0 6px 6px 0; font-size:9.2pt; margin:4px 0 6px; }
+.regla { background:var(--amar2); border-left:3px solid var(--amar); padding:5px 9px; border-radius:0 6px 6px 0; font-size:9.2pt; margin:5px 0; }
+.ok { background:var(--verde2); border-left:3px solid var(--verde); padding:5px 9px; border-radius:0 6px 6px 0; font-size:9.2pt; margin:5px 0; }
+
+/* Tablas */
+table { width:100%; border-collapse:collapse; font-size:9.2pt; margin:4px 0 8px; }
+th, td { border-bottom:1px solid var(--line); padding:4px 7px; text-align:left; vertical-align:top; }
+th { background:var(--soft); font-weight:700; font-size:8.8pt; color:var(--mut); text-transform:uppercase; letter-spacing:.3px; }
+td.n, th.n { text-align:right; white-space:nowrap; }
+tr.tot td { font-weight:700; border-top:2px solid var(--ink); border-bottom:none; }
+tr.neg td { color:var(--rojo); }
+.form { font-family:Consolas, "Courier New", monospace; background:var(--soft); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:9pt; margin:4px 0 8px; white-space:pre-wrap; }
+
+/* Estados de la leche */
+.estado { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.kpi { border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+.kpi .v { font-size:15pt; font-weight:700; }
+.kpi .l { font-size:8.6pt; color:var(--mut); }
+.barra { display:flex; height:20px; border-radius:6px; overflow:hidden; margin:6px 0 4px; }
+.barra div { height:100%; }
+.ley { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:8.6pt; }
+.ley span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; background:var(--c); vertical-align:-1px; }
+.pie { position:fixed; bottom:-10mm; left:0; right:0; font-size:7.8pt; color:var(--mut); text-align:center; }
+</style>
+</head>
+<body>
+
+<!-- ============ PORTADA ============ -->
+<section class="pagina portada">
+  <div class="etq">Guía de proceso</div>
+  <h1>Flujo de la lechería en AgroAzuero</h1>
+  <p class="sub">Cómo se registra la leche desde el ordeño hasta el pago de la planta, cómo se cargan los gastos y cómo el sistema calcula el costo por litro, la merma y el resultado del período.</p>
+
+  <div class="indice">
+    <b>Contenido</b>
+    <ol>
+      <li>Vista general del flujo</li>
+      <li>Preparar la finca</li>
+      <li>Ordeño diario</li>
+      <li>Uso o pérdida (salidas sin venta)</li>
+      <li>Entregas a la planta</li>
+      <li>Pago de la planta (liquidación)</li>
+      <li>Venta directa</li>
+      <li>Gastos y ciclos</li>
+      <li>Costo, merma y resultado</li>
+      <li>Informe de Lechería y PDF</li>
+      <li>Ejemplo completo de un mes</li>
+      <li>Correcciones y quién ve qué</li>
+      <li>Lo que falta</li>
+    </ol>
+  </div>
+
+  <p class="meta">AgroAzuero · diciembre 2026.<br>Describe cómo funciona el sistema a la fecha de este documento (24 de diciembre de 2026). Los números del ejemplo son ilustrativos y no pertenecen a ninguna finca real.</p>
+</section>
+
+<!-- ============ 1. VISTA GENERAL ============ -->
+<section class="pagina">
+  <h2>1. Vista general del flujo</h2>
+  <p>La leche se maneja como una <b>existencia</b>: el ordeño la aumenta y cada salida la disminuye. Todo se hace en la finca, en la pestaña <b class="btn">«🚜 Producción»</b>, sobre la tarjeta del producto «Leche».</p>
+
+  <div class="flujo evitar">
+    <div class="col">
+      <div class="caja teal"><span class="t">① Preparar</span>Agregar el producto «Leche» a la finca (área y fechas).</div>
+      <div class="fl-ab">↓</div>
+      <div class="caja teal"><span class="t">② Ordeño diario</span>Litros de la mañana y de la tarde. <b>Suma a la existencia.</b></div>
+    </div>
+    <div class="fl">→</div>
+    <div class="col">
+      <div class="caja azul"><span class="t">③ Entrega a la planta</span>Litros sin precio. Sale de la existencia y queda <b>por cobrar</b>.</div>
+      <div class="caja verde"><span class="t">④ Venta directa</span>«💰 Vender» con precio. Venta inmediata.</div>
+      <div class="caja lila"><span class="t">⑤ Uso o pérdida</span>Terneros, casa, pérdida u otro uso. Sale sin venta.</div>
+    </div>
+    <div class="fl">→</div>
+    <div class="col">
+      <div class="caja azul"><span class="t">⑥ Pago de la planta</span>Por semana, quincena o mes: litros pagados, precio, bonificación y descuentos. <b>Crea una venta.</b></div>
+      <div class="fl-ab">↓</div>
+      <div class="caja amar"><span class="t">⑦ Resultado</span>Cobrado neto − gastos = ganancia o pérdida del período.</div>
+    </div>
+  </div>
+
+  <div class="fila2 evitar" style="margin-top:8px">
+    <div class="caja rojo"><span class="t">Gastos (en paralelo)</span>«💵 Gastos» por ciclo: alimento, mano de obra, medicinas, electricidad… El ciclo se cierra cada mes para saber cuánto costó el litro.</div>
+    <div class="caja teal"><span class="t">Informe</span>«Reportes» › «Lechería» › «🥛 Producción y ventas»: tarjetas, gráficas, tabla por finca, CSV y «📄 Informe PDF».</div>
+  </div>
+
+  <h3>Los cuatro estados de un litro</h3>
+  <table class="evitar">
+    <tr><th>Estado</th><th>Cómo llega ahí</th><th>¿Cuenta como venta?</th></tr>
+    <tr><td><b>En existencia</b></td><td>Se ordeñó y todavía no ha salido.</td><td>No</td></tr>
+    <tr><td><b>Por cobrar</b></td><td>Se entregó a la planta y aún no la paga.</td><td>No, hasta el pago</td></tr>
+    <tr><td><b>Vendido</b></td><td>La planta la pagó (liquidación) o se vendió directo.</td><td>Sí</td></tr>
+    <tr><td><b>Salida sin venta</b></td><td>Terneros y animales, casa, pérdida u otro uso.</td><td>No</td></tr>
+  </table>
+
+  <div class="regla"><b>Regla de oro:</b> nada puede salir si no hay existencia. Por eso el ordeño se anota primero; si no alcanza, el sistema avisa «Anote primero el ordeño».</div>
+</section>
+
+<!-- ============ 2-3 ============ -->
+<section class="pagina">
+  <h2>2. Preparar la finca</h2>
+  <div class="paso evitar"><div class="num">1</div><div>
+    <div class="donde">Finca › ✏️ › pestaña «🚜 Producción» › «➕ Agregar producción»</div>
+    <p>Elija el tipo de producción y el producto <b>«Leche»</b> del catálogo, el área en hectáreas y las fechas. Pulse «➕ Agregar producción». Aparece una tarjeta con su existencia en litros.</p>
+    <p class="mut peq">El sistema reconoce la leche porque el nombre del catálogo empieza por «Leche» («Leche», «Leche cruda», «Leche de cabra»). La leche en polvo, condensada o evaporada se trata como un producto normal. Si el producto no aparece, el capítulo lo agrega al catálogo.</p>
+  </div></div>
+
+  <h2 style="margin-top:14px">3. Ordeño diario</h2>
+  <div class="paso evitar"><div class="num">2</div><div>
+    <div class="donde">Tarjeta «Leche» › «📥 Producción» › se abre el «🥛 Ordeño»</div>
+    <table>
+      <tr><th>Campo</th><th>Qué se escribe</th><th>Efecto</th></tr>
+      <tr><td>Fecha</td><td>Día del ordeño (hoy por defecto)</td><td>No se aceptan fechas futuras</td></tr>
+      <tr><td>Mañana / Tarde</td><td>Litros de cada turno (al menos uno)</td><td><b>Suma</b> a la existencia</td></tr>
+      <tr><td>Terneros, casa, pérdida</td><td>Opcional: litros que no se vendieron</td><td>Resta de la existencia como salida sin venta</td></tr>
+      <tr><td>Entrega y comprador</td><td>Opcional: litros entregados a la planta y su nombre</td><td>Resta de la existencia y queda por cobrar</td></tr>
+      <tr><td>Notas</td><td>Opcional</td><td>Se guardan con el registro</td></tr>
+    </table>
+    <p>Puede anotar la mañana ahora y la tarde después. En un solo paso registra el ordeño, lo que se usó y lo que se entregó.</p>
+    <div class="regla">
+      <b>Controles del sistema:</b>
+      <ul style="margin:3px 0 0">
+        <li>Un turno solo se anota una vez por fecha. Si ya está, avisa y pide quitarlo de la lista y anotarlo de nuevo.</li>
+        <li>Si entrega leche, debe decir a quién.</li>
+        <li>No se puede anotar en una fecha de un ciclo ya cerrado.</li>
+        <li>Dos toques seguidos del botón no duplican el ordeño.</li>
+      </ul>
+    </div>
+  </div></div>
+
+  <h2 style="margin-top:14px">4. Uso o pérdida (salidas sin venta)</h2>
+  <div class="paso evitar"><div class="num">3</div><div>
+    <div class="donde">Tarjeta «Leche» › «📥 Producción» › «📤 Uso o pérdida» (o dentro del mismo ordeño)</div>
+    <p>Indique a dónde se fue la leche y cuántos litros:</p>
+    <table>
+      <tr><th>Destino</th><th>Ejemplo</th><th>¿Es merma?</th></tr>
+      <tr><td>Terneros y animales</td><td>Leche para las crías</td><td>No: es un uso de la finca</td></tr>
+      <tr><td>Para la casa</td><td>Consumo de la familia</td><td>No</td></tr>
+      <tr><td>Pérdida</td><td>Se agrió, se derramó, leche con antibiótico</td><td><b>Sí</b></td></tr>
+      <tr><td>Otro uso</td><td>Regalo, muestra</td><td>No</td></tr>
+    </table>
+    <p class="mut peq">Estas salidas no bajan la ganancia de cada venta, pero sí el resultado del ciclo: la leche se produjo con gastos y no se cobró.</p>
+  </div></div>
+</section>
+
+<!-- ============ 5-6 ============ -->
+<section class="pagina">
+  <h2>5. Entregas a la planta</h2>
+  <div class="paso evitar"><div class="num">4</div><div>
+    <div class="donde">Tarjeta «Leche» › «🚚 Entregas» (o en el mismo ordeño)</div>
+    <p>Cuando la leche va a una planta o quesera que paga después, anote la fecha, el comprador y los litros, <b>sin precio</b>. La leche sale de la existencia y queda <b>por cobrar</b> a ese comprador.</p>
+    <ul>
+      <li>El nombre del comprador se unifica solo: «Planta Azuero» y «planta azuero» quedan como el mismo.</li>
+      <li>Una entrega que aún no se cobra se puede quitar: la leche vuelve a la existencia.</li>
+      <li>Una entrega ya cobrada no se puede quitar. Primero hay que anular el pago (la venta).</li>
+    </ul>
+  </div></div>
+
+  <h2 style="margin-top:12px">6. Pago de la planta (liquidación)</h2>
+  <div class="paso evitar"><div class="num">5</div><div>
+    <div class="donde">Tarjeta «Leche» › «💵 Registrar pago»</div>
+    <ol>
+      <li>Elija el comprador y el período: <b>semana, quincena, mes</b> u otras fechas. El sistema suma las entregas por cobrar de ese período.</li>
+      <li>Escriba lo que dice el recibo de la planta: <b>litros pagados</b>, <b>precio por litro</b>, <b>bonificación</b> y los <b>descuentos</b> (transporte, cuota, análisis…), cada uno con su monto.</li>
+      <li>Elija «Contado» o «Crédito» (con la fecha en que le pagarán) y, si la planta es de un asociado, selecciónelo.</li>
+      <li>Revise la vista previa: total, neto y, si tiene gastos anotados, el costo y la ganancia de esa leche.</li>
+      <li>Pulse «Guardar pago». Se crea <b>una sola venta</b> con todas esas entregas; aparece en «Mis Ventas» con su comprobante.</li>
+    </ol>
+    <div class="form">Bruto = litros pagados × precio + bonificación
+Neto  = bruto − descuentos
+No pagado (merma) = litros entregados − litros pagados</div>
+    <div class="regla">
+      <ul style="margin:0">
+        <li>Si la planta paga menos litros de los que se entregaron, el sistema lo avisa. La diferencia queda como merma.</li>
+        <li>Los descuentos no pueden ser mayores que lo pagado.</li>
+        <li>Si alguien cambió las entregas mientras se llenaba el pago, el sistema no lo guarda y pide actualizar la pantalla.</li>
+        <li>El precio guardado pasa a ser el precio de referencia del producto.</li>
+      </ul>
+    </div>
+    <h3>Ejemplo de una quincena</h3>
+    <table>
+      <tr><th>Concepto</th><th class="n">Valor</th></tr>
+      <tr><td>Entregado del 1 al 15</td><td class="n">1,880 L</td></tr>
+      <tr><td>Pagado por la planta</td><td class="n">1,850 L</td></tr>
+      <tr><td>1,850 L × B/. 0.55 + bonificación B/. 25.00</td><td class="n">B/. 1,042.50</td></tr>
+      <tr><td>Descuentos: transporte B/. 40.00 y cuota B/. 10.00</td><td class="n">− B/. 50.00</td></tr>
+      <tr class="tot"><td>Neto recibido</td><td class="n">B/. 992.50</td></tr>
+      <tr class="neg"><td>Litros no pagados (merma)</td><td class="n">30 L</td></tr>
+    </table>
+  </div></div>
+</section>
+
+<!-- ============ 7-8 ============ -->
+<section class="pagina">
+  <h2>7. Venta directa</h2>
+  <div class="paso evitar"><div class="num">6</div><div>
+    <div class="donde">Tarjeta «Leche» › «💰 Vender»</div>
+    <p>Para leche que se vende y se cobra en el momento (a un vecino, una tienda o un asociado): elija el comprador, los litros y el precio. Puede anotar gastos de la venta (transporte, envase) y verá el <b>«Neto a recibir»</b>. Con gastos anotados, también ve el costo, la ganancia y el <b>«🎯 Precio recomendado»</b> para su margen.</p>
+    <p>En el informe aparece como <b>«Venta directa»</b>: es la venta de leche que no salió de una liquidación de planta.</p>
+  </div></div>
+
+  <h2 style="margin-top:12px">8. Gastos y ciclos</h2>
+  <div class="paso evitar"><div class="num">7</div><div>
+    <div class="donde">Tarjeta «Leche» › «💵 Gastos»</div>
+    <p>Los gastos de la leche se anotan <b>por ciclo</b>. El primer ciclo se abre solo con el primer gasto. Para la leche se recomienda <b>un ciclo por mes</b>: al final del mes pulse «🔒 Cerrar ciclo» y abra otro con «+ Nuevo ciclo».</p>
+    <table>
+      <tr><th>Tipo de gasto</th><th>Ejemplos</th></tr>
+      <tr><td>Alimento</td><td>Concentrado, sal mineral, melaza, pacas</td></tr>
+      <tr><td>Mano de obra</td><td>Ordeñador por jornal (jornales × pago por día)</td></tr>
+      <tr><td>Medicinas y veterinario</td><td>Desparasitantes, tratamiento de mastitis</td></tr>
+      <tr><td>Servicios</td><td>Electricidad del tanque frío, agua</td></tr>
+      <tr><td>Otro</td><td>Lo que no esté en la lista, con su descripción</td></tr>
+    </table>
+    <ul>
+      <li>El <b>trabajo propio o de la familia</b> se marca aparte: se muestra, pero no se suma como gasto pagado.</li>
+      <li>Si un gasto sirve para varios productos, se reparte según las hectáreas de cada uno.</li>
+      <li>Los gastos de la venta (transporte o descuentos de la planta) <b>no</b> van aquí: van en la venta o en la liquidación.</li>
+      <li>Se vende primero lo más antiguo: cada venta toma el costo del ciclo en que se ordeñó esa leche. Con el ciclo abierto el costo es un estimado; al cerrarlo queda fijo.</li>
+    </ul>
+    <div class="ok">Solo el asociado ve el detalle de sus gastos. El capítulo y la administración ven únicamente totales por finca.</div>
+  </div></div>
+</section>
+
+<!-- ============ 9-10 ============ -->
+<section class="pagina">
+  <h2>9. Costo, merma y resultado</h2>
+  <p>El informe calcula estos valores para el período elegido (por defecto, el mes en curso):</p>
+  <table class="evitar">
+    <tr><th style="width:26%">Indicador</th><th>Cómo se calcula</th></tr>
+    <tr><td><b>Ordeñado</b></td><td>Mañana + tarde de cada día. También el promedio por día del período.</td></tr>
+    <tr><td><b>Vendido</b></td><td>Litros pagados por la planta + litros de venta directa (ventas activas con fecha en el período).</td></tr>
+    <tr><td><b>Ventas netas</b></td><td>Bruto − descuentos de la planta y gastos de la venta.</td></tr>
+    <tr><td><b>Precio por litro</b></td><td>Ventas netas ÷ litros vendidos.</td></tr>
+    <tr><td><b>Gastos</b></td><td>Gastos pagados del período (sin trabajo propio). La siembra de varios años se reparte entre sus cosechas.</td></tr>
+    <tr><td><b>Costo por litro</b></td><td>Gastos ÷ litros ordeñados.</td></tr>
+    <tr><td><b>Merma</b></td><td>Leche anotada como pérdida + litros entregados que la planta no pagó. Se muestra en litros y como % de lo ordeñado.</td></tr>
+    <tr><td><b>Resultado</b></td><td>Ventas netas − gastos. Margen = resultado ÷ ventas netas.</td></tr>
+    <tr><td><b>Por cobrar</b></td><td>Litros entregados sin pago todavía, y su valor estimado al último precio.</td></tr>
+  </table>
+  <div class="regla"><b>Cuidado al leer el resultado:</b> la leche entregada que todavía no se cobra ya tiene sus gastos, pero no su ingreso. Un mes con mucha leche por cobrar puede verse en pérdida y corregirse al registrar el pago. Mire siempre la tarjeta «⏳ Por cobrar» al lado del resultado.</div>
+
+  <h2 style="margin-top:12px">10. Informe de Lechería y PDF</h2>
+  <div class="paso evitar"><div class="num">8</div><div>
+    <div class="donde">«Reportes» › «Lechería» › pestaña «🥛 Producción y ventas»</div>
+    <ul>
+      <li><b>Filtros:</b> «Semana», «Quincena», «Mes», «Año» o fechas «Desde» y «Hasta»; finca; y para la administración, el capítulo.</li>
+      <li><b>Tarjetas:</b> 🥛 Ordeñado, 💰 Ventas, 💵 Gastos, 📉 Merma, 📊 Resultado y ⏳ Por cobrar.</li>
+      <li><b>Gráficas:</b> ordeño por día, a dónde fue la leche y gastos por tipo.</li>
+      <li><b>Tabla por finca</b> con totales; «Exportar CSV» la lleva a Excel.</li>
+      <li><b>«📄 Informe PDF»:</b> resumen ejecutivo, indicadores, gráficas y la tabla por finca en página horizontal, con código de verificación. Se puede descargar o imprimir.</li>
+    </ul>
+    <p class="mut peq">La pestaña «🌱 Potreros» muestra los potreros con pasto apto para lechería y si están disponibles, en descanso u ocupados.</p>
+  </div></div>
+</section>
+
+<!-- ============ 11. EJEMPLO ============ -->
+<section class="pagina">
+  <h2>11. Ejemplo completo de un mes</h2>
+  <p>Finca de ejemplo, 30 días de noviembre. La planta paga por quincena; la segunda quincena todavía no se ha cobrado.</p>
+
+  <div class="estado evitar">
+    <div class="kpi"><div class="v">4,200 L</div><div class="l">Ordeñado · 140 L por día<br>mañana 2,400 · tarde 1,800</div></div>
+    <div class="kpi"><div class="v">B/. 1,112.50</div><div class="l">Ventas netas · 2,000 L<br>B/. 0.556 por litro</div></div>
+    <div class="kpi"><div class="v">B/. 940.00</div><div class="l">Gastos<br>B/. 0.224 por litro ordeñado</div></div>
+    <div class="kpi"><div class="v" style="color:var(--verde)">B/. 172.50</div><div class="l">Resultado · margen 15.5 %<br>(falta cobrar la 2.ª quincena)</div></div>
+  </div>
+
+  <h3>¿A dónde fue la leche?</h3>
+  <div class="barra evitar">
+    <div style="width:89.7%;background:#257de0"></div>
+    <div style="width:3.6%;background:#00b894"></div>
+    <div style="width:4.3%;background:#8b5cf6"></div>
+    <div style="width:1.4%;background:#f2a600"></div>
+    <div style="width:1.0%;background:#dc3c3d"></div>
+  </div>
+  <div class="ley">
+    <span style="--c:#257de0">Entregada a planta 3,750 L (89.7 %)</span>
+    <span style="--c:#00b894">Venta directa 150 L (3.6 %)</span>
+    <span style="--c:#8b5cf6">Terneros 180 L (4.3 %)</span>
+    <span style="--c:#f2a600">Casa 60 L (1.4 %)</span>
+    <span style="--c:#dc3c3d">Pérdida 40 L (1.0 %)</span>
+  </div>
+  <p class="peq mut">Quedan 20 L en existencia al cierre del mes (4,200 − 4,180).</p>
+
+  <div class="fila2 evitar">
+    <div>
+      <h3>Ventas</h3>
+      <table>
+        <tr><th>Origen</th><th class="n">Litros</th><th class="n">Neto</th></tr>
+        <tr><td>Planta, 1.ª quincena</td><td class="n">1,850</td><td class="n">992.50</td></tr>
+        <tr><td>Venta directa (B/. 0.80)</td><td class="n">150</td><td class="n">120.00</td></tr>
+        <tr class="tot"><td>Total</td><td class="n">2,000</td><td class="n">1,112.50</td></tr>
+      </table>
+      <h3>Por cobrar</h3>
+      <table>
+        <tr><td>Planta, 2.ª quincena</td><td class="n">1,870 L</td><td class="n">≈ B/. 1,028.50</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>Gastos del ciclo de noviembre</h3>
+      <table>
+        <tr><th>Tipo</th><th class="n">Monto</th></tr>
+        <tr><td>Alimento</td><td class="n">520.00</td></tr>
+        <tr><td>Mano de obra</td><td class="n">300.00</td></tr>
+        <tr><td>Medicinas</td><td class="n">80.00</td></tr>
+        <tr><td>Electricidad</td><td class="n">40.00</td></tr>
+        <tr class="tot"><td>Total</td><td class="n">940.00</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h3>Merma</h3>
+  <div class="form">Merma = pérdida 40 L + no pagado por la planta 30 L = 70 L
+70 L ÷ 4,200 L ordeñados = 1.7 %</div>
+
+  <h3>Lectura del mes</h3>
+  <ul>
+    <li>Producir un litro costó <b>B/. 0.224</b> y se vendió a <b>B/. 0.556</b> neto: cada litro vendido deja margen.</li>
+    <li>El resultado de <b>B/. 172.50</b> es bajo porque <b>1,870 L</b> (unos B/. 1,028.50) siguen por cobrar. Al registrar el pago de la segunda quincena, el resultado del período sube.</li>
+    <li>La planta dejó de pagar 30 L en la primera quincena: conviene revisar la medición con el recibo.</li>
+  </ul>
+</section>
+
+<!-- ============ 12-13 ============ -->
+<section class="pagina">
+  <h2>12. Correcciones y quién ve qué</h2>
+  <table class="evitar">
+    <tr><th style="width:38%">Situación</th><th>Qué hacer</th></tr>
+    <tr><td>Anoté mal un ordeño</td><td>Quítelo de la lista de registros y anótelo de nuevo. Si esa leche ya salió (entregada o vendida), primero corrija la salida.</td></tr>
+    <tr><td>Anoté mal una entrega aún sin cobrar</td><td>Quítela: la leche vuelve a la existencia.</td></tr>
+    <tr><td>Me equivoqué en un pago de la planta</td><td>Anule esa venta en «Mis Ventas»: las entregas vuelven a quedar por cobrar (no regresan a la existencia). Luego registre el pago bien.</td></tr>
+    <tr><td>Quiero anotar en un mes ya cerrado</td><td>No se puede: el ciclo cerrado protege el costo calculado.</td></tr>
+  </table>
+
+  <h3>Quién ve qué</h3>
+  <table class="evitar">
+    <tr><th style="width:24%">Quién</th><th>Qué ve</th></tr>
+    <tr><td><b>Asociado</b></td><td>Solo sus fincas: ordeño, entregas, ventas, detalle de gastos, resultado e informe.</td></tr>
+    <tr><td><b>Capítulo</b></td><td>Las fincas de su capítulo con totales por finca. Nunca el detalle de un gasto.</td></tr>
+    <tr><td><b>Superadmin</b></td><td>Todos los capítulos o uno, también solo con totales por finca.</td></tr>
+  </table>
+
+  <h2 style="margin-top:14px">13. Lo que falta</h2>
+  <p>Estas partes todavía no están en el sistema. El plan de trabajo está en <b>PLAN-LECHERIA.md</b>, en la raíz del proyecto.</p>
+  <table class="evitar">
+    <tr><th>Pendiente</th><th>Para qué sirve</th></tr>
+    <tr><td>Cobro de pagos a crédito de la planta</td><td>Registrar abonos hasta saldar el pago a crédito.</td></tr>
+    <tr><td>Queso y derivados</td><td>Convertir leche en queso: rendimiento (litros por kilo), costo del queso y su venta en kilos.</td></tr>
+    <tr><td>Control por vaca</td><td>Litros por vaca, vacas en ordeño o secas, retiro por antibiótico y lactancia.</td></tr>
+    <tr><td>Calidad de la leche</td><td>Grasa, sólidos y conteo bacteriano del recibo, que explican el precio y la bonificación.</td></tr>
+    <tr><td>Ordeño, entregas y pagos desde la app</td><td>Anotar en el corral desde el teléfono, sin internet si hace falta.</td></tr>
+    <tr><td>Recordatorios</td><td>Aviso si no se anotó el ordeño del día o si una quincena sigue sin cobrar.</td></tr>
+    <tr><td>Comparativos</td><td>Mes contra mes, precio de cada planta y metas de litros por día.</td></tr>
+  </table>
+</section>
+
+</body>
+</html>
