@@ -186,3 +186,29 @@ button.ee-finca { background: none; border: 0; padding: 0; font: inherit; text-a
   .wa { background: #25d366; border-color: #25d366; color: #fff; } }
 :host ::ng-deep .leaflet-tooltip.ee-etiqueta { background: rgba(15, 23, 42, .9); color: #fff; border: 0; border-radius: 10px; padding: .4rem .65rem; font-size: .8rem; line-height: 1.3; box-shadow: 0 4px 14px rgba(0,0,0,.35);
   span { color: #cbd5e1; font-size: .74rem; } &::before { border-top-color: rgba(15, 23, 42, .9); } }
+
+/* Mapa de calor */
+.ee-medida select { padding: 0.45rem 0.7rem; border-radius: 10px; border: 1px solid var(--border-color); background: var(--input-bg, var(--surface-raised));
+  color: var(--text-main); font: inherit; font-size: 0.85rem; }
+.ee-calor { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .ee-calor { grid-template-columns: minmax(0, 1fr); } }
+.ee-calor-caja { position: relative; }
+.ee-calor-mapa { height: 460px; border-radius: 10px; overflow: hidden; z-index: 0; border: 1px solid var(--border-color); }
+@media (max-width: 640px) { .ee-calor-mapa { height: 340px; } }
+.ee-calor-botones { position: absolute; top: 10px; left: 52px; z-index: 600; display: flex; gap: 6px;
+  button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; border: 2px solid rgba(0, 0, 0, 0.2); background: #fff; color: #111827; font-size: 16px; cursor: pointer; &:hover { background: #f3f4f6; } } }
+.ee-calor-caja.grande { position: fixed; inset: 0; z-index: 2000; background: #111827; .ee-calor-mapa { height: 100%; border-radius: 0; border: none; } }
+.ee-calor-leyenda { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px;
+  small { font-size: 0.75rem; color: var(--text-muted); } span { width: 160px; height: 10px; border-radius: 5px; } }
+.ee-calor-lista { display: flex; flex-direction: column; gap: 4px; max-height: 500px; overflow: auto; }
+.ee-origen { display: flex; gap: 0.4rem; padding: 0.55rem 0.7rem; border-radius: 10px; background: var(--ee-rose-bg); color: var(--text-main); font-size: 0.82rem; margin-bottom: 0.3rem; }
+.ee-calor-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid transparent; background: none; cursor: pointer; font: inherit; text-align: left; color: var(--text-main);
+  > span:first-child { display: flex; flex-direction: column; min-width: 0; strong { font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } small { font-size: 0.72rem; color: var(--text-muted); } }
+  &:hover { background: rgba(148, 163, 184, 0.08); }
+  &.activa { border-color: var(--ee-rose); } }
+.ee-calor-valor { position: relative; font-size: 0.78rem; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; min-width: 90px; padding-bottom: 5px;
+  i { position: absolute; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--ee-rose); } }
+:host ::ng-deep .tooltip-calor { display: flex; flex-direction: column; gap: 1px; padding: 4px 8px; font-size: 11px; line-height: 1.3; white-space: nowrap;
+  border-radius: 8px; border: 1px solid rgba(0, 0, 0, 0.15);
+  .tc-titulo { font-size: 11.5px; font-weight: 800; } .tc-valor { font-weight: 800; color: #b91c1c; } }

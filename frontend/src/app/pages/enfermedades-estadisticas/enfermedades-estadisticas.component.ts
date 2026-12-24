@@ -1,6 +1,7 @@
-import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, effect, signal } from '@angular/core';
 import * as L from 'leaflet';
 import { leerPoligono } from '../../core/geo/potreros-geo';
+import { GRADIENTE_CALOR, agruparPorZoom, crearMapaCalor, dibujarFoco } from '../../core/geo/mapa-calor.util';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -18,9 +19,18 @@ interface Detalle { fecha: string; especie: string; tipo: 'caso' | 'muerte'; est
 interface Datos {
   modo: Modo; desde: string; hasta: string; vacio?: boolean; brote: { dias: number; fincas: number };
   totales: { casos: number; sospechas: number; confirmados: number; enfermos: number; muertes: number; tratamientos: number; fincas: number; notificables: number };
-  enfermedades: EnfStat[]; zonas: Zona[]; semanas: Semana[]; productos: Producto[]; brotes: Brote[]; detalle?: Detalle[]; fincas_mapa?: Record<string, { lat: number | null; lng: number | null; area: any; tamano?: number | null }>;
+  enfermedades: EnfStat[]; zonas: Zona[]; semanas: Semana[]; productos: Producto[]; brotes: Brote[]; detalle?: Detalle[];
+  focos?: Foco[]; focos_sin_ubicacion?: number; fincas_mapa?: Record<string, { lat: number | null; lng: number | null; area: any; tamano?: number | null }>;
 }
 interface EnfCatalogo { id_enfermedad: number; nombre: string }
+/** Un punto del mapa de calor: una finca (asociado, superadmin) o una zona de unos 5 km sin nombres (capítulo). */
+interface Foco {
+  lat: number; lng: number; finca?: string; id_finca?: number; provincia: string | null; distrito: string | null;
+  fincas: number; casos: number; enfermos: number; muertes: number; primero: string; ultimo: string;
+  enfermedades: { nombre: string; notificable: boolean; enfermos: number; muertes: number }[];
+}
+type MedidaCalor = 'afectados' | 'enfermos' | 'muertes';
+interface PuntoCalor extends Foco { clave: string; nombre: string; zona: string; valor: number; origen: boolean }
 
 /**
  * Reportes › Enfermedades. Lo que ve cada uno depende de su nivel:
@@ -140,7 +150,115 @@ export class EnfermedadesEstadisticasComponent implements OnInit, OnDestroy {
     setTimeout(() => { this.mapa?.invalidateSize(); this.centrarMapa(); }, 220);
   }
 
-  ngOnDestroy(): void { this.mapa?.remove(); }
+  // =================== MAPA DE CALOR (enfermos y muertos por zona) ===================
+  readonly gradiente = GRADIENTE_CALOR;
+  readonly medidas: { v: MedidaCalor; t: string }[] = [{ v: 'afectados', t: 'Enfermos + muertos' }, { v: 'enfermos', t: 'Solo enfermos' }, { v: 'muertes', t: 'Solo muertos' }];
+  readonly medida = signal<MedidaCalor>('afectados');
+  readonly focoElegido = signal<string | null>(null);
+  readonly calorGrande = signal(false);
+  private mapaCalor: L.Map | null = null;
+  private capaCalor: L.LayerGroup | null = null;
+  private huellaCalor = '';
+
+  @ViewChild('mapaCalor') set contenedorCalor(el: ElementRef<HTMLDivElement> | undefined) {
+    if (el && !this.mapaCalor) {
+      const r = crearMapaCalor(el.nativeElement);
+      this.mapaCalor = r.mapa;
+      this.capaCalor = r.capa;
+      this.mapaCalor.on('zoomend', () => this.dibujarCalor());
+      this.huellaCalor = '';
+      setTimeout(() => { this.encuadrarCalor(); this.dibujarCalor(); }, 250);
+    } else if (!el && this.mapaCalor) {
+      this.mapaCalor.remove();
+      this.mapaCalor = null;
+      this.capaCalor = null;
+    }
+  }
+
+  /** Puntos con la medida elegida; «origen» = el que tiene el registro más antiguo (si no todos empezaron el mismo día). */
+  readonly puntosCalor = computed<PuntoCalor[]>(() => {
+    const focos = this.datos()?.focos || [];
+    const m = this.medida();
+    const pts = focos.map((f, i) => {
+      const valor = m === 'enfermos' ? f.enfermos : m === 'muertes' ? f.muertes : f.enfermos + f.muertes;
+      const zona = [f.distrito, f.provincia].filter(Boolean).join(', ');
+      return { ...f, clave: String(f.id_finca ?? i), nombre: f.finca || (zona ? 'Zona de ' + zona : 'Zona sin nombre'), zona, valor, origen: false };
+    }).filter(p => p.valor > 0);
+    const fechas = new Set(pts.map(p => p.primero));
+    if (fechas.size > 1) {
+      const primera = [...fechas].sort()[0];
+      const cand = pts.filter(p => p.primero === primera).sort((a, b) => b.valor - a.valor)[0];
+      if (cand) cand.origen = true;
+    }
+    return pts;
+  });
+  readonly rankingCalor = computed(() => [...this.puntosCalor()].sort((a, b) => b.valor - a.valor || a.primero.localeCompare(b.primero)));
+  readonly maxCalor = computed(() => Math.max(1, ...this.puntosCalor().map(p => p.valor)));
+  readonly origenCalor = computed(() => this.puntosCalor().find(p => p.origen) || null);
+
+  private readonly efectoCalor = effect(() => {
+    const pts = this.puntosCalor();
+    this.focoElegido();
+    const huella = pts.map(p => p.clave).sort().join(',');
+    setTimeout(() => {
+      if (huella !== this.huellaCalor) { this.huellaCalor = huella; this.encuadrarCalor(); }
+      this.dibujarCalor();
+    });
+  });
+
+  private textoMedida(v: number): string {
+    const m = this.medida();
+    return `${v} ${m === 'enfermos' ? 'enfermos' : m === 'muertes' ? 'muertos' : 'afectados'}`;
+  }
+
+  private dibujarCalor(): void {
+    if (!this.mapaCalor || !this.capaCalor) return;
+    this.capaCalor.clearLayers();
+    const max = this.maxCalor();
+    const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as any)[ch]);
+    for (const g of agruparPorZoom(this.mapaCalor, this.puntosCalor())) {
+      const ms = g.miembros;
+      const enf = ms.reduce((t, p) => t + p.enfermos, 0), mue = ms.reduce((t, p) => t + p.muertes, 0);
+      const primero = ms.map(p => p.primero).sort()[0], ultimo = ms.map(p => p.ultimo).sort().reverse()[0];
+      const origen = ms.some(p => p.origen);
+      const titulo = ms.length === 1 ? ms[0].nombre : `${ms.length} ${ms[0].finca ? 'fincas' : 'zonas'}`;
+      const etiqueta = `<span class="tc-titulo">${origen ? '🧭 ' : ''}${esc(titulo)}</span><span class="tc-valor">${esc(this.textoMedida(g.valor))}</span>`;
+      const porEnf = new Map<string, { n: number; notif: boolean }>();
+      for (const p of ms) for (const e of p.enfermedades) {
+        const x = porEnf.get(e.nombre) || { n: 0, notif: e.notificable };
+        x.n += e.enfermos + e.muertes; porEnf.set(e.nombre, x);
+      }
+      const detalle = `<b>${origen ? '🧭 ' : ''}${esc(titulo)}</b>`
+        + (ms.length === 1 && ms[0].finca && ms[0].zona ? `<br>${esc(ms[0].zona)}` : '')
+        + (ms.some(p => !p.finca) ? `<br>${ms.reduce((t, p) => t + p.fincas, 0)} finca(s)` : '')
+        + `<br>🤒 Enfermos: <b>${enf}</b> · ✝️ Muertos: <b>${mue}</b>`
+        + `<br>📅 ${esc(this.fecha(primero))}${ultimo !== primero ? ' al ' + esc(this.fecha(ultimo)) : ''}`
+        + [...porEnf.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 5).map(([n, x]) => `<br>🦠 ${esc(n)}${x.notif ? ' ⚠️' : ''}: ${x.n}`).join('')
+        + (origen ? '<br><i>Registro más antiguo del período: posible origen.</i>' : '');
+      const elegido = ms.some(p => p.clave === this.focoElegido());
+      dibujarFoco(this.capaCalor, [g.lat, g.lng], g.valor / max, etiqueta, detalle, elegido, () => this.focoElegido.set(ms[0].clave));
+    }
+  }
+
+  private encuadrarCalor(): void {
+    const pts = this.puntosCalor();
+    if (!this.mapaCalor || !pts.length) return;
+    this.mapaCalor.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng] as L.LatLngTuple)), { padding: [60, 60], maxZoom: 13 });
+  }
+
+  verTodoCalor(): void { this.focoElegido.set(null); this.encuadrarCalor(); }
+
+  irAFoco(p: PuntoCalor): void {
+    this.focoElegido.set(p.clave);
+    this.mapaCalor?.setView([p.lat, p.lng], Math.max(this.mapaCalor.getZoom(), 12));
+  }
+
+  alternarCalorGrande(): void {
+    this.calorGrande.update(v => !v);
+    setTimeout(() => this.mapaCalor?.invalidateSize(), 220);
+  }
+
+  ngOnDestroy(): void { this.mapa?.remove(); this.mapaCalor?.remove(); }
   static readonly PARA_DEFECTO = 'Ministerio de Desarrollo Agropecuario (MIDA) · Dirección Nacional de Salud Animal';
   readonly paraDefecto = EnfermedadesEstadisticasComponent.PARA_DEFECTO;
   para = '';

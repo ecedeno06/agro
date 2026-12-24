@@ -65,6 +65,21 @@ const lunes = (iso) => {
   return d.toISOString().slice(0, 10);
 };
 const sinZona = (v, txt) => (v && String(v).trim()) || txt;
+/** Tamaño de la zona del mapa de calor del capítulo (grados; 0.05 ≈ 5.5 km): no deja ver la finca exacta. */
+const CELDA_ZONA = 0.05;
+/** Punto de la finca: el que marcó o, si no, el centro de su polígono. [lat, lng] o null. */
+function puntoFinca(r) {
+  const lat = Number(r.f_lat), lng = Number(r.f_lng);
+  if (Number.isFinite(lat) && Number.isFinite(lng) && lat && lng) return [lat, lng];
+  let geo = r.f_area;
+  if (typeof geo === 'string') { try { geo = JSON.parse(geo); } catch { return null; } }
+  if (geo?.type === 'Feature') geo = geo.geometry;
+  const anillo = geo?.type === 'Polygon' && Array.isArray(geo.coordinates) ? geo.coordinates[0] : null;
+  if (!Array.isArray(anillo)) return null;
+  const pts = anillo.filter(p => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])));
+  if (pts.length < 3) return null;
+  return [pts.reduce((t, p) => t + Number(p[1]), 0) / pts.length, pts.reduce((t, p) => t + Number(p[0]), 0) / pts.length];
+}
 
 /**
  * GET /api/enfermedades/estadisticas?desde=&hasta=&especie=&id_enfermedad=&capitulo=1,3&modo=proveedores
@@ -109,8 +124,9 @@ export const getEstadisticas = async (req, res, next) => {
     const filtro = `x.fecha BETWEEN $1 AND $2 AND ($3::text IS NULL OR x.especie = $3) AND ($4::int IS NULL OR x.id_enfermedad = $4) AND ${cond}`;
     const conNombres = modo === 'global' || modo === 'propio' || modo === 'entidad';
     const columnas = `x.*, x.fecha::text AS dia, e.nombre AS enfermedad, COALESCE(e.notificable, false) AS notificable,
-      NULLIF(TRIM(f.id_privincia::text), '') AS provincia, NULLIF(TRIM(f.id_distrito::text), '') AS distrito
-      ${conNombres ? ", f.nombre_finca, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS asociado, f.mapa_latitud::float AS f_lat, f.mapa_logitud::float AS f_lng, f.ubicacion_mapa AS f_area, f.tamano::float AS f_tam" : ''}
+      NULLIF(TRIM(f.id_privincia::text), '') AS provincia, NULLIF(TRIM(f.id_distrito::text), '') AS distrito,
+      f.mapa_latitud::float AS f_lat, f.mapa_logitud::float AS f_lng, f.ubicacion_mapa AS f_area
+      ${conNombres ? ", f.nombre_finca, TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS asociado, f.tamano::float AS f_tam" : ''}
       ${modo === 'entidad' ? ", NULLIF(TRIM(f.id_corregimiento::text), '') AS corregimiento, f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng, NULLIF(TRIM(u.telefono), '') AS telefono" : ''}`;
     const joins = `LEFT JOIN public.enfermedades e ON e.id_enfermedad = x.id_enfermedad
       LEFT JOIN public.fincas f ON f.id_finca = x.id_finca
@@ -199,6 +215,39 @@ export const getEstadisticas = async (req, res, next) => {
     }
     const brotes = [...br.values()].map(b => ({ ...b, fincas: b.fincas.size })).filter(b => b.fincas >= BROTE_FINCAS);
 
+    // Mapa de calor: enfermos y muertos por finca (asociado y superadmin) o por zona de unos 5 km sin
+    // nombres ni ubicación exacta (administración del capítulo). La fecha del primer registro ayuda a ver el origen.
+    const focosMap = new Map();
+    const sinUbic = new Set();
+    for (const r of eventos) {
+      if (!r.id_finca) continue;
+      const pto = puntoFinca(r);
+      if (!pto) { sinUbic.add(r.id_finca); continue; }
+      const celda = [Math.floor(pto[0] / CELDA_ZONA), Math.floor(pto[1] / CELDA_ZONA)];
+      const k = conNombres ? `f${r.id_finca}` : celda.join(':');
+      let fo = focosMap.get(k);
+      if (!fo) {
+        fo = conNombres
+          ? { lat: pto[0], lng: pto[1], finca: r.nombre_finca || 'Finca', id_finca: r.id_finca }
+          : { lat: (celda[0] + 0.5) * CELDA_ZONA, lng: (celda[1] + 0.5) * CELDA_ZONA };
+        Object.assign(fo, { provincia: r.provincia, distrito: r.distrito, fincas: new Set(), casos: 0, enfermos: 0, muertes: 0, primero: r.dia, ultimo: r.dia, enf: new Map() });
+        focosMap.set(k, fo);
+      }
+      fo.fincas.add(r.id_finca);
+      if (!fo.distrito && r.distrito) { fo.distrito = r.distrito; fo.provincia = r.provincia; }
+      if (r.dia < fo.primero) fo.primero = r.dia;
+      if (r.dia > fo.ultimo) fo.ultimo = r.dia;
+      const n = Number(r.animales) || 0;
+      const ke = claveEnf(r);
+      if (!fo.enf.has(ke)) fo.enf.set(ke, { nombre: nombreEnf(r), notificable: r.notificable, enfermos: 0, muertes: 0 });
+      const e = fo.enf.get(ke);
+      if (r.tipo === 'caso') { fo.casos++; fo.enfermos += n; e.enfermos += n; } else { fo.muertes += n; e.muertes += n; }
+    }
+    const focos = [...focosMap.values()].map(({ enf: em, fincas, ...fo }) => ({
+      ...fo, fincas: fincas.size,
+      enfermedades: [...em.values()].sort((a, b) => (b.enfermos + b.muertes) - (a.enfermos + a.muertes)),
+    }));
+
     const fincasTot = new Set(eventos.filter(r => r.id_finca).map(r => r.id_finca));
     const casos = eventos.filter(r => r.tipo === 'caso');
     const respuesta = {
@@ -214,7 +263,9 @@ export const getEstadisticas = async (req, res, next) => {
         notificables: eventos.filter(r => r.notificable).length,
       },
       enfermedades, zonas: porZona, semanas, productos, region_mes: regionMes, brotes,
+      focos, focos_sin_ubicacion: sinUbic.size,
     };
+    if (modo === 'entidad' || modo === 'proveedores') { delete respuesta.focos; delete respuesta.focos_sin_ubicacion; }
     // Informe para la entidad: totales anónimos y, solo en las enfermedades de notificación obligatoria, dónde y de quién
     if (modo === 'entidad') {
       // Período anterior del mismo largo, para comparar

@@ -232,6 +232,51 @@
             </section>
           }
 
+          <!-- Mapa de calor: dónde hay más enfermos y muertos -->
+          @if (d.focos?.length || d.focos_sin_ubicacion) {
+            <section class="ee-card s12">
+              <div class="ee-card-head"><span class="ee-ico t-rose">🗺️</span>
+                <div><h3>Mapa de calor</h3>
+                  <p>{{ d.modo === 'capitulo' ? 'Animales enfermos y muertos por zona (de unos 5 km, sin nombres de fincas).' : 'Animales enfermos y muertos por finca.' }}
+                    El rojo más fuerte es donde hay más; 🧭 marca el registro más antiguo, posible origen del contagio.</p></div>
+                <label class="ee-medida">
+                  <select [ngModel]="medida()" (ngModelChange)="medida.set($event)" aria-label="Qué mostrar en el mapa">
+                    @for (m of medidas; track m.v) { <option [value]="m.v">{{ m.t }}</option> }
+                  </select>
+                </label></div>
+              <div class="ee-calor">
+                <div>
+                  <div class="ee-calor-caja" [class.grande]="calorGrande()">
+                    <div #mapaCalor class="ee-calor-mapa"></div>
+                    <div class="ee-calor-botones">
+                      <button type="button" (click)="alternarCalorGrande()" [title]="calorGrande() ? 'Minimizar' : 'Maximizar mapa'">{{ calorGrande() ? '🗗' : '⛶' }}</button>
+                      <button type="button" (click)="verTodoCalor()" title="Ver todos los focos">⊡</button>
+                    </div>
+                  </div>
+                  <div class="ee-calor-leyenda">
+                    <small>Menos</small><span [style.background]="gradiente"></span><small>Más</small>
+                    <small>· Los puntos cercanos se juntan; acerque el mapa para separarlos.</small>
+                  </div>
+                  @if (d.focos_sin_ubicacion) {
+                    <p class="ee-ventana-nota">{{ d.focos_sin_ubicacion }} finca(s) con registros no tienen su ubicación marcada en «Mis Fincas»: no aparecen en el mapa.</p>
+                  }
+                </div>
+                <div class="ee-calor-lista">
+                  @if (origenCalor(); as o) {
+                    <div class="ee-origen">🧭 <span>Registro más antiguo: <b>{{ o.nombre }}</b>@if (o.finca && o.zona) { ({{ o.zona }}) }, el {{ fecha(o.primero) }}.</span></div>
+                  }
+                  @for (p of rankingCalor(); track p.clave) {
+                    <button type="button" class="ee-calor-item" [class.activa]="focoElegido() === p.clave" (click)="irAFoco(p)">
+                      <span><strong>{{ p.origen ? '🧭 ' : '' }}{{ p.nombre }}</strong>
+                        <small>{{ p.finca ? p.zona : p.fincas + ' finca(s)' }} · desde {{ fecha(p.primero) }}</small></span>
+                      <span class="ee-calor-valor">🤒 {{ p.enfermos }} · ✝️ {{ p.muertes }}<i [style.width.%]="pct(p.valor, maxCalor())"></i></span>
+                    </button>
+                  } @empty { <p class="ee-vacio">No hay {{ medida() === 'muertes' ? 'muertos' : 'enfermos' }} con ubicación en el mapa.</p> }
+                </div>
+              </div>
+            </section>
+          }
+
           <!-- Por zona -->
           <section class="ee-card" [class.s7]="d.productos.length" [class.s12]="!d.productos.length">
             <div class="ee-card-head"><span class="ee-ico t-sky">📍</span>
