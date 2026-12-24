@@ -16,7 +16,7 @@ html { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 body { margin:0; font-family:"Segoe UI", Roboto, Arial, sans-serif; color:var(--ink); font-size:10.2pt; line-height:1.45; }
 h1 { font-size:24pt; margin:0 0 6px; color:var(--teal); letter-spacing:-.3px; }
 h2 { font-size:14.5pt; margin:0 0 8px; color:var(--teal); border-bottom:2px solid var(--teal2); padding-bottom:4px; }
-h3 { font-size:11pt; margin:12px 0 5px; }
+h3 { font-size:11pt; margin:12px 0 5px; break-after:avoid; page-break-after:avoid; }
 p { margin:0 0 7px; }
 ul, ol { margin:0 0 8px; padding-left:18px; }
 li { margin-bottom:3px; }
@@ -84,7 +84,7 @@ tr.neg td { color:var(--rojo); }
 
 <!-- ============ PORTADA ============ -->
 <section class="pagina portada">
-  <div class="etq">Guía de proceso</div>
+  <div class="etq">Guía de proceso · v2.0</div>
   <h1>Flujo de la lechería en AgroAzuero</h1>
   <p class="sub">Cómo se registra la leche desde el ordeño hasta el pago de la planta, cómo se cargan los gastos y cómo el sistema calcula el costo por litro, la merma y el resultado del período.</p>
 
@@ -104,11 +104,12 @@ tr.neg td { color:var(--rojo); }
       <li>Ejemplo completo de un mes</li>
       <li>Correcciones y quién ve qué</li>
       <li>Ciclo de la vaca: reproducción, parto y secado (propuesto)</li>
+      <li>Calendario práctico: cuándo ordeñar, secar, servir y vender</li>
       <li>Lo que falta</li>
     </ol>
   </div>
 
-  <p class="meta">AgroAzuero · diciembre 2026.<br>Describe cómo funciona el sistema a la fecha de este documento (24 de diciembre de 2026). Los números del ejemplo son ilustrativos y no pertenecen a ninguna finca real.</p>
+  <p class="meta">AgroAzuero · versión 2.0 · diciembre 2026.<br>Describe cómo funciona el sistema a la fecha de este documento (24 de diciembre de 2026). Los números de los ejemplos son ilustrativos y no pertenecen a ninguna finca real. Las referencias de manejo (sección 14) son generales: ajústelas con su veterinario.</p>
 </section>
 
 <!-- ============ 1. VISTA GENERAL ============ -->
@@ -471,8 +472,114 @@ No pagado (merma) = litros entregados − litros pagados</div>
 </section>
 
 
-<section class="pagina">
-  <h2 style="margin-top:16px">14. Lo que falta</h2>
+<!-- ============ 14. CALENDARIO PRÁCTICO ============ -->
+<section>
+  <h2 style="margin-top:18px">14. Calendario práctico de la vaca lechera</h2>
+  <p>Respuestas concretas a las preguntas de todos los días: cuándo empezar a ordeñar, cuándo parar, cuándo volver a servir y cuándo vender. Los números son <b>referencias generales</b>. La raza, el clima, el pasto y su veterinario pueden ajustarlos.</p>
+  <p class="peq mut">Se muestran dos columnas: <b>lechería especializada</b> (Holstein, Jersey, Pardo Suizo, en estabulación o semiestabulación) y <b>doble propósito</b> (cruces con cebú, ternero al pie), que es lo más común en Azuero.</p>
+
+  <h3>14.1 La vida de la vaca, de ternera a descarte</h3>
+  <table class="evitar">
+    <tr><th style="width:30%">Etapa</th><th>Especializada</th><th>Doble propósito</th></tr>
+    <tr><td><b>Calostro de la ternera</b></td><td colspan="2">En las primeras 6 horas de vida, unos 4 litros (10 % de su peso). Es lo que más protege su vida.</td></tr>
+    <tr><td><b>Destete</b></td><td>2 a 3 meses (cuando come 1 kg de concentrado al día)</td><td>6 a 8 meses (con la vaca)</td></tr>
+    <tr><td><b>Primer servicio de la novilla</b></td><td>15 a 18 meses, con 60–65 % del peso adulto (unos 350 kg en Holstein)</td><td>18 a 24 meses, con 280–320 kg</td></tr>
+    <tr><td><b>Primer parto</b></td><td>24 a 27 meses</td><td>30 a 36 meses</td></tr>
+    <tr><td><b>Duración de la lactancia</b></td><td>305 días</td><td>240 a 280 días</td></tr>
+    <tr><td><b>Intervalo entre partos (meta)</b></td><td>12 a 13 meses</td><td>13 a 14 meses</td></tr>
+    <tr><td><b>Vida productiva</b></td><td>3 a 5 lactancias (5 a 7 años de edad)</td><td>5 a 8 lactancias (8 a 11 años)</td></tr>
+  </table>
+
+  <h3>14.2 ¿Cuándo empiezo a ordeñar?</h3>
+  <ul>
+    <li><b>Desde el primer día del parto</b> se ordeña, pero los <b>primeros 4 días (8 ordeños) son calostro</b>: va para el ternero (o se guarda congelado). <b>No se vende ni se entrega a la planta</b>: la planta lo rechaza y daña el tanque.</li>
+    <li><b>Desde el quinto día</b> (el día del parto es el día 0, así que es el día 4) la leche ya es normal y se puede vender. Si la vaca recibió antibiótico en el parto, espere además los días de retiro que dice la etiqueta.</li>
+    <li>Ordeñe <b>2 veces al día, cada 12 horas</b> y a la misma hora (por ejemplo 5:00 a. m. y 5:00 p. m.). Cambiar la hora baja la leche.</li>
+    <li>En doble propósito, el ternero al pie ayuda a <b>bajar la leche</b>: se deja mamar un momento antes y un cuarto o el residual después.</li>
+    <li>Antes de cada ordeño: despunte (primeros chorros en el tazón de fondo oscuro para ver grumos), lavado y secado de pezones. Después: sellador.</li>
+  </ul>
+
+  <div class="evitar"><h3>14.3 La curva de la leche después del parto</h3>
+  <table>
+    <tr><th style="width:20%">Día</th><th>Qué pasa</th><th>Qué hacer</th></tr>
+    <tr><td>0 a 3</td><td>Calostro</td><td>Al ternero. No se vende.</td></tr>
+    <tr><td>4 a 40</td><td>La leche sube rápido</td><td>Buena comida y agua; la vaca pierde peso, que no pase de 1 punto de condición.</td></tr>
+    <tr><td>40 a 60</td><td><b>Pico de lactancia</b></td><td>Es la referencia de toda la lactancia: cada litro de más en el pico da unos 200 litros más en el año.</td></tr>
+    <tr><td>60 a 200</td><td>Baja de 6 a 10 % por mes</td><td>Servirla en este tiempo (ver 14.5).</td></tr>
+    <tr><td>200 al secado</td><td>Producción baja</td><td>Preparar el secado y revisar si conviene mantenerla (ver 14.6).</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h3>14.4 ¿Cuándo dejo de ordeñarla? (secado)</h3>
+  <p>Seque la vaca con <b>lo primero que ocurra</b> de estas tres cosas:</p>
+  <table class="evitar">
+    <tr><th style="width:36%">Señal</th><th>Especializada</th><th>Doble propósito</th></tr>
+    <tr><td><b>Faltan 60 días para el parto</b></td><td colspan="2">Siempre. El descanso seco debe durar <b>45 a 60 días</b>: menos de 40 baja la próxima lactancia; más de 70 engorda la vaca y complica el parto.</td></tr>
+    <tr><td><b>Produce muy poco</b></td><td>Menos de 8 a 10 litros al día</td><td>Menos de 3 a 4 litros al día</td></tr>
+    <tr><td><b>La leche ya no paga su comida</b></td><td colspan="2">Cuando lo que vale su leche del día es menor que lo que cuesta su concentrado y suplemento del día.</td></tr>
+  </table>
+  <ul>
+    <li><b>Cómo secar:</b> de una vez (no ordeñar día por medio). Bajar el concentrado unos días antes. Al último ordeño, con su veterinario, tratamiento de secado y sellador de pezón.</li>
+    <li>Revise la ubre los primeros 10 días: si se pone caliente, dura o con leche aguada, llame al veterinario.</li>
+    <li>3 semanas antes del parto (preparto): pasarla a un potrero cercano y limpio, con buena comida.</li>
+  </ul>
+
+  <h3>14.5 ¿Cuándo vuelve al ciclo? (servirla de nuevo)</h3>
+  <table class="evitar">
+    <tr><th style="width:36%">Momento</th><th>Qué hacer</th></tr>
+    <tr><td><b>Día 0 a 45</b> después del parto</td><td>El útero se recupera (30 a 40 días). Anote si echó la placenta en menos de 12 horas; si no, veterinario. <b>No se sirve.</b></td></tr>
+    <tr><td><b>Día 30 a 60</b></td><td>Aparecen los primeros celos. Anótelos aunque no la sirva: confirman que está ciclando.</td></tr>
+    <tr><td><b>Día 45 a 60</b></td><td><b>Fin del período de espera.</b> Desde aquí se sirve en el primer celo.</td></tr>
+    <tr><td><b>Celo</b></td><td>Se repite cada <b>21 días</b> (18 a 24) y dura 12 a 18 horas. Señal segura: se deja montar y se queda quieta. Obsérvela 2 o 3 veces al día, 20 minutos.</td></tr>
+    <tr><td><b>Hora de inseminar</b></td><td>Regla de la mañana y la tarde: si la vio en celo <b>en la mañana, insemine en la tarde</b>; si la vio <b>en la tarde, a la mañana siguiente</b>.</td></tr>
+    <tr><td><b>21 días después</b> del servicio</td><td>Si repite celo, no quedó preñada: sírvala otra vez.</td></tr>
+    <tr><td><b>28 a 45 días</b> después</td><td>Diagnóstico: ecografía desde el día 28 o palpación desde el 35–45.</td></tr>
+    <tr><td><b>Meta</b></td><td>Preñada <b>antes del día 85–90</b> después del parto (especializada) o del día 110–120 (doble propósito). Así pare cada 12 a 14 meses.</td></tr>
+    <tr><td><b>Alarma</b></td><td>Sin celo a los 60 días, o vacía a los 120 días: revisión con el veterinario.</td></tr>
+  </table>
+
+  <div class="evitar"><h3>14.6 ¿Cuándo vender la vaca? (descarte)</h3>
+  <p>Considere venderla si cumple <b>una</b> de estas señales:</p>
+  <table class="evitar">
+    <tr><th style="width:36%">Señal</th><th>Referencia</th></tr>
+    <tr><td><b>No queda preñada</b></td><td>3 servicios sin preñez, o más de 150 a 200 días vacía después del parto.</td></tr>
+    <tr><td><b>Mastitis que vuelve</b></td><td>3 o más casos en la misma lactancia, un cuarto perdido, o no responde al tratamiento.</td></tr>
+    <tr><td><b>Produce poco</b></td><td>Durante toda la lactancia por debajo del 70 % del promedio de sus vacas, o su leche no paga su comida.</td></tr>
+    <tr><td><b>Partos muy separados</b></td><td>Intervalo entre partos de más de 15 a 16 meses.</td></tr>
+    <tr><td><b>Salud</b></td><td>Cojera que no se cura, abortos repetidos, problemas al parir repetidos, o enfermedad que obliga (brucelosis o tuberculosis positivas: no se vende como vaca de leche, se sigue la norma sanitaria).</td></tr>
+    <tr><td><b>Edad</b></td><td>Después de 5 a 7 lactancias la leche baja y los problemas suben.</td></tr>
+  </table></div>
+  <div class="evitar"><div class="ok"><b>El mejor momento para venderla:</b> al final de la lactancia, vacía o ya seca, en buena condición corporal, y <b>después</b> de los días de retiro de cualquier medicamento (los de la carne son distintos de los de la leche). Una vaca preñada vale más: si sale preñada y sana, véndala como vaca de cría, no de carne.</div>
+  <div class="regla"><b>Nunca venda</b> una vaca con tratamiento reciente sin cumplir el retiro, ni una con brucelosis o tuberculosis positiva fuera de lo que manda la autoridad sanitaria.</div></div>
+</section>
+
+<section>
+  <div class="evitar"><h3>14.7 Ejemplo: el año de «La Pinta»</h3>
+  <p>Vaca de lechería, parida el <b>1 de enero de 2027</b>. Así se vería su calendario; con la fase L7 del plan, el sistema daría cada aviso solo.</p>
+  <table class="evitar">
+    <tr><th style="width:24%">Fecha</th><th style="width:15%">Día</th><th>Qué pasa</th></tr>
+    <tr><td>1 ene 2027</td><td>Parto</td><td>Ordeño desde hoy. Calostro al ternero.</td></tr>
+    <tr><td>5 ene</td><td>Día 4</td><td><b>Su leche ya se puede vender</b> o entregar a la planta.</td></tr>
+    <tr><td>10 feb – 2 mar</td><td>Días 40–60</td><td>Pico de lactancia.</td></tr>
+    <tr><td>2 mar</td><td>Día 60</td><td>Termina el período de espera.</td></tr>
+    <tr><td>10 mar</td><td>Día 68</td><td>Celo en la mañana: <b>inseminación en la tarde</b>.</td></tr>
+    <tr><td>31 mar</td><td>+21 días</td><td>¿Repite celo? No repite.</td></tr>
+    <tr><td>14 – 24 abr</td><td>+35–45 días</td><td>Palpación: <b>preñada</b>. Fecha probable de parto: <b>18 dic 2027</b> (servicio + 283 días).</td></tr>
+    <tr><td>19 oct</td><td>Día 291</td><td><b>Secado</b> (60 días antes del parto).</td></tr>
+    <tr><td>27 nov</td><td>−21 días</td><td>Preparto: potrero cercano y limpio.</td></tr>
+    <tr><td>11 dic</td><td>−7 días</td><td>Parto próximo.</td></tr>
+    <tr><td>18 dic 2027</td><td>Parto</td><td>Nuevo ciclo. Intervalo entre partos: 351 días. Días abiertos: 68.</td></tr>
+  </table></div>
+
+  <h3>Resumen en una línea</h3>
+  <div class="form">Parto → calostro 4 días → vender desde el quinto día (día 4) → pico día 40–60
+→ servir desde el día 45–60 (celo cada 21 días) → preñada antes del día 90
+→ secar 60 días antes del parto (o si da muy poca leche) → 45–60 días seca → parto</div>
+</section>
+
+<section class="pagina" style="break-before:page;page-break-before:always">
+  <h2>15. Lo que falta</h2>
   <p>Estas partes todavía no están en el sistema. El plan de trabajo está en <b>PLAN-LECHERIA.md</b>, en la raíz del proyecto.</p>
   <table class="evitar">
     <tr><th>Pendiente</th><th>Para qué sirve</th></tr>
