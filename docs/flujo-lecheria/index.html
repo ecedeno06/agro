@@ -66,6 +66,8 @@ th { background:var(--soft); font-weight:700; font-size:8.8pt; color:var(--mut);
 td.n, th.n { text-align:right; white-space:nowrap; }
 tr.tot td { font-weight:700; border-top:2px solid var(--ink); border-bottom:none; }
 tr.neg td { color:var(--rojo); }
+table.glosario td { padding:3px 7px; font-size:8.9pt; }
+table.glosario tr { break-inside:avoid; }
 .form { font-family:Consolas, "Courier New", monospace; background:var(--soft); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:9pt; margin:4px 0 8px; white-space:pre-wrap; }
 
 /* Estados de la leche */
@@ -84,7 +86,7 @@ tr.neg td { color:var(--rojo); }
 
 <!-- ============ PORTADA ============ -->
 <section class="pagina portada">
-  <div class="etq">Guía de proceso · v2.0</div>
+  <div class="etq">Guía de proceso · v2.1</div>
   <h1>Flujo de la lechería en AgroAzuero</h1>
   <p class="sub">Cómo se registra la leche desde el ordeño hasta el pago de la planta, cómo se cargan los gastos y cómo el sistema calcula el costo por litro, la merma y el resultado del período.</p>
 
@@ -106,10 +108,11 @@ tr.neg td { color:var(--rojo); }
       <li>Ciclo de la vaca: reproducción, parto y secado (propuesto)</li>
       <li>Calendario práctico: cuándo ordeñar, secar, servir y vender</li>
       <li>Lo que falta</li>
+      <li>Glosario</li>
     </ol>
   </div>
 
-  <p class="meta">AgroAzuero · versión 2.0 · diciembre 2026.<br>Describe cómo funciona el sistema a la fecha de este documento (24 de diciembre de 2026). Los números de los ejemplos son ilustrativos y no pertenecen a ninguna finca real. Las referencias de manejo (sección 14) son generales: ajústelas con su veterinario.</p>
+  <p class="meta">AgroAzuero · versión 2.1 · diciembre 2026.<br>Describe cómo funciona el sistema a la fecha de este documento (24 de diciembre de 2026). Los números de los ejemplos son ilustrativos y no pertenecen a ninguna finca real. Las referencias de manejo (sección 14) son generales: ajústelas con su veterinario.</p>
 </section>
 
 <!-- ============ 1. VISTA GENERAL ============ -->
@@ -592,6 +595,66 @@ No pagado (merma) = litros entregados − litros pagados</div>
     <tr><td>Ordeño, entregas y pagos desde la app</td><td>Anotar en el corral desde el teléfono, sin internet si hace falta.</td></tr>
     <tr><td>Recordatorios</td><td>Aviso si no se anotó el ordeño del día o si una quincena sigue sin cobrar.</td></tr>
     <tr><td>Comparativos</td><td>Mes contra mes, precio de cada planta y metas de litros por día.</td></tr>
+  </table>
+</section>
+
+<section style="break-before:page;page-break-before:always">
+  <h2>16. Glosario</h2>
+  <p class="mut peq">Términos del sistema y del manejo de la vaca usados en este documento, en orden alfabético.</p>
+  <table class="glosario">
+    <tr><th style="width:26%">Término</th><th>Qué significa</th></tr>
+    <tr><td><b>Aborto</b></td><td>Pérdida de la cría antes de tiempo. La vaca vuelve a quedar vacía.</td></tr>
+    <tr><td><b>Anular una venta</b></td><td>Dejar sin efecto una venta en «Mis Ventas». Si era un pago de la planta, sus entregas vuelven a quedar por cobrar.</td></tr>
+    <tr><td><b>Bonificación</b></td><td>Dinero extra que paga la planta, por ejemplo por calidad o volumen. Se suma al bruto.</td></tr>
+    <tr><td><b>Brucelosis</b></td><td>Enfermedad del ganado que también afecta a las personas. Una vaca positiva sigue la norma sanitaria.</td></tr>
+    <tr><td><b>Bruto</b></td><td>Litros pagados por el precio, más la bonificación, antes de descuentos.</td></tr>
+    <tr><td><b>Calostro</b></td><td>Primera leche después del parto (unos 4 días). Es para el ternero; no se vende.</td></tr>
+    <tr><td><b>Celo</b></td><td>Momento en que la vaca acepta al toro. Dura 12 a 18 horas y se repite cada 21 días si no queda preñada.</td></tr>
+    <tr><td><b>Ciclo (de gastos)</b></td><td>Período en que se juntan los gastos de la leche, por ejemplo un mes. Al cerrarlo, el costo por litro queda fijo.</td></tr>
+    <tr><td><b>Condición corporal</b></td><td>Calificación de qué tan gorda o flaca está la vaca, de 1 (muy flaca) a 5 (muy gorda).</td></tr>
+    <tr><td><b>Contado / Crédito</b></td><td>Forma de pago. A crédito, la planta paga en una fecha posterior.</td></tr>
+    <tr><td><b>Costo por litro</b></td><td>Gastos del período divididos entre los litros ordeñados.</td></tr>
+    <tr><td><b>Cuarto</b></td><td>Cada una de las cuatro partes de la ubre, con su pezón.</td></tr>
+    <tr><td><b>Curva de lactancia</b></td><td>Cómo cambia la leche de una vaca desde el parto hasta el secado: sube al pico y luego baja.</td></tr>
+    <tr><td><b>Descarte</b></td><td>Sacar una vaca del hato para venderla, por baja producción, salud o edad.</td></tr>
+    <tr><td><b>Descuentos</b></td><td>Lo que la planta resta del pago: transporte, cuota, análisis.</td></tr>
+    <tr><td><b>Despunte</b></td><td>Sacar los primeros chorros de cada pezón antes del ordeño para ver si hay grumos (mastitis).</td></tr>
+    <tr><td><b>Destete</b></td><td>Separar a la cría de la leche de la madre.</td></tr>
+    <tr><td><b>Diagnóstico de preñez</b></td><td>Revisión para saber si la vaca está preñada: ecografía desde el día 28 o palpación desde el 35–45.</td></tr>
+    <tr><td><b>Días abiertos</b></td><td>Días desde el parto hasta que la vaca vuelve a quedar preñada.</td></tr>
+    <tr><td><b>Días en leche</b></td><td>Días desde el último parto de una vaca que se está ordeñando.</td></tr>
+    <tr><td><b>Doble propósito</b></td><td>Ganado que da leche y carne, por lo general cruces con cebú y ternero al pie.</td></tr>
+    <tr><td><b>Entrega</b></td><td>Leche que se lleva a una planta o quesera sin precio. Queda por cobrar hasta el pago.</td></tr>
+    <tr><td><b>Existencia</b></td><td>Litros que hay en la finca: lo ordeñado menos lo que ha salido.</td></tr>
+    <tr><td><b>Gestación</b></td><td>Tiempo de preñez: unos 283 días en la vaca.</td></tr>
+    <tr><td><b>Inseminación</b></td><td>Servicio hecho con una pajilla de semen, sin toro.</td></tr>
+    <tr><td><b>Intervalo entre partos</b></td><td>Días entre dos partos seguidos de la misma vaca. La meta es 12 a 14 meses.</td></tr>
+    <tr><td><b>Lactancia</b></td><td>Tiempo en que la vaca da leche, del parto al secado.</td></tr>
+    <tr><td><b>Liquidación</b></td><td>Pago de la planta por las entregas de un período (semana, quincena o mes). En el sistema crea una sola venta.</td></tr>
+    <tr><td><b>Margen</b></td><td>Resultado dividido entre las ventas netas, en porcentaje.</td></tr>
+    <tr><td><b>Mastitis</b></td><td>Inflamación de la ubre. Da leche con grumos o aguada y baja la producción.</td></tr>
+    <tr><td><b>Merma</b></td><td>Leche perdida más los litros entregados que la planta no pagó.</td></tr>
+    <tr><td><b>Monta</b></td><td>Servicio con toro.</td></tr>
+    <tr><td><b>Neto</b></td><td>Lo que de verdad se recibe: bruto menos descuentos o gastos de la venta.</td></tr>
+    <tr><td><b>Novilla</b></td><td>Hembra joven que todavía no ha parido.</td></tr>
+    <tr><td><b>Pajilla</b></td><td>Dosis de semen congelado para inseminar.</td></tr>
+    <tr><td><b>Palpación</b></td><td>Revisión del útero por el veterinario para saber si la vaca está preñada.</td></tr>
+    <tr><td><b>Período de espera</b></td><td>Días después del parto en que no se sirve la vaca (45 a 60), para que se recupere.</td></tr>
+    <tr><td><b>Pico de lactancia</b></td><td>Momento de más leche, entre los días 40 y 60 después del parto.</td></tr>
+    <tr><td><b>Por cobrar</b></td><td>Leche entregada a la planta que todavía no se ha pagado.</td></tr>
+    <tr><td><b>Preparto</b></td><td>Últimas 3 semanas antes del parto.</td></tr>
+    <tr><td><b>Resultado</b></td><td>Ventas netas menos gastos del período: ganancia o pérdida.</td></tr>
+    <tr><td><b>Retiro (días de)</b></td><td>Días después de un medicamento en que la leche o la carne no se pueden vender.</td></tr>
+    <tr><td><b>Salida sin venta</b></td><td>Leche que sale de la existencia sin venderse: terneros, casa, pérdida u otro uso.</td></tr>
+    <tr><td><b>Secado</b></td><td>Dejar de ordeñar a la vaca para que descanse antes del próximo parto.</td></tr>
+    <tr><td><b>Sellador</b></td><td>Producto que se aplica en los pezones después del ordeño o al secar, para evitar mastitis.</td></tr>
+    <tr><td><b>Servicio</b></td><td>Monta o inseminación de una vaca en celo.</td></tr>
+    <tr><td><b>Tasa de preñez</b></td><td>Porcentaje de vacas preñadas entre las que se podían servir.</td></tr>
+    <tr><td><b>Tuberculosis</b></td><td>Enfermedad del ganado que también afecta a las personas. Una vaca positiva sigue la norma sanitaria.</td></tr>
+    <tr><td><b>Turno</b></td><td>Ordeño de la mañana o de la tarde.</td></tr>
+    <tr><td><b>Vaca seca</b></td><td>Vaca que no se ordeña porque está en descanso antes del parto.</td></tr>
+    <tr><td><b>Vaca vacía</b></td><td>Vaca que no está preñada.</td></tr>
+    <tr><td><b>Venta directa</b></td><td>Leche vendida y cobrada en el momento con «💰 Vender», sin pasar por la liquidación de la planta.</td></tr>
   </table>
 </section>
 
