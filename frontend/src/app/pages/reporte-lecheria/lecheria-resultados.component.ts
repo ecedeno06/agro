@@ -10,7 +10,7 @@ interface FilaLeche {
   producto: string; unidad: string; existencia: number; precio: number; activo: boolean;
   ordeno: number; manana: number; tarde: number; dias_ordeno: number;
   entregado: number; por_cobrar: number;
-  vendido: number; directo: number; bruto: number; descuentos: number; neto: number; no_pagado: number; ventas: number;
+  vendido: number; directo: number; bruto: number; descuentos: number; neto: number; no_pagado: number; sin_cobrar: number; ventas: number;
   animales: number; casa: number; perdida: number; otro: number;
   gasto: number; propio: number;
 }
@@ -75,7 +75,7 @@ export class LecheriaResultadosComponent implements OnInit {
     const t = {
       ordeno: s('ordeno'), manana: s('manana'), tarde: s('tarde'),
       entregado: s('entregado'), por_cobrar: s('por_cobrar'),
-      vendido: s('vendido'), directo: s('directo'), bruto: s('bruto'), descuentos: s('descuentos'), neto: s('neto'), no_pagado: s('no_pagado'),
+      vendido: s('vendido'), directo: s('directo'), bruto: s('bruto'), descuentos: s('descuentos'), neto: s('neto'), no_pagado: s('no_pagado'), sin_cobrar: s('sin_cobrar'),
       animales: s('animales'), casa: s('casa'), perdida: s('perdida'), otro: s('otro'),
       gasto: s('gasto'), propio: s('propio'), existencia: s('existencia'),
       porCobrarValor: l.reduce((a, f) => a + f.por_cobrar * (f.precio || 0), 0)
@@ -88,6 +88,9 @@ export class LecheriaResultadosComponent implements OnInit {
       porDia: dias > 0 ? t.ordeno / dias : 0,
       precioLitro: t.vendido > 0 ? t.neto / t.vendido : 0,
       costoLitro: t.ordeno > 0 ? t.gasto / t.ordeno : 0,
+      cobrado: Math.max(0, t.neto - t.sin_cobrar),
+      /** Por cobrar en dinero: pagos a crédito con saldo + litros entregados sin liquidar (aprox., al precio de la leche). */
+      porCobrarDinero: t.sin_cobrar + t.porCobrarValor,
       resultado: t.neto - t.gasto,
       margen: t.neto > 0 ? ((t.neto - t.gasto) / t.neto) * 100 : null
     };
@@ -239,12 +242,13 @@ export class LecheriaResultadosComponent implements OnInit {
         t.merma > 0
           ? `Merma: ${this.litros(t.merma)}, el ${this.num(t.mermaPct, 1)} % del ordeño (pérdida ${this.litros(t.perdida)}, no pagado por la planta ${this.litros(t.no_pagado)}).`
           : 'No hubo merma en el período.',
-        ...(t.por_cobrar > 0 ? [`Quedan ${this.litros(t.por_cobrar)} entregados a la planta sin pagar${t.porCobrarValor ? ` (aprox. ${this.dinero(t.porCobrarValor)})` : ''}.`] : [])
+        ...(t.sin_cobrar > 0 ? [`De las ventas, ${this.dinero(t.sin_cobrar)} se vendieron a crédito y todavía no se han cobrado.`] : []),
+        ...(t.por_cobrar > 0 ? [`Quedan ${this.litros(t.por_cobrar)} entregados a la planta sin liquidar${t.porCobrarValor ? ` (aprox. ${this.dinero(t.porCobrarValor)})` : ''}.`] : [])
       ];
       const rojo = '#c00000', verde = '#0a7d1f';
       const columnas = [
         { texto: 'Finca' }, ...(propio ? [] : [{ texto: 'Propietario' }]), { texto: 'Producto' },
-        { texto: 'Ordeñado', num: true }, { texto: 'A planta', num: true }, { texto: 'Por cobrar', num: true }, { texto: 'Venta directa', num: true },
+        { texto: 'Ordeñado', num: true }, { texto: 'A planta', num: true }, { texto: 'Sin liquidar', num: true }, { texto: 'Venta directa', num: true },
         { texto: 'Neto', num: true }, { texto: 'Merma', num: true }, { texto: 'Gastos', num: true }, { texto: 'Costo/l', num: true }, { texto: 'Resultado', num: true }
       ];
       const guion = (v: number, f: (x: number) => string) => (v ? f(v) : '—');
@@ -273,11 +277,11 @@ export class LecheriaResultadosComponent implements OnInit {
         resumen,
         kpis: [
           { etiqueta: 'Ordeñado', valor: this.litros(t.ordeno), sub: `${this.litros(t.porDia)} por día`, color: '#0f766e' },
-          { etiqueta: 'Ventas (neto)', valor: this.dinero(t.neto), sub: `${this.litros(t.vendido)} pagados${t.precioLitro ? ` · ${this.dinero(t.precioLitro)}/l` : ''}` },
+          { etiqueta: 'Ventas (neto)', valor: this.dinero(t.neto), sub: `${this.litros(t.vendido)} pagados${t.precioLitro ? ` · ${this.dinero(t.precioLitro)}/l` : ''}${t.sin_cobrar > 0 ? ` · cobrado ${this.dinero(t.cobrado)}` : ''}` },
           { etiqueta: 'Gastos', valor: this.dinero(t.gasto), sub: t.costoLitro ? `${this.dinero(t.costoLitro)} por litro` : 'sin gastos' },
           { etiqueta: 'Merma', valor: this.litros(t.merma), sub: `${this.num(t.mermaPct, 1)} % del ordeño`, color: t.merma > 0 ? rojo : undefined },
           { etiqueta: 'Resultado', valor: this.dinero(t.resultado), sub: t.margen !== null ? `margen ${this.num(t.margen, 1)} %` : 'neto − gastos', color: t.resultado > 0 ? verde : t.resultado < 0 ? rojo : undefined },
-          { etiqueta: 'Por cobrar', valor: this.litros(t.por_cobrar), sub: t.porCobrarValor ? `aprox. ${this.dinero(t.porCobrarValor)}` : 'entregados sin pagar', color: t.por_cobrar > 0 ? '#b45309' : undefined }
+          { etiqueta: 'Por cobrar', valor: this.dinero(t.porCobrarDinero), sub: [t.sin_cobrar > 0 ? `crédito ${this.dinero(t.sin_cobrar)}` : '', t.por_cobrar > 0 ? `${this.litros(t.por_cobrar)} sin liquidar` : ''].filter(Boolean).join(' · ') || 'nada pendiente', color: t.porCobrarDinero > 0 || t.por_cobrar > 0 ? '#b45309' : undefined }
         ],
         dias: this.barras().dias.map(d => ({ etiqueta: this.fecha(d.fecha), litros: d.litros })),
         maxDia: this.barras().max,
@@ -303,11 +307,11 @@ export class LecheriaResultadosComponent implements OnInit {
   exportar(): void {
     const propio = this.modo() === 'propio';
     const enc = ['Finca', ...(propio ? [] : ['Propietario']), 'Provincia', 'Producto', 'Ordeño (l)', 'Mañana (l)', 'Tarde (l)', 'Entregado a planta (l)',
-      'Por cobrar (l)', 'Venta directa (l)', 'Litros pagados', 'Ventas bruto', 'Descuentos', 'Neto', 'No pagado por la planta (l)',
+      'Sin liquidar (l)', 'Venta directa (l)', 'Litros pagados', 'Ventas bruto', 'Descuentos', 'Neto', 'Crédito sin cobrar', 'No pagado por la planta (l)',
       'Terneros y animales (l)', 'Casa (l)', 'Pérdida (l)', 'Otro (l)', 'Gastos', 'Trabajo propio', 'Resultado', 'Existencia (l)'];
     const n2 = (n: number) => (Math.round((Number(n) || 0) * 100) / 100).toString();
     const filas = this.lista().map(f => [f.nombre_finca, ...(propio ? [] : [f.propietario]), f.provincia, f.producto,
-      n2(f.ordeno), n2(f.manana), n2(f.tarde), n2(f.entregado), n2(f.por_cobrar), n2(f.directo), n2(f.vendido), n2(f.bruto), n2(f.descuentos), n2(f.neto),
+      n2(f.ordeno), n2(f.manana), n2(f.tarde), n2(f.entregado), n2(f.por_cobrar), n2(f.directo), n2(f.vendido), n2(f.bruto), n2(f.descuentos), n2(f.neto), n2(f.sin_cobrar),
       n2(f.no_pagado), n2(f.animales), n2(f.casa), n2(f.perdida), n2(f.otro), n2(f.gasto), n2(f.propio), n2(this.resultado(f)), n2(f.existencia)]);
     const csv = [enc, ...filas].map(l => l.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));

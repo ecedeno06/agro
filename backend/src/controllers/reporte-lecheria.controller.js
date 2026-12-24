@@ -220,7 +220,7 @@ export const getResultadosLecheria = async (req, res, next) => {
            COALESCE(o.total, 0)::float AS ordeno, COALESCE(o.manana, 0)::float AS manana, COALESCE(o.tarde, 0)::float AS tarde, COALESCE(o.dias, 0)::int AS dias_ordeno,
            COALESCE(e.entregado, 0)::float AS entregado, COALESCE(e.por_cobrar, 0)::float AS por_cobrar,
            COALESCE(v.litros, 0)::float AS vendido, COALESCE(v.directo, 0)::float AS directo, COALESCE(v.bruto, 0)::float AS bruto, COALESCE(v.descuentos, 0)::float AS descuentos,
-           COALESCE(v.neto, 0)::float AS neto, COALESCE(v.no_pagado, 0)::float AS no_pagado, COALESCE(v.ventas, 0)::int AS ventas,
+           COALESCE(v.neto, 0)::float AS neto, COALESCE(v.no_pagado, 0)::float AS no_pagado, COALESCE(v.sin_cobrar, 0)::float AS sin_cobrar, COALESCE(v.ventas, 0)::int AS ventas,
            COALESCE(s.animales, 0)::float AS animales, COALESCE(s.casa, 0)::float AS casa,
            COALESCE(s.perdida, 0)::float AS perdida, COALESCE(s.otro, 0)::float AS otro,
            COALESCE(g.gasto, 0)::float AS gasto, COALESCE(g.propio, 0)::float AS propio
@@ -238,7 +238,9 @@ export const getResultadosLecheria = async (req, res, next) => {
          ) e ON true
          LEFT JOIN LATERAL (
            SELECT SUM(vp.cantidad) AS litros, SUM(vp.cantidad) FILTER (WHERE vt.liquidacion IS NULL) AS directo, SUM(vp.total) AS bruto, SUM(vp.gasto) AS descuentos, SUM(vp.neto) AS neto, COUNT(*) AS ventas,
-                  SUM(GREATEST(COALESCE((vt.liquidacion->>'entregado')::numeric, 0) - COALESCE((vt.liquidacion->>'pagado')::numeric, 0), 0)) AS no_pagado
+                  SUM(GREATEST(COALESCE((vt.liquidacion->>'entregado')::numeric, 0) - COALESCE((vt.liquidacion->>'pagado')::numeric, 0), 0)) AS no_pagado,
+                  -- Dinero vendido a crédito que todavía no se ha cobrado (saldo de la venta, repartido por producto)
+                  SUM(CASE WHEN vt.total_neto > 0 THEN vt.saldo * vp.neto / vt.total_neto ELSE 0 END) AS sin_cobrar
            FROM public.venta_productos vp
            JOIN public.ventas vt ON vt.id_venta = vp.id_venta AND vt.estado = 'activa'
            WHERE vp.id_finca_producto = lp.id AND vt.fecha BETWEEN $1 AND $2

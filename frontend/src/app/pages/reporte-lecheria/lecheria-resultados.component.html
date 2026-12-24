@@ -50,7 +50,8 @@
       <strong>{{ cargando() ? '—' : dinero(tot().neto) }}</strong>
       <span>{{ litros(tot().vendido) }} pagados
         @if (tot().precioLitro) { · {{ dinero(tot().precioLitro) }}/l }
-        @if (tot().descuentos) { · descuentos {{ dinero(tot().descuentos) }} }</span>
+        @if (tot().descuentos) { · descuentos {{ dinero(tot().descuentos) }} }
+        @if (tot().sin_cobrar > 0) { · cobrado {{ dinero(tot().cobrado) }} }</span>
     </div>
     <div class="rp-kpi">
       <small>💵 Gastos</small>
@@ -70,9 +71,11 @@
     </div>
     <div class="rp-kpi">
       <small>⏳ Por cobrar</small>
-      <strong>{{ cargando() ? '—' : litros(tot().por_cobrar) }}</strong>
-      <span>entregados a la planta sin pagar
-        @if (tot().porCobrarValor) { · aprox. {{ dinero(tot().porCobrarValor) }} }</span>
+      <strong>{{ cargando() ? '—' : dinero(tot().porCobrarDinero) }}</strong>
+      <span>@if (tot().sin_cobrar > 0) { crédito sin cobrar {{ dinero(tot().sin_cobrar) }} }
+        @if (tot().sin_cobrar > 0 && tot().por_cobrar > 0) { · }
+        @if (tot().por_cobrar > 0) { {{ litros(tot().por_cobrar) }} entregados sin liquidar @if (tot().porCobrarValor) { (aprox. {{ dinero(tot().porCobrarValor) }}) } }
+        @if (!tot().sin_cobrar && !tot().por_cobrar) { nada pendiente }</span>
     </div>
   </div>
 
@@ -145,7 +148,7 @@
             <th>Finca</th>
             @if (modo() !== 'propio') { <th>Propietario</th> }
             <th>Producto</th>
-            <th class="num">Ordeñado</th><th class="num">A planta</th><th class="num">Por cobrar</th><th class="num">Venta directa</th>
+            <th class="num">Ordeñado</th><th class="num">A planta</th><th class="num">Sin liquidar</th><th class="num">Venta directa</th>
             <th class="num">Neto</th><th class="num">Merma</th><th class="num">Gastos</th><th class="num">Costo/l</th><th class="num">Resultado</th>
           </tr>
         </thead>
@@ -159,7 +162,7 @@
               <td class="num">{{ f.entregado ? litros(f.entregado) : '—' }}</td>
               <td class="num" [class.lr-ambar]="f.por_cobrar > 0">{{ f.por_cobrar ? litros(f.por_cobrar) : '—' }}</td>
               <td class="num">{{ f.directo ? litros(f.directo) : '—' }}</td>
-              <td class="num">{{ f.neto ? dinero(f.neto) : '—' }}</td>
+              <td class="num">{{ f.neto ? dinero(f.neto) : '—' }}@if (f.sin_cobrar > 0) { <div class="lr-sub lr-ambar">{{ dinero(f.sin_cobrar) }} sin cobrar</div> }</td>
               <td class="num" [class.lr-rojo]="merma(f) > 0">{{ merma(f) ? litros(merma(f)) : '—' }}</td>
               <td class="num">{{ f.gasto ? dinero(f.gasto) : '—' }}</td>
               <td class="num">{{ costoLitro(f) !== null ? dinero(costoLitro(f)!) : '—' }}</td>

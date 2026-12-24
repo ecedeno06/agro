@@ -24,6 +24,11 @@ interface Venta {
   /** Pago de entregas a una planta: período y lo entregado frente a lo pagado. */
   liquidacion?: { desde: string; hasta: string; entregas: number; entregado: number; pagado: number } | null;
 }
+/** Pago parcial a una venta a crédito. Anulado: queda tachado con su motivo. */
+interface Abono {
+  id_abono: number; fecha: string; monto: number; metodo: string; referencia: string | null; notas: string | null;
+  estado: 'activo' | 'anulado'; motivo_anulacion: string | null;
+}
 interface ProdFinca { producto: string; unidad: string | null; cantidad: number; neto: number; kg: number; }
 interface PuntoFinca { id_finca: number; finca: string; region: string; lat: number; lng: number; valor: number; ventas: number; neto: number; kg: number; productos: ProdFinca[]; }
 type Medida = 'neto' | 'ventas' | 'kg';
@@ -77,6 +82,21 @@ export class MisVentasComponent implements OnInit, OnDestroy {
   filtrosCol = signal<Partial<Record<Col, string>>>({});
   orden = signal<{ col: Col; dir: 1 | -1 }>({ col: 'fecha', dir: -1 });
   abierta = signal<number | null>(null);
+
+  // Abonos de la venta abierta (ventas a crédito)
+  readonly metodos = [
+    { v: 'efectivo', t: '💵 Efectivo' }, { v: 'transferencia', t: '🏦 Transferencia' }, { v: 'yappy', t: '📱 Yappy' },
+    { v: 'cheque', t: '🧾 Cheque' }, { v: 'otro', t: 'Otro' }
+  ];
+  abonos = signal<Abono[]>([]);
+  cargandoAbonos = signal(false);
+  guardandoAbono = signal(false);
+  abonoMonto: number | null = null;
+  abonoFecha = '';
+  abonoMetodo = 'efectivo';
+  abonoReferencia = '';
+  anulandoAbono = signal<number | null>(null);
+  motivoAnulacion = '';
 
   // Gráfico: punto bajo el mouse
   hover = signal<{ grafico: string; i: number } | null>(null);
@@ -582,7 +602,92 @@ export class MisVentasComponent implements OnInit, OnDestroy {
   // Detalle, comprobante y exportación
   // ---------------------------------------------------------------------------
   alternar(v: Venta): void {
-    this.abierta.set(this.abierta() === v.id_venta ? null : v.id_venta);
+    const abrir = this.abierta() !== v.id_venta;
+    this.abierta.set(abrir ? v.id_venta : null);
+    this.abonos.set([]);
+    this.anulandoAbono.set(null);
+    if (abrir && v.forma_pago === 'credito') {
+      this.abonoMonto = null;
+      this.abonoFecha = this.hoy;
+      this.abonoMetodo = 'efectivo';
+      this.abonoReferencia = '';
+      this.cargarAbonos(v);
+    }
+  }
+
+  nombreMetodo(m: string): string {
+    return this.metodos.find(x => x.v === m)?.t || m;
+  }
+
+  /** Lo cobrado de una venta a crédito: neto − saldo. */
+  cobrado(v: Venta): number {
+    return Math.max(0, v.total_neto - v.saldo);
+  }
+
+  private async cargarAbonos(v: Venta): Promise<void> {
+    this.cargandoAbonos.set(true);
+    try {
+      const res = await fetch(`${environment.apiUrl}/ventas/${v.id_venta}/abonos`, { headers: this.headers(), cache: 'no-store' });
+      const data = await res.json().catch(() => []);
+      if (this.abierta() === v.id_venta) this.abonos.set(res.ok && Array.isArray(data) ? data : []);
+    } finally {
+      this.cargandoAbonos.set(false);
+    }
+  }
+
+  /** Cambia el saldo de una venta en la lista sin volver a cargar todo. */
+  private fijarSaldo(id: number, saldo: number): void {
+    this.ventas.update(vs => vs.map(x => x.id_venta === id ? { ...x, saldo } : x));
+  }
+
+  async registrarAbono(v: Venta): Promise<void> {
+    const monto = Math.round((Number(this.abonoMonto) || 0) * 100) / 100;
+    if (!(monto > 0)) { avisar('Indique el monto que le pagaron.', 'error'); return; }
+    if (monto > v.saldo + 0.004) { avisar(`El abono es mayor que el saldo (B/. ${this.dinero(v.saldo)}).`, 'error'); return; }
+    this.guardandoAbono.set(true);
+    try {
+      const res = await fetch(`${environment.apiUrl}/ventas/${v.id_venta}/abonos`, {
+        method: 'POST', headers: { ...this.headers(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monto, fecha: this.abonoFecha || this.hoy, metodo: this.abonoMetodo, referencia: this.abonoReferencia })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo registrar el abono.');
+      avisar(data.message, 'exito');
+      this.fijarSaldo(v.id_venta, data.saldo);
+      this.abonoMonto = null;
+      this.abonoReferencia = '';
+      await this.cargarAbonos(v);
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo registrar el abono.', 'error');
+    } finally {
+      this.guardandoAbono.set(false);
+    }
+  }
+
+  pedirAnulacion(a: Abono): void {
+    this.anulandoAbono.set(this.anulandoAbono() === a.id_abono ? null : a.id_abono);
+    this.motivoAnulacion = '';
+  }
+
+  async anularAbono(v: Venta, a: Abono): Promise<void> {
+    const motivo = this.motivoAnulacion.trim();
+    if (!motivo) { avisar('Escriba el motivo de la anulación.', 'error'); return; }
+    this.guardandoAbono.set(true);
+    try {
+      const res = await fetch(`${environment.apiUrl}/ventas/${v.id_venta}/abonos/${a.id_abono}/anular`, {
+        method: 'POST', headers: { ...this.headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo anular el abono.');
+      avisar(data.message, 'exito');
+      this.fijarSaldo(v.id_venta, data.saldo);
+      this.anulandoAbono.set(null);
+      await this.cargarAbonos(v);
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo anular el abono.', 'error');
+    } finally {
+      this.guardandoAbono.set(false);
+    }
   }
 
   async comprobante(v: Venta): Promise<void> {

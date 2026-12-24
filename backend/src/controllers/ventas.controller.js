@@ -5,13 +5,14 @@ import { tienePermiso, resAccesible, esAsociado } from './reses.controller.js';
 import { repartirExacto } from '../helpers/reparto.helper.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarVenta, avisarVentaAnulada } from '../notificaciones/eventos.js';
+import { abonosActivos } from './venta-abonos.controller.js';
 
 /**
  * Ventas de reses, por kg en pie o por cabeza, con gastos de la venta
  * (transporte, comisión, guía...) repartidos según el precio de cada res.
  *  - Comprador asociado: la res se le transfiere (pasa a ser su dueño).
  *  - Comprador externo: la res queda "vendida" (baja).
- * Contado o crédito (el saldo queda pendiente; los abonos son otra fase).
+ * Contado o crédito (el saldo baja con los abonos: venta-abonos.controller.js).
  */
 
 const auditar = (req, evento, descripcion) =>
@@ -386,6 +387,8 @@ export const anularVenta = async (req, res, next) => {
       return res.status(403).json({ message: 'Solo el vendedor puede anular la venta.' });
     }
     if (venta.estado === 'anulada') return res.status(409).json({ message: 'La venta ya está anulada.' });
+    const nAbonos = await abonosActivos(query, id);
+    if (nAbonos) return res.status(409).json({ message: `La venta tiene ${nAbonos} abono(s) registrado(s); anúlelos primero.` });
 
     const detalle = await query(
       `SELECT vr.*, r.estado AS estado_actual, r.id_propietario AS dueno_actual, r.arete,

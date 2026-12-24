@@ -30,7 +30,7 @@ Orden recomendado: primero lo que cierra el ciclo del dinero (L1), luego lo que 
 
 | Fase | Qué | Por qué | Estado |
 |---|---|---|---|
-| L1 | **Cobro de pagos a crédito** (abonos): registrar abonos a una venta a crédito hasta saldarla; «Por cobrar» del informe separa *litros sin liquidar* y *dinero liquidado sin cobrar*; aviso de vencimiento. Sirve también para reses y productos (`ventas.saldo` ya existe) | Hoy un pago a crédito de la planta queda con saldo para siempre; el resultado lo cuenta como cobrado | Pendiente |
+| L1 | **Cobro de pagos a crédito** (abonos): registrar abonos a una venta a crédito hasta saldarla; «Por cobrar» del informe separa *litros sin liquidar* y *dinero liquidado sin cobrar*; aviso de vencimiento. Sirve también para reses y productos (`ventas.saldo` ya existe) | Hoy un pago a crédito de la planta queda con saldo para siempre; el resultado lo cuenta como cobrado | Hecho en la rama `lecheria-l1` (2026-12-24), sin unir a main |
 | L2 | **Ordeño, entregas y pago desde la app** (agro-movil): pantalla de ordeño rápido por finca (mañana/tarde, salidas, entrega), lista de entregas por cobrar y registrar pago. Guardar sin señal y enviar al volver (cola local) | El ordeño se anota en el corral, dos veces al día; hoy solo se puede en la web | Pendiente |
 | L3 | **Recordatorios push**: ordeño del día sin anotar (hora configurable por el asociado) y entregas de un período ya vencido sin liquidar (por semana/quincena/mes según la costumbre del comprador). Va en `backend/src/notificaciones` | Sin datos diarios el costo por litro y la merma no sirven | Pendiente |
 | L4 | **Queso y derivados** (antes «fase 3» de lácteos): transformar leche en queso; descuenta litros de la existencia, suma kilos de queso; costo = costo de esa leche + cuajo/sal/empaque; rendimiento litros por kilo con semáforo; venta del queso en kilos. Informe: leche procesada, kilos, rendimiento, resultado del queso | El asociado también hace queso (decisión del 2026-12-10) | Pendiente |
@@ -42,6 +42,7 @@ Orden recomendado: primero lo que cierra el ciclo del dinero (L1), luego lo que 
 
 ## Preguntas por fase (se hacen una a una al iniciarla)
 - **L1:** ¿Los abonos los registra solo el asociado o también el tesorero? ¿El aviso de vencimiento va por push? ¿Se puede anular un abono?
+  - Decidido: solo el asociado (vendedor); push 3 días antes y el día que vence; el abono se anula con motivo (queda tachado); vale para todas las ventas a crédito. Una venta con abonos activos no se anula hasta anular sus abonos.
 - **L2:** ¿La app guarda sin señal (cola local) o basta con avisar que no hay conexión? ¿Incluir el pago de la planta o solo ordeño y entregas en esta fase?
 - **L3:** ¿A qué hora avisar el ordeño sin anotar? ¿Cuántos días después del período se avisa la liquidación pendiente?
 - **L4:** ¿Qué derivados además del queso (queso blanco, prensado, mantequilla, suero)? ¿El suero se registra como subproducto? ¿Rendimiento de referencia editable por el superadmin, como en cerdos?

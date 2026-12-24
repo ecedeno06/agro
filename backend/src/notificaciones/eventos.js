@@ -74,6 +74,19 @@ export async function avisarVentaAnulada(idVenta, idActor) {
   await crearNotificaciones(filas);
 }
 
+/** Abono a una venta a crédito: al comprador asociado (el vendedor lo registró). Sin montos. */
+export async function avisarAbono(idVenta, idActor, pagada) {
+  const v = await datosVenta(idVenta);
+  if (!v || v.comprador_tipo !== 'asociado' || !v.id_comprador || Number(v.id_comprador) === Number(idActor)) return;
+  await crearNotificaciones([{
+    idUsuario: v.id_comprador, tipo: 'venta', titulo: pagada ? '✅ Compra pagada' : '💵 Abono registrado',
+    mensaje: pagada
+      ? `${v.vendedor || 'El vendedor'} registró el último pago de la compra #${v.id_venta}: quedó pagada.`
+      : `${v.vendedor || 'El vendedor'} registró un abono a la compra #${v.id_venta}. Vea el saldo en Mis Compras.`,
+    enlace: '/dashboard/mis-compras',
+  }]);
+}
+
 /** Mover hato / Entregar al dueño: a los dueños de las reses y de las fincas de origen y destino. */
 export async function avisarMovimiento(idMovimiento, idActor) {
   const m = (await query(
