@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { graficaSemanalPdf } from './enfermedades-grafica-pdf';
+import { FocoEnfermedad, MapaEnfermedadesPdf, prepararMapaEnfermedades, seccionMapaEnfermedades } from './enfermedades-mapa-pdf';
 import { cargarPdfMake, encabezadoPdf, tituloPdf, piePdf, MARGEN_PIE_PDF, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
 
 export interface DatosInformeEnfermedades {
@@ -19,6 +20,10 @@ export interface DatosInformeEnfermedades {
   semanas: { semana: string; casos: number; enfermos: number; muertes: number }[];
   zonas: { provincia: string; distrito: string; enfermedad: string; notificable: boolean; fincas: number; casos: number; enfermos: number; muertes: number }[];
   productos: { enfermedad: string; producto: string; veces: number; animales: number }[];
+  /** Puntos del mapa de calor (fincas o zonas) y fincas sin ubicación. */
+  focos?: FocoEnfermedad[]; focosSinUbicacion?: number;
+  /** Lo prepara verInformeEnfermedades (imagen del mapa). */
+  mapa?: MapaEnfermedadesPdf | null;
   detalle?: {
     fecha: string; especie: string; tipo: 'caso' | 'muerte'; estado: string | null; animales: number; enfermedad: string; notificable: boolean;
     finca: string | null; lugar_tipo?: string; lugar?: string | null; grupo?: string | null; provincia: string | null; distrito: string | null; asociado?: string | null;
@@ -38,6 +43,7 @@ const fecha = (s: string) => (s || '').slice(0, 10).split('-').reverse().join('/
 
 export async function verInformeEnfermedades(d: DatosInformeEnfermedades): Promise<void> {
   const pdfMake = await cargarPdfMake();
+  d = { ...d, mapa: await prepararMapaEnfermedades(d.focos, d.focosSinUbicacion) };
   const blob = await new Promise<Blob>(ok => pdfMake.createPdf(documento(d)).getBlob((b: Blob) => ok(b)));
   const { abrirVisorPdf } = await import('./visor-pdf');
   const hoy = new Date().toISOString().slice(0, 10);
@@ -143,6 +149,7 @@ export function documento(d: DatosInformeEnfermedades): TDocumentDefinitions {
       })
     ));
     if (d.zonas.some(z => z.fincas >= d.brote.fincas)) c.push({ text: 'Las filas en rojo son posibles brotes.', style: 'nota', margin: [0, 3, 0, 0] });
+    if (d.mapa) c.push(...seccionMapaEnfermedades(d.mapa, 560));
 
     if (d.productos.length) {
       c.push({ text: 'Productos más usados', style: 'seccion' });

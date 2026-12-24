@@ -7,6 +7,7 @@
 // Lo preparan el superadmin y la administración de cada capítulo.
 // -----------------------------------------------------------------------------
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+import { FocoEnfermedad, MapaEnfermedadesPdf, prepararMapaEnfermedades, seccionMapaEnfermedades } from './enfermedades-mapa-pdf';
 import { graficaSemanalPdf } from './enfermedades-grafica-pdf';
 import { cargarPdfMake, encabezadoPdf, tituloPdf, piePdf, MARGEN_PIE_PDF, ESTILOS_PDF, lineasPdf, PDF_GREY } from './pdfmake.util';
 
@@ -23,6 +24,10 @@ export interface DatosInformeEntidad {
   enfermedades: { nombre: string; notificable: boolean; especies: string[]; casos: number; enfermos: number; muertes: number; tratamientos: number; fincas: number }[];
   semanas: { semana: string; casos: number; enfermos: number; muertes: number }[];
   zonas: { provincia: string; distrito: string; enfermedad: string; notificable: boolean; fincas: number; casos: number; enfermos: number; muertes: number }[];
+  /** Puntos del mapa de calor (zonas; las fincas propias si reporta el asociado) y fincas sin ubicación. */
+  focos?: FocoEnfermedad[]; focosSinUbicacion?: number;
+  /** Lo prepara verInformeEntidad (imagen del mapa). */
+  mapa?: MapaEnfermedadesPdf | null;
   notificables_detalle?: {
     fecha: string; especie: string; tipo: 'caso' | 'muerte'; estado: string | null; animales: number; enfermedad: string;
     finca: string | null; propietario: string | null; telefono: string | null; provincia: string | null; distrito: string | null; corregimiento: string | null;
@@ -42,6 +47,7 @@ const plural = (v: number, uno: string, varios: string) => `${n(v)} ${v === 1 ? 
 
 export async function verInformeEntidad(d: DatosInformeEntidad): Promise<void> {
   const pdfMake = await cargarPdfMake();
+  d = { ...d, mapa: await prepararMapaEnfermedades(d.focos, d.focosSinUbicacion) };
   const blob = await new Promise<Blob>(ok => pdfMake.createPdf(documento(d)).getBlob((b: Blob) => ok(b)));
   const { abrirVisorPdf } = await import('./visor-pdf');
   abrirVisorPdf({ titulo: TITULO, nombreArchivo: `informe-vigilancia-sanitaria-${d.desde}-al-${d.hasta}.pdf`, blob });
@@ -228,6 +234,7 @@ export function documento(d: DatosInformeEntidad): TDocumentDefinitions {
     ));
     if (d.zonas.some(z => z.fincas >= d.brote.fincas)) c.push({ text: 'Las filas en rojo son posibles brotes.', style: 'nota', margin: [0, 3, 0, 0] });
   }
+  if (d.mapa) c.push(...seccionMapaEnfermedades(d.mapa, 515, false));
 
   // Evolución semanal: barras apiladas (enfermos + muertos) y la tabla de las semanas con registros.
   const grafica = graficaSemanalPdf(d.semanas, d.desde, d.hasta, 515);

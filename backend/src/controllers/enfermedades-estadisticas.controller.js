@@ -217,6 +217,8 @@ export const getEstadisticas = async (req, res, next) => {
 
     // Mapa de calor: enfermos y muertos por finca (asociado y superadmin) o por zona de unos 5 km sin
     // nombres ni ubicación exacta (administración del capítulo). La fecha del primer registro ayuda a ver el origen.
+    // Por finca: asociado (lo suyo, también en su informe para el MIDA) y superadmin en pantalla; si no, por zona.
+    const porFinca = modo === 'global' || modo === 'propio' || (modo === 'entidad' && !esGlobal && esAsociado(req));
     const focosMap = new Map();
     const sinUbic = new Set();
     for (const r of eventos) {
@@ -224,10 +226,10 @@ export const getEstadisticas = async (req, res, next) => {
       const pto = puntoFinca(r);
       if (!pto) { sinUbic.add(r.id_finca); continue; }
       const celda = [Math.floor(pto[0] / CELDA_ZONA), Math.floor(pto[1] / CELDA_ZONA)];
-      const k = conNombres ? `f${r.id_finca}` : celda.join(':');
+      const k = porFinca ? `f${r.id_finca}` : celda.join(':');
       let fo = focosMap.get(k);
       if (!fo) {
-        fo = conNombres
+        fo = porFinca
           ? { lat: pto[0], lng: pto[1], finca: r.nombre_finca || 'Finca', id_finca: r.id_finca }
           : { lat: (celda[0] + 0.5) * CELDA_ZONA, lng: (celda[1] + 0.5) * CELDA_ZONA };
         Object.assign(fo, { provincia: r.provincia, distrito: r.distrito, fincas: new Set(), casos: 0, enfermos: 0, muertes: 0, primero: r.dia, ultimo: r.dia, enf: new Map() });
@@ -265,7 +267,7 @@ export const getEstadisticas = async (req, res, next) => {
       enfermedades, zonas: porZona, semanas, productos, region_mes: regionMes, brotes,
       focos, focos_sin_ubicacion: sinUbic.size,
     };
-    if (modo === 'entidad' || modo === 'proveedores') { delete respuesta.focos; delete respuesta.focos_sin_ubicacion; }
+    if (modo === 'proveedores') { delete respuesta.focos; delete respuesta.focos_sin_ubicacion; }
     // Informe para la entidad: totales anónimos y, solo en las enfermedades de notificación obligatoria, dónde y de quién
     if (modo === 'entidad') {
       // Período anterior del mismo largo, para comparar

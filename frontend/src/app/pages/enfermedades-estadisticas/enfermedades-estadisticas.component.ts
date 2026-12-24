@@ -400,6 +400,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit, OnDestroy {
         ],
         totales: d.totales, brotes: d.brotes, brote: d.brote, enfermedades: d.enfermedades, semanas: d.semanas,
         zonas: d.zonas, productos: d.productos, detalle: d.detalle,
+        focos: d.focos, focosSinUbicacion: d.focos_sin_ubicacion,
       });
     } catch (e: any) {
       avisar(e.message || 'No se pudo preparar el PDF.', 'error');
@@ -441,6 +442,7 @@ export class EnfermedadesEstadisticasComponent implements OnInit, OnDestroy {
         ],
         totales: d.totales, previo: d.previo, especies: d.especies, brotes: d.brotes, brote: d.brote,
         enfermedades: d.enfermedades, semanas: d.semanas, zonas: d.zonas, notificables_detalle: d.notificables_detalle,
+        focos: d.focos, focosSinUbicacion: d.focos_sin_ubicacion,
       });
     } catch (e: any) {
       avisar(e.message || 'No se pudo preparar el informe.', 'error');
