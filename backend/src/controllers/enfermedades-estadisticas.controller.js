@@ -217,8 +217,9 @@ export const getEstadisticas = async (req, res, next) => {
 
     // Mapa de calor: enfermos y muertos por finca (asociado y superadmin) o por zona de unos 5 km sin
     // nombres ni ubicación exacta (administración del capítulo). La fecha del primer registro ayuda a ver el origen.
-    // Por finca: asociado (lo suyo, también en su informe para el MIDA) y superadmin en pantalla; si no, por zona.
-    const porFinca = modo === 'global' || modo === 'propio' || (modo === 'entidad' && !esGlobal && esAsociado(req));
+    // Por finca: asociado (lo suyo, también en su informe para el MIDA) y superadmin (pantalla e informe para el MIDA);
+    // la administración del capítulo, por zona.
+    const porFinca = modo === 'global' || modo === 'propio' || (modo === 'entidad' && (esGlobal || esAsociado(req)));
     const focosMap = new Map();
     const sinUbic = new Set();
     for (const r of eventos) {
