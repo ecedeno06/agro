@@ -54,6 +54,14 @@ export async function ensureLecheria() {
     // Plazo de pago: cada entrega vence N días después de su fecha (null = sin plazo)
     await query('ALTER TABLE public.leche_compradores ADD COLUMN IF NOT EXISTS plazo_dias smallint CHECK (plazo_dias BETWEEN 1 AND 365)');
     await query('CREATE INDEX IF NOT EXISTS produccion_entregas_comprador_idx ON public.produccion_entregas (id_comprador) WHERE id_venta IS NULL');
+    // Envíos de la app: el ordeño guardado sin señal se manda con una clave; si llega dos veces, la segunda no anota nada
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.lecheria_envios (
+        clave varchar(64) PRIMARY KEY,
+        id_finca_producto integer NOT NULL REFERENCES public.finca_productos(id) ON DELETE CASCADE,
+        id_usuario bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar Mi Lechería:', error.message);
   }
@@ -255,9 +263,18 @@ export const registrarDia = async (req, res, next) => {
       e.nombre = c.nombre;
     }
     const total = r2(ordenos.reduce((s, t) => s + t.cantidad, 0));
-    await withTransaction(async (tx) => {
+    // Clave del envío (app sin señal): si ya llegó, no se anota otra vez
+    const clave = b.clave == null || b.clave === '' ? null : String(b.clave);
+    if (clave !== null && !/^[A-Za-z0-9-]{8,64}$/.test(clave)) return res.status(400).json({ message: 'La clave del envío no es válida.' });
+    const repetido = await withTransaction(async (tx) => {
       // Bloquea el producto: dos toques seguidos no anotan el mismo día dos veces
       await tx('SELECT id FROM public.finca_productos WHERE id = $1 FOR UPDATE', [p.id_finca_producto]);
+      if (clave) {
+        const nuevo = await tx(
+          'INSERT INTO public.lecheria_envios (clave, id_finca_producto, id_usuario) VALUES ($1, $2, $3) ON CONFLICT (clave) DO NOTHING RETURNING clave',
+          [clave, p.id_finca_producto, req.userId]);
+        if (!nuevo.rowCount) return true;
+      }
       if (ordenos.length) {
         const ya = await tx(
           `SELECT turno, cantidad::float AS cantidad FROM public.produccion_registros
@@ -279,7 +296,9 @@ export const registrarDia = async (req, res, next) => {
         const pr = (await tx('SELECT precio FROM public.leche_precios WHERE id_comprador = $1 AND desde <= $2 ORDER BY desde DESC LIMIT 1', [e.idComprador, fecha])).rows[0];
         await registrarEntregaTx(tx, p, { fecha, comprador: e.nombre, cantidad: e.cantidad, notas: null, idComprador: e.idComprador, precio: pr ? pr.precio : null }, req.userId);
       }
+      return false;
     });
+    if (repetido) return res.status(200).json({ message: 'Este ordeño ya se había recibido.', repetido: true });
     const entregado = r2(aEntregar.reduce((s, e) => s + e.cantidad, 0));
     auditar(req, 'LECHERIA_DIA', `${p.producto} ${fecha}: ordeño ${total}, entregado ${entregado}`);
     return res.status(201).json({
