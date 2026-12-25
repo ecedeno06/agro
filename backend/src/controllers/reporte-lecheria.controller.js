@@ -48,6 +48,42 @@ export function estadoDe(x) {
  * Alcance: cualquier usuario ve las fincas de su capítulo (no solo las suyas);
  * superadmin → todas o un capítulo.
  */
+/**
+ * GET /api/reportes/lecheria/fincas/:id/mapa
+ * Límite de la finca y sus potreros (dibujo, pasto y si es apto para leche),
+ * para el mapa emergente del informe. Mismo permiso y alcance que el informe:
+ * fincas del capítulo de la sesión; superadmin, todas.
+ */
+export const getMapaFincaLecheria = async (req, res, next) => {
+  try {
+    if (!(await puedeVer(req))) {
+      return res.status(403).json({ message: 'Su rol no tiene permiso para ver el informe de lechería. Se asigna en Roles y Permisos.' });
+    }
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Finca no válida.' });
+    const { esGlobal, idCapitulo } = resolverScope(req);
+    if (!esGlobal && idCapitulo == null) return res.status(404).json({ message: 'Finca no encontrada.' });
+    const params = [id];
+    let alcance = 'TRUE';
+    if (!esGlobal) {
+      params.push(idCapitulo);
+      alcance = 'f.id_propietario IN (SELECT ur.id_usuario FROM public.usuario_rol ur WHERE ur.activo = true AND ur.id_capitulo = $2)';
+    }
+    const f = await query(
+      `SELECT f.id_finca, f.nombre_finca, f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng, f.ubicacion_mapa AS poligono
+       FROM public.fincas f WHERE f.id_finca = $1 AND ${alcance}`, params);
+    if (!f.rowCount) return res.status(404).json({ message: 'Finca no encontrada.' });
+    const p = await query(
+      `SELECT p.id_potrero, p.nombre, p.hectareas::float AS hectareas, p.poligono, p.color,
+              cp.nombre AS pasto, COALESCE(cp.apto_leche, false) AS apto_leche
+       FROM public.potreros p
+       LEFT JOIN public.cat_pasto cp ON cp.id = p.id_pasto
+       WHERE p.id_finca = $1
+       ORDER BY p.nombre`, [id]);
+    res.json({ finca: f.rows[0], potreros: p.rows.map(r => ({ ...r, id_potrero: Number(r.id_potrero) })) });
+  } catch (e) { next(e); }
+};
+
 export const getReporteLecheria = async (req, res, next) => {
   try {
     if (!(await puedeVer(req))) {
@@ -73,7 +109,8 @@ export const getReporteLecheria = async (req, res, next) => {
                 COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS provincia,
                 COALESCE(NULLIF(TRIM(f.id_distrito::text), ''), 'Sin distrito') AS distrito,
                 COALESCE(NULLIF(TRIM(f.id_corregimiento::text), ''), 'Sin corregimiento') AS corregimiento,
-                f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng`;
+                f.mapa_latitud::float AS lat, f.mapa_logitud::float AS lng,
+                (f.ubicacion_mapa IS NOT NULL) AS con_limite`;
 
     const [potreros, fincasSinPotreros] = await Promise.all([
       query(
@@ -128,7 +165,7 @@ export const getReporteLecheria = async (req, res, next) => {
       const e = estadoDe(x);
       return {
         id_finca: Number(x.id_finca), nombre_finca: x.nombre_finca, propietario: x.propietario,
-        provincia: x.provincia, distrito: x.distrito, corregimiento: x.corregimiento, lat: x.lat, lng: x.lng,
+        provincia: x.provincia, distrito: x.distrito, corregimiento: x.corregimiento, lat: x.lat, lng: x.lng, con_limite: !!x.con_limite,
         estado_finca: x.estado_finca || 'En producción', en_alquiler: x.estado_finca === 'En alquiler',
         id_potrero: x.id_potrero ? Number(x.id_potrero) : null, potrero: x.potrero || 'Finca completa (sin potreros)',
         pasto: x.pasto, calidad: x.calidad, hectareas: Number(x.hectareas) || 0,

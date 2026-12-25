@@ -13,7 +13,8 @@
   display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
   background: rgba(244, 114, 48, 0.14); color: #c2410c;
 }
-.rl-mapa { margin-left: 4px; text-decoration: none; }
+.rl-mapa { margin-left: 4px; text-decoration: none; border: 0; background: transparent; padding: 0 2px; font-size: 1rem; cursor: pointer; border-radius: 6px; }
+.rl-mapa:hover { background: var(--row-hover); }
 .rl-check { display: flex; align-items: center; gap: 6px; font-size: 13px; height: 36px; }
 
 /* Fila del botón de IA bajo el encabezado */

@@ -112,7 +112,7 @@
               <td>{{ f.propietario }}</td>
               <td>
                 {{ f.distrito }}, {{ f.provincia }}
-                @if (mapa(f); as url) { <a class="rl-mapa" [href]="url" target="_blank" rel="noopener" title="Ver en el mapa">📍</a> }
+                @if (tieneMapa(f)) { <button type="button" class="rl-mapa" (click)="abrirMapa(f)" title="Ver la finca y sus potreros en el mapa" aria-label="Ver en el mapa">📍</button> }
               </td>
               <td>{{ f.potrero }}</td>
               <td>{{ f.pasto }}</td>
@@ -132,4 +132,6 @@
     </p>
   </div>
   }
+
+  @if (mapaAbierto(); as m) { <app-mapa-finca-lecheria [finca]="m" (cerrar)="mapaAbierto.set(null)"></app-mapa-finca-lecheria> }
 </div>

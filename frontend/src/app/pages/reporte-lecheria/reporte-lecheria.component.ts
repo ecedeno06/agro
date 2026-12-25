@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { IaBotonComponent } from '../../core/ia/ia-boton.component';
 import { IaService } from '../../core/ia/ia.service';
 import { LecheriaResultadosComponent } from './lecheria-resultados.component';
+import { FincaMapaLecheria, MapaFincaLecheriaComponent } from './mapa-finca-lecheria.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -11,7 +12,7 @@ export type EstadoLeche = 'disponible' | 'descanso' | 'ocupado' | 'no_disponible
 
 interface Fila {
   id_finca: number; nombre_finca: string; propietario: string;
-  provincia: string; distrito: string; corregimiento: string; lat: number | null; lng: number | null;
+  provincia: string; distrito: string; corregimiento: string; lat: number | null; lng: number | null; con_limite?: boolean;
   estado_finca: string; en_alquiler: boolean;
   id_potrero: number | null; potrero: string; pasto: string; calidad: number | null;
   hectareas: number; capacidad_ua: number; dias_descanso: number; cabezas: number;
@@ -36,7 +37,7 @@ const ORDEN: Record<EstadoLeche, number> = { disponible: 0, descanso: 1, ocupado
 @Component({
   selector: 'app-reporte-lecheria',
   standalone: true,
-  imports: [CommonModule, FormsModule, IaBotonComponent, LecheriaResultadosComponent],
+  imports: [CommonModule, FormsModule, IaBotonComponent, LecheriaResultadosComponent, MapaFincaLecheriaComponent],
   templateUrl: './reporte-lecheria.component.html',
   styleUrls: ['../reporte-produccion/reporte-produccion.component.scss', './reporte-lecheria.component.scss']
 })
@@ -172,8 +173,26 @@ export class ReporteLecheriaComponent implements OnInit {
     return (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('es-PA');
   }
 
-  mapa(f: Fila): string | null {
-    return f.lat != null && f.lng != null ? `https://www.google.com/maps?q=${f.lat},${f.lng}` : null;
+  /** ¿La finca tiene punto o límite para abrir su mapa? */
+  tieneMapa(f: Fila): boolean {
+    return (f.lat != null && f.lng != null) || !!f.con_limite;
+  }
+
+  /** Finca abierta en el mapa emergente (null = cerrado). */
+  mapaAbierto = signal<FincaMapaLecheria | null>(null);
+
+  abrirMapa(f: Fila): void {
+    const estados: FincaMapaLecheria['estados'] = {};
+    for (const x of this.filas()) {
+      if (x.id_finca === f.id_finca && x.id_potrero != null) {
+        const e = this.infoEstado(x.estado);
+        estados[x.id_potrero] = { texto: e.texto, color: e.color };
+      }
+    }
+    this.mapaAbierto.set({
+      id_finca: f.id_finca, nombre_finca: f.nombre_finca, lugar: `${f.distrito}, ${f.provincia}`,
+      lat: f.lat, lng: f.lng, id_potrero: f.id_potrero, potrero: f.potrero, estados
+    });
   }
 
   exportar(): void {
