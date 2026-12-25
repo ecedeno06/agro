@@ -57,6 +57,7 @@
 .pv-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.4rem; }
 .pv-chip { padding: 0.3rem 0.65rem; border-radius: 999px; border: 1px dashed var(--brand-600); background: transparent; color: var(--brand-600); font-size: 0.74rem; font-weight: 600; cursor: pointer; }
 .pv-chip-rojo { border-color: #e11d48; color: #e11d48; border-style: solid; }
+.pv-chip-activo { background: var(--brand-600); color: #fff; border-style: solid; }
 
 .pv-tabla { max-height: 16rem; overflow: auto; border: 1px solid var(--border-color); border-radius: 0.6rem; margin: 0.4rem 0; }
 table { width: 100%; border-collapse: collapse; font-size: 0.8rem;

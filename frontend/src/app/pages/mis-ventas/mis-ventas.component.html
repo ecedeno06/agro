@@ -282,49 +282,7 @@
                   </tbody>
                 </table>
                 <!-- Abonos: pagos parciales a una venta a crédito -->
-                <div class="mv-abonos" *ngIf="v.forma_pago === 'credito'" (click)="$event.stopPropagation()">
-                  <div class="mv-abonos-cab">
-                    <h4>💵 Abonos</h4>
-                    <span>Neto <strong>B/. {{ dinero(v.total_neto) }}</strong> · cobrado <strong class="mv-pos">B/. {{ dinero(cobrado(v)) }}</strong>
-                      · saldo <strong [class.mv-neg]="v.saldo > 0">B/. {{ dinero(v.saldo) }}</strong>
-                      <ng-container *ngIf="v.fecha_vencimiento && v.saldo > 0"> · vence {{ v.fecha_vencimiento }}</ng-container></span>
-                  </div>
-                  <table class="mv-items" *ngIf="abonos().length">
-                    <thead><tr><th>Fecha</th><th>Forma</th><th>Referencia</th><th class="num">Monto</th><th></th></tr></thead>
-                    <tbody>
-                      <ng-container *ngFor="let a of abonos()">
-                        <tr [class.mv-abono-anulado]="a.estado === 'anulado'">
-                          <td>{{ a.fecha }}</td>
-                          <td>{{ nombreMetodo(a.metodo) }}</td>
-                          <td>{{ a.referencia || '—' }}<small *ngIf="a.estado === 'anulado'" class="mv-sub-linea">Anulado: {{ a.motivo_anulacion }}</small></td>
-                          <td class="num">{{ dinero(a.monto) }}</td>
-                          <td class="num">
-                            <button *ngIf="a.estado === 'activo' && v.estado === 'activa'" type="button" class="mv-btn mv-btn-sm" (click)="pedirAnulacion(a)">✖ Anular</button>
-                          </td>
-                        </tr>
-                        <tr *ngIf="anulandoAbono() === a.id_abono">
-                          <td colspan="5">
-                            <div class="mv-abono-form">
-                              <input type="text" maxlength="300" placeholder="Motivo de la anulación" [(ngModel)]="motivoAnulacion" />
-                              <button type="button" class="mv-btn mv-btn-peligro" [disabled]="guardandoAbono()" (click)="anularAbono(v, a)">Anular abono</button>
-                              <button type="button" class="mv-btn" (click)="pedirAnulacion(a)">Cancelar</button>
-                            </div>
-                          </td>
-                        </tr>
-                      </ng-container>
-                    </tbody>
-                  </table>
-                  <p class="mv-sub-linea" *ngIf="!abonos().length">{{ cargandoAbonos() ? 'Cargando abonos…' : 'Todavía no hay abonos.' }}</p>
-                  <div class="mv-abono-form" *ngIf="v.estado === 'activa' && v.saldo > 0">
-                    <label>Monto (B/.)<input type="number" min="0.01" step="0.01" [max]="v.saldo" [(ngModel)]="abonoMonto" placeholder="0.00" /></label>
-                    <button type="button" class="mv-btn mv-btn-sm" (click)="abonoMonto = v.saldo">Todo el saldo</button>
-                    <label>Fecha<input type="date" [max]="hoy" [min]="v.fecha" [(ngModel)]="abonoFecha" /></label>
-                    <label>Forma de pago<select [(ngModel)]="abonoMetodo"><option *ngFor="let m of metodos" [value]="m.v">{{ m.t }}</option></select></label>
-                    <label>Referencia<input type="text" maxlength="80" [(ngModel)]="abonoReferencia" placeholder="N.º de transferencia o cheque" /></label>
-                    <button type="button" class="mv-btn mv-btn-primario" [disabled]="guardandoAbono()" (click)="registrarAbono(v)">➕ Registrar abono</button>
-                  </div>
-                  <p class="mv-pago-ok" *ngIf="v.estado === 'activa' && v.saldo <= 0">✅ Venta pagada.</p>
-                </div>
+                <app-abonos-venta *ngIf="v.forma_pago === 'credito'" [venta]="v" (saldo)="fijarSaldo(v.id_venta, $event)"></app-abonos-venta>
                 <div class="mv-detalle-acciones">
                   <button type="button" class="mv-btn" (click)="$event.stopPropagation(); comprobante(v)">📄 Ver comprobante</button>
                 </div>

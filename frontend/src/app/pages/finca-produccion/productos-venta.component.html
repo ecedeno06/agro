@@ -241,7 +241,8 @@
   <!-- ============ VENTAS DE LA FINCA ============ -->
   <section class="pv-ventas" *ngIf="ventas().length">
     <span class="pv-label">Ventas de productos de esta finca</span>
-    <div class="pv-venta" *ngFor="let v of ventas()" [class.anulada]="v.estado === 'anulada'">
+    <ng-container *ngFor="let v of ventas()">
+    <div class="pv-venta" [class.anulada]="v.estado === 'anulada'">
       <div class="pv-venta-info">
         <strong>{{ numeroVenta(v.id_venta) }} · {{ v.comprador_nombre }}</strong>
         <small>{{ v.fecha }}
@@ -251,7 +252,11 @@
       </div>
       <span class="pv-venta-monto">{{ v.total_neto | number:'1.2-2' }}</span>
       <button type="button" class="pv-chip" (click)="descargarComprobante(v.id_venta)" title="Ver comprobante">📄</button>
+      <button type="button" class="pv-chip" [class.pv-chip-activo]="abonosDe() === v.id_venta" *ngIf="!readOnly && v.forma_pago === 'credito' && v.estado === 'activa' && !v.soy_comprador"
+        (click)="alternarAbonos(v)" title="Anotar lo que le van pagando">💵 Abonos</button>
       <button type="button" class="pv-chip pv-chip-rojo" *ngIf="!readOnly && v.estado === 'activa' && !v.soy_comprador" (click)="anularVenta(v)">Anular</button>
     </div>
+    <app-abonos-venta *ngIf="abonosDe() === v.id_venta" [venta]="v" (saldo)="fijarSaldo(v.id_venta, $event)"></app-abonos-venta>
+    </ng-container>
   </section>
 </div>

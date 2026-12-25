@@ -8,6 +8,7 @@ import { DatosVenta, adjuntarComprobanteVenta, verComprobanteVenta, numeroVenta 
 import { EntregasLecheComponent, Entrega } from './entregas-leche.component';
 import { PrecioRecomendadoComponent, UnidadPrecio } from '../../core/ventas/precio-recomendado.component';
 import { arribaCentavo, precioMinimo } from '../../core/ventas/margen-venta';
+import { AbonosVentaComponent } from '../../core/ventas/abonos-venta.component';
 
 export interface ProductoFinca { id_finca_producto: number; producto: string; categoria: string | null; icono: string | null; unidad: string | null; precio: number; stock: number; activo: boolean; }
 interface Linea { id_finca_producto: number | null; cantidad: number | null; precio: number | null; }
@@ -32,7 +33,7 @@ interface VentaLista { id_venta: number; fecha: string; comprador_nombre: string
 @Component({
   selector: 'app-productos-venta',
   standalone: true,
-  imports: [CommonModule, FormsModule, MontoDirective, EntregasLecheComponent, PrecioRecomendadoComponent],
+  imports: [CommonModule, FormsModule, MontoDirective, EntregasLecheComponent, PrecioRecomendadoComponent, AbonosVentaComponent],
   templateUrl: './productos-venta.component.html',
   styleUrls: ['./productos-venta.component.scss']
 })
@@ -175,6 +176,8 @@ export class ProductosVentaComponent implements OnChanges {
 
   // Ventas de la finca
   ventas = signal<VentaLista[]>([]);
+  /** Venta a crédito con sus abonos abiertos. */
+  abonosDe = signal<number | null>(null);
 
   /** Costo de producir y ganancia de la venta (según los gastos anotados en «💵 Gastos»). */
   rentabilidad = computed(() => {
@@ -500,6 +503,15 @@ export class ProductosVentaComponent implements OnChanges {
     } catch (e: any) {
       avisar(e.message || 'No se pudo generar el comprobante.', 'error');
     }
+  }
+
+  alternarAbonos(v: VentaLista): void {
+    this.abonosDe.set(this.abonosDe() === v.id_venta ? null : v.id_venta);
+  }
+
+  /** Nuevo saldo después de un abono, sin volver a cargar la lista. */
+  fijarSaldo(id: number, saldo: number): void {
+    this.ventas.update(vs => vs.map(x => x.id_venta === id ? { ...x, saldo } : x));
   }
 
   async anularVenta(v: VentaLista): Promise<void> {
