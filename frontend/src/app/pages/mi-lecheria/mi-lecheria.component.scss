@@ -36,6 +36,9 @@
 .ml-nota { margin: 0; font-size: 0.78rem; color: var(--text-muted); }
 .ml-aviso { margin: 0; font-size: 0.8rem; color: #b45309; background: rgba(217, 119, 6, 0.1); padding: 0.45rem 0.6rem; border-radius: 0.5rem; }
 .ml-rojo { color: #e11d48; }
+.ml-calidad input { width: 9rem; }
+.ml-fuera { border-color: #e11d48 !important; color: #e11d48; }
+.ml-cal { font-size: 0.75rem; span { display: inline-block; margin-right: 0.45rem; white-space: nowrap; } }
 .ml-ok { color: #059669; font-weight: 700; }
 
 .ml-btn { padding: 0.5rem 0.9rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main);

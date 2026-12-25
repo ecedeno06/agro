@@ -5,6 +5,12 @@ import { environment } from '../../../environments/environment';
 import { fechaCorta, hoyLocal } from '../../core/geo/potrero-estado';
 
 /** Un producto de leche de una finca, con sus totales del período. */
+type CampoCal = 'grasa' | 'solidos' | 'bacterias' | 'celulas' | 'temperatura';
+interface FilaCalidad {
+  id_venta: number; fecha: string; id: number; nombre_finca: string; comprador: string | null;
+  calidad: Partial<Record<CampoCal, number>> | null; precio: number | null; bonificacion: number; precio_neto: number | null;
+}
+
 interface FilaLeche {
   id: number; finca_id: number; nombre_finca: string; propietario: string; provincia: string;
   producto: string; unidad: string; existencia: number; precio: number; activo: boolean;
@@ -65,6 +71,38 @@ export class LecheriaResultadosComponent implements OnInit {
     this.filas().forEach(f => m.set(f.finca_id, f.nombre_finca));
     return [...m.entries()].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre));
   });
+
+  // ---------- Calidad de la leche (L5) ----------
+  calidad = signal<FilaCalidad[]>([]);
+  camposCal = signal<{ clave: CampoCal; nombre: string; unidad: string }[]>([]);
+  refsCal = signal<{ campo: CampoCal; tipo: 'min' | 'max'; valor: number }[]>([]);
+  /** Pagos con calidad de las leches a la vista (respeta el filtro de finca). */
+  calidadLista = computed(() => { const ids = new Set(this.lista().map(f => f.id)); return this.calidad().filter(q => ids.has(q.id)); });
+  /** Promedio de cada dato entre los pagos que lo traen. */
+  calidadProm = computed(() => {
+    const l = this.calidadLista();
+    const out: Partial<Record<CampoCal, number | null>> = {};
+    for (const c of this.camposCal()) {
+      const v = l.map(q => q.calidad?.[c.clave]).filter((x): x is number => typeof x === 'number');
+      out[c.clave] = v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
+    }
+    return out;
+  });
+  fueraCal(campo: CampoCal, v: number | null | undefined): boolean {
+    if (v === null || v === undefined) return false;
+    const r = this.refsCal().find(x => x.campo === campo);
+    return !!r && (r.tipo === 'min' ? v < r.valor : v > r.valor);
+  }
+  datoCal(campo: CampoCal, v: number | null | undefined): string {
+    if (v === null || v === undefined) return '—';
+    if (campo === 'bacterias' || campo === 'celulas') return Math.round(v / 1000).toLocaleString('es-PA') + ' mil';
+    if (campo === 'temperatura') return v.toLocaleString('es-PA', { maximumFractionDigits: 1 }) + ' °C';
+    return v.toLocaleString('es-PA', { maximumFractionDigits: 2 }) + ' %';
+  }
+  refTexto(campo: CampoCal): string {
+    const r = this.refsCal().find(x => x.campo === campo);
+    return r ? (r.tipo === 'min' ? 'mín. ' : 'máx. ') + this.datoCal(campo, r.valor) : '';
+  }
 
   lista = computed(() => this.filas().filter(f => !this.fFinca() || String(f.finca_id) === this.fFinca()));
 
@@ -185,10 +223,11 @@ export class LecheriaResultadosComponent implements OnInit {
       this.filas.set(d.filas || []);
       this.serie.set(d.serie || []);
       this.gastosTipo.set(d.gastos_tipo || []);
+      this.calidad.set(d.calidad || []); this.camposCal.set(d.campos_calidad || []); this.refsCal.set(d.referencias_calidad || []);
       if (this.fFinca() && !this.fincas().some(f => String(f.id) === this.fFinca())) this.fFinca.set('');
     } catch (e: any) {
       this.error.set(e.message);
-      this.filas.set([]); this.serie.set([]); this.gastosTipo.set([]);
+      this.filas.set([]); this.serie.set([]); this.gastosTipo.set([]); this.calidad.set([]);
     } finally {
       this.cargando.set(false);
     }
@@ -300,9 +339,21 @@ export class LecheriaResultadosComponent implements OnInit {
         gastos: this.gastosTipo().map(g => ({ etiqueta: g.nombre, pct: maxG ? (g.monto / maxG) * 100 : 0, texto: this.dinero(g.monto) })),
         totalGastos: this.dinero(t.gasto),
         columnas, filas, totales,
+        calidad: this.calidadLista().length ? {
+          columnas: ['Fecha', 'Finca', ...(propio ? ['Comprador'] : []), ...this.camposCal().map(c => `${c.nombre} (${this.refTexto(c.clave)})`), 'Precio neto/l', 'Bonificación'],
+          filas: this.calidadLista().map(q => {
+            const datos = this.camposCal().map(c => q.calidad?.[c.clave]);
+            const celdas = [this.fecha(q.fecha), q.nombre_finca, ...(propio ? [q.comprador || ''] : []), ...this.camposCal().map((c, k) => this.datoCal(c.clave, datos[k])),
+              q.precio_neto ? this.dinero(q.precio_neto) : '—', q.bonificacion ? this.dinero(q.bonificacion) : '—'];
+            const pre = propio ? 3 : 2;
+            return { celdas, colores: celdas.map((_, j) => j >= pre && j < pre + datos.length && this.fueraCal(this.camposCal()[j - pre].clave, datos[j - pre]) ? rojo : null) };
+          }),
+          promedio: ['Promedio', '', ...(propio ? [''] : []), ...this.camposCal().map(c => this.datoCal(c.clave, this.calidadProm()[c.clave])), '', '']
+        } : null,
         notas: [
           'Ventas: los pagos de la planta y las ventas directas con fecha en el período, ya con descuentos.',
           'Merma: la leche anotada como pérdida más los litros entregados que la planta no pagó.',
+          ...(this.calidadLista().length ? ['Calidad: los datos del recibo de la planta anotados en cada pago; en rojo, fuera de la referencia.'] : []),
           'Gastos: los gastos de la leche con fecha en el período (no por ciclo), sin el trabajo propio. Resultado: neto − gastos.',
           ...(propio ? [] : ['Se muestran solo totales por finca; nunca el detalle de un gasto.'])
         ]

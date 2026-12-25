@@ -6,6 +6,12 @@ import { environment } from '../../../environments/environment';
 import { avisar, confirmar } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { DatosVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+import { SessionService } from '../../core/services/session.service';
+
+/** Calidad del recibo de la planta (L5). */
+export interface CalidadLeche { grasa?: number | null; solidos?: number | null; bacterias?: number | null; celulas?: number | null; temperatura?: number | null; }
+interface CampoCalidad { clave: keyof CalidadLeche; nombre: string; unidad: string; min: number; max: number; decimales: number; }
+interface RefCalidad { clave: string; campo: keyof CalidadLeche; tipo: 'min' | 'max'; nombre: string; inicial: number; valor: number; }
 
 interface Leche { id_finca_producto: number; finca_id: number; nombre_finca: string; producto: string; unidad: string; existencia: number; activo: boolean; }
 interface Comprador {
@@ -26,7 +32,7 @@ interface Datos {
 }
 interface Cuenta {
   pendientes: { id: number; fecha: string; cantidad: number; precio: number | null }[];
-  pagos: { id_venta: number; fecha: string; neto: number; estado: string; litros: number; entregado: number; desde: string; hasta: string }[];
+  pagos: { id_venta: number; fecha: string; neto: number; estado: string; litros: number; entregado: number; desde: string; hasta: string; calidad: CalidadLeche | null }[];
 }
 interface Previa {
   deuda: number; litros_pagados: number; litros_no_pagados: number; precio: number; desde: string; hasta: string;
@@ -102,6 +108,14 @@ export class MiLecheriaComponent implements OnInit {
   private temporizador: any = null;
   // Cuenta
   cuenta = signal<Cuenta | null>(null);
+  // Calidad de la leche (L5): datos del recibo en el pago y referencias globales (las cambia el superadmin)
+  private readonly sesion = inject(SessionService);
+  readonly esSuperadmin = computed(() => this.sesion.isSuperadmin());
+  camposCalidad = signal<CampoCalidad[]>([]);
+  refsCalidad = signal<RefCalidad[]>([]);
+  pgCalidad: CalidadLeche = {};
+  verRefs = false;
+  refsEdit: Record<string, number | null> = {};
   // Recordatorio del ordeño (uno para todas sus leches; el mismo de la app)
   recActivo = signal(true);
   recHora = signal('18:00');
@@ -121,7 +135,51 @@ export class MiLecheriaComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarLeches();
+    this.cargarRefsCalidad();
     this.pedir<{ activo: boolean; hora: string }>('/recordatorio').then(r => { this.recActivo.set(r.activo); this.recHora.set(r.hora); }).catch(() => {});
+  }
+
+  async cargarRefsCalidad(): Promise<void> {
+    try {
+      const r = await this.pedir<{ campos: CampoCalidad[]; referencias: RefCalidad[] }>('/calidad/referencias');
+      this.camposCalidad.set(r.campos); this.refsCalidad.set(r.referencias);
+    } catch { /* sin referencias: se ven los datos sin colores */ }
+  }
+
+  /** ¿El dato está fuera de la referencia? */
+  fueraRef(campo: keyof CalidadLeche, v: number | null | undefined): boolean {
+    if (v === null || v === undefined) return false;
+    const r = this.refsCalidad().find(x => x.campo === campo);
+    return !!r && (r.tipo === 'min' ? v < r.valor : v > r.valor);
+  }
+
+  /** Dato corto para tablas: % con decimales, conteos en miles. */
+  datoCalidad(campo: keyof CalidadLeche, v: number | null | undefined): string {
+    if (v === null || v === undefined) return '—';
+    if (campo === 'bacterias' || campo === 'celulas') return Math.round(v / 1000).toLocaleString('es-PA') + ' mil';
+    if (campo === 'temperatura') return v.toLocaleString('es-PA', { maximumFractionDigits: 1 }) + ' °C';
+    return v.toLocaleString('es-PA', { maximumFractionDigits: 2 }) + ' %';
+  }
+
+  readonly abrevCalidad: Record<string, string> = { grasa: 'Grasa', solidos: 'Sólidos', bacterias: 'Bacterias', celulas: 'Cél. som.', temperatura: 'Temp.' };
+
+  abrirRefs(): void {
+    this.verRefs = !this.verRefs;
+    this.refsEdit = Object.fromEntries(this.refsCalidad().map(r => [r.clave, r.valor]));
+  }
+
+  async guardarRefs(): Promise<void> {
+    this.guardando.set(true);
+    try {
+      const r = await this.pedir<{ message: string }>('/calidad/referencias', 'PUT', this.refsEdit);
+      avisar(r.message, 'exito');
+      this.verRefs = false;
+      await this.cargarRefsCalidad();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    } finally {
+      this.guardando.set(false);
+    }
   }
 
   async guardarRecordatorio(activo: boolean, hora: string): Promise<void> {
@@ -337,7 +395,7 @@ export class MiLecheriaComponent implements OnInit {
     if (tipo === 'precio') { this.pPrecio = c.precio; this.pDesde = this.hoy; this.pPlazo = c.plazo_dias; }
     if (tipo === 'pago') {
       this.pgMonto = null; this.pgFecha = this.hoy; this.pgMetodo = 'transferencia'; this.pgReferencia = '';
-      this.pgDetalles = false; this.pgBonificacion = null; this.pgNoPagados = null; this.pgDescuentos = [];
+      this.pgDetalles = false; this.pgBonificacion = null; this.pgNoPagados = null; this.pgDescuentos = []; this.pgCalidad = {};
       this.previa.set(null); this.errorPrevia.set('');
     }
     if (tipo === 'cuenta') this.cargarCuenta(c);
@@ -384,7 +442,8 @@ export class MiLecheriaComponent implements OnInit {
     return {
       monto: this.pgMonto, fecha: this.pgFecha, metodo: this.pgMetodo, referencia: this.pgReferencia,
       bonificacion: this.pgBonificacion, no_pagados: this.pgNoPagados,
-      descuentos: this.pgDescuentos.filter(d => (Number(d.monto) || 0) > 0)
+      descuentos: this.pgDescuentos.filter(d => (Number(d.monto) || 0) > 0),
+      calidad: this.pgCalidad
     };
   }
 
@@ -418,9 +477,10 @@ export class MiLecheriaComponent implements OnInit {
     if (!((Number(this.pgMonto) || 0) > 0)) { avisar('Escriba cuánto le pagaron.', 'error'); return; }
     this.guardando.set(true);
     try {
-      const r = await this.pedir<{ message: string; id_venta: number }>(`/compradores/${c.id}/pagos`, 'POST', this.cuerpoPago());
+      const r = await this.pedir<{ message: string; id_venta: number; alertas?: { texto: string; consejo: string }[] }>(`/compradores/${c.id}/pagos`, 'POST', this.cuerpoPago());
       this.panel.set(null);
       await this.cargar();
+      if (r.alertas?.length) avisar('⚠️ Calidad fuera de referencia: ' + r.alertas.map(a => a.texto).join('; ') + '. ' + [...new Set(r.alertas.map(a => a.consejo))].join(' '), 'error', 12000);
       if (await confirmar(`${r.message}\n¿Ver el comprobante?`, { titulo: 'Pago registrado', aceptar: 'Ver comprobante' })) await this.comprobante(r.id_venta);
     } catch (e: any) {
       avisar(e.message, 'error');

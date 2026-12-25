@@ -1,6 +1,9 @@
 import { query, withTransaction } from '../db.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { cicloCerradoEn } from '../helpers/costo-produccion.helper.js';
+import { CAMPOS_CALIDAD, REFERENCIAS_CALIDAD, leerCalidad, olvidarReferenciasCalidad, referenciasCalidad, revisarCalidad } from '../helpers/leche-calidad.js';
+import { crearNotificaciones } from '../notificaciones/notificaciones.service.js';
+import { esRolGlobal } from '../security/scope.helper.js';
 import {
   MSG_CERRADO, cantidadOpcional, entero, esLeche, fallo, fechaValida, hoyISO, productoPropio, r2,
   registrarEntregaTx, registrarSalidaTx, textoCorto
@@ -221,7 +224,7 @@ export const getCuenta = async (req, res, next) => {
              FROM public.produccion_entregas WHERE id_comprador = $1 AND id_venta IS NULL ORDER BY fecha, id`, [c.id]),
       query(`SELECT v.id_venta, to_char(v.fecha, 'YYYY-MM-DD') AS fecha, v.total_neto::float AS neto, v.estado, v.notas,
                     (v.liquidacion->>'pagado')::float AS litros, (v.liquidacion->>'entregado')::float AS entregado,
-                    v.liquidacion->>'desde' AS desde, v.liquidacion->>'hasta' AS hasta
+                    v.liquidacion->>'desde' AS desde, v.liquidacion->>'hasta' AS hasta, v.liquidacion->'calidad' AS calidad
              FROM public.ventas v WHERE (v.liquidacion->>'comprador_leche')::int = $1
              ORDER BY v.fecha DESC, v.id_venta DESC LIMIT 30`, [c.id])
     ]);
@@ -505,6 +508,8 @@ export const registrarPago = async (req, res, next) => {
   try {
     const { c, p } = await compradorPropio(req, req.params.id);
     const finca = (await query('SELECT id_propietario FROM public.fincas WHERE id_finca = $1', [p.finca_id])).rows[0];
+    // Calidad del recibo (L5): opcional; un dato fuera de rango responde 400
+    const calidad = leerCalidad(req.body?.calidad);
     let x;
     const idVenta = await withTransaction(async (tx) => {
       // Se bloquean las entregas: dos toques seguidos no cobran lo mismo dos veces
@@ -519,7 +524,7 @@ export const registrarPago = async (req, res, next) => {
       const liquidacion = {
         desde: x.desde, hasta: x.hasta, entregas: new Set(x.partes.map(y => y.e.id)).size,
         entregado: r2(x.litrosPagados + x.litrosNoPagados), pagado: x.litrosPagados, precio: x.precio, bonificacion: x.bonificacion,
-        comprador_leche: c.id, metodo: x.metodo, referencia: x.referencia
+        comprador_leche: c.id, metodo: x.metodo, referencia: x.referencia, ...(calidad ? { calidad } : {})
       };
       const ins = await tx(
         `INSERT INTO public.ventas
@@ -553,13 +558,55 @@ export const registrarPago = async (req, res, next) => {
     });
     auditar(req, 'LECHERIA_PAGO', `Venta #${idVenta}: ${c.nombre} pagó B/. ${x.monto.toFixed(2)} (${x.litrosPagados} l)`);
     const queda = x.quedaDebiendo > 0 ? ` ${c.nombre} todavía le debe B/. ${x.quedaDebiendo.toFixed(2)}.` : ` ${c.nombre} quedó al día.`;
-    return res.status(201).json({ message: `Pago registrado: B/. ${x.monto.toFixed(2)} por ${numero(x.litrosPagados)} ${p.unidad || 'l'}.${queda}`, id_venta: idVenta, queda_debiendo: x.quedaDebiendo });
+    // Calidad fuera de referencia: aviso al dueño con el consejo (sin montos)
+    const alertas = revisarCalidad(calidad, await referenciasCalidad());
+    if (alertas.length && finca?.id_propietario) {
+      await crearNotificaciones([{
+        idUsuario: finca.id_propietario, tipo: 'lecheria', titulo: '⚠️ Calidad de la leche fuera de referencia',
+        mensaje: `En el pago de ${c.nombre} del ${enLetra(x.fecha)}: ${alertas.map(a => a.texto).join('; ')}. ${[...new Set(alertas.map(a => a.consejo))].join(' ')}`,
+        enlace: `/dashboard/mi-lecheria?producto=${p.id_finca_producto}`,
+      }]).catch(() => 0);
+    }
+    return res.status(201).json({ message: `Pago registrado: B/. ${x.monto.toFixed(2)} por ${numero(x.litrosPagados)} ${p.unidad || 'l'}.${queda}`, id_venta: idVenta, queda_debiendo: x.quedaDebiendo, alertas });
   } catch (error) {
     return responder(error, res, next);
   }
 };
 
 /** Menú «Mi Lechería» (raíz, junto a Mis Cerdos y Mis Aves). Hereda los permisos que cada rol tiene en Mis Reses. */
+/** GET /api/lecheria/calidad/referencias — campos y referencias de calidad (todos los ven). */
+export const getReferenciasCalidad = async (req, res, next) => {
+  try {
+    const v = await referenciasCalidad();
+    res.json({ campos: CAMPOS_CALIDAD, referencias: REFERENCIAS_CALIDAD.map(r => ({ clave: r.clave, campo: r.campo, tipo: r.tipo, nombre: r.nombre, inicial: r.valor, valor: v[r.clave] })) });
+  } catch (e) { next(e); }
+};
+
+/** PUT /api/lecheria/calidad/referencias { clave: valor } — solo superadmin. */
+export const guardarReferenciasCalidad = async (req, res, next) => {
+  try {
+    if (!esRolGlobal(req.userRol)) return res.status(403).json({ message: 'Solo el SUPERADMIN cambia las referencias de calidad de la leche.' });
+    const b = req.body || {};
+    const nuevos = {};
+    for (const r of REFERENCIAS_CALIDAD) {
+      if (b[r.clave] === undefined || b[r.clave] === null || b[r.clave] === '') continue;
+      const n = Number(b[r.clave]);
+      const c = CAMPOS_CALIDAD.find(x => x.clave === r.campo);
+      if (!Number.isFinite(n) || n < c.min || n > c.max) return res.status(400).json({ message: `${r.nombre}: escriba un número entre ${c.min} y ${c.max.toLocaleString('en-US')}.` });
+      nuevos[r.clave] = n;
+    }
+    for (const [clave, valor] of Object.entries(nuevos)) {
+      await query(
+        `INSERT INTO public.leche_calidad_referencias (clave, valor, actualizado_por, actualizado_en) VALUES ($1, $2, $3, now())
+         ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_por = EXCLUDED.actualizado_por, actualizado_en = now()`,
+        [clave, valor, req.userId]);
+    }
+    olvidarReferenciasCalidad();
+    auditar(req, 'LECHE_CALIDAD_REFERENCIAS', `Referencias de calidad de la leche: ${JSON.stringify(nuevos)}`);
+    res.json({ message: 'Referencias de calidad guardadas.' });
+  } catch (e) { next(e); }
+};
+
 export async function ensureMenuLecheria() {
   try {
     const RUTA = '/mi-lecheria';

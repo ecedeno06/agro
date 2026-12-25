@@ -2,6 +2,7 @@ import { query } from '../db.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
 import { tiposGasto } from '../helpers/tipos-gasto.js';
+import { CAMPOS_CALIDAD, REFERENCIAS_CALIDAD, referenciasCalidad } from '../helpers/leche-calidad.js';
 
 /** ¿El rol de la sesión tiene 'ver' sobre el menú "Lechería" en Roles y Permisos? */
 async function puedeVer(req) {
@@ -228,7 +229,7 @@ export const getResultadosLecheria = async (req, res, next) => {
       alcance = '(f.id_propietario = $3 OR f.id_propietario_legal = $3)';
       modo = 'propio';
     } else {
-      if (idCapitulo == null) return res.status(200).json({ desde, hasta, modo: 'capitulo', capitulos: [], filas: [], serie: [], gastos_tipo: [] });
+      if (idCapitulo == null) return res.status(200).json({ desde, hasta, modo: 'capitulo', capitulos: [], filas: [], serie: [], gastos_tipo: [], calidad: [] });
       params.push(idCapitulo);
       alcance = delCapitulo(3);
       modo = 'capitulo';
@@ -250,7 +251,7 @@ export const getResultadosLecheria = async (req, res, next) => {
         WHERE ${ES_LECHE} AND ${alcance}
       )`;
 
-    const [filas, serie, gastos, capitulos] = await Promise.all([
+    const [filas, serie, gastos, capitulos, calidad, refsCalidad] = await Promise.all([
       query(
         `WITH ${lp}
          SELECT lp.*,
@@ -313,7 +314,21 @@ export const getResultadosLecheria = async (req, res, next) => {
          JOIN lp ON lp.id = pc.id_finca_producto
          WHERE NOT pg.trabajo_propio AND pg.fecha BETWEEN $1 AND $2
          GROUP BY pg.tipo ORDER BY 2 DESC`, params),
-      esGlobal ? query('SELECT id_capitulo, nombre_capitulo FROM public.capitulo ORDER BY nombre_capitulo') : Promise.resolve({ rows: [] })
+      esGlobal ? query('SELECT id_capitulo, nombre_capitulo FROM public.capitulo ORDER BY nombre_capitulo') : Promise.resolve({ rows: [] }),
+      // Calidad de la leche (L5): pagos del período con datos del recibo
+      query(
+        `WITH ${lp}
+         SELECT v.id_venta, to_char(v.fecha, 'YYYY-MM-DD') AS fecha, lp.id, lp.nombre_finca, v.comprador_nombre AS comprador,
+                v.liquidacion->'calidad' AS calidad, (v.liquidacion->>'precio')::float AS precio,
+                COALESCE((v.liquidacion->>'bonificacion')::float, 0) AS bonificacion,
+                CASE WHEN (v.liquidacion->>'pagado')::numeric > 0 THEN (v.total_neto / (v.liquidacion->>'pagado')::numeric)::float END AS precio_neto
+         FROM public.ventas v
+         JOIN public.venta_productos vp ON vp.id_venta = v.id_venta
+         JOIN lp ON lp.id = vp.id_finca_producto
+         WHERE v.estado = 'activa' AND v.liquidacion ? 'calidad' AND v.fecha BETWEEN $1 AND $2
+         ORDER BY v.fecha, v.id_venta
+         LIMIT 2000`, params),
+      referenciasCalidad()
     ]);
 
     const tipos = (await tiposGasto()).filter(t => t.ambito === 'produccion');
@@ -322,7 +337,11 @@ export const getResultadosLecheria = async (req, res, next) => {
       return { tipo: g.tipo, nombre: t?.nombre || g.tipo || 'Otro', icono: t?.icono || '📦', monto: g.monto };
     });
     const filasOk = filas.rows.map(x => ({ ...x, id: Number(x.id), finca_id: Number(x.finca_id) }));
-    return res.status(200).json({ desde, hasta, modo, capitulos: capitulos.rows, filas: filasOk, serie: serie.rows, gastos_tipo });
+    // El nombre del comprador solo lo ve el dueño de la leche
+    const calidadOk = calidad.rows.map(x => ({ ...x, id: Number(x.id), comprador: modo === 'propio' ? x.comprador : null }));
+    const referencias_calidad = REFERENCIAS_CALIDAD.map(r => ({ campo: r.campo, tipo: r.tipo, valor: refsCalidad[r.clave] }));
+    return res.status(200).json({ desde, hasta, modo, capitulos: capitulos.rows, filas: filasOk, serie: serie.rows, gastos_tipo,
+      calidad: calidadOk, campos_calidad: CAMPOS_CALIDAD, referencias_calidad });
   } catch (error) {
     next(error);
   }

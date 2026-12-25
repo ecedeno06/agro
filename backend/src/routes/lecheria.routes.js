@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import authMiddleware from '../middlewares/auth.middleware.js';
 import {
-  getLeches, getLecheria, getCuenta, registrarDia, crearComprador, editarComprador, fijarPrecio, previsualizarPago, registrarPago
+  getLeches, getLecheria, getCuenta, registrarDia, crearComprador, editarComprador, fijarPrecio, previsualizarPago, registrarPago,
+  getReferenciasCalidad, guardarReferenciasCalidad
 } from '../controllers/lecheria.controller.js';
 import { getRecordatorio, guardarRecordatorio } from '../notificaciones/recordatorio-ordeno.js';
 
@@ -12,6 +13,8 @@ router.use(authMiddleware);
 router.get('/productos', getLeches);
 router.get('/recordatorio', getRecordatorio);
 router.put('/recordatorio', guardarRecordatorio);
+router.get('/calidad/referencias', getReferenciasCalidad);
+router.put('/calidad/referencias', guardarReferenciasCalidad);
 router.get('/compradores/:id/cuenta', getCuenta);
 router.patch('/compradores/:id', editarComprador);
 router.post('/compradores/:id/precios', fijarPrecio);

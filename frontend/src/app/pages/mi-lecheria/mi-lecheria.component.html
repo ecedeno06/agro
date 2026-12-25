@@ -4,6 +4,9 @@
       <h2>🥛 Mi Lechería</h2>
       <p>El ordeño del día, a quién le entrega la leche, cuánto le deben y lo que le pagan.</p>
     </div>
+    @if (esSuperadmin()) {
+      <button type="button" class="ml-btn" (click)="abrirRefs()" title="Referencias de calidad de la leche para todos">⚙️ Referencias de calidad</button>
+    }
     @if (leches().length > 1) {
       <label class="ml-campo ml-elegir"><span>Leche</span>
         <select [ngModel]="idLeche()" (ngModelChange)="elegirLeche($event)">
@@ -14,6 +17,19 @@
       </label>
     }
   </header>
+
+  @if (verRefs) {
+    <section class="ml-card">
+      <header class="ml-head"><h3>⚙️ Referencias de calidad de la leche</h3><span class="ml-sub">Para todos los asociados</span></header>
+      <p class="ml-nota">Si un pago trae un dato fuera de estas referencias, se marca en rojo y el asociado recibe un aviso con un consejo.</p>
+      <div class="ml-form">
+        @for (r of refsCalidad(); track r.clave) {
+          <label class="ml-campo"><span>{{ r.nombre }}</span><input type="number" min="0" step="any" [(ngModel)]="refsEdit[r.clave]" /><small class="ml-nota">Inicial: {{ r.inicial | number }}</small></label>
+        }
+      </div>
+      <button type="button" class="ml-btn ml-btn-pri" [disabled]="guardando()" (click)="guardarRefs()">💾 Guardar referencias</button>
+    </section>
+  }
 
   @if (!cargando() && !leches().length) {
     <section class="ml-card ml-vacio">
@@ -210,7 +226,7 @@
                     <select [(ngModel)]="pgMetodo">@for (m of metodos; track m.v) { <option [value]="m.v">{{ m.t }}</option> }</select></label>
                   <label class="ml-campo"><span>Referencia</span><input type="text" maxlength="80" [(ngModel)]="pgReferencia" placeholder="N.º de transferencia o cheque" /></label>
                 </div>
-                <button type="button" class="ml-link" (click)="pgDetalles = !pgDetalles">{{ pgDetalles ? '▾' : '▸' }} Más detalles: bonificación, descuentos o litros que no le pagaron</button>
+                <button type="button" class="ml-link" (click)="pgDetalles = !pgDetalles">{{ pgDetalles ? '▾' : '▸' }} Más detalles: bonificación, descuentos, litros que no le pagaron o calidad</button>
                 @if (pgDetalles) {
                   <div class="ml-form">
                     <label class="ml-campo"><span>Bonificación (B/.)</span><input type="text" appMonto [(ngModel)]="pgBonificacion" (ngModelChange)="cambioPago(c)" placeholder="0.00" /></label>
@@ -224,6 +240,14 @@
                     </div>
                   }
                   <button type="button" class="ml-link" (click)="agregarDescuento()">➕ Agregar descuento</button>
+                  <span class="ml-sub">🧪 Calidad del recibo (opcional)</span>
+                  <div class="ml-form">
+                    @for (q of camposCalidad(); track q.clave) {
+                      <label class="ml-campo ml-calidad"><span>{{ q.nombre }} ({{ q.unidad }})</span>
+                        <input type="number" [min]="q.min" [max]="q.max" step="any" [(ngModel)]="pgCalidad[q.clave]" [class.ml-fuera]="fueraRef(q.clave, pgCalidad[q.clave])" placeholder="—" /></label>
+                    }
+                  </div>
+                  <p class="ml-nota">Copie solo lo que traiga el recibo de la planta. Lo que quede fuera de la referencia se marca en rojo.</p>
                 }
 
                 @if (previa(); as pv) {
@@ -260,11 +284,12 @@
                   <span class="ml-sub">Pagos</span>
                   @if (ct.pagos.length) {
                     <table class="ml-tabla">
-                      <thead><tr><th>Fecha</th><th>N.º</th><th class="num">Litros</th><th class="num">Recibido</th><th></th></tr></thead>
+                      <thead><tr><th>Fecha</th><th>N.º</th><th class="num">Litros</th><th class="num">Recibido</th><th>Calidad</th><th></th></tr></thead>
                       <tbody>
                         @for (p of ct.pagos; track p.id_venta) {
                           <tr [class.ml-anulado]="p.estado === 'anulada'"><td>{{ fechaCorta(p.fecha) }}</td><td>{{ numeroVenta(p.id_venta) }}</td>
                             <td class="num">{{ p.litros | number:'1.0-2' }}</td><td class="num">{{ b(p.neto) }}</td>
+                            <td class="ml-cal">@if (p.calidad; as q) { @for (k of camposCalidad(); track k.clave) { @if (q[k.clave] != null) { <span [class.ml-rojo]="fueraRef(k.clave, q[k.clave])">{{ abrevCalidad[k.clave] }} {{ datoCalidad(k.clave, q[k.clave]) }}</span> } } } @else { — }</td>
                             <td class="num"><button type="button" class="ml-x" (click)="comprobante(p.id_venta)" title="Ver comprobante">📄</button></td></tr>
                         }
                       </tbody>

@@ -138,6 +138,42 @@
     </div>
   </div>
 
+  <!-- Calidad de la leche (L5) -->
+  <div class="glass-card rp-panel">
+    <div class="rp-titulo"><h2>🧪 Calidad de la leche <small class="lr-sub">{{ periodoCorto() }}</small></h2><span class="rp-sub">{{ calidadLista().length }} pago(s) con calidad</span></div>
+    @if (calidadLista().length) {
+      <div class="rp-tabla-caja">
+        <table class="rp-tabla">
+          <thead>
+            <tr>
+              <th>Fecha</th><th>Finca</th>@if (modo() === 'propio') { <th>Comprador</th> }
+              @for (c of camposCal(); track c.clave) { <th class="num">{{ c.nombre }}<div class="lr-sub">{{ refTexto(c.clave) }}</div></th> }
+              <th class="num">Precio neto/l</th><th class="num">Bonificación</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (q of calidadLista(); track q.id_venta) {
+              <tr>
+                <td>{{ fecha(q.fecha) }}</td><td>{{ q.nombre_finca }}</td>@if (modo() === 'propio') { <td>{{ q.comprador }}</td> }
+                @for (c of camposCal(); track c.clave) { <td class="num" [class.lr-rojo]="fueraCal(c.clave, q.calidad?.[c.clave])">{{ datoCal(c.clave, q.calidad?.[c.clave]) }}</td> }
+                <td class="num">{{ q.precio_neto ? dinero(q.precio_neto) : '—' }}</td>
+                <td class="num">{{ q.bonificacion ? dinero(q.bonificacion) : '—' }}</td>
+              </tr>
+            }
+            <tr class="lr-total">
+              <td><b>Promedio</b></td><td></td>@if (modo() === 'propio') { <td></td> }
+              @for (c of camposCal(); track c.clave) { <td class="num" [class.lr-rojo]="fueraCal(c.clave, calidadProm()[c.clave])"><b>{{ datoCal(c.clave, calidadProm()[c.clave]) }}</b></td> }
+              <td></td><td></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="rp-nota">Datos del recibo de la planta, anotados en cada pago («💵 Me pagaron» › «▸ Más detalles»). En rojo, fuera de la referencia. Compare con el precio neto por litro para ver cómo la calidad mueve el pago.</p>
+    } @else {
+      <p class="rp-nota">No hay pagos con calidad en este período. Se anota al registrar el pago, en «💵 Me pagaron» › «▸ Más detalles» de Mi Lechería.</p>
+    }
+  </div>
+
   <!-- Tabla por finca y producto -->
   <div class="glass-card rp-panel">
     <div class="rp-titulo"><h2>Resultados por finca</h2><span class="rp-sub">{{ lista().length }} producto(s) de leche</span></div>

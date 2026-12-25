@@ -23,6 +23,8 @@ export interface DatosInformeLecheria {
   columnas: { texto: string; num?: boolean }[];
   filas: { celdas: string[]; colores?: (string | null)[] }[];
   totales: string[];
+  /** Calidad de la leche por pago (L5); null si no hay. */
+  calidad?: { columnas: string[]; filas: { celdas: string[]; colores?: (string | null)[] }[]; promedio: string[] } | null;
   notas: string[];
 }
 
@@ -132,6 +134,24 @@ export function documentoLecheria(d: DatosInformeLecheria): TDocumentDefinitions
     },
     layout: lineasPdf
   });
+  if (d.calidad?.filas.length) {
+    const q = d.calidad;
+    c.push({ text: 'Calidad de la leche', style: 'seccion', margin: [0, 12, 0, 4] } as any);
+    c.push({
+      table: {
+        headerRows: 1,
+        widths: q.columnas.map((_, i) => (i === 1 ? '*' : 'auto')),
+        body: [
+          q.columnas.map(col => ({ text: col, style: 'th', fontSize: 7 } as TableCell)),
+          ...q.filas.map((f, i) => f.celdas.map((v, j) => ({
+            text: v, fontSize: 7, alignment: j >= 2 ? 'right' : 'left', margin: [2, 2, 2, 2], fillColor: i % 2 ? '#f8fafc' : null, color: f.colores?.[j] || undefined
+          } as TableCell))),
+          q.promedio.map((v, j) => ({ text: v, fontSize: 7, bold: true, alignment: j >= 2 ? 'right' : 'left', margin: [2, 3, 2, 3], fillColor: '#e2e8f0' } as TableCell))
+        ]
+      },
+      layout: lineasPdf
+    });
+  }
   c.push({ ul: d.notas.map(t => ({ text: t })), style: 'nota', margin: [0, 8, 0, 0] });
 
   return {
