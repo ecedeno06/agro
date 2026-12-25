@@ -88,7 +88,7 @@
       
             <div class="pr-periodo">
               📅 {{ item.desde ? (item.desde | date:'dd/MM/yyyy':'UTC') : 'Sin inicio' }} → {{ item.hasta ? (item.hasta | date:'dd/MM/yyyy':'UTC') : 'Presente' }}
-              <span *ngIf="item.ver_mapa" title="Visible en el Mapa de Fincas"> · 🗺️ en el mapa</span>
+              <span *ngIf="item.ver_mapa" title="La administración del capítulo ve esta finca en el mapa"> · 🗺️ en el mapa del capítulo</span>
             </div>
       
             <div class="pr-gastado" *ngIf="gp.resumenDe(item.id) as g">💵 Gastado: <strong>B/. {{ g.total | number:'1.2-2' }}</strong> · {{ gp.nombreCiclo(g) }}</div>
@@ -193,8 +193,9 @@
         </label>
         <label class="fp-check">
           <input type="checkbox" [ngModel]="formVerMapa()" (ngModelChange)="formVerMapa.set($event)" name="ver_mapa" [disabled]="loading()" />
-          🗺️ Mostrar esta finca en el Mapa
+          🗺️ Que la administración del capítulo vea esta finca en el mapa
         </label>
+        <small class="fp-ayuda">Usted siempre la ve. Para los demás asociados, use «Visible en el mapa para otros asociados» en la finca.</small>
           </div>
         </div>
 
