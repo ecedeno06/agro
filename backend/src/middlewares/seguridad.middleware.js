@@ -28,6 +28,7 @@ export function opcionesCors() {
       ...(process.env.CORS_ORIGINS || '').split(','),
       'http://localhost:4200',
       'http://localhost:4201',
+      'http://localhost:8100', // app del teléfono en el navegador (agro-movil: npm run local)
       // App móvil (Capacitor): Android sirve la app desde https://localhost, iOS desde capacitor://localhost
       'https://localhost',
       'capacitor://localhost'
