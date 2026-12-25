@@ -102,6 +102,13 @@ export class MiLecheriaComponent implements OnInit {
   private temporizador: any = null;
   // Cuenta
   cuenta = signal<Cuenta | null>(null);
+  // Recordatorio del ordeño (uno para todas sus leches; el mismo de la app)
+  recActivo = signal(true);
+  recHora = signal('18:00');
+  readonly horasRecordatorio = Array.from({ length: 25 }, (_, i) => {
+    const m = 600 + i * 30; const hh = Math.floor(m / 60); const mm = m % 60;
+    return { v: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`, t: `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'a. m.' : 'p. m.'}` };
+  });
 
   leche = computed(() => this.leches().find(l => l.id_finca_producto === this.idLeche()) || null);
   unidad = computed(() => this.datos()?.producto.unidad || 'l');
@@ -114,6 +121,19 @@ export class MiLecheriaComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarLeches();
+    this.pedir<{ activo: boolean; hora: string }>('/recordatorio').then(r => { this.recActivo.set(r.activo); this.recHora.set(r.hora); }).catch(() => {});
+  }
+
+  async guardarRecordatorio(activo: boolean, hora: string): Promise<void> {
+    const antes = { activo: this.recActivo(), hora: this.recHora() };
+    this.recActivo.set(activo); this.recHora.set(hora);
+    try {
+      const r = await this.pedir<{ message: string }>('/recordatorio', 'PUT', { activo, hora });
+      avisar(r.message, 'exito');
+    } catch (e: any) {
+      this.recActivo.set(antes.activo); this.recHora.set(antes.hora);
+      avisar(e.message, 'error');
+    }
   }
 
   private headers(): Record<string, string> {

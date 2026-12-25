@@ -111,6 +111,14 @@
             </ul>
           </div>
         }
+
+        <div class="ml-recordatorio">
+          <label class="ml-check"><input type="checkbox" [ngModel]="recActivo()" (ngModelChange)="guardarRecordatorio($event, recHora())" /> ⏰ Recordarme si no anoto el ordeño, a las</label>
+          <select [ngModel]="recHora()" (ngModelChange)="guardarRecordatorio(recActivo(), $event)" [disabled]="!recActivo()" aria-label="Hora del recordatorio">
+            @for (h of horasRecordatorio; track h.v) { <option [value]="h.v">{{ h.t }}</option> }
+          </select>
+          <p class="ml-nota">Si ese día no anotó el ordeño, le llega un aviso a esa hora (también al teléfono).</p>
+        </div>
       </section>
 
       <!-- ================= COMPRADORES ================= -->

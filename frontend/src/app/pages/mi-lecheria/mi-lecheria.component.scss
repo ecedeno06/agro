@@ -29,6 +29,10 @@
   select { flex: 2 1 0; } input { flex: 1 1 0; width: 0; } }
 .ml-u { color: var(--text-muted); font-size: 0.8rem; }
 .ml-sub { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.ml-recordatorio { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; padding-top: 0.6rem; border-top: 1px dashed var(--border-color);
+  select { padding: 0.3rem 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: transparent; color: inherit; }
+  .ml-nota { flex-basis: 100%; } }
+.ml-check { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .ml-nota { margin: 0; font-size: 0.78rem; color: var(--text-muted); }
 .ml-aviso { margin: 0; font-size: 0.8rem; color: #b45309; background: rgba(217, 119, 6, 0.1); padding: 0.45rem 0.6rem; border-radius: 0.5rem; }
 .ml-rojo { color: #e11d48; }

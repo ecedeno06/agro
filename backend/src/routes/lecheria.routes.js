@@ -3,12 +3,15 @@ import authMiddleware from '../middlewares/auth.middleware.js';
 import {
   getLeches, getLecheria, getCuenta, registrarDia, crearComprador, editarComprador, fijarPrecio, previsualizarPago, registrarPago
 } from '../controllers/lecheria.controller.js';
+import { getRecordatorio, guardarRecordatorio } from '../notificaciones/recordatorio-ordeno.js';
 
 /** /api/lecheria — «🥛 Mi Lechería». Solo la leche de las fincas propias (se valida en el controlador). */
 const router = Router();
 router.use(authMiddleware);
 
 router.get('/productos', getLeches);
+router.get('/recordatorio', getRecordatorio);
+router.put('/recordatorio', guardarRecordatorio);
 router.get('/compradores/:id/cuenta', getCuenta);
 router.patch('/compradores/:id', editarComprador);
 router.post('/compradores/:id/precios', fijarPrecio);

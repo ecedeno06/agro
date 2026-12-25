@@ -16,6 +16,7 @@ import { ensurePoliticaPassword } from './security/politica-password.js';
 import { ensureNotificaciones } from './notificaciones/notificaciones.service.js';
 import { ensureAvisosCuotas } from './notificaciones/avisos-cuotas.js';
 import { ensureAvisosVentas } from './notificaciones/avisos-ventas.js';
+import { ensureRecordatorioOrdeno } from './notificaciones/recordatorio-ordeno.js';
 import { ensureVentaAbonos } from './controllers/venta-abonos.controller.js';
 import { ensureLecheria, ensureMenuLecheria } from './controllers/lecheria.controller.js';
 import { ensureAvisosCerdos } from './notificaciones/avisos-cerdos.js';
@@ -81,6 +82,7 @@ app.listen(PORT, async () => {
   await ensureNotificaciones();
   await ensureAvisosCuotas();
   await ensureAvisosVentas();
+  await ensureRecordatorioOrdeno();
   await ensureAvisosCerdos();
   await ensureMenuLecheria();
   await ensureMenuGuia();
