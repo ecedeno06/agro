@@ -68,6 +68,16 @@ export class LecheriaResultadosComponent implements OnInit {
 
   lista = computed(() => this.filas().filter(f => !this.fFinca() || String(f.finca_id) === this.fFinca()));
 
+  /** Período corto para títulos: «1–24 dic», «28 nov–5 dic» o «1 dic 2025–24 dic 2026». */
+  periodoCorto = computed(() => {
+    const d = this.desde(), h = this.hasta();
+    if (!d || !h) return '';
+    const M = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const [ya, ma, da] = d.split('-').map(Number), [yb, mb, db] = h.split('-').map(Number);
+    if (ya !== yb) return `${da} ${M[ma - 1]} ${ya}–${db} ${M[mb - 1]} ${yb}`;
+    return ma === mb ? `${da}–${db} ${M[mb - 1]}` : `${da} ${M[ma - 1]}–${db} ${M[mb - 1]}`;
+  });
+
   /** Totales de lo que se ve. */
   tot = computed(() => {
     const l = this.lista();
@@ -249,7 +259,7 @@ export class LecheriaResultadosComponent implements OnInit {
       const columnas = [
         { texto: 'Finca' }, ...(propio ? [] : [{ texto: 'Propietario' }]), { texto: 'Producto' },
         { texto: 'Ordeñado', num: true }, { texto: 'A planta', num: true }, { texto: 'Sin liquidar', num: true }, { texto: 'Venta directa', num: true },
-        { texto: 'Neto', num: true }, { texto: 'Merma', num: true }, { texto: 'Gastos', num: true }, { texto: 'Costo/l', num: true }, { texto: 'Resultado', num: true }
+        { texto: 'Neto', num: true }, { texto: 'Merma', num: true }, { texto: `Gastos (${this.periodoCorto()})`, num: true }, { texto: 'Costo/l', num: true }, { texto: 'Resultado', num: true }
       ];
       const guion = (v: number, f: (x: number) => string) => (v ? f(v) : '—');
       const filas = this.lista().map(f => {
@@ -278,7 +288,7 @@ export class LecheriaResultadosComponent implements OnInit {
         kpis: [
           { etiqueta: 'Ordeñado', valor: this.litros(t.ordeno), sub: `${this.litros(t.porDia)} por día`, color: '#0f766e' },
           { etiqueta: 'Ventas (neto)', valor: this.dinero(t.neto), sub: `${this.litros(t.vendido)} pagados${t.precioLitro ? ` · ${this.dinero(t.precioLitro)}/l` : ''}${t.sin_cobrar > 0 ? ` · cobrado ${this.dinero(t.cobrado)}` : ''}` },
-          { etiqueta: 'Gastos', valor: this.dinero(t.gasto), sub: t.costoLitro ? `${this.dinero(t.costoLitro)} por litro` : 'sin gastos' },
+          { etiqueta: `Gastos (${this.periodoCorto()})`, valor: this.dinero(t.gasto), sub: t.costoLitro ? `${this.dinero(t.costoLitro)} por litro · con fecha en el período` : 'sin gastos con fecha en el período' },
           { etiqueta: 'Merma', valor: this.litros(t.merma), sub: `${this.num(t.mermaPct, 1)} % del ordeño`, color: t.merma > 0 ? rojo : undefined },
           { etiqueta: 'Resultado', valor: this.dinero(t.resultado), sub: t.margen !== null ? `margen ${this.num(t.margen, 1)} %` : 'neto − gastos', color: t.resultado > 0 ? verde : t.resultado < 0 ? rojo : undefined },
           { etiqueta: 'Por cobrar', valor: this.dinero(t.porCobrarDinero), sub: [t.sin_cobrar > 0 ? `crédito ${this.dinero(t.sin_cobrar)}` : '', t.por_cobrar > 0 ? `${this.litros(t.por_cobrar)} sin liquidar` : ''].filter(Boolean).join(' · ') || 'nada pendiente', color: t.porCobrarDinero > 0 || t.por_cobrar > 0 ? '#b45309' : undefined }
@@ -293,7 +303,7 @@ export class LecheriaResultadosComponent implements OnInit {
         notas: [
           'Ventas: los pagos de la planta y las ventas directas con fecha en el período, ya con descuentos.',
           'Merma: la leche anotada como pérdida más los litros entregados que la planta no pagó.',
-          'Gastos: los gastos de la leche del período, sin el trabajo propio. Resultado: neto − gastos.',
+          'Gastos: los gastos de la leche con fecha en el período (no por ciclo), sin el trabajo propio. Resultado: neto − gastos.',
           ...(propio ? [] : ['Se muestran solo totales por finca; nunca el detalle de un gasto.'])
         ]
       });

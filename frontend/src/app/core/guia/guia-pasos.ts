@@ -676,6 +676,7 @@ export const GUIA: SeccionGuia[] = [
           'Las tarjetas le dicen lo ordeñado (con el promedio por día y los turnos), lo que le pagaron ya con descuentos, los gastos y el costo por litro, la merma, el resultado (lo vendido menos los gastos) y lo que le deben.',
           '«⏳ Por cobrar» suma dos cosas: lo que vendió a crédito y todavía no le pagan, y la leche entregada que todavía no le pagan, al precio de cada comprador. Cuando le paguen la leche, anótelo en «Mi Lechería» con «💵 Me pagaron».',
           'La merma suma la leche que anotó como pérdida y los litros que entregó pero la planta no le pagó.',
+          'Los gastos son los que anotó con fecha dentro del período elegido, no por ciclo; el título dice qué fechas suma, por ejemplo «Gastos (1–24 dic)». Para ver un mes completo, elija «Mes». El trabajo propio va aparte.',
           'Debajo ve el ordeño de cada día, a dónde fue la leche (planta, venta directa, terneros, casa, pérdida u otro uso), los gastos por tipo y una tabla por finca. Pulse «Exportar CSV» para llevarla a Excel, o «📄 Informe PDF» para un informe con resumen, gráficas y la tabla, listo para descargar o imprimir.',
           'Usted ve solo sus fincas. El capítulo ve los totales de cada finca, nunca el detalle de sus gastos.',
           'En la pestaña «🌱 Potreros», las tarjetas cuentan los potreros disponibles, en descanso (con los días que faltan), ocupados y no disponibles; tóquelas para filtrar.',
