@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../avisos/avisos';
+import { MontoDirective } from '../directives/monto.directive';
 
 /** Lo mínimo de una venta que necesitan los abonos. */
 export interface VentaAbonable {
@@ -22,7 +23,7 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
 @Component({
   selector: 'app-abonos-venta',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MontoDirective],
   template: `
 <div class="ab" (click)="$event.stopPropagation()">
   <div class="ab-cab">
@@ -58,7 +59,7 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
   </table>
   <p class="ab-sub" *ngIf="!abonos().length">{{ cargando() ? 'Cargando abonos…' : 'Todavía no hay abonos.' }}</p>
   <div class="ab-form" *ngIf="!soloLectura && venta.estado === 'activa' && venta.saldo > 0">
-    <label>Monto (B/.)<input type="number" min="0.01" step="0.01" [max]="venta.saldo" [(ngModel)]="monto" placeholder="0.00" /></label>
+    <label>Monto (B/.)<input type="text" appMonto [(ngModel)]="monto" placeholder="0.00" /></label>
     <button type="button" class="ab-btn ab-btn-sm" (click)="monto = venta.saldo">Todo el saldo</button>
     <label>Fecha<input type="date" [max]="hoy" [min]="venta.fecha" [(ngModel)]="fecha" /></label>
     <label>Forma de pago<select [(ngModel)]="metodo"><option *ngFor="let m of metodos" [value]="m.v">{{ m.t }}</option></select></label>
@@ -77,7 +78,7 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
 .ab-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px;
   label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-muted); }
   input, select { height: 34px; padding: 0 0.6rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); font-size: 0.82rem; }
-  input[type=number] { width: 120px; } input[type=text] { min-width: 200px; } }
+  input[appMonto] { width: 130px; } input[type=text] { min-width: 200px; } }
 .ab-btn { padding: 0.45rem 0.85rem; border-radius: 0.6rem; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); font-weight: 600; font-size: 0.8rem; cursor: pointer;
   &:hover:not(:disabled) { border-color: var(--brand-600); } &:disabled { opacity: 0.5; cursor: not-allowed; } }
 .ab-btn-sm { padding: 0.3rem 0.6rem; font-size: 0.76rem; }
