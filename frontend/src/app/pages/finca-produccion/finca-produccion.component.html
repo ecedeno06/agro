@@ -178,10 +178,12 @@
           <div class="form-field">
             <label>Desde</label>
             <input type="date" [ngModel]="formDesde()" (ngModelChange)="formDesde.set($event)" name="desde" [disabled]="loading()" />
+            <small class="fp-ayuda">Día de la siembra o en que empezó a producir (por ejemplo, el primer ordeño).</small>
           </div>
           <div class="form-field">
             <label>Hasta (cosecha)</label>
             <input type="date" [ngModel]="formHasta()" (ngModelChange)="formHasta.set($event)" name="hasta" [disabled]="loading()" />
+            <small class="fp-ayuda">Cosecha esperada. Déjelo vacío si produce todo el año (leche, frutales, pasto).</small>
           </div>
           <div class="fp-checks">
 
