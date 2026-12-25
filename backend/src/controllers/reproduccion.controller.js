@@ -1,17 +1,16 @@
 import { query, withTransaction } from '../db.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
-import { resolverScope } from '../security/scope.helper.js';
+import { esRolGlobal, resolverScope } from '../security/scope.helper.js';
 import { SELECT_RESES, condicionRes, resAccesible, tienePermiso } from './reses.controller.js';
+import { REFERENCIAS_REPRO, REFS_INICIALES, leerReferenciasRepro, olvidarReferenciasRepro, referenciasRepro } from '../helpers/repro-referencias.js';
 
 /**
  * Reproducción de las hembras (lechería L6): celo, servicio (monta o inseminación),
  * diagnóstico de preñez, aborto, secado y parto. Solo el dueño de la res anota;
  * quien ve la res ve su historia. El parto crea las crías vivas en «Mis Reses».
- * Gestación 283 días; secado sugerido 60 días antes del parto.
+ * Gestación, secado y avisos con las referencias globales (helpers/repro-referencias.js, L7).
  */
 export const TIPOS = ['celo', 'servicio', 'diagnostico', 'aborto', 'secado', 'parto'];
-export const GESTACION_DIAS = 283;
-export const SECADO_ANTES_DIAS = 60;
 const RECIEN_PARIDA_DIAS = 60;
 const DESTETE_DIAS = 240;
 
@@ -67,7 +66,7 @@ export async function ensureReproduccion() {
  * estado (vacia, servida, prenada, seca, parida), fechas probables, ciclos
  * (para los indicadores del hato).
  */
-export function analizar(eventos, hoy = hoyISO()) {
+export function analizar(eventos, hoy = hoyISO(), refs = REFS_INICIALES) {
   const ev = [...eventos].sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id));
   let estado = 'vacia';
   let desde = null;
@@ -126,8 +125,8 @@ export function analizar(eventos, hoy = hoyISO()) {
   if (estado === 'parida' && dias(desde, hoy) > RECIEN_PARIDA_DIAS) estado = 'vacia';
 
   const base = concepcion || (estado === 'servida' ? ultimoServicio?.fecha : null);
-  const parto_probable = (estado === 'prenada' || estado === 'seca' || estado === 'servida') && base ? sumarDias(base, GESTACION_DIAS) : null;
-  const secar_el = parto_probable && estado !== 'seca' && estado !== 'servida' ? sumarDias(parto_probable, -SECADO_ANTES_DIAS) : null;
+  const parto_probable = (estado === 'prenada' || estado === 'seca' || estado === 'servida') && base ? sumarDias(base, refs.gestacion_dias) : null;
+  const secar_el = parto_probable && estado !== 'seca' && estado !== 'servida' ? sumarDias(parto_probable, -refs.secado_antes_dias) : null;
   const intervalos = partos.slice(1).map((p, i) => dias(partos[i], p));
   return {
     estado, desde, parto_probable, secar_el,
@@ -137,6 +136,99 @@ export function analizar(eventos, hoy = hoyISO()) {
     // Para los indicadores del hato
     _intervalos: intervalos, _abiertos: abiertos, _secas: secas, _servicios: servicios, _prenezes: prenezes
   };
+}
+
+// ---------------------------------------------------------------------------
+// «📌 Qué le toca» (L7): lo que conviene hacer con cada vaca según su estado
+// ---------------------------------------------------------------------------
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fechaTexto = (iso) => { const [a, m, d] = iso.split('-').map(Number); return `${d} ${MESES[m - 1]} ${a}`; };
+
+/** Nombre corto de cada tipo de pendiente (para el resumen del aviso). */
+export const NOMBRES_TOCA = {
+  celo: 'Vigilar celo', diagnostico: 'Confirmar preñez', secado: 'Secar', parto: 'Parto',
+  vacia: 'Vacía después del parto', novilla: 'Novilla para servir'
+};
+
+/**
+ * Pendientes de una vaca: { tipo, titulo, detalle, fecha, atrasado, accion (evento a anotar), avisar (entra en el aviso de hoy) }.
+ * Solo usa lo anotado: una vaca sin historia no genera pendientes (salvo la novilla en edad de servicio).
+ */
+export function queLeToca(v, a, refs = REFS_INICIALES, hoy = hoyISO()) {
+  const out = [];
+  const item = (tipo, titulo, detalle, fecha, avisar, atrasado = false, accion = tipo) =>
+    out.push({ id_res: Number(v.id_res), arete: v.arete || null, nombre: v.nombre || null, nombre_finca: v.nombre_finca || null,
+      tipo, titulo, detalle, fecha, atrasado, accion, avisar });
+  const s = a.ultimo_servicio?.fecha;
+
+  if (a.estado === 'servida' && s) {
+    const dS = dias(s, hoy);
+    const celo = sumarDias(s, refs.celo_dias);
+    if (Math.abs(dias(celo, hoy)) <= 3) {
+      item('celo', 'Vigile si repite celo', `Servida el ${fechaTexto(s)}. Si repite celo, el servicio no pegó: anote el celo y sírvala otra vez.`, celo, hoy === celo);
+    }
+    if (dS >= refs.diagnostico_desde) {
+      const desde = sumarDias(s, refs.diagnostico_desde);
+      const atrasado = dS > refs.diagnostico_hasta;
+      item('diagnostico', atrasado ? 'Diagnóstico de preñez atrasado' : 'Confirme la preñez',
+        `Servida hace ${dS} días. Pida al veterinario que la palpe o le haga una ecografía.`, desde,
+        hoy === desde || hoy === sumarDias(s, refs.diagnostico_hasta + 1), atrasado);
+    }
+  }
+  if (a.estado === 'prenada' && a.secar_el && dias(hoy, a.secar_el) <= 7) {
+    const atrasado = hoy > a.secar_el;
+    item('secado', atrasado ? 'Secado atrasado' : 'Séquela',
+      `Parto probable el ${fechaTexto(a.parto_probable)}. Conviene dejar de ordeñarla ${refs.secado_antes_dias} días antes.`, a.secar_el,
+      hoy === a.secar_el || hoy === sumarDias(a.secar_el, 7), atrasado);
+  }
+  if ((a.estado === 'prenada' || a.estado === 'seca') && a.parto_probable) {
+    const dP = dias(hoy, a.parto_probable);
+    if (dP <= refs.parto_aviso_dias && dP >= -30) {
+      item('parto', dP < 0 ? 'Parto atrasado' : 'Parto próximo',
+        dP < 0 ? `El parto probable era el ${fechaTexto(a.parto_probable)}. Si ya parió, anote el parto.`
+               : `Parto probable el ${fechaTexto(a.parto_probable)}. Vigílela de cerca y anote el parto cuando ocurra.`,
+        a.parto_probable, hoy === sumarDias(a.parto_probable, -refs.parto_aviso_dias) || hoy === a.parto_probable, dP < 0);
+    }
+  }
+  if (a.estado === 'vacia' && a.ultimo_parto && dias(a.ultimo_parto, hoy) >= refs.vacia_dias) {
+    const fecha = sumarDias(a.ultimo_parto, refs.vacia_dias);
+    item('vacia', `Vacía hace ${dias(a.ultimo_parto, hoy)} días después del parto`, 'Revísela con el veterinario o sírvala.', fecha, hoy === fecha, true, 'servicio');
+  }
+  if (a.estado === 'vacia' && !a.partos && !s && v.fecha_nacimiento && ['novilla', 'ternera'].includes(v.categoria)) {
+    const fecha = sumarDias(v.fecha_nacimiento, Math.round(refs.novilla_meses * 30.44));
+    if (hoy >= fecha) {
+      item('novilla', 'Novilla en edad de servicio', `Tiene ${Math.floor(dias(v.fecha_nacimiento, hoy) / 30.44)} meses y no tiene servicio anotado.`, fecha, hoy === fecha, false, 'servicio');
+    }
+  }
+  return out;
+}
+
+const ordenToca = (a, b) => (a.atrasado !== b.atrasado ? (a.atrasado ? -1 : 1) : a.fecha.localeCompare(b.fecha));
+
+/**
+ * Pendientes de todas las hembras activas con dueño (para el aviso diario).
+ * Devuelve Map idUsuario → pendientes.
+ */
+export async function tocaDeTodos(hoy = hoyISO()) {
+  const refs = await referenciasRepro();
+  const vacas = (await query(
+    `SELECT r.id_res, r.id_propietario, r.arete, r.nombre, r.categoria, to_char(r.fecha_nacimiento, 'YYYY-MM-DD') AS fecha_nacimiento, f.nombre_finca
+     FROM public.reses r JOIN public.fincas f ON f.id_finca = r.id_finca
+     WHERE r.sexo = 'H' AND r.estado = 'activa' AND r.id_propietario IS NOT NULL
+       AND (r.categoria IN ('novilla', 'ternera') OR EXISTS (SELECT 1 FROM public.res_reproduccion e WHERE e.id_res = r.id_res))`)).rows;
+  const ids = vacas.map(v => v.id_res);
+  const ev = ids.length ? (await query(`${SELECT_EVENTOS} WHERE e.id_res = ANY($1::int[])`, [ids])).rows : [];
+  const evDe = new Map();
+  for (const e of ev) { const k = Number(e.id_res); const l = evDe.get(k) || []; l.push(e); evDe.set(k, l); }
+  const porDueno = new Map();
+  for (const v of vacas) {
+    const t = queLeToca(v, analizar(evDe.get(Number(v.id_res)) || [], hoy, refs), refs, hoy);
+    if (!t.length) continue;
+    const k = Number(v.id_propietario);
+    porDueno.set(k, [...(porDueno.get(k) || []), ...t]);
+  }
+  return porDueno;
 }
 
 // ---------------------------------------------------------------------------
@@ -216,9 +308,11 @@ export const getReproduccionRes = async (req, res, next) => {
     const r = await vacaDe(req, res, 'ver');
     if (!r) return;
     const ev = (await query(`${SELECT_EVENTOS} WHERE e.id_res = $1 ORDER BY e.fecha DESC, e.id DESC`, [r.id_res])).rows;
-    const a = analizar(ev);
+    const refs = await referenciasRepro();
+    const hoy = hoyISO();
+    const a = analizar(ev, hoy, refs);
     const { _intervalos, _abiertos, _secas, _servicios, _prenezes, ...estado } = a;
-    res.json({ estado, eventos: ev, gestacion_dias: GESTACION_DIAS, secado_antes_dias: SECADO_ANTES_DIAS });
+    res.json({ estado, eventos: ev, toca: queLeToca(r, a, refs, hoy).sort(ordenToca), gestacion_dias: refs.gestacion_dias, secado_antes_dias: refs.secado_antes_dias });
   } catch (e) { next(e); }
 };
 
@@ -299,10 +393,9 @@ export const eliminarEvento = async (req, res, next) => {
 const prom = (l) => (l.length ? l.reduce((s, x) => s + x, 0) / l.length : null);
 const edadMeses = (nac, hoy) => (nac ? dias(nac, hoy) / 30.44 : null);
 
-/** GET /api/reproduccion/hato?finca= — hembras activas propias con su estado e indicadores del hato. */
-export const getHato = async (req, res, next) => {
-  try {
-    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver reses.' });
+/** Hembras activas propias (superadmin: todas) con su estado, pendientes e indicadores del hato. */
+async function calcularHato(req) {
+    const refs = await referenciasRepro();
     const params = [];
     // «Mis …»: solo las reses de las que es dueño (superadmin: todas)
     const cond = resolverScope(req).esGlobal ? 'TRUE' : condicionRes(req, params, 'editar');
@@ -314,21 +407,22 @@ export const getHato = async (req, res, next) => {
     const ids = vacas.map(v => v.id_res);
     const ev = ids.length ? (await query(`${SELECT_EVENTOS} WHERE e.id_res = ANY($1::int[])`, [ids])).rows : [];
     const evDe = new Map();
-    for (const e of ev) { const l = evDe.get(e.id_res) || []; l.push(e); evDe.set(e.id_res, l); }
+    for (const e of ev) { const k = Number(e.id_res); const l = evDe.get(k) || []; l.push(e); evDe.set(k, l); }
 
     const hoy = hoyISO();
-    const intervalos = [], abiertos = [], secas = [], edadesPrimer = [];
+    const intervalos = [], abiertos = [], secas = [], edadesPrimer = [], toca = [];
     let servicios = 0, prenezes = 0, aptas = 0, prenadas = 0;
     const filas = vacas.map(v => {
-      const a = analizar(evDe.get(v.id_res) || [], hoy);
+      const a = analizar(evDe.get(Number(v.id_res)) || [], hoy, refs);
+      toca.push(...queLeToca(v, a, refs, hoy));
       intervalos.push(...a._intervalos); abiertos.push(...a._abiertos); secas.push(...a._secas);
       servicios += a._servicios; prenezes += a._prenezes;
       if (a.primer_parto && v.fecha_nacimiento) edadesPrimer.push(edadMeses(v.fecha_nacimiento, a.primer_parto));
       const edad = edadMeses(v.fecha_nacimiento, hoy);
-      const apta = a.partos > 0 || (edad !== null ? edad >= 15 : ['vaca', 'novilla'].includes(v.categoria));
+      const apta = a.partos > 0 || (edad !== null ? edad >= refs.novilla_meses : ['vaca', 'novilla'].includes(v.categoria));
       if (apta) { aptas++; if (a.estado === 'prenada' || a.estado === 'seca') prenadas++; }
       return {
-        id_res: v.id_res, arete: v.arete, nombre: v.nombre, nombre_finca: v.nombre_finca, id_finca: v.id_finca, categoria: v.categoria, proposito: v.proposito,
+        id_res: Number(v.id_res), arete: v.arete, nombre: v.nombre, nombre_finca: v.nombre_finca, id_finca: Number(v.id_finca), categoria: v.categoria, proposito: v.proposito,
         edad_meses: edad !== null ? Math.round(edad) : null, apta,
         estado: a.estado, desde: a.desde, parto_probable: a.parto_probable, secar_el: a.secar_el, partos: a.partos,
         ultimo_parto: a.ultimo_parto, servicios_ciclo: a.servicios_ciclo, dias_abiertos: a.dias_abiertos,
@@ -355,7 +449,49 @@ export const getHato = async (req, res, next) => {
       natalidad: nacidas ? r1(((nacidas - nacidasMuertas) / nacidas) * 100) : null,
       mortalidad_crias: nacidas - nacidasMuertas > 0 ? r1((crias.muertas / (nacidas - nacidasMuertas)) * 100) : null
     };
-    res.json({ filas, indicadores, metas: METAS, gestacion_dias: GESTACION_DIAS, secado_antes_dias: SECADO_ANTES_DIAS });
+    return { filas, indicadores, toca: toca.sort(ordenToca), metas: METAS, gestacion_dias: refs.gestacion_dias, secado_antes_dias: refs.secado_antes_dias };
+}
+
+/** GET /api/reproduccion/hato?finca= — hembras activas propias con su estado, «Qué le toca» e indicadores del hato. */
+export const getHato = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver reses.' });
+    res.json(await calcularHato(req));
+  } catch (e) { next(e); }
+};
+
+/** GET /api/reproduccion/que-le-toca — solo los pendientes (app). */
+export const getQueLeToca = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver reses.' });
+    const { toca } = await calcularHato(req);
+    res.json(toca);
+  } catch (e) { next(e); }
+};
+
+/** GET /api/reproduccion/referencias — días de referencia (todos los ven). */
+export const getReferencias = async (req, res, next) => {
+  try {
+    const v = await referenciasRepro();
+    res.json(REFERENCIAS_REPRO.map(r => ({ ...r, inicial: r.valor, valor: v[r.clave] })));
+  } catch (e) { next(e); }
+};
+
+/** PUT /api/reproduccion/referencias { clave: valor } — solo superadmin. */
+export const guardarReferencias = async (req, res, next) => {
+  try {
+    if (!esRolGlobal(req.userRol)) return res.status(403).json({ message: 'Solo el SUPERADMIN cambia las referencias de reproducción.' });
+    const { nuevos, error } = leerReferenciasRepro(req.body || {}, await referenciasRepro());
+    if (error) return res.status(400).json({ message: error });
+    for (const [clave, valor] of Object.entries(nuevos)) {
+      await query(
+        `INSERT INTO public.repro_referencias (clave, valor, actualizado_por, actualizado_en) VALUES ($1, $2, $3, now())
+         ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_por = EXCLUDED.actualizado_por, actualizado_en = now()`,
+        [clave, valor, req.userId]);
+    }
+    olvidarReferenciasRepro();
+    auditar(req, 'REPRO_REFERENCIAS', `Referencias de reproducción: ${Object.entries(nuevos).map(([k, v]) => k + '=' + v).join(', ') || 'sin cambios'}`);
+    res.json({ message: 'Referencias guardadas.' });
   } catch (e) { next(e); }
 };
 

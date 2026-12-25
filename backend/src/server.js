@@ -22,6 +22,7 @@ import { ensureLecheria, ensureMenuLecheria } from './controllers/lecheria.contr
 import { ensureLecheCalidad } from './helpers/leche-calidad.js';
 import { ensureReproduccion } from './controllers/reproduccion.controller.js';
 import { ensureAvisosCerdos } from './notificaciones/avisos-cerdos.js';
+import { ensureAvisosReproduccion } from './notificaciones/avisos-reproduccion.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -88,6 +89,7 @@ app.listen(PORT, async () => {
   await ensureAvisosVentas();
   await ensureRecordatorioOrdeno();
   await ensureAvisosCerdos();
+  await ensureAvisosReproduccion();
   await ensureMenuLecheria();
   await ensureMenuGuia();
   await ensureDosFactor();

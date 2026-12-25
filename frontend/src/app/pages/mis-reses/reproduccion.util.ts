@@ -47,6 +47,17 @@ export const ESTADOS_REPRO: Record<EstadoRepro, { t: string; i: string; c: strin
   parida: { t: 'Recién parida', i: '🐮', c: '#7c3aed' }
 };
 
+/** Pendiente de «📌 Qué le toca» (L7). */
+export interface TocaItem {
+  id_res: number; arete?: string | null; nombre?: string | null; nombre_finca?: string | null;
+  tipo: 'celo' | 'diagnostico' | 'secado' | 'parto' | 'vacia' | 'novilla';
+  titulo: string; detalle: string; fecha: string; atrasado: boolean; accion: TipoEvento; avisar: boolean;
+}
+
+export const ICONOS_TOCA: Record<string, string> = { celo: '💗', diagnostico: '🩺', secado: '🥛', parto: '🐮', vacia: '⚪', novilla: '🐂' };
+
+export interface ReferenciaRepro { clave: string; nombre: string; unidad: string; valor: number; inicial: number; min: number; max: number; ayuda: string; }
+
 export const tipoEvento = (v: string) => TIPOS_EVENTO.find(t => t.v === v) || { v, t: v, i: '•' };
 
 /** Texto corto del detalle de un evento. */

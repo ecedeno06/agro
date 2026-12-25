@@ -1,4 +1,5 @@
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TiposGastoService } from '../../core/tipos-gasto/tipos-gasto.service';
 import { FotoCampoComponent } from '../../core/fotos/foto-campo.component';
 import { CommonModule } from '@angular/common';
@@ -239,10 +240,11 @@ export class MisResesComponent implements OnInit {
   pestana = signal<Pestana>('datos');
   /** Vista «🐄 Reproducción» del hato. */
   hatoReproAbierto = signal(false);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Desde la vista del hato: abre la ficha de la vaca en la pestaña Reproducción. */
   abrirReproRes(id: number): void {
-    const r = this.reses().find(x => x.id_res === id);
+    const r = this.reses().find(x => Number(x.id_res) === Number(id));
     if (!r) return;
     this.hatoReproAbierto.set(false);
     this.abrirEditar(r, 'reproduccion');
@@ -625,6 +627,10 @@ export class MisResesComponent implements OnInit {
 
   ngOnInit(): void {
     this.aplicarFiltroMonitoreo();
+    // Aviso «📌 Sus vacas…» (?repro=1): abre la vista de reproducción del hato
+    this.ruta.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(q => {
+      if (q.get('repro') === '1') this.hatoReproAbierto.set(true);
+    });
     this.cargar();
     this.cargarFincas();
     this.cargarRazas();

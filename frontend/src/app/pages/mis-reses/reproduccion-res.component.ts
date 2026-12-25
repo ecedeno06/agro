@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { confirmar } from '../../core/avisos/avisos';
 import {
-  API_REPRO, CriaParto, ESTADOS_REPRO, EstadoReproRes, EventoRepro, TIPOS_EVENTO, TipoEvento,
+  API_REPRO, CriaParto, ESTADOS_REPRO, EstadoReproRes, EventoRepro, ICONOS_TOCA, TIPOS_EVENTO, TipoEvento, TocaItem,
   detalleEvento, diasHasta, fechaCorta, headersRepro, hoyPanama, tipoEvento
 } from './reproduccion.util';
 
@@ -47,8 +47,14 @@ interface Toro { id_res: number; arete?: string | null; nombre?: string | null; 
         <div class="rp-dato" *ngIf="e.servicios_ciclo"><span>Servicios en este ciclo</span><strong>{{ e.servicios_ciclo }}</strong></div>
       </div>
       <p class="rp-sub" *ngIf="estado()?.parto_probable">
-        El parto probable se cuenta 283 días después del servicio que la preñó. Conviene secarla unos 60 días antes.
+        El parto probable se cuenta {{ gestacion() }} días después del servicio que la preñó. Conviene secarla unos {{ secadoAntes() }} días antes.
       </p>
+
+      <div class="rp-toca" *ngFor="let t of toca()" [class.rp-atrasado]="t.atrasado">
+        <span class="rp-ev-icono">{{ iconoToca(t.tipo) }}</span>
+        <div class="rp-ev-info"><strong>📌 {{ t.titulo }}</strong><div class="rp-sub">{{ t.detalle }}</div></div>
+        <button type="button" class="rp-link" *ngIf="puedeEditar" (click)="elegirTipo(t.accion)">Anotar {{ tipoTexto(t.accion).toLowerCase() }}</button>
+      </div>
 
       <form class="rp-form" *ngIf="puedeEditar" (submit)="$event.preventDefault(); guardar()">
         <p class="rp-titulo">Anotar</p>
@@ -181,6 +187,9 @@ interface Toro { id_res: number; arete?: string | null; nombre?: string | null; 
     .rp-link { border: none; background: none; color: var(--brand-700); font-weight: 600; cursor: pointer; padding: 0.4rem 0; font-size: 0.8rem; }
     .rp-quitar { border: none; background: none; cursor: pointer; font-size: 0.95rem; padding: 0.25rem; opacity: 0.75;
       &:hover { opacity: 1; } &:disabled { opacity: 0.3; cursor: not-allowed; } }
+    .rp-toca { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.8rem; border-radius: 0.75rem;
+      border: 1px solid #f59e0b; background: #fffbeb; color: #1f2937; .rp-sub { color: #4b5563; } }
+    .rp-atrasado { border-color: #dc2626; background: #fef2f2; }
     .rp-acciones { display: flex; justify-content: flex-end; }
     .rp-ev { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.6rem 0.8rem; border-radius: 0.75rem;
       border: 1px solid var(--border-color); background: var(--surface-color); }
@@ -208,6 +217,11 @@ export class ReproduccionResComponent implements OnChanges {
   ok = signal('');
   estado = signal<EstadoReproRes | null>(null);
   eventos = signal<EventoRepro[]>([]);
+  /** «📌 Qué le toca» de esta vaca (L7). */
+  toca = signal<TocaItem[]>([]);
+  gestacion = signal(283);
+  secadoAntes = signal(60);
+  iconoToca = (t: string) => ICONOS_TOCA[t] || '•';
   toros = signal<Toro[]>([]);
   eventosOrden = computed(() => [...this.eventos()].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id));
 
@@ -246,7 +260,7 @@ export class ReproduccionResComponent implements OnChanges {
   ayudaTipo(): string {
     switch (this.tipo()) {
       case 'celo': return 'Anote el día que la vio en celo. Sirve para saber cuándo volverá (unos 21 días).';
-      case 'servicio': return 'Si queda preñada de este servicio, el parto probable será 283 días después.';
+      case 'servicio': return `Si queda preñada de este servicio, el parto probable será ${this.gestacion()} días después.`;
       case 'diagnostico': return 'Lo que dijo el veterinario al revisarla.';
       case 'secado': return 'El día que dejó de ordeñarla para que descanse antes del parto.';
       case 'aborto': return 'Si perdió la cría antes del parto. La vaca vuelve a quedar vacía.';
@@ -282,6 +296,9 @@ export class ReproduccionResComponent implements OnChanges {
       if (!res.ok) { this.error.set(body.message || 'No se pudo cargar la reproducción.'); return; }
       this.estado.set(body.estado);
       this.eventos.set(body.eventos || []);
+      this.toca.set(body.toca || []);
+      if (body.gestacion_dias) this.gestacion.set(body.gestacion_dias);
+      if (body.secado_antes_dias) this.secadoAntes.set(body.secado_antes_dias);
     } catch {
       this.error.set('No se pudo conectar con el servidor.');
     } finally {

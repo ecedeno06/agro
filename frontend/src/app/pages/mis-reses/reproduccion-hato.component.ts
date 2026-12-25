@@ -1,7 +1,8 @@
-import { Component, EventEmitter, HostListener, OnInit, Output, computed, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, OnInit, Output, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { API_REPRO, ESTADOS_REPRO, EstadoRepro, diasHasta, fechaCorta, headersRepro } from './reproduccion.util';
+import { API_REPRO, ESTADOS_REPRO, EstadoRepro, ICONOS_TOCA, ReferenciaRepro, TocaItem, diasHasta, fechaCorta, headersRepro } from './reproduccion.util';
+import { SessionService } from '../../core/services/session.service';
 
 interface FilaHato {
   id_res: number; arete?: string | null; nombre?: string | null; nombre_finca: string; id_finca: number;
@@ -42,13 +43,28 @@ interface Indicador { clave: string; titulo: string; valor: number | null; unida
             </button>
           </div>
 
-          <div class="rh-alertas" *ngIf="proximos().length">
-            <p class="rh-titulo">Próximos 30 días</p>
-            <div class="rh-alerta" *ngFor="let p of proximos()" (click)="abrir.emit(p.fila.id_res)">
-              <span>{{ p.icono }}</span>
-              <span><strong>{{ ident(p.fila) }}</strong> · {{ p.texto }} el {{ fecha(p.fecha) }} ({{ faltan(p.fecha) }})</span>
+          <p class="rh-titulo">📌 Qué le toca</p>
+          <p class="rh-sub" *ngIf="!toca().length">Nada pendiente por ahora. Aquí aparecen los celos por vigilar, los diagnósticos, los secados, los partos próximos, las vacas vacías y las novillas para servir.</p>
+          <div class="rh-alertas" *ngIf="toca().length">
+            <div class="rh-alerta" *ngFor="let t of toca()" [class.rh-atrasado]="t.atrasado" (click)="abrir.emit(t.id_res)" title="Abrir su ficha para anotarlo">
+              <span class="rh-alerta-icono">{{ iconoToca(t.tipo) }}</span>
+              <span class="rh-alerta-txt"><strong>{{ ident(t) }}</strong> · {{ t.titulo }}{{ t.avisar ? ' · hoy' : '' }}
+                <small>{{ t.detalle }}{{ t.nombre_finca ? ' · ' + t.nombre_finca : '' }}</small></span>
             </div>
           </div>
+
+          <ng-container *ngIf="esSuperadmin()">
+            <button type="button" class="rh-link" (click)="verRefs.set(!verRefs())">⚙️ Referencias de reproducción {{ verRefs() ? '▴' : '▾' }}</button>
+            <div class="rh-refs" *ngIf="verRefs()">
+              <p class="rh-sub">Valen para todos los asociados. Cambian el parto probable, la fecha de secado y los avisos.</p>
+              <label class="rh-ref" *ngFor="let r of refs()" [title]="r.ayuda">
+                <span>{{ r.nombre }} <small>({{ r.unidad }}; inicial {{ r.inicial }})</small></span>
+                <input type="number" [min]="r.min" [max]="r.max" step="1" [(ngModel)]="refsEdit[r.clave]" [name]="'ref_' + r.clave" />
+              </label>
+              <div *ngIf="refsMsg()" class="alert" [class.danger]="refsError()" [class.success]="!refsError()">{{ refsMsg() }}</div>
+              <button type="button" class="ui-btn-brand" (click)="guardarRefs()" [disabled]="guardandoRefs()">{{ guardandoRefs() ? 'Guardando...' : 'Guardar referencias' }}</button>
+            </div>
+          </ng-container>
 
           <p class="rh-titulo">Indicadores del hato</p>
           <div class="rh-ind">
@@ -114,6 +130,16 @@ interface Indicador { clave: string; titulo: string; valor: number | null; unida
     .rh-alertas { display: flex; flex-direction: column; gap: 0.3rem; }
     .rh-alerta { display: flex; gap: 0.5rem; padding: 0.45rem 0.7rem; border-radius: 0.6rem; background: var(--surface-raised);
       font-size: 0.82rem; cursor: pointer; &:hover { background: var(--brand-50); } }
+    .rh-atrasado { background: #fef2f2; strong { color: #b91c1c; } }
+    .rh-alerta-icono { font-size: 1.1rem; }
+    .rh-alerta-txt { display: flex; flex-direction: column; small { color: var(--text-muted); font-size: 0.75rem; } }
+    .rh-link { margin-top: 0.75rem; border: none; background: none; color: var(--brand-700); font-weight: 600; cursor: pointer; padding: 0; font-size: 0.8rem; }
+    .rh-refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.6rem; margin-top: 0.5rem; padding: 0.9rem;
+      border: 1px dashed var(--border-color); border-radius: 0.75rem; align-items: end;
+      > .rh-sub, > .alert { grid-column: 1 / -1; } }
+    .rh-ref { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; cursor: help;
+      small { font-weight: 400; color: var(--text-muted); }
+      input { padding: 0.45rem 0.6rem; border-radius: 0.5rem; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-main); } }
     .rh-ind { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.5rem; }
     .rh-ind-card { display: flex; flex-direction: column; padding: 0.65rem 0.8rem; border-radius: 0.75rem;
       border: 1px solid var(--border-color); background: var(--surface-color); cursor: help;
@@ -166,17 +192,46 @@ export class ReproduccionHatoComponent implements OnInit {
     .map(e => ({ ...e, n: this.filas().filter(f => f.estado === e.v).length }))
     .filter(e => e.n > 0));
 
-  /** Partos y secados de los próximos 30 días (y los atrasados hasta 15 días). */
-  proximos = computed(() => {
-    const out: { fila: FilaHato; fecha: string; texto: string; icono: string; d: number }[] = [];
-    for (const f of this.filas()) {
-      const dp = diasHasta(f.parto_probable);
-      if (f.parto_probable && dp !== null && dp >= -15 && dp <= 30) out.push({ fila: f, fecha: f.parto_probable, texto: 'parto probable', icono: '🐮', d: dp });
-      const ds = diasHasta(f.secar_el);
-      if (f.estado === 'prenada' && f.secar_el && ds !== null && ds >= -15 && ds <= 30) out.push({ fila: f, fecha: f.secar_el, texto: 'secarla', icono: '🥛', d: ds });
+  /** «📌 Qué le toca» (L7): pendientes de cada vaca según sus fechas. */
+  toca = signal<TocaItem[]>([]);
+  iconoToca = (t: string) => ICONOS_TOCA[t] || '•';
+
+  // Referencias globales (solo superadmin)
+  private readonly sesion = inject(SessionService);
+  esSuperadmin = this.sesion.isSuperadmin;
+  verRefs = signal(false);
+  refs = signal<ReferenciaRepro[]>([]);
+  refsEdit: Record<string, number> = {};
+  guardandoRefs = signal(false);
+  refsMsg = signal('');
+  refsError = signal(false);
+
+  private async cargarRefs(): Promise<void> {
+    try {
+      const res = await fetch(`${API_REPRO}/referencias`, { headers: headersRepro(), cache: 'no-store' });
+      if (!res.ok) return;
+      const l: ReferenciaRepro[] = await res.json();
+      this.refs.set(l);
+      this.refsEdit = Object.fromEntries(l.map(r => [r.clave, r.valor]));
+    } catch { /* el panel queda vacío */ }
+  }
+
+  async guardarRefs(): Promise<void> {
+    this.guardandoRefs.set(true);
+    this.refsMsg.set('');
+    try {
+      const res = await fetch(`${API_REPRO}/referencias`, { method: 'PUT', headers: headersRepro(), body: JSON.stringify(this.refsEdit) });
+      const b = await res.json().catch(() => ({}));
+      this.refsError.set(!res.ok);
+      this.refsMsg.set(b.message || (res.ok ? 'Referencias guardadas.' : 'No se pudo guardar.'));
+      if (res.ok) { await this.cargarRefs(); await this.cargar(); }
+    } catch {
+      this.refsError.set(true);
+      this.refsMsg.set('No se pudo conectar con el servidor.');
+    } finally {
+      this.guardandoRefs.set(false);
     }
-    return out.sort((a, b) => a.d - b.d);
-  });
+  }
 
   indicadores = computed<Indicador[]>(() => {
     const i = this.ind();
@@ -206,9 +261,12 @@ export class ReproduccionHatoComponent implements OnInit {
   @HostListener('document:keydown.escape')
   onEsc(): void { this.cerrar.emit(); }
 
-  ngOnInit(): void { this.cargar(); }
+  ngOnInit(): void {
+    this.cargar();
+    if (this.esSuperadmin()) this.cargarRefs();
+  }
 
-  ident(f: FilaHato): string { return f.arete || f.nombre || `Res ${f.id_res}`; }
+  ident(f: { id_res: number; arete?: string | null; nombre?: string | null }): string { return f.arete || f.nombre || `Res ${f.id_res}`; }
 
   faltan(iso: string): string {
     const d = diasHasta(iso);
@@ -225,6 +283,7 @@ export class ReproduccionHatoComponent implements OnInit {
       if (!res.ok) { this.error.set(body.message || 'No se pudo cargar la reproducción del hato.'); return; }
       this.filas.set(body.filas || []);
       this.ind.set(body.indicadores || {});
+      this.toca.set(body.toca || []);
     } catch {
       this.error.set('No se pudo conectar con el servidor.');
     } finally {
