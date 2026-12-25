@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { UaAyudaComponent } from '../../core/components/ua-ayuda.component';
 import { IaBotonComponent } from '../../core/ia/ia-boton.component';
 import { IaService } from '../../core/ia/ia.service';
 import { LecheriaResultadosComponent } from './lecheria-resultados.component';
@@ -37,7 +38,7 @@ const ORDEN: Record<EstadoLeche, number> = { disponible: 0, descanso: 1, ocupado
 @Component({
   selector: 'app-reporte-lecheria',
   standalone: true,
-  imports: [CommonModule, FormsModule, IaBotonComponent, LecheriaResultadosComponent, MapaFincaLecheriaComponent],
+  imports: [CommonModule, FormsModule, IaBotonComponent, LecheriaResultadosComponent, MapaFincaLecheriaComponent, UaAyudaComponent],
   templateUrl: './reporte-lecheria.component.html',
   styleUrls: ['../reporte-produccion/reporte-produccion.component.scss', './reporte-lecheria.component.scss']
 })

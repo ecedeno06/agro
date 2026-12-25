@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
+import { UaAyudaComponent } from '../../core/components/ua-ayuda.component';
 import { avisar } from '../../core/avisos/avisos';
 import { LatLng, leerPoligono } from '../../core/geo/potreros-geo';
 import { estadoPotrero, hoyLocal } from '../../core/geo/potrero-estado';
@@ -77,7 +78,7 @@ const centroDe = (poli: LatLng[]): [number, number] | null =>
 @Component({
   selector: 'app-reporte-potreros',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, UaAyudaComponent],
   templateUrl: './reporte-potreros.component.html',
   styleUrls: ['../reporte-produccion/reporte-produccion.component.scss', './reporte-potreros.component.scss']
 })

@@ -10,13 +10,13 @@
       <span class="pa-valor">{{ haPasto() | number:'1.0-2' }}<small *ngIf="hectareasFinca()"> / {{ hectareasFinca() }} ha</small></span>
     </div>
     <div class="pa-kpi">
-      <span class="pa-label">Capacidad (UA) <i aria-hidden="true">📊</i></span>
+      <span class="pa-label">Capacidad (<app-ua></app-ua>) <i aria-hidden="true">📊</i></span>
       <span class="pa-valor">{{ capacidad() | number:'1.0-1' }}</span>
       <span class="pa-muted">verano ≈ {{ capacidad() * 0.7 | number:'1.0-1' }}</span>
     </div>
     <div class="pa-kpi">
       <span class="pa-label">Ocupación actual <i aria-hidden="true">🐄</i></span>
-      <span class="pa-valor">{{ uaActuales() | number:'1.0-1' }} UA</span>
+      <span class="pa-valor">{{ uaActuales() | number:'1.0-1' }} <app-ua></app-ua></span>
       <span class="pa-muted">{{ resesActuales() }} res(es)</span>
     </div>
     <div class="pa-kpi">
@@ -180,8 +180,8 @@
         <button type="button" class="pa-chip" (click)="paletaAbierta.set(null)">Listo</button>
       </div>
       <span class="pa-info" *ngIf="nombrePasto(p.id_pasto) as c">
-        {{ c.carga_ua_ha }} UA/ha · {{ c.dias_descanso }} d descanso · calidad {{ calidadTexto(c.calidad) }}{{ c.apto_leche ? ' · lechería' : '' }}
-        · capacidad ≈ {{ c.carga_ua_ha * (p.hectareas || 0) | number:'1.0-1' }} UA
+        {{ c.carga_ua_ha }} <app-ua></app-ua>/ha · {{ c.dias_descanso }} d descanso · calidad {{ calidadTexto(c.calidad) }}{{ c.apto_leche ? ' · lechería' : '' }}
+        · capacidad ≈ {{ c.carga_ua_ha * (p.hectareas || 0) | number:'1.0-1' }} <app-ua></app-ua>
         <ng-container *ngIf="p.puntos.length < 3"> · sin dibujar</ng-container>
       </span>
       <!-- Ocupación y descanso del potrero -->

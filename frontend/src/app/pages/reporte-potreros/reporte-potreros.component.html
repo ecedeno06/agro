@@ -118,7 +118,7 @@
     <div class="rp-kpi" [class.baja]="kpis().uso > 100">
       <small>Uso de capacidad</small>
       <strong>{{ cargando() ? '—' : textoUso(kpis().uso) }}</strong>
-      <span>{{ num(kpis().ua) }} de {{ num(kpis().capacidad) }} UA · {{ num(kpis().cargaHa) }} UA/ha</span>
+      <span>{{ num(kpis().ua) }} de {{ num(kpis().capacidad) }} <app-ua></app-ua> · {{ num(kpis().cargaHa) }} <app-ua></app-ua>/ha</span>
     </div>
     <div class="rp-kpi">
       <small>Fuentes de agua</small>
@@ -187,7 +187,7 @@
 
   <div class="rp-graficos">
     <div class="glass-card rp-panel">
-      <div class="rp-titulo"><h2>Hectáreas por tipo de pasto</h2><span class="rp-sub">potreros y capacidad (UA)</span></div>
+      <div class="rp-titulo"><h2>Hectáreas por tipo de pasto</h2><span class="rp-sub">potreros y capacidad (<app-ua></app-ua>)</span></div>
       <div class="rp-hbarras">
         @for (b of porPasto(); track b.etiqueta) {
           <button type="button" class="rp-hfila" [class.activa]="fPasto() === b.etiqueta" (click)="fPasto.set(fPasto() === b.etiqueta ? '' : b.etiqueta)">
@@ -216,7 +216,7 @@
     </div>
 
     <div class="glass-card rp-panel">
-      <div class="rp-titulo"><h2>Carga animal frente a la capacidad</h2><span class="rp-sub">UA actual / capacidad del pasto</span></div>
+      <div class="rp-titulo"><h2>Carga animal frente a la capacidad</h2><span class="rp-sub"><app-ua></app-ua> actual / capacidad del pasto</span></div>
       <div class="rp-hbarras">
         @for (c of carga(); track c.etiqueta) {
           <div class="rp-hfila">

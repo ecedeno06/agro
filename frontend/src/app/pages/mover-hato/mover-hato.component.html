@@ -4,7 +4,7 @@
       <div>
         <h2>🚚 Movimiento de hato</h2>
         <p class="mh-sub" *ngIf="vista() === 'mover' && hato() as h">
-          {{ h.total }} res(es) · {{ h.ua }} UA · propósito {{ h.proposito }} · origen <strong>{{ origen()?.nombre_finca }}</strong>
+          {{ h.total }} res(es) · {{ h.ua }} <app-ua></app-ua> · propósito {{ h.proposito }} · origen <strong>{{ origen()?.nombre_finca }}</strong>
         </p>
       </div>
       <button type="button" class="drawer-close" (click)="cerrar.emit()" [disabled]="ejecutando()" title="Cerrar (Esc)">&times;</button>
@@ -85,7 +85,7 @@
                 <i [style.background]="p.color || '#16a34a'"></i>
                 <strong>{{ p.nombre }} <span>{{ p.cumple ? '✅' : '❌' }}</span></strong>
                 <small>{{ p.pasto }} · {{ p.hectareas }} ha</small>
-                <small>{{ p.reses_actuales ? p.reses_actuales + ' res(es) · ' : '' }}{{ p.disponible_ua | number:'1.0-1' }} UA libres
+                <small>{{ p.reses_actuales ? p.reses_actuales + ' res(es) · ' : '' }}{{ p.disponible_ua | number:'1.0-1' }} <app-ua></app-ua> libres
                   <ng-container *ngIf="p.dias_descanso != null"> · {{ p.dias_descanso }}/{{ p.dias_requeridos }} d</ng-container></small>
               </button>
             </div>
@@ -198,7 +198,7 @@
               <td [title]="req(c, 'pasto')?.detalle || ''">{{ icono(req(c, 'pasto')?.estado || 'fail') }} {{ c.hectareas_pasto ? c.hectareas_pasto + ' ha' : '' }}</td>
               <td [title]="req(c, 'agua')?.detalle || ''">{{ icono(req(c, 'agua')?.estado || 'fail') }}</td>
               <td [title]="req(c, 'descanso')?.detalle || ''">{{ icono(req(c, 'descanso')?.estado || 'fail') }} {{ c.dias_descanso != null ? c.dias_descanso + '/' + c.dias_requeridos + ' d' : '' }}</td>
-              <td [title]="req(c, 'capacidad')?.detalle || ''">{{ icono(req(c, 'capacidad')?.estado || 'fail') }} {{ c.disponible_ua | number:'1.0-1' }} UA</td>
+              <td [title]="req(c, 'capacidad')?.detalle || ''">{{ icono(req(c, 'capacidad')?.estado || 'fail') }} {{ c.disponible_ua | number:'1.0-1' }} <app-ua></app-ua></td>
               <td class="cell-num">{{ c.distancia_km ?? '—' }}</td>
               <td class="cell-num">
                 {{ horasTexto(c.horas) }}
@@ -250,7 +250,7 @@
               <td>{{ m.finca_origen }}<div class="mh-muted" *ngIf="m.potrero_origen">🌿 {{ m.potrero_origen }}</div></td>
               <td class="cell-strong">{{ m.finca_destino }}<div class="mh-muted" *ngIf="m.potrero_destino">🌿 {{ m.potrero_destino }}</div></td>
               <td>
-                {{ m.total_reses }} ({{ m.total_ua }} UA)
+                {{ m.total_reses }} ({{ m.total_ua }} <app-ua></app-ua>)
                 <div class="mh-muted mh-reses-txt" [title]="m.reses || ''">{{ m.reses }}</div>
               </td>
               <td>{{ m.medio === 'pie' ? '🐄 A pie' : '🚚 Camión' }}</td>

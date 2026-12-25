@@ -602,6 +602,7 @@ export const GUIA: SeccionGuia[] = [
         pasos: [
           'Entre a «Reportes» › «Mis Potreros». Filtre por periodo, finca, estado, pasto, agua y ubicación.',
           'Revise los indicadores, los gráficos y el mapa de calor (con botón para ocultar las etiquetas).',
+          'Pase el mouse sobre «UA» (o tóquelo en el teléfono) para ver qué es: unidad animal, 1 UA = 450 kg de peso vivo, con ejemplos.',
           'Pulse «🖨 Imprimir informe PDF» o «Exportar CSV».',
         ],
         imagenes: [img('17-reporte-potreros', 'Informe Mis Potreros: indicadores y filtros.')],
@@ -681,6 +682,7 @@ export const GUIA: SeccionGuia[] = [
           'Usted ve solo sus fincas. El capítulo ve los totales de cada finca, nunca el detalle de sus gastos.',
           'En la pestaña «🌱 Potreros», las tarjetas cuentan los potreros disponibles, en descanso (con los días que faltan), ocupados y no disponibles; tóquelas para filtrar.',
           'Filtre por provincia, pasto o búsqueda, o marque «Solo fincas en alquiler».',
+          'Pase el mouse sobre «UA» (o tóquelo en el teléfono) para ver qué es: unidad animal, 1 UA = 450 kg de peso vivo, con ejemplos.',
           'Pulse 📍 en «Ubicación» para abrir el mapa de la finca: se ven su límite y sus potreros, con el color de su estado y su nombre. El potrero de la fila sale resaltado. Abajo: «🎯 Centrar» muestra toda la finca, «🔍 Potrero» acerca al potrero, «🏷️ Etiquetas» oculta o muestra los nombres y «⛶ Maximizar» lo pone en pantalla completa. «🚗 Waze» y «📍 Google Maps» le dan cómo llegar, y «💬 WhatsApp» envía la ubicación con los dos enlaces. Cierre con ✕ o con la tecla Esc.',
           'Pulse «Exportar CSV» para llevar la lista a Excel.',
         ],

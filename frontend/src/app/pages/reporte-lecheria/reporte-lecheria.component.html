@@ -48,7 +48,7 @@
         <strong>{{ cargando() ? '—' : e.n }}</strong>
         <span>
           {{ num(e.ha) }} ha
-          @if (e.clave === 'disponible' && kpis().capacidadLibre) { · {{ num(kpis().capacidadLibre) }} UA libres }
+          @if (e.clave === 'disponible' && kpis().capacidadLibre) { · {{ num(kpis().capacidadLibre) }} <app-ua></app-ua> libres }
           @if (e.clave === 'ocupado' && kpis().reses) { · {{ kpis().reses }} reses }
           @if (e.clave === 'descanso' && kpis().proximo; as p) { · próximo: {{ p.potrero }} }
         </span>
@@ -117,7 +117,7 @@
               <td>{{ f.potrero }}</td>
               <td>{{ f.pasto }}</td>
               <td class="num">{{ num(f.hectareas, 2) }}</td>
-              <td class="num">{{ num(f.capacidad_ua) }} UA</td>
+              <td class="num">{{ num(f.capacidad_ua) }} <app-ua></app-ua></td>
               <td class="num">{{ f.cabezas || '—' }}</td>
             </tr>
           } @empty {

@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, HostListener, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild, computed, signal } from '@angular/core';
+import { UaAyudaComponent } from '../../core/components/ua-ayuda.component';
 import { FotoCampoComponent } from '../../core/fotos/foto-campo.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -42,7 +43,7 @@ interface FilaFuente { tipo: string; nombre: string; permanente: boolean; latitu
 @Component({
   selector: 'app-finca-pastos-agua',
   standalone: true,
-  imports: [CommonModule, FormsModule, FotoCampoComponent],
+  imports: [CommonModule, FormsModule, FotoCampoComponent, UaAyudaComponent],
   templateUrl: './finca-pastos-agua.component.html',
   styleUrls: ['./finca-pastos-agua.component.scss']
 })

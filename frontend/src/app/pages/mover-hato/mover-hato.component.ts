@@ -5,6 +5,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import * as L from 'leaflet';
 import { environment } from '../../../environments/environment';
+import { UaAyudaComponent } from '../../core/components/ua-ayuda.component';
 import { confirmar } from '../../core/avisos/avisos';
 import { pedirMonto } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
@@ -100,7 +101,7 @@ type Vista = 'mover' | 'historial';
 @Component({
   selector: 'app-mover-hato',
   standalone: true,
-  imports: [CommonModule, FormsModule, MontoDirective],
+  imports: [CommonModule, FormsModule, MontoDirective, UaAyudaComponent],
   templateUrl: './mover-hato.component.html',
   styleUrls: ['./mover-hato.component.scss']
 })
