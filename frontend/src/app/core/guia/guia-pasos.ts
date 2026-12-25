@@ -245,9 +245,7 @@ export const GUIA: SeccionGuia[] = [
           'Abra la finca con ✏️ y entre a la pestaña «🚜 Producción». Arriba ve la superficie de la finca, cuánto está en producción, cuánto queda libre y cuántos productos tiene activos.',
           'Sus productos se ven en tarjetas, una al lado de la otra. Para agregar uno, pulse «➕ Agregar producción» arriba de las tarjetas: lo lleva al formulario de abajo. Elija el tipo de producción y el producto (obligatorios), el área en hectáreas (le indica cuánto tiene disponible) y las fechas, y pulse «➕ Agregar producción». «Limpiar» borra lo escrito. Para cambiar una, pulse ✏️ en su tarjeta: el mismo formulario pasa a «Editar producción».',
           'Cada vez que produzca, pulse «📥 Producción» en la tarjeta del producto y anote fecha y cantidad: aumenta su existencia.',
-          'Si su producto es leche, el mismo botón abre el «🥛 Ordeño»: escriba los litros de la mañana y de la tarde y, si quiere, cuánto fue para los terneros, la casa o se perdió. Puede anotar la mañana ahora y la tarde después.',
-          'Si entrega la leche a una planta o quesera que le paga después, anote los litros en «🚚 Entregas» (o en el mismo ordeño), sin precio. La leche sale de la existencia y queda por cobrar.',
-          'Cuando le paguen, pulse «💵 Registrar pago»: elija semana, quincena, mes u otras fechas, y escriba los litros que le pagan, el precio, la bonificación y los descuentos. Al pulsar «Guardar pago» se crea una sola venta con su ganancia. Si le pagan menos litros de los que entregó, se lo avisa. Si la planta le paga después, elija «Me paga después» y la fecha en que vence. Cuando le vayan pagando, pulse «💵 Abonos» en esa venta, en «Ventas de productos de esta finca» (o ábrala en «Mis Ventas»), y anote cada abono.',
+          'Si su producto es leche, la tarjeta dice «🥛 Mi Lechería»: ahí anota el ordeño, las entregas a la planta y lo que le pagan. Vea el paso «Lleve su lechería».',
           'Si algo se dañó, se usó en la finca o se regaló, entre a «📥 Producción», elija «📤 Uso o pérdida» e indique en qué se fue: se descuenta de la existencia sin contarlo como venta.',
           'Anote lo que gasta en «💵 Gastos»: semilla, siembra, abono, fumigación, riego, mano de obra… Los gastos se guardan por ciclo o siembra; el primer ciclo se abre solo con su primer gasto.',
           'Si el gasto es por jornales, marque «👷 Es mano de obra» y escriba los jornales y el pago por día: el monto se calcula solo. Si trabajó usted o su familia, márquelo como trabajo propio y se muestra aparte.',
@@ -528,6 +526,28 @@ export const GUIA: SeccionGuia[] = [
     descripcion: 'Cuotas de asociado y anuncios para todo el capítulo.',
     pasos: [
       {
+        id: 'mi-lecheria', icono: '🥛', titulo: 'Lleve su lechería',
+        resumen: 'En una sola pantalla: el ordeño de cada día, a quién le entrega la leche, cuánto le debe cada comprador y lo que le pagan.',
+        pasos: [
+          'Entre a «Mi Lechería». Si tiene leche en varias fincas, elíjala arriba en «Leche». Arriba ve la leche en existencia, lo entregado sin pagar y cuánto le deben.',
+          'La primera vez, en «🏭 Compradores» pulse «➕ Agregar comprador»: escriba el nombre de la planta, quesera o persona, el precio por litro y desde qué fecha. Pulse «💾 Guardar». El primero queda como «⭐ De siempre».',
+          'Cada día, en «📅 Ordeño del día», escriba los litros de la «☀️ Mañana» y de la «🌙 Tarde». Si algo fue para terneros, la casa o se perdió, ábralo en «▸ Terneros, casa o pérdida».',
+          'En «🚚 Entregado» ya aparece el resto, entregado a su comprador de siempre. Si ese día entregó otra cantidad, cámbiela; si le entregó también a otro, pulse «➕ Entregó también a otro comprador». Pulse «💾 Guardar día».',
+          'Puede anotar la mañana ahora y la tarde después. Para otro día, cambie la fecha o toque el día en «🗓️ Últimos 14 días». Si se equivocó, quite el registro con 🗑️ en «Anotado» y anótelo de nuevo.',
+          'Cada comprador muestra su precio, los litros sin pagar y cuánto le debe. Cuando le paguen, pulse «💵 Me pagaron», escriba cuánto recibió, la fecha y la forma de pago, y pulse «💾 Guardar pago». Se paga primero la leche más antigua y le dice cuánto queda debiendo.',
+          'Si la planta le descontó algo, le dio una bonificación o no le pagó unos litros, ábralo en «▸ Más detalles». Los litros no pagados cuentan como merma.',
+          'Si la planta cambia el precio, pulse «✏️ Precio» y escriba el nuevo precio y desde qué día. La leche que todavía no le pagan toma ese precio; lo ya pagado no cambia.',
+          'En «📋 Cuenta» ve la leche sin pagar día por día y los pagos, con su comprobante (📄).',
+        ],
+        consejos: [
+          'Cada pago queda en «Mis Ventas» como una venta de contado. Para anularlo, ábralo ahí: la leche vuelve a quedar por cobrar.',
+          'Con «⭐ De siempre» elige a qué comprador se entrega la leche cada día sin tener que escribirlo.',
+          'Solo usted ve su lechería. El capítulo solo ve totales en «Reportes» › «Lechería».',
+        ],
+        imagenes: [],
+        ruta: '/dashboard/mi-lecheria',
+      },
+      {
         id: 'cuotas', icono: '💳', titulo: 'Revise y pague sus cuotas',
         resumen: 'Su estado de cuenta con el capítulo: meses pagados, pendientes y vencidos, y sus recibos.',
         pasos: [
@@ -652,7 +672,7 @@ export const GUIA: SeccionGuia[] = [
           'Entre a «Reportes» › «Lechería». Abre en la pestaña «🥛 Producción y ventas».',
           'Elija el período con «Semana», «Quincena», «Mes» o «Año», o escriba las fechas «Desde» y «Hasta». Al abrir muestra el mes en curso. Puede ver una sola finca con «Finca».',
           'Las tarjetas le dicen lo ordeñado (con el promedio por día y los turnos), lo que le pagaron ya con descuentos, los gastos y el costo por litro, la merma, el resultado (lo vendido menos los gastos) y lo que le deben.',
-          '«⏳ Por cobrar» suma dos cosas: lo que vendió a crédito y todavía no le pagan, y los litros entregados a la planta que todavía no le ha liquidado (a precio aproximado). Cuando le paguen, anote el abono en «Mis Ventas».',
+          '«⏳ Por cobrar» suma dos cosas: lo que vendió a crédito y todavía no le pagan, y la leche entregada que todavía no le pagan, al precio de cada comprador. Cuando le paguen la leche, anótelo en «Mi Lechería» con «💵 Me pagaron».',
           'La merma suma la leche que anotó como pérdida y los litros que entregó pero la planta no le pagó.',
           'Debajo ve el ordeño de cada día, a dónde fue la leche (planta, venta directa, terneros, casa, pérdida u otro uso), los gastos por tipo y una tabla por finca. Pulse «Exportar CSV» para llevarla a Excel, o «📄 Informe PDF» para un informe con resumen, gráficas y la tabla, listo para descargar o imprimir.',
           'Usted ve solo sus fincas. El capítulo ve los totales de cada finca, nunca el detalle de sus gastos.',

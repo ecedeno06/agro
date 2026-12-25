@@ -1,0 +1,425 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { environment } from '../../../environments/environment';
+import { avisar, confirmar } from '../../core/avisos/avisos';
+import { MontoDirective } from '../../core/directives/monto.directive';
+import { DatosVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
+
+interface Leche { id_finca_producto: number; finca_id: number; nombre_finca: string; producto: string; unidad: string; existencia: number; activo: boolean; }
+interface Comprador {
+  id: number; nombre: string; habitual: boolean; activo: boolean; precio: number | null; precio_desde: string | null;
+  precios: { desde: string; precio: number }[]; litros_por_cobrar: number; deuda: number; litros_sin_precio: number;
+  pendiente_desde: string | null; ultimo_pago: string | null;
+}
+interface RegistroDia { id: number; turno: 'manana' | 'tarde' | null; cantidad: number; }
+interface SalidaDia { id: number; destino: string; cantidad: number; }
+interface EntregaDia { id: number; comprador: string; id_comprador: number | null; cantidad: number; precio: number | null; id_venta: number | null; }
+interface Datos {
+  producto: { id_finca_producto: number; producto: string; unidad: string | null; stock: number };
+  fecha: string; ciclo_cerrado: boolean; compradores: Comprador[];
+  dia: { registros: RegistroDia[]; salidas: SalidaDia[]; entregas: EntregaDia[] };
+  dias: { fecha: string; ordeno: number; entregado: number; otros: number }[];
+}
+interface Cuenta {
+  pendientes: { id: number; fecha: string; cantidad: number; precio: number | null }[];
+  pagos: { id_venta: number; fecha: string; neto: number; estado: string; litros: number; entregado: number; desde: string; hasta: string }[];
+}
+interface Previa {
+  deuda: number; litros_pagados: number; litros_no_pagados: number; precio: number; desde: string; hasta: string;
+  bonificacion: number; sobrante: number; total_descuentos: number; queda_debiendo: number;
+}
+interface FilaEntrega { id_comprador: number | null; cantidad: number | null; }
+type Panel = { tipo: 'pago' | 'cuenta' | 'precio'; id: number } | null;
+
+const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+
+/**
+ * «🥛 Mi Lechería»: el ordeño del día (lo que no va a terneros, casa o pérdida se entrega solo al comprador de siempre),
+ * los compradores con su precio y lo que deben, y «💵 Me pagaron» con solo el monto.
+ */
+@Component({
+  selector: 'app-mi-lecheria',
+  standalone: true,
+  imports: [CommonModule, FormsModule, MontoDirective],
+  templateUrl: './mi-lecheria.component.html',
+  styleUrls: ['./mi-lecheria.component.scss']
+})
+export class MiLecheriaComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  readonly numeroVenta = numeroVenta;
+  readonly hoy = hoyLocal();
+  readonly metodos = [
+    { v: 'transferencia', t: '🏦 Transferencia' }, { v: 'efectivo', t: '💵 Efectivo' }, { v: 'yappy', t: '📱 Yappy' },
+    { v: 'cheque', t: '🧾 Cheque' }, { v: 'otro', t: 'Otro' }
+  ];
+
+  leches = signal<Leche[]>([]);
+  idLeche = signal<number | null>(null);
+  datos = signal<Datos | null>(null);
+  cargando = signal(true);
+  guardando = signal(false);
+  fecha = signal(this.hoy);
+
+  // Día
+  manana: number | null = null;
+  tarde: number | null = null;
+  animales: number | null = null;
+  casa: number | null = null;
+  perdida: number | null = null;
+  verUsos = false;
+  entregas: FilaEntrega[] = [];
+  /** Mientras el asociado no toque la cantidad de la primera entrega, esta sigue al resto del ordeño. */
+  restoAutomatico = true;
+
+  // Compradores
+  nuevoComprador = false;
+  ncNombre = '';
+  ncPrecio: number | null = null;
+  ncDesde = this.hoy;
+  panel = signal<Panel>(null);
+  // Precio
+  pPrecio: number | null = null;
+  pDesde = this.hoy;
+  // Pago
+  pgMonto: number | null = null;
+  pgFecha = this.hoy;
+  pgMetodo = 'transferencia';
+  pgReferencia = '';
+  pgDetalles = false;
+  pgBonificacion: number | null = null;
+  pgNoPagados: number | null = null;
+  pgDescuentos: { concepto: string; monto: number | null }[] = [];
+  previa = signal<Previa | null>(null);
+  errorPrevia = signal('');
+  private temporizador: any = null;
+  // Cuenta
+  cuenta = signal<Cuenta | null>(null);
+
+  leche = computed(() => this.leches().find(l => l.id_finca_producto === this.idLeche()) || null);
+  unidad = computed(() => this.datos()?.producto.unidad || 'l');
+  activos = computed(() => (this.datos()?.compradores || []).filter(c => c.activo));
+  totalDeuda = computed(() => this.activos().reduce((s, c) => s + c.deuda, 0));
+  totalPorCobrar = computed(() => this.activos().reduce((s, c) => s + c.litros_por_cobrar, 0));
+  /** Lo ya anotado ese día, para mostrarlo y saber qué turnos faltan. */
+  yaManana = computed(() => this.datos()?.dia.registros.find(r => r.turno === 'manana') || null);
+  yaTarde = computed(() => this.datos()?.dia.registros.find(r => r.turno === 'tarde') || null);
+
+  ngOnInit(): void {
+    this.cargarLeches();
+  }
+
+  private headers(): Record<string, string> {
+    const token = localStorage.getItem('agro_session_token');
+    return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  }
+
+  private async pedir<T>(ruta: string, metodo = 'GET', cuerpo?: object): Promise<T> {
+    const res = await fetch(`${environment.apiUrl}/lecheria${ruta}`, {
+      method: metodo, headers: this.headers(), cache: 'no-store', body: cuerpo ? JSON.stringify(cuerpo) : undefined
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || 'No se pudo completar la operación.');
+    return data as T;
+  }
+
+  async cargarLeches(): Promise<void> {
+    try {
+      const lista = await this.pedir<Leche[]>('/productos');
+      this.leches.set(lista);
+      const pedido = Number(this.route.snapshot.queryParamMap.get('producto'));
+      const guardado = Number(localStorage.getItem('agro_mi_lecheria'));
+      const elegido = lista.find(l => l.id_finca_producto === pedido) || lista.find(l => l.id_finca_producto === guardado) || lista.find(l => l.activo) || lista[0];
+      if (elegido) await this.elegirLeche(elegido.id_finca_producto);
+      else this.cargando.set(false);
+    } catch (e: any) {
+      avisar(e.message, 'error');
+      this.cargando.set(false);
+    }
+  }
+
+  async elegirLeche(id: number): Promise<void> {
+    this.idLeche.set(Number(id));
+    localStorage.setItem('agro_mi_lecheria', String(id));
+    this.panel.set(null);
+    this.limpiarDia();
+    await this.cargar();
+  }
+
+  async cargar(): Promise<void> {
+    const id = this.idLeche();
+    if (!id) return;
+    this.cargando.set(true);
+    try {
+      const d = await this.pedir<Datos>(`/${id}?fecha=${this.fecha()}`);
+      this.datos.set(d);
+      this.leches.update(ls => ls.map(l => l.id_finca_producto === id ? { ...l, existencia: d.producto.stock } : l));
+      if (!this.entregas.length) this.prepararEntregas();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Día
+  // ---------------------------------------------------------------------------
+  async cambiarFecha(f: string): Promise<void> {
+    if (!f || f > this.hoy) return;
+    this.fecha.set(f);
+    this.limpiarDia();
+    await this.cargar();
+  }
+
+  private limpiarDia(): void {
+    this.manana = this.tarde = this.animales = this.casa = this.perdida = null;
+    this.entregas = [];
+    this.restoAutomatico = true;
+  }
+
+  private prepararEntregas(): void {
+    const h = this.activos().find(c => c.habitual) || this.activos()[0];
+    this.entregas = h ? [{ id_comprador: h.id, cantidad: null }] : [];
+    this.restoAutomatico = true;
+    this.recalcularResto();
+  }
+
+  /** Ordeñado − terneros − casa − pérdida. */
+  resto(): number {
+    return Math.max(0, r2((Number(this.manana) || 0) + (Number(this.tarde) || 0)
+      - (Number(this.animales) || 0) - (Number(this.casa) || 0) - (Number(this.perdida) || 0)));
+  }
+
+  recalcularResto(): void {
+    if (!this.restoAutomatico || !this.entregas.length) return;
+    const otros = this.entregas.slice(1).reduce((s, e) => s + (Number(e.cantidad) || 0), 0);
+    this.entregas[0].cantidad = Math.max(0, r2(this.resto() - otros)) || null;
+  }
+
+  tocarEntrega(i: number): void {
+    if (i === 0) this.restoAutomatico = false;
+    else this.recalcularResto();
+  }
+
+  agregarEntrega(): void {
+    const usados = new Set(this.entregas.map(e => e.id_comprador));
+    const otro = this.activos().find(c => !usados.has(c.id));
+    this.entregas.push({ id_comprador: otro?.id ?? null, cantidad: null });
+  }
+
+  quitarEntrega(i: number): void {
+    this.entregas.splice(i, 1);
+    this.recalcularResto();
+  }
+
+  entregado(): number {
+    return r2(this.entregas.reduce((s, e) => s + (Number(e.cantidad) || 0), 0));
+  }
+
+  async guardarDia(): Promise<void> {
+    const cuerpo = {
+      fecha: this.fecha(), manana: this.manana, tarde: this.tarde, animales: this.animales, casa: this.casa, perdida: this.perdida,
+      entregas: this.entregas.filter(e => (Number(e.cantidad) || 0) > 0)
+    };
+    if (!cuerpo.manana && !cuerpo.tarde && !cuerpo.animales && !cuerpo.casa && !cuerpo.perdida && !cuerpo.entregas.length) {
+      avisar('Escriba el ordeño de la mañana o de la tarde.', 'error');
+      return;
+    }
+    this.guardando.set(true);
+    try {
+      const r = await this.pedir<{ message: string }>(`/${this.idLeche()}/dia`, 'POST', cuerpo);
+      avisar(r.message, 'exito');
+      this.limpiarDia();
+      await this.cargar();
+      this.prepararEntregas();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  /** Quita un registro del día (ordeño, uso o entrega sin pagar) con los mismos servicios de la finca. */
+  async quitar(tipo: 'registro' | 'salida' | 'entrega', id: number, texto: string): Promise<void> {
+    if (!(await confirmar(`¿Quitar ${texto}?`, { titulo: 'Quitar del día', aceptar: 'Quitar', peligro: true }))) return;
+    const ruta = { registro: 'produccion/registro', salida: 'salidas', entrega: 'entregas' }[tipo];
+    try {
+      const res = await fetch(`${environment.apiUrl}/ventas-productos/${ruta}/${id}`, { method: 'DELETE', headers: this.headers() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo quitar.');
+      avisar(data.message, 'exito');
+      await this.cargar();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    }
+  }
+
+  nombreDestino(d: string): string {
+    return ({ animales: '🐮 Terneros y animales', casa: '🏠 Casa', perdida: '🗑️ Pérdida', otro: 'Otro uso' } as Record<string, string>)[d] || d;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Compradores y precio
+  // ---------------------------------------------------------------------------
+  async crearComprador(): Promise<void> {
+    if (!this.ncNombre.trim()) { avisar('Escriba el nombre del comprador.', 'error'); return; }
+    this.guardando.set(true);
+    try {
+      const r = await this.pedir<{ message: string }>(`/${this.idLeche()}/compradores`, 'POST',
+        { nombre: this.ncNombre, precio: this.ncPrecio, desde: this.ncDesde });
+      avisar(r.message, 'exito');
+      this.nuevoComprador = false;
+      this.ncNombre = ''; this.ncPrecio = null; this.ncDesde = this.hoy;
+      await this.cargar();
+      if (!this.entregas.length) this.prepararEntregas();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async hacerHabitual(c: Comprador): Promise<void> {
+    try {
+      await this.pedir(`/compradores/${c.id}`, 'PATCH', { habitual: true });
+      await this.cargar();
+      this.prepararEntregas();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    }
+  }
+
+  async desactivar(c: Comprador): Promise<void> {
+    if (c.litros_por_cobrar > 0) { avisar(`${c.nombre} todavía le debe leche. Cobre primero lo pendiente.`, 'error'); return; }
+    if (!(await confirmar(`¿Quitar a ${c.nombre} de sus compradores? Lo ya cobrado se conserva.`, { titulo: 'Quitar comprador', aceptar: 'Quitar', peligro: true }))) return;
+    try {
+      await this.pedir(`/compradores/${c.id}`, 'PATCH', { activo: false });
+      this.panel.set(null);
+      await this.cargar();
+      this.prepararEntregas();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    }
+  }
+
+  abrir(tipo: 'pago' | 'cuenta' | 'precio', c: Comprador): void {
+    const p = this.panel();
+    if (p && p.tipo === tipo && p.id === c.id) { this.panel.set(null); return; }
+    this.panel.set({ tipo, id: c.id });
+    if (tipo === 'precio') { this.pPrecio = c.precio; this.pDesde = this.hoy; }
+    if (tipo === 'pago') {
+      this.pgMonto = null; this.pgFecha = this.hoy; this.pgMetodo = 'transferencia'; this.pgReferencia = '';
+      this.pgDetalles = false; this.pgBonificacion = null; this.pgNoPagados = null; this.pgDescuentos = [];
+      this.previa.set(null); this.errorPrevia.set('');
+    }
+    if (tipo === 'cuenta') this.cargarCuenta(c);
+  }
+
+  abierto(tipo: 'pago' | 'cuenta' | 'precio', c: Comprador): boolean {
+    const p = this.panel();
+    return !!p && p.tipo === tipo && p.id === c.id;
+  }
+
+  async guardarPrecio(c: Comprador): Promise<void> {
+    try {
+      const r = await this.pedir<{ message: string }>(`/compradores/${c.id}/precios`, 'POST', { precio: this.pPrecio, desde: this.pDesde });
+      avisar(r.message, 'exito');
+      this.panel.set(null);
+      await this.cargar();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Me pagaron
+  // ---------------------------------------------------------------------------
+  private cuerpoPago(): object {
+    return {
+      monto: this.pgMonto, fecha: this.pgFecha, metodo: this.pgMetodo, referencia: this.pgReferencia,
+      bonificacion: this.pgBonificacion, no_pagados: this.pgNoPagados,
+      descuentos: this.pgDescuentos.filter(d => (Number(d.monto) || 0) > 0)
+    };
+  }
+
+  /** Vuelve a calcular qué paga el monto, medio segundo después del último cambio. */
+  cambioPago(c: Comprador): void {
+    clearTimeout(this.temporizador);
+    this.temporizador = setTimeout(() => this.previsualizar(c), 450);
+  }
+
+  private async previsualizar(c: Comprador): Promise<void> {
+    if (!((Number(this.pgMonto) || 0) > 0)) { this.previa.set(null); this.errorPrevia.set(''); return; }
+    try {
+      this.previa.set(await this.pedir<Previa>(`/compradores/${c.id}/pagos/previsualizar`, 'POST', this.cuerpoPago()));
+      this.errorPrevia.set('');
+    } catch (e: any) {
+      this.previa.set(null);
+      this.errorPrevia.set(e.message);
+    }
+  }
+
+  todoLoQueDebe(c: Comprador): void {
+    this.pgMonto = r2(c.deuda);
+    this.cambioPago(c);
+  }
+
+  agregarDescuento(): void {
+    this.pgDescuentos.push({ concepto: '', monto: null });
+  }
+
+  async guardarPago(c: Comprador): Promise<void> {
+    if (!((Number(this.pgMonto) || 0) > 0)) { avisar('Escriba cuánto le pagaron.', 'error'); return; }
+    this.guardando.set(true);
+    try {
+      const r = await this.pedir<{ message: string; id_venta: number }>(`/compradores/${c.id}/pagos`, 'POST', this.cuerpoPago());
+      this.panel.set(null);
+      await this.cargar();
+      if (await confirmar(`${r.message}\n¿Ver el comprobante?`, { titulo: 'Pago registrado', aceptar: 'Ver comprobante' })) await this.comprobante(r.id_venta);
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async cargarCuenta(c: Comprador): Promise<void> {
+    this.cuenta.set(null);
+    try {
+      this.cuenta.set(await this.pedir<Cuenta>(`/compradores/${c.id}/cuenta`));
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    }
+  }
+
+  async comprobante(idVenta: number): Promise<void> {
+    try {
+      const res = await fetch(`${environment.apiUrl}/ventas/${idVenta}`, { headers: this.headers(), cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || 'No se pudo cargar el pago.');
+      await verComprobanteVenta(data as DatosVenta);
+    } catch (e: any) {
+      avisar(e.message || 'No se pudo generar el comprobante.', 'error');
+    }
+  }
+
+  irAFinca(): void {
+    this.router.navigate(['/dashboard/mis-fincas']);
+  }
+
+  b(n: number | null | undefined): string {
+    return 'B/. ' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  l(n: number | null | undefined): string {
+    return (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + this.unidad();
+  }
+
+  fechaCorta(iso: string | null): string {
+    return iso ? iso.split('-').reverse().join('/') : '—';
+  }
+}

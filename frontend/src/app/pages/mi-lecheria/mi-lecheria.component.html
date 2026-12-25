@@ -1,0 +1,280 @@
+<div class="ml animate-in">
+  <header class="ml-encabezado">
+    <div>
+      <h2>🥛 Mi Lechería</h2>
+      <p>El ordeño del día, a quién le entrega la leche, cuánto le deben y lo que le pagan.</p>
+    </div>
+    @if (leches().length > 1) {
+      <label class="ml-campo ml-elegir"><span>Leche</span>
+        <select [ngModel]="idLeche()" (ngModelChange)="elegirLeche($event)">
+          @for (x of leches(); track x.id_finca_producto) {
+            <option [ngValue]="x.id_finca_producto">{{ x.nombre_finca }} · {{ x.producto }}{{ x.activo ? '' : ' (inactiva)' }}</option>
+          }
+        </select>
+      </label>
+    }
+  </header>
+
+  @if (!cargando() && !leches().length) {
+    <section class="ml-card ml-vacio">
+      <h3>Todavía no tiene leche en sus fincas</h3>
+      <p>Abra su finca en «Mis Fincas», entre a «🚜 Producción» y agregue la leche (por ejemplo, «Leche de Vaca Fresca»). Después vuelva aquí.</p>
+      <button type="button" class="ml-btn ml-btn-pri" (click)="irAFinca()">🏡 Ir a Mis Fincas</button>
+    </section>
+  }
+
+  @if (datos(); as d) {
+    <!-- Indicadores -->
+    <div class="ml-kpis">
+      <article class="ml-kpi"><span>En existencia</span><strong>{{ l(d.producto.stock) }}</strong><small>{{ leche()?.nombre_finca }}</small></article>
+      <article class="ml-kpi"><span>Entregado sin pagar</span><strong>{{ l(totalPorCobrar()) }}</strong><small>{{ activos().length }} comprador(es)</small></article>
+      <article class="ml-kpi" [class.ml-kpi-ambar]="totalDeuda() > 0"><span>Le deben</span><strong>{{ b(totalDeuda()) }}</strong><small>al precio de cada comprador</small></article>
+    </div>
+
+    <div class="ml-grid">
+      <!-- ================= DÍA ================= -->
+      <section class="ml-card">
+        <header class="ml-head">
+          <h3>📅 Ordeño del día</h3>
+          <input type="date" class="ml-fecha" [max]="hoy" [ngModel]="fecha()" (ngModelChange)="cambiarFecha($event)" aria-label="Fecha del ordeño" />
+        </header>
+        @if (d.ciclo_cerrado) {
+          <p class="ml-aviso">⚠️ Esa fecha es de un ciclo cerrado. Para anotar, reabra el ciclo en «💵 Gastos» de la finca.</p>
+        }
+
+        <div class="ml-fila">
+          <label class="ml-campo"><span>☀️ Mañana ({{ unidad() }})</span>
+            @if (yaManana(); as y) { <em class="ml-ya">Anotado: {{ l(y.cantidad) }}</em> }
+            @else { <input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="manana" (ngModelChange)="recalcularResto()" /> }
+          </label>
+          <label class="ml-campo"><span>🌙 Tarde ({{ unidad() }})</span>
+            @if (yaTarde(); as y) { <em class="ml-ya">Anotado: {{ l(y.cantidad) }}</em> }
+            @else { <input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="tarde" (ngModelChange)="recalcularResto()" /> }
+          </label>
+        </div>
+
+        <button type="button" class="ml-link" (click)="verUsos = !verUsos">{{ verUsos ? '▾' : '▸' }} Terneros, casa o pérdida</button>
+        @if (verUsos) {
+          <div class="ml-fila">
+            <label class="ml-campo"><span>🐮 Terneros</span><input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="animales" (ngModelChange)="recalcularResto()" /></label>
+            <label class="ml-campo"><span>🏠 Casa</span><input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="casa" (ngModelChange)="recalcularResto()" /></label>
+            <label class="ml-campo"><span>🗑️ Pérdida</span><input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="perdida" (ngModelChange)="recalcularResto()" /></label>
+          </div>
+        }
+
+        <div class="ml-entregas">
+          <span class="ml-sub">🚚 Entregado</span>
+          @if (!activos().length) {
+            <p class="ml-nota">Agregue primero a quién le entrega la leche, en «Compradores».</p>
+          }
+          @for (e of entregas; track $index; let i = $index) {
+            <div class="ml-entrega">
+              <select [(ngModel)]="e.id_comprador" aria-label="Comprador">
+                @for (c of activos(); track c.id) { <option [ngValue]="c.id">{{ c.nombre }}</option> }
+              </select>
+              <input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="e.cantidad" (ngModelChange)="tocarEntrega(i)" aria-label="Litros entregados" />
+              <span class="ml-u">{{ unidad() }}</span>
+              @if (i > 0) { <button type="button" class="ml-x" (click)="quitarEntrega(i)" aria-label="Quitar">✖</button> }
+            </div>
+          }
+          @if (activos().length > entregas.length) {
+            <button type="button" class="ml-link" (click)="agregarEntrega()">➕ Entregó también a otro comprador</button>
+          }
+          @if (entregas.length && restoAutomatico && resto() > 0) {
+            <p class="ml-nota">Se entrega todo lo que no fue a terneros, casa o pérdida. Si ese día entregó otra cantidad, cámbiela.</p>
+          }
+          @if (entregado() > resto() + 0.004 && (manana || tarde)) {
+            <p class="ml-aviso">Entrega {{ l(entregado()) }} pero ordeñó {{ l(resto()) }} para vender: se usará lo que tenga en existencia.</p>
+          }
+        </div>
+
+        <button type="button" class="ml-btn ml-btn-pri ml-ancho" [disabled]="guardando() || d.ciclo_cerrado" (click)="guardarDia()">💾 Guardar día</button>
+
+        @if (d.dia.registros.length || d.dia.salidas.length || d.dia.entregas.length) {
+          <div class="ml-anotado">
+            <span class="ml-sub">Anotado el {{ fechaCorta(d.fecha) }}</span>
+            <ul>
+              @for (r of d.dia.registros; track r.id) {
+                <li>{{ r.turno === 'tarde' ? '🌙 Tarde' : r.turno === 'manana' ? '☀️ Mañana' : '🥛 Ordeño' }} <strong>{{ l(r.cantidad) }}</strong>
+                  <button type="button" class="ml-x" (click)="quitar('registro', r.id, 'el ordeño de la ' + (r.turno === 'tarde' ? 'tarde' : 'mañana'))" aria-label="Quitar">🗑️</button></li>
+              }
+              @for (s of d.dia.salidas; track s.id) {
+                <li>{{ nombreDestino(s.destino) }} <strong>{{ l(s.cantidad) }}</strong>
+                  <button type="button" class="ml-x" (click)="quitar('salida', s.id, 'este uso')" aria-label="Quitar">🗑️</button></li>
+              }
+              @for (e of d.dia.entregas; track e.id) {
+                <li>🚚 {{ e.comprador }} <strong>{{ l(e.cantidad) }}</strong>
+                  @if (e.id_venta) { <small class="ml-ok">pagado</small> }
+                  @else { <button type="button" class="ml-x" (click)="quitar('entrega', e.id, 'esta entrega')" aria-label="Quitar">🗑️</button> }</li>
+              }
+            </ul>
+          </div>
+        }
+      </section>
+
+      <!-- ================= COMPRADORES ================= -->
+      <section class="ml-card">
+        <header class="ml-head">
+          <h3>🏭 Compradores</h3>
+          <button type="button" class="ml-btn" (click)="nuevoComprador = !nuevoComprador">➕ Agregar comprador</button>
+        </header>
+
+        @if (nuevoComprador) {
+          <div class="ml-form">
+            <label class="ml-campo ml-ancho"><span>Nombre (planta, quesera o persona)</span><input type="text" maxlength="160" [(ngModel)]="ncNombre" placeholder="Ej. Planta Nestlé" /></label>
+            <label class="ml-campo"><span>Precio por {{ unidad() }}</span><input type="text" appMonto [montoDecimales]="4" [(ngModel)]="ncPrecio" placeholder="0.0000" /></label>
+            <label class="ml-campo"><span>Desde</span><input type="date" [(ngModel)]="ncDesde" /></label>
+            <button type="button" class="ml-btn ml-btn-pri" [disabled]="guardando()" (click)="crearComprador()">💾 Guardar</button>
+          </div>
+        }
+
+        @if (!activos().length && !nuevoComprador) {
+          <p class="ml-nota">Agregue a quién le entrega la leche y su precio por litro. Así sabrá siempre cuánto le deben.</p>
+        }
+
+        @for (c of activos(); track c.id) {
+          <article class="ml-comprador" [class.ml-debe]="c.deuda > 0">
+            <div class="ml-c-cab">
+              <div>
+                <strong>{{ c.nombre }}</strong>
+                @if (c.habitual) { <span class="ml-tag">⭐ De siempre</span> }
+                <small>
+                  @if (c.precio) { B/. {{ c.precio | number:'1.4-4' }} por {{ unidad() }} desde {{ fechaCorta(c.precio_desde) }} }
+                  @else { <span class="ml-rojo">Sin precio</span> }
+                </small>
+              </div>
+              <div class="ml-c-monto">
+                <span>Le debe</span>
+                <strong>{{ b(c.deuda) }}</strong>
+                <small>{{ l(c.litros_por_cobrar) }} sin pagar @if (c.pendiente_desde) { · desde {{ fechaCorta(c.pendiente_desde) }} }</small>
+              </div>
+            </div>
+            @if (c.litros_sin_precio > 0) {
+              <p class="ml-aviso">⚠️ {{ l(c.litros_sin_precio) }} sin precio. Pulse «✏️ Precio» para ponerlo y saber cuánto le deben.</p>
+            }
+            <div class="ml-c-botones">
+              <button type="button" class="ml-btn ml-btn-pri" [disabled]="!c.litros_por_cobrar" (click)="abrir('pago', c)">💵 Me pagaron</button>
+              <button type="button" class="ml-btn" (click)="abrir('cuenta', c)">📋 Cuenta</button>
+              <button type="button" class="ml-btn" (click)="abrir('precio', c)">✏️ Precio</button>
+              @if (!c.habitual) { <button type="button" class="ml-btn" (click)="hacerHabitual(c)">⭐ De siempre</button> }
+            </div>
+
+            <!-- Precio -->
+            @if (abierto('precio', c)) {
+              <div class="ml-panel">
+                <div class="ml-form">
+                  <label class="ml-campo"><span>Nuevo precio por {{ unidad() }}</span><input type="text" appMonto [montoDecimales]="4" [(ngModel)]="pPrecio" placeholder="0.0000" /></label>
+                  <label class="ml-campo"><span>Desde</span><input type="date" [(ngModel)]="pDesde" /></label>
+                  <button type="button" class="ml-btn ml-btn-pri" (click)="guardarPrecio(c)">💾 Guardar precio</button>
+                </div>
+                <p class="ml-nota">La leche entregada desde esa fecha que todavía no le pagan toma este precio. Lo ya pagado no cambia.</p>
+                @if (c.precios.length) {
+                  <ul class="ml-precios">
+                    @for (p of c.precios; track p.desde) { <li>Desde {{ fechaCorta(p.desde) }}: <strong>B/. {{ p.precio | number:'1.4-4' }}</strong></li> }
+                  </ul>
+                }
+                <button type="button" class="ml-link ml-rojo" (click)="desactivar(c)">Quitar este comprador</button>
+              </div>
+            }
+
+            <!-- Me pagaron -->
+            @if (abierto('pago', c)) {
+              <div class="ml-panel">
+                <div class="ml-form">
+                  <label class="ml-campo"><span>¿Cuánto le pagaron? (B/.)</span><input type="text" appMonto [(ngModel)]="pgMonto" (ngModelChange)="cambioPago(c)" placeholder="0.00" /></label>
+                  <button type="button" class="ml-btn ml-btn-sm" (click)="todoLoQueDebe(c)">Todo lo que debe</button>
+                  <label class="ml-campo"><span>Fecha</span><input type="date" [max]="hoy" [(ngModel)]="pgFecha" (ngModelChange)="cambioPago(c)" /></label>
+                  <label class="ml-campo"><span>Forma de pago</span>
+                    <select [(ngModel)]="pgMetodo">@for (m of metodos; track m.v) { <option [value]="m.v">{{ m.t }}</option> }</select></label>
+                  <label class="ml-campo"><span>Referencia</span><input type="text" maxlength="80" [(ngModel)]="pgReferencia" placeholder="N.º de transferencia o cheque" /></label>
+                </div>
+                <button type="button" class="ml-link" (click)="pgDetalles = !pgDetalles">{{ pgDetalles ? '▾' : '▸' }} Más detalles: bonificación, descuentos o litros que no le pagaron</button>
+                @if (pgDetalles) {
+                  <div class="ml-form">
+                    <label class="ml-campo"><span>Bonificación (B/.)</span><input type="text" appMonto [(ngModel)]="pgBonificacion" (ngModelChange)="cambioPago(c)" placeholder="0.00" /></label>
+                    <label class="ml-campo"><span>Litros que no le pagaron</span><input type="number" min="0" step="0.5" [(ngModel)]="pgNoPagados" (ngModelChange)="cambioPago(c)" placeholder="0" /></label>
+                  </div>
+                  @for (g of pgDescuentos; track $index; let i = $index) {
+                    <div class="ml-form">
+                      <label class="ml-campo ml-ancho"><span>Descuento</span><input type="text" maxlength="80" [(ngModel)]="g.concepto" placeholder="Ej. transporte, análisis" /></label>
+                      <label class="ml-campo"><span>Monto (B/.)</span><input type="text" appMonto [(ngModel)]="g.monto" (ngModelChange)="cambioPago(c)" placeholder="0.00" /></label>
+                      <button type="button" class="ml-x" (click)="pgDescuentos.splice(i, 1); cambioPago(c)" aria-label="Quitar descuento">✖</button>
+                    </div>
+                  }
+                  <button type="button" class="ml-link" (click)="agregarDescuento()">➕ Agregar descuento</button>
+                }
+
+                @if (previa(); as pv) {
+                  <div class="ml-previa">
+                    <p>Paga <strong>{{ l(pv.litros_pagados) }}</strong> entregados del {{ fechaCorta(pv.desde) }} al {{ fechaCorta(pv.hasta) }}
+                      (B/. {{ pv.precio | number:'1.4-4' }} por {{ unidad() }} en promedio).</p>
+                    @if (pv.litros_no_pagados) { <p>No pagó {{ l(pv.litros_no_pagados) }}: cuentan como merma.</p> }
+                    @if (pv.sobrante > 0) { <p>Le pagaron {{ b(pv.sobrante) }} más de lo que debía: se anota como bonificación.</p> }
+                    <p class="ml-queda" [class.ml-al-dia]="!pv.queda_debiendo">{{ pv.queda_debiendo ? 'Queda debiendo ' + b(pv.queda_debiendo) : '✅ Queda al día' }}</p>
+                  </div>
+                }
+                @if (errorPrevia()) { <p class="ml-aviso">{{ errorPrevia() }}</p> }
+                <button type="button" class="ml-btn ml-btn-pri ml-ancho" [disabled]="guardando() || !previa()" (click)="guardarPago(c)">💾 Guardar pago</button>
+              </div>
+            }
+
+            <!-- Cuenta -->
+            @if (abierto('cuenta', c)) {
+              <div class="ml-panel">
+                @if (cuenta(); as ct) {
+                  <span class="ml-sub">Sin pagar</span>
+                  @if (ct.pendientes.length) {
+                    <table class="ml-tabla">
+                      <thead><tr><th>Fecha</th><th class="num">Litros</th><th class="num">Precio</th><th class="num">Valor</th></tr></thead>
+                      <tbody>
+                        @for (e of ct.pendientes; track e.id) {
+                          <tr><td>{{ fechaCorta(e.fecha) }}</td><td class="num">{{ e.cantidad | number:'1.0-2' }}</td>
+                            <td class="num">{{ e.precio ? (e.precio | number:'1.4-4') : '—' }}</td>
+                            <td class="num">{{ e.precio ? b(e.cantidad * e.precio) : 'sin precio' }}</td></tr>
+                        }
+                      </tbody>
+                    </table>
+                  } @else { <p class="ml-nota">No le debe nada.</p> }
+                  <span class="ml-sub">Pagos</span>
+                  @if (ct.pagos.length) {
+                    <table class="ml-tabla">
+                      <thead><tr><th>Fecha</th><th>N.º</th><th class="num">Litros</th><th class="num">Recibido</th><th></th></tr></thead>
+                      <tbody>
+                        @for (p of ct.pagos; track p.id_venta) {
+                          <tr [class.ml-anulado]="p.estado === 'anulada'"><td>{{ fechaCorta(p.fecha) }}</td><td>{{ numeroVenta(p.id_venta) }}</td>
+                            <td class="num">{{ p.litros | number:'1.0-2' }}</td><td class="num">{{ b(p.neto) }}</td>
+                            <td class="num"><button type="button" class="ml-x" (click)="comprobante(p.id_venta)" title="Ver comprobante">📄</button></td></tr>
+                        }
+                      </tbody>
+                    </table>
+                    <p class="ml-nota">Para anular un pago, ábralo en «Mis Ventas»: la leche vuelve a quedar por cobrar.</p>
+                  } @else { <p class="ml-nota">Todavía no hay pagos.</p> }
+                } @else { <p class="ml-nota">Cargando…</p> }
+              </div>
+            }
+          </article>
+        }
+      </section>
+    </div>
+
+    <!-- ================= ÚLTIMOS DÍAS ================= -->
+    <section class="ml-card">
+      <header class="ml-head"><h3>🗓️ Últimos 14 días</h3><span class="ml-sub">Toque un día para verlo o completarlo</span></header>
+      <div class="ml-tabla-caja">
+        <table class="ml-tabla">
+          <thead><tr><th>Día</th><th class="num">Ordeño</th><th class="num">Entregado</th><th class="num">Terneros, casa y pérdida</th></tr></thead>
+          <tbody>
+            @for (x of d.dias; track x.fecha) {
+              <tr class="ml-dia" [class.ml-dia-activo]="x.fecha === fecha()" [class.ml-dia-vacio]="!x.ordeno" (click)="cambiarFecha(x.fecha)">
+                <td>{{ fechaCorta(x.fecha) }}@if (!x.ordeno) { <small class="ml-rojo"> sin ordeño</small> }</td>
+                <td class="num">{{ x.ordeno ? l(x.ordeno) : '—' }}</td>
+                <td class="num">{{ x.entregado ? l(x.entregado) : '—' }}</td>
+                <td class="num">{{ x.otros ? l(x.otros) : '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+</div>

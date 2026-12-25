@@ -218,7 +218,7 @@ export const getResultadosLecheria = async (req, res, next) => {
         `WITH ${lp}
          SELECT lp.*,
            COALESCE(o.total, 0)::float AS ordeno, COALESCE(o.manana, 0)::float AS manana, COALESCE(o.tarde, 0)::float AS tarde, COALESCE(o.dias, 0)::int AS dias_ordeno,
-           COALESCE(e.entregado, 0)::float AS entregado, COALESCE(e.por_cobrar, 0)::float AS por_cobrar,
+           COALESCE(e.entregado, 0)::float AS entregado, COALESCE(e.por_cobrar, 0)::float AS por_cobrar, e.por_cobrar_valor::float AS por_cobrar_valor,
            COALESCE(v.litros, 0)::float AS vendido, COALESCE(v.directo, 0)::float AS directo, COALESCE(v.bruto, 0)::float AS bruto, COALESCE(v.descuentos, 0)::float AS descuentos,
            COALESCE(v.neto, 0)::float AS neto, COALESCE(v.no_pagado, 0)::float AS no_pagado, COALESCE(v.sin_cobrar, 0)::float AS sin_cobrar, COALESCE(v.ventas, 0)::int AS ventas,
            COALESCE(s.animales, 0)::float AS animales, COALESCE(s.casa, 0)::float AS casa,
@@ -232,7 +232,9 @@ export const getResultadosLecheria = async (req, res, next) => {
            WHERE pr.id_finca_producto = lp.id AND NOT pr.demo AND pr.fecha BETWEEN $1 AND $2
          ) o ON true
          LEFT JOIN LATERAL (
-           SELECT SUM(pe.cantidad) AS entregado, SUM(pe.cantidad) FILTER (WHERE pe.id_venta IS NULL) AS por_cobrar
+           SELECT SUM(pe.cantidad) AS entregado, SUM(pe.cantidad) FILTER (WHERE pe.id_venta IS NULL) AS por_cobrar,
+                  -- Mi Lechería: cada entrega tiene el precio de su comprador; sin precio se estima con el último precio
+                  SUM(pe.cantidad * COALESCE(pe.precio, lp.precio)) FILTER (WHERE pe.id_venta IS NULL) AS por_cobrar_valor
            FROM public.produccion_entregas pe
            WHERE pe.id_finca_producto = lp.id AND pe.fecha BETWEEN $1 AND $2
          ) e ON true

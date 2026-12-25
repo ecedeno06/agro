@@ -136,7 +136,7 @@ function paginaPaso(p: PasoGuia, n: number, seccion: string | null, descSeccion:
 function menuDe(ruta: string): string {
   const m: Record<string, string> = {
     '/dashboard/monitoreo': 'menú Monitoreo', '/dashboard/perfil': 'menú Mi Perfil', '/dashboard/seguridad': 'Seguridad y cuenta (desde la guía)',
-    '/dashboard/mis-fincas': 'menú Mis Fincas', '/dashboard/mis-reses': 'menú Mis Reses', '/dashboard/mis-cerdos': 'menú Mis Cerdos', '/dashboard/mis-aves': 'menú Mis Aves', '/dashboard/mis-ventas': 'menú Mis Ventas',
+    '/dashboard/mis-fincas': 'menú Mis Fincas', '/dashboard/mis-reses': 'menú Mis Reses', '/dashboard/mis-cerdos': 'menú Mis Cerdos', '/dashboard/mis-aves': 'menú Mis Aves', '/dashboard/mi-lecheria': 'menú Mi Lechería', '/dashboard/mis-ventas': 'menú Mis Ventas',
     '/dashboard/mis-compras': 'menú Mis Compras', '/dashboard/mis-cuotas': 'menú Mis Cuotas', '/dashboard/anuncios': 'menú Anuncios',
     '/dashboard/mapafincas': 'menú Mapa', '/dashboard/reporte-potreros': 'menú Reportes › Mis Potreros', '/dashboard/reporte-produccion': 'menú Reportes › Producción', '/dashboard/alquiler-pasto': 'menú Alquiler de pasto', '/dashboard/reporte-lecheria': 'menú Reportes › Lechería', '/dashboard/reporte-balance': 'menú Reportes › Producción vs gastos', '/dashboard/enfermedades-estadisticas': 'menú Reportes › Enfermedades',
   };

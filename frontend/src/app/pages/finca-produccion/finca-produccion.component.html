@@ -95,7 +95,7 @@
       
             <div class="pr-acciones" *ngIf="!readOnly">
               <div class="pr-acc-sec" [class.pr-uno]="!gp.propia()">
-                <button type="button" class="pr-btn pr-btn-sec" (click)="gp.cerrar(); pv.abrirProduccion(item.id)" title="Registrar lo producido (suma a la existencia)">📥 Producción</button>
+                <button type="button" class="pr-btn pr-btn-sec" (click)="gp.cerrar(); pv.abrirProduccion(item.id)" [title]="esLeche(item) ? 'Ordeño, entregas y pagos de la leche' : 'Registrar lo producido (suma a la existencia)'">{{ esLeche(item) ? '🥛 Mi Lechería' : '📥 Producción' }}</button>
                 <button type="button" class="pr-btn pr-btn-sec" *ngIf="gp.propia()" (click)="gp.abrir(item.id)" title="Anotar y ver los gastos de esta producción">💵 Gastos</button>
               </div>
               <div class="pr-acc-pri">

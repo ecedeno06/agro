@@ -5,6 +5,7 @@ import { environment } from '../../../environments/environment';
 import { confirmar } from '../../core/avisos/avisos';
 import { ProductosVentaComponent } from './productos-venta.component';
 import { GastosProduccionComponent } from './gastos-produccion.component';
+import { esNombreLeche } from '../../core/utils/leche';
 
 export interface FincaProductoItem {
   id: number;
@@ -50,6 +51,10 @@ export interface SubproductoOption {
   styleUrls: ['./finca-produccion.component.scss']
 })
 export class FincaProduccionComponent implements OnInit, OnChanges {
+  /** La leche se anota en «🥛 Mi Lechería» (el botón de la tarjeta lleva allá). */
+  esLeche(item: { nombre_subproducto?: string; nombre_categoria?: string }): boolean {
+    return esNombreLeche(item.nombre_subproducto || item.nombre_categoria);
+  }
   @Input() idFinca!: number;
   @Input() readOnly: boolean = false;
 

@@ -17,6 +17,7 @@ import { ensureNotificaciones } from './notificaciones/notificaciones.service.js
 import { ensureAvisosCuotas } from './notificaciones/avisos-cuotas.js';
 import { ensureAvisosVentas } from './notificaciones/avisos-ventas.js';
 import { ensureVentaAbonos } from './controllers/venta-abonos.controller.js';
+import { ensureLecheria, ensureMenuLecheria } from './controllers/lecheria.controller.js';
 import { ensureAvisosCerdos } from './notificaciones/avisos-cerdos.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -60,6 +61,7 @@ app.listen(PORT, async () => {
   await ensureProduccionSalidas();
   await ensureProduccionEntregas();
   await ensureVentaAbonos();
+  await ensureLecheria();
   await ensureProduccionGastos();
   await ensureMenuVentas();
   await ensureCerdos();
@@ -80,6 +82,7 @@ app.listen(PORT, async () => {
   await ensureAvisosCuotas();
   await ensureAvisosVentas();
   await ensureAvisosCerdos();
+  await ensureMenuLecheria();
   await ensureMenuGuia();
   await ensureDosFactor();
   await ensurePoliticaPassword();

@@ -1,4 +1,6 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, signal } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { esNombreLeche } from '../../core/utils/leche';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -38,6 +40,7 @@ interface VentaLista { id_venta: number; fecha: string; comprador_nombre: string
   styleUrls: ['./productos-venta.component.scss']
 })
 export class ProductosVentaComponent implements OnChanges {
+  private readonly router = inject(Router);
   @Input() idFinca!: number;
   @Input() readOnly = false;
   /** Muestra las tarjetas de existencia propias (la pestaña Producción ya las muestra en sus tarjetas). */
@@ -249,6 +252,8 @@ export class ProductosVentaComponent implements OnChanges {
     await this.cargarProductos();
     const p = this.infoProducto(idFP) || null;
     if (!p) { avisar('No se encontró el producto.', 'error'); return; }
+    // La leche se anota en «🥛 Mi Lechería»: ordeño, entregas y pagos en una sola pantalla
+    if (esNombreLeche(p.producto)) { this.router.navigate(['/dashboard/mi-lecheria'], { queryParams: { producto: idFP } }); return; }
     this.prodActual.set(p);
     this.regFecha.set(this.hoy);
     this.regCantidad.set(null);

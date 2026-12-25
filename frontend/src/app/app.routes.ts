@@ -21,6 +21,7 @@ export const routes: Routes = [
       { path: 'mis-reses', loadComponent: () => import('./pages/mis-reses/mis-reses.component').then(m => m.MisResesComponent) },
       { path: 'mis-cerdos', loadComponent: () => import('./pages/mis-cerdos/mis-cerdos.component').then(m => m.MisCerdosComponent) },
       { path: 'mis-aves', loadComponent: () => import('./pages/mis-aves/mis-aves.component').then(m => m.MisAvesComponent) },
+      { path: 'mi-lecheria', loadComponent: () => import('./pages/mi-lecheria/mi-lecheria.component').then(m => m.MiLecheriaComponent) },
       { path: 'reporte-produccion', loadComponent: () => import('./pages/reporte-produccion/reporte-produccion.component').then(m => m.ReporteProduccionComponent) },
       { path: 'guia', loadComponent: () => import('./pages/guia/guia.component').then(m => m.GuiaComponent) },
       { path: 'anuncios', loadComponent: () => import('./pages/anuncios/anuncios.component').then(m => m.AnunciosComponent) },

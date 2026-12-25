@@ -9,7 +9,7 @@ interface FilaLeche {
   id: number; finca_id: number; nombre_finca: string; propietario: string; provincia: string;
   producto: string; unidad: string; existencia: number; precio: number; activo: boolean;
   ordeno: number; manana: number; tarde: number; dias_ordeno: number;
-  entregado: number; por_cobrar: number;
+  entregado: number; por_cobrar: number; por_cobrar_valor?: number | null;
   vendido: number; directo: number; bruto: number; descuentos: number; neto: number; no_pagado: number; sin_cobrar: number; ventas: number;
   animales: number; casa: number; perdida: number; otro: number;
   gasto: number; propio: number;
@@ -78,7 +78,7 @@ export class LecheriaResultadosComponent implements OnInit {
       vendido: s('vendido'), directo: s('directo'), bruto: s('bruto'), descuentos: s('descuentos'), neto: s('neto'), no_pagado: s('no_pagado'), sin_cobrar: s('sin_cobrar'),
       animales: s('animales'), casa: s('casa'), perdida: s('perdida'), otro: s('otro'),
       gasto: s('gasto'), propio: s('propio'), existencia: s('existencia'),
-      porCobrarValor: l.reduce((a, f) => a + f.por_cobrar * (f.precio || 0), 0)
+      porCobrarValor: l.reduce((a, f) => a + (f.por_cobrar_valor ?? f.por_cobrar * (f.precio || 0)), 0)
     };
     const dias = this.diasPeriodo();
     const merma = t.perdida + t.no_pagado;

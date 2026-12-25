@@ -84,7 +84,7 @@ export const cantidadOpcional = (v) => {
 };
 
 /** Quita de la existencia lo que salió sin venderse (dentro de una transacción). */
-async function registrarSalidaTx(tx, p, { fecha, destino, cantidad, notas }, idUsuario) {
+export async function registrarSalidaTx(tx, p, { fecha, destino, cantidad, notas }, idUsuario) {
   const r = await tx('UPDATE public.finca_productos SET stock = stock - $2, actualizado_en = now() WHERE id = $1 AND stock >= $2', [p.id_finca_producto, cantidad]);
   if (!r.rowCount) throw fallo(409, `No alcanza la existencia de ${p.producto} para descontar ${cantidad} ${p.unidad || ''} ${DESTINOS[destino]}.`.replace(/\s+/g, ' '));
   await tx(
@@ -111,14 +111,14 @@ const normalizar = (t) => String(t || '').toLowerCase().normalize('NFD').replace
  * Entrega a una planta o quesera que paga después: descuenta la existencia y queda por cobrar.
  * Si ya le entregó a ese comprador, usa el nombre como lo escribió la primera vez (sin duplicarlo por mayúsculas o tildes).
  */
-export async function registrarEntregaTx(tx, p, { fecha, comprador, cantidad, notas }, idUsuario) {
+export async function registrarEntregaTx(tx, p, { fecha, comprador, cantidad, notas, idComprador = null, precio = null }, idUsuario) {
   const r = await tx('UPDATE public.finca_productos SET stock = stock - $2, actualizado_en = now() WHERE id = $1 AND stock >= $2', [p.id_finca_producto, cantidad]);
   if (!r.rowCount) throw fallo(409, `No alcanza la existencia de ${p.producto} para entregar ${cantidad} ${p.unidad || ''}. Anote primero el ordeño.`.replace(' .', '.'));
   const previos = await tx('SELECT comprador FROM public.produccion_entregas WHERE id_finca_producto = $1 GROUP BY comprador ORDER BY MIN(id)', [p.id_finca_producto]);
   const nombre = previos.rows.find(x => normalizar(x.comprador) === normalizar(comprador))?.comprador || comprador;
   await tx(
-    'INSERT INTO public.produccion_entregas (id_finca_producto, fecha, comprador, cantidad, notas, creado_por) VALUES ($1, $2, $3, $4, $5, $6)',
-    [p.id_finca_producto, fecha, nombre, cantidad, notas, idUsuario]
+    'INSERT INTO public.produccion_entregas (id_finca_producto, fecha, comprador, cantidad, notas, creado_por, id_comprador, precio) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    [p.id_finca_producto, fecha, idComprador ? comprador : nombre, cantidad, notas, idUsuario, idComprador, precio]
   );
 }
 
@@ -177,7 +177,7 @@ export const getRegistrosProduccion = async (req, res, next) => {
   }
 };
 
-const MSG_CERRADO = 'Esa fecha es de un ciclo cerrado. En «💵 Gastos» reabra el ciclo o abra uno nuevo.';
+export const MSG_CERRADO = 'Esa fecha es de un ciclo cerrado. En «💵 Gastos» reabra el ciclo o abra uno nuevo.';
 
 /** POST /api/ventas-productos/produccion/:id { fecha, cantidad, notas } — suma a la existencia */
 export const registrarProduccion = async (req, res, next) => {
