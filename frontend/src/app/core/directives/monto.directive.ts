@@ -1,10 +1,11 @@
-import { Directive, ElementRef, HostListener, forwardRef, inject } from '@angular/core';
+import { Directive, ElementRef, HostListener, Input, forwardRef, inject } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 /**
  * Campo de dinero que se llena de derecha a izquierda, como en un cajero:
  * al escribir 8, 7, 5 muestra 0.08 → 0.87 → 8.75. Borrar quita el último dígito.
  * Se usa sobre <input type="text" appMonto [(ngModel)]> y entrega un number (o null si es 0).
+ * Con [montoDecimales]="4" admite precios finos (8, 7, 5 → 0.0875), como el precio por litro de leche.
  * Trabaja con el evento input (no keydown), así funciona también con el teclado del celular.
  */
 @Directive({
@@ -16,6 +17,9 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 export class MontoDirective implements ControlValueAccessor {
   private readonly el = inject(ElementRef<HTMLInputElement>).nativeElement as HTMLInputElement;
   private centavos = 0;
+  /** Decimales del monto (2 por defecto). `centavos` cuenta unidades de la última posición decimal. */
+  @Input() montoDecimales = 2;
+  private get factor(): number { return 10 ** this.montoDecimales; }
   private onChange: (v: number | null) => void = () => {};
   private onTouched: () => void = () => {};
 
@@ -23,7 +27,7 @@ export class MontoDirective implements ControlValueAccessor {
 
   writeValue(v: number | string | null): void {
     const n = Number(v);
-    this.centavos = v === null || v === undefined || v === '' || !Number.isFinite(n) ? 0 : Math.round(Math.abs(n) * 100);
+    this.centavos = v === null || v === undefined || v === '' || !Number.isFinite(n) ? 0 : Math.round(Math.abs(n) * this.factor);
     this.pintar();
   }
   registerOnChange(fn: (v: number | null) => void): void { this.onChange = fn; }
@@ -43,7 +47,7 @@ export class MontoDirective implements ControlValueAccessor {
     const n = Number(texto.replace(/[^0-9.]/g, ''));
     if (!texto.trim() || !Number.isFinite(n)) return;
     ev.preventDefault();
-    this.fijar(Math.round(n * 100));
+    this.fijar(Math.round(n * this.factor));
   }
 
   @HostListener('keydown', ['$event'])
@@ -64,12 +68,12 @@ export class MontoDirective implements ControlValueAccessor {
   private fijar(centavos: number): void {
     this.centavos = Math.min(centavos, 10 ** MontoDirective.MAX_DIGITOS - 1);
     this.pintar();
-    this.onChange(this.centavos ? this.centavos / 100 : null);
+    this.onChange(this.centavos ? this.centavos / this.factor : null);
   }
 
   private pintar(): void {
     this.el.value = this.centavos
-      ? (this.centavos / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      ? (this.centavos / this.factor).toLocaleString('en-US', { minimumFractionDigits: this.montoDecimales, maximumFractionDigits: this.montoDecimales })
       : '';
     this.alFinal();
   }

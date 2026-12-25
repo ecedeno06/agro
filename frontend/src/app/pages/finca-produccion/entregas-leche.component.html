@@ -41,7 +41,7 @@
     <label class="pv-campo pv-corto"><span>Le pagan ({{ unidad || 'litros' }}) *</span>
       <input type="number" min="0" step="0.01" [ngModel]="pagado()" (ngModelChange)="pagado.set($event)" [ngModelOptions]="so" /></label>
     <label class="pv-campo"><span>Precio por {{ unidad || 'litro' }} *</span>
-      <div class="pv-monto"><em>B/.</em><input type="number" min="0" step="0.0001" placeholder="Ej. 0.525" [ngModel]="precioPago()" (ngModelChange)="precioPago.set($event)" [ngModelOptions]="so" /></div></label>
+      <div class="pv-monto"><em>B/.</em><input type="text" appMonto [montoDecimales]="4" placeholder="Ej. 0.5250" [ngModel]="precioPago()" (ngModelChange)="precioPago.set($event)" [ngModelOptions]="so" /></div></label>
     <label class="pv-campo"><span>Bonificación (total)</span>
       <div class="pv-monto"><em>B/.</em><input type="text" appMonto placeholder="0.00" [ngModel]="bonificacion()" (ngModelChange)="bonificacion.set($event)" [ngModelOptions]="so" /></div></label>
   </div>

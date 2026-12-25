@@ -508,7 +508,7 @@
             <div class="mc-precio-proy">
               @if (editandoPrecio()) {
                 <label class="mc-campo"><span>Precio por libra en pie (B/.)</span>
-                  <input type="number" min="0" step="0.01" [(ngModel)]="pPrecioLb" /></label>
+                  <input type="text" appMonto placeholder="0.00" [(ngModel)]="pPrecioLb" /></label>
                 <button type="button" class="mc-btn-pri" (click)="guardarPrecio(l)" [disabled]="guardando()">💾 Guardar</button>
                 @if (py.precio_origen === 'lote') {
                   <button type="button" class="mc-btn-sec" (click)="guardarPrecio(l, true)" [disabled]="guardando()">Usar el de mi última venta</button>
