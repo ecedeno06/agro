@@ -51,6 +51,8 @@ export async function ensureLecheria() {
       )`);
     await query('ALTER TABLE public.produccion_entregas ADD COLUMN IF NOT EXISTS id_comprador integer REFERENCES public.leche_compradores(id) ON DELETE SET NULL');
     await query('ALTER TABLE public.produccion_entregas ADD COLUMN IF NOT EXISTS precio numeric(10,4)');
+    // Plazo de pago: cada entrega vence N días después de su fecha (null = sin plazo)
+    await query('ALTER TABLE public.leche_compradores ADD COLUMN IF NOT EXISTS plazo_dias smallint CHECK (plazo_dias BETWEEN 1 AND 365)');
     await query('CREATE INDEX IF NOT EXISTS produccion_entregas_comprador_idx ON public.produccion_entregas (id_comprador) WHERE id_venta IS NULL');
   } catch (error) {
     console.error('[DB Init] ❌ Error al asegurar Mi Lechería:', error.message);
@@ -121,19 +123,24 @@ async function vincularEntregasViejas(idFP, idUsuario) {
 }
 
 const SQL_COMPRADORES = `
-  SELECT c.id, c.nombre, c.habitual, c.activo,
+  SELECT c.id, c.nombre, c.habitual, c.activo, c.plazo_dias,
          (SELECT lp.precio::float FROM public.leche_precios lp WHERE lp.id_comprador = c.id AND lp.desde <= $2 ORDER BY lp.desde DESC LIMIT 1) AS precio,
          (SELECT to_char(lp.desde, 'YYYY-MM-DD') FROM public.leche_precios lp WHERE lp.id_comprador = c.id AND lp.desde <= $2 ORDER BY lp.desde DESC LIMIT 1) AS precio_desde,
          COALESCE((SELECT json_agg(json_build_object('desde', to_char(lp.desde, 'YYYY-MM-DD'), 'precio', lp.precio::float) ORDER BY lp.desde DESC)
                    FROM public.leche_precios lp WHERE lp.id_comprador = c.id), '[]') AS precios,
          COALESCE(e.litros, 0)::float AS litros_por_cobrar, COALESCE(e.deuda, 0)::float AS deuda,
          COALESCE(e.sin_precio, 0)::float AS litros_sin_precio, e.desde AS pendiente_desde,
+         COALESCE(e.vencido, 0)::float AS vencido, COALESCE(e.litros_vencidos, 0)::float AS litros_vencidos, e.vence AS vence,
          (SELECT to_char(MAX(v.fecha), 'YYYY-MM-DD') FROM public.ventas v
           WHERE v.estado = 'activa' AND (v.liquidacion->>'comprador_leche')::int = c.id) AS ultimo_pago
   FROM public.leche_compradores c
   LEFT JOIN LATERAL (
     SELECT SUM(pe.cantidad) AS litros, SUM(pe.cantidad * pe.precio) AS deuda,
-           SUM(pe.cantidad) FILTER (WHERE pe.precio IS NULL) AS sin_precio, to_char(MIN(pe.fecha), 'YYYY-MM-DD') AS desde
+           SUM(pe.cantidad) FILTER (WHERE pe.precio IS NULL) AS sin_precio, to_char(MIN(pe.fecha), 'YYYY-MM-DD') AS desde,
+           -- Con plazo: lo que ya pasó su fecha de pago y la próxima fecha en que vence algo
+           SUM(pe.cantidad * COALESCE(pe.precio, 0)) FILTER (WHERE pe.fecha + c.plazo_dias < $2::date) AS vencido,
+           SUM(pe.cantidad) FILTER (WHERE pe.fecha + c.plazo_dias < $2::date) AS litros_vencidos,
+           to_char(MIN(pe.fecha + c.plazo_dias) FILTER (WHERE pe.fecha + c.plazo_dias >= $2::date), 'YYYY-MM-DD') AS vence
     FROM public.produccion_entregas pe WHERE pe.id_comprador = c.id AND pe.id_venta IS NULL
   ) e ON true
   WHERE c.id_finca_producto = $1
@@ -288,6 +295,13 @@ export const registrarDia = async (req, res, next) => {
 // Compradores y precios
 // ---------------------------------------------------------------------------
 
+/** Plazo de pago en días (1 a 365) o null; NaN si no es válido. */
+function leerPlazo(v) {
+  if (v === undefined || v === null || v === '' || Number(v) === 0) return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 365 ? n : NaN;
+}
+
 function leerPrecio(b) {
   const precio = r4(b?.precio);
   if (!(precio > 0) || precio > 9999) throw fallo(400, 'Indique el precio por litro.');
@@ -300,7 +314,7 @@ async function marcarHabitual(tx, idFP, idComprador) {
   await tx('UPDATE public.leche_compradores SET habitual = (id = $2) WHERE id_finca_producto = $1', [idFP, idComprador]);
 }
 
-/** POST /api/lecheria/:id/compradores { nombre, precio, desde, habitual } */
+/** POST /api/lecheria/:id/compradores { nombre, precio, desde, habitual, plazo_dias } */
 export const crearComprador = async (req, res, next) => {
   try {
     const p = await lechePropia(req, req.params.id);
@@ -308,12 +322,14 @@ export const crearComprador = async (req, res, next) => {
     const nombre = textoCorto(b.nombre, 160);
     if (!nombre) return res.status(400).json({ message: 'Escriba el nombre del comprador.' });
     const precio = b.precio ? leerPrecio(b) : null;
+    const plazo = leerPlazo(b.plazo_dias);
+    if (Number.isNaN(plazo)) return res.status(400).json({ message: 'El plazo de pago debe ser de 1 a 365 días.' });
     const id = await withTransaction(async (tx) => {
       const ya = await tx('SELECT id FROM public.leche_compradores WHERE id_finca_producto = $1 AND lower(nombre) = lower($2)', [p.id_finca_producto, nombre]);
       if (ya.rowCount) throw fallo(409, `Ya tiene un comprador llamado ${nombre}.`);
       const hay = (await tx('SELECT COUNT(*)::int AS n FROM public.leche_compradores WHERE id_finca_producto = $1 AND activo', [p.id_finca_producto])).rows[0].n;
-      const nuevo = (await tx('INSERT INTO public.leche_compradores (id_finca_producto, nombre, creado_por) VALUES ($1, $2, $3) RETURNING id',
-        [p.id_finca_producto, nombre, req.userId])).rows[0].id;
+      const nuevo = (await tx('INSERT INTO public.leche_compradores (id_finca_producto, nombre, creado_por, plazo_dias) VALUES ($1, $2, $3, $4) RETURNING id',
+        [p.id_finca_producto, nombre, req.userId, plazo])).rows[0].id;
       if (b.habitual || !hay) await marcarHabitual(tx, p.id_finca_producto, nuevo);
       if (precio) await tx('INSERT INTO public.leche_precios (id_comprador, desde, precio, creado_por) VALUES ($1, $2, $3, $4)', [nuevo, precio.desde, precio.precio, req.userId]);
       return nuevo;
@@ -325,12 +341,14 @@ export const crearComprador = async (req, res, next) => {
   }
 };
 
-/** PATCH /api/lecheria/compradores/:id { nombre?, habitual?, activo? } */
+/** PATCH /api/lecheria/compradores/:id { nombre?, habitual?, activo?, plazo_dias? } */
 export const editarComprador = async (req, res, next) => {
   try {
     const { c, p } = await compradorPropio(req, req.params.id);
     const b = req.body || {};
     const nombre = b.nombre !== undefined ? textoCorto(b.nombre, 160) : c.nombre;
+    const plazo = b.plazo_dias !== undefined ? leerPlazo(b.plazo_dias) : c.plazo_dias;
+    if (Number.isNaN(plazo)) return res.status(400).json({ message: 'El plazo de pago debe ser de 1 a 365 días.' });
     if (!nombre) return res.status(400).json({ message: 'Escriba el nombre del comprador.' });
     await withTransaction(async (tx) => {
       if (normalizar(nombre) !== normalizar(c.nombre)) {
@@ -338,7 +356,7 @@ export const editarComprador = async (req, res, next) => {
         if (ya.rowCount) throw fallo(409, `Ya tiene un comprador llamado ${nombre}.`);
       }
       const activo = b.activo === undefined ? c.activo : !!b.activo;
-      await tx('UPDATE public.leche_compradores SET nombre = $2, activo = $3, habitual = CASE WHEN $3 THEN habitual ELSE false END WHERE id = $1', [c.id, nombre, activo]);
+      await tx('UPDATE public.leche_compradores SET nombre = $2, activo = $3, plazo_dias = $4, habitual = CASE WHEN $3 THEN habitual ELSE false END WHERE id = $1', [c.id, nombre, activo, plazo]);
       // Las entregas sin pagar toman el nombre nuevo (las pagadas guardan el que tenían)
       if (nombre !== c.nombre) await tx('UPDATE public.produccion_entregas SET comprador = $2 WHERE id_comprador = $1 AND id_venta IS NULL', [c.id, nombre]);
       if (b.habitual && activo) await marcarHabitual(tx, p.id_finca_producto, c.id);

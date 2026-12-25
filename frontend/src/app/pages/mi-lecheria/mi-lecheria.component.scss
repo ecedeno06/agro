@@ -76,3 +76,10 @@
   .ml-grid { grid-template-columns: minmax(0, 1fr); }
   .ml-kpis { grid-template-columns: minmax(0, 1fr); }
 }
+
+.ml-kpi-rojo strong { color: #e11d48; }
+.ml-comprador.ml-vencido { border-left-color: #e11d48; }
+.ml-vencido .ml-c-monto strong { color: #e11d48; }
+.ml-vence { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+.ml-vence-ambar { color: #b45309; font-weight: 600; }
+.ml-vence-rojo { color: #e11d48; background: rgba(225, 29, 72, 0.08); padding: 0.4rem 0.6rem; border-radius: 0.5rem; }

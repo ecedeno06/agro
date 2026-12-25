@@ -7,7 +7,8 @@ import { hoyIso } from '../helpers/cuotas.engine.js';
  * Al vendedor (el asociado):
  *  - "por vencer": vence dentro de 3 días (un aviso por venta).
  *  - "vence hoy":  el día del vencimiento (un aviso por venta).
- * La tabla avisos_venta evita repetir el mismo aviso. Sin montos en el mensaje.
+ * También la leche de «Mi Lechería» con plazo de pago (avisos_leche).
+ * Las tablas avisos_venta y avisos_leche evitan repetir el mismo aviso. Sin montos en el mensaje.
  */
 const DIAS_ANTES = 3;
 const HORA_PANAMA = 8;
@@ -52,7 +53,42 @@ export async function revisarVentasCredito() {
       });
     }
   }
+  // Leche de «Mi Lechería»: compradores con plazo. Se avisa por la entrega más antigua sin pagar
+  // (3 días antes y el día que vence); al pagarla, la siguiente trae su propio aviso.
+  const leche = await query(
+    `SELECT c.id, c.nombre, c.id_finca_producto, f.id_propietario,
+            to_char(MIN(pe.fecha + c.plazo_dias), 'YYYY-MM-DD') AS vence
+     FROM public.leche_compradores c
+     JOIN public.finca_productos fp ON fp.id = c.id_finca_producto
+     JOIN public.fincas f ON f.id_finca = fp.finca_id
+     JOIN public.produccion_entregas pe ON pe.id_comprador = c.id AND pe.id_venta IS NULL
+     WHERE c.activo AND c.plazo_dias IS NOT NULL AND f.id_propietario IS NOT NULL
+     GROUP BY c.id, c.nombre, c.id_finca_producto, f.id_propietario
+     HAVING MIN(pe.fecha + c.plazo_dias) BETWEEN $1::date AND $2::date`,
+    [hoy, sumarDias(hoy, DIAS_ANTES)]);
+  for (const c of leche.rows) {
+    const enlace = `/dashboard/mi-lecheria?producto=${c.id_finca_producto}`;
+    if (c.vence === hoy) {
+      if (await reservarLeche(c.id, `hoy:${c.vence}`)) filas.push({
+        idUsuario: c.id_propietario, tipo: 'venta', titulo: '⏰ Hoy le deben pagar la leche',
+        mensaje: `Hoy vence el plazo de pago de ${c.nombre} por la leche que le entregó. Si ya le pagó, anótelo en Mi Lechería.`,
+        enlace,
+      });
+    } else if (await reservarLeche(c.id, `antes:${c.vence}`)) {
+      filas.push({
+        idUsuario: c.id_propietario, tipo: 'venta', titulo: '🥛 Pago de leche por vencer',
+        mensaje: `El ${fechaCorta(c.vence)} vence el plazo de pago de ${c.nombre} por la leche que le entregó.`,
+        enlace,
+      });
+    }
+  }
   return crearNotificaciones(filas);
+}
+
+async function reservarLeche(idComprador, clave) {
+  const r = await query(
+    'INSERT INTO public.avisos_leche (id_comprador, clave) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING id_comprador', [idComprador, clave]);
+  return r.rowCount > 0;
 }
 
 function horaPanama() {
@@ -67,6 +103,13 @@ export async function ensureAvisosVentas() {
         clave varchar(20) NOT NULL,
         creado_en timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY (id_venta, clave)
+      )`);
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.avisos_leche (
+        id_comprador integer NOT NULL,
+        clave varchar(30) NOT NULL,
+        creado_en timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (id_comprador, clave)
       )`);
     if (tarea) return;
     const revisar = async () => {

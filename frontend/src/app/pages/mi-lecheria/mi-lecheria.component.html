@@ -28,7 +28,8 @@
     <div class="ml-kpis">
       <article class="ml-kpi"><span>En existencia</span><strong>{{ l(d.producto.stock) }}</strong><small>{{ leche()?.nombre_finca }}</small></article>
       <article class="ml-kpi"><span>Entregado sin pagar</span><strong>{{ l(totalPorCobrar()) }}</strong><small>{{ activos().length }} comprador(es)</small></article>
-      <article class="ml-kpi" [class.ml-kpi-ambar]="totalDeuda() > 0"><span>Le deben</span><strong>{{ b(totalDeuda()) }}</strong><small>al precio de cada comprador</small></article>
+      <article class="ml-kpi" [class.ml-kpi-ambar]="totalDeuda() > 0" [class.ml-kpi-rojo]="totalVencido() > 0"><span>Le deben</span><strong>{{ b(totalDeuda()) }}</strong>
+        <small>@if (totalVencido() > 0) { {{ b(totalVencido()) }} ya vencido } @else { al precio de cada comprador }</small></article>
     </div>
 
     <div class="ml-grid">
@@ -124,6 +125,7 @@
             <label class="ml-campo ml-ancho"><span>Nombre (planta, quesera o persona)</span><input type="text" maxlength="160" [(ngModel)]="ncNombre" placeholder="Ej. Planta Nestlé" /></label>
             <label class="ml-campo"><span>Precio por {{ unidad() }}</span><input type="text" appMonto [montoDecimales]="4" [(ngModel)]="ncPrecio" placeholder="0.0000" /></label>
             <label class="ml-campo"><span>Desde</span><input type="date" [(ngModel)]="ncDesde" /></label>
+            <label class="ml-campo"><span>Paga a (días)</span><input type="number" min="1" max="365" step="1" [(ngModel)]="ncPlazo" placeholder="Ej. 15" /></label>
             <button type="button" class="ml-btn ml-btn-pri" [disabled]="guardando()" (click)="crearComprador()">💾 Guardar</button>
           </div>
         }
@@ -133,7 +135,7 @@
         }
 
         @for (c of activos(); track c.id) {
-          <article class="ml-comprador" [class.ml-debe]="c.deuda > 0">
+          <article class="ml-comprador" [class.ml-debe]="c.deuda > 0" [class.ml-vencido]="c.vencido > 0">
             <div class="ml-c-cab">
               <div>
                 <strong>{{ c.nombre }}</strong>
@@ -141,6 +143,7 @@
                 <small>
                   @if (c.precio) { B/. {{ c.precio | number:'1.4-4' }} por {{ unidad() }} desde {{ fechaCorta(c.precio_desde) }} }
                   @else { <span class="ml-rojo">Sin precio</span> }
+                  · {{ c.plazo_dias ? 'paga a ' + c.plazo_dias + ' días' : 'sin plazo de pago' }}
                 </small>
               </div>
               <div class="ml-c-monto">
@@ -149,13 +152,19 @@
                 <small>{{ l(c.litros_por_cobrar) }} sin pagar @if (c.pendiente_desde) { · desde {{ fechaCorta(c.pendiente_desde) }} }</small>
               </div>
             </div>
+            @if (c.vencido > 0) {
+              <p class="ml-vence ml-vence-rojo">⚠️ Vencido: <strong>{{ b(c.vencido) }}</strong> ({{ l(c.litros_vencidos) }} entregados hace más de {{ c.plazo_dias }} días)</p>
+            }
+            @if (c.vence && c.deuda > 0) {
+              <p class="ml-vence" [class.ml-vence-ambar]="diasPara(c.vence) <= 3">📆 {{ diasPara(c.vence) === 0 ? 'Vence hoy' : 'Próximo vencimiento: ' + fechaCorta(c.vence) + ' (en ' + diasPara(c.vence) + ' día' + (diasPara(c.vence) === 1 ? '' : 's') + ')' }}</p>
+            }
             @if (c.litros_sin_precio > 0) {
               <p class="ml-aviso">⚠️ {{ l(c.litros_sin_precio) }} sin precio. Pulse «✏️ Precio» para ponerlo y saber cuánto le deben.</p>
             }
             <div class="ml-c-botones">
               <button type="button" class="ml-btn ml-btn-pri" [disabled]="!c.litros_por_cobrar" (click)="abrir('pago', c)">💵 Me pagaron</button>
               <button type="button" class="ml-btn" (click)="abrir('cuenta', c)">📋 Cuenta</button>
-              <button type="button" class="ml-btn" (click)="abrir('precio', c)">✏️ Precio</button>
+              <button type="button" class="ml-btn" (click)="abrir('precio', c)">✏️ Precio y plazo</button>
               @if (!c.habitual) { <button type="button" class="ml-btn" (click)="hacerHabitual(c)">⭐ De siempre</button> }
             </div>
 
@@ -168,6 +177,11 @@
                   <button type="button" class="ml-btn ml-btn-pri" (click)="guardarPrecio(c)">💾 Guardar precio</button>
                 </div>
                 <p class="ml-nota">La leche entregada desde esa fecha que todavía no le pagan toma este precio. Lo ya pagado no cambia.</p>
+                <div class="ml-form">
+                  <label class="ml-campo"><span>Paga a (días desde cada entrega)</span><input type="number" min="1" max="365" step="1" [(ngModel)]="pPlazo" placeholder="Sin plazo" /></label>
+                  <button type="button" class="ml-btn" (click)="guardarPlazo(c)">💾 Guardar plazo</button>
+                </div>
+                <p class="ml-nota">Con plazo, le avisamos al teléfono 3 días antes y el día que vence el pago de la leche más antigua.</p>
                 @if (c.precios.length) {
                   <ul class="ml-precios">
                     @for (p of c.precios; track p.desde) { <li>Desde {{ fechaCorta(p.desde) }}: <strong>B/. {{ p.precio | number:'1.4-4' }}</strong></li> }

@@ -12,6 +12,8 @@ interface Comprador {
   id: number; nombre: string; habitual: boolean; activo: boolean; precio: number | null; precio_desde: string | null;
   precios: { desde: string; precio: number }[]; litros_por_cobrar: number; deuda: number; litros_sin_precio: number;
   pendiente_desde: string | null; ultimo_pago: string | null;
+  /** Plazo de pago en días; lo vencido y la próxima fecha en que vence algo. */
+  plazo_dias: number | null; vencido: number; litros_vencidos: number; vence: string | null;
 }
 interface RegistroDia { id: number; turno: 'manana' | 'tarde' | null; cantidad: number; }
 interface SalidaDia { id: number; destino: string; cantidad: number; }
@@ -80,10 +82,12 @@ export class MiLecheriaComponent implements OnInit {
   ncNombre = '';
   ncPrecio: number | null = null;
   ncDesde = this.hoy;
+  ncPlazo: number | null = null;
   panel = signal<Panel>(null);
   // Precio
   pPrecio: number | null = null;
   pDesde = this.hoy;
+  pPlazo: number | null = null;
   // Pago
   pgMonto: number | null = null;
   pgFecha = this.hoy;
@@ -270,10 +274,10 @@ export class MiLecheriaComponent implements OnInit {
     this.guardando.set(true);
     try {
       const r = await this.pedir<{ message: string }>(`/${this.idLeche()}/compradores`, 'POST',
-        { nombre: this.ncNombre, precio: this.ncPrecio, desde: this.ncDesde });
+        { nombre: this.ncNombre, precio: this.ncPrecio, desde: this.ncDesde, plazo_dias: this.ncPlazo });
       avisar(r.message, 'exito');
       this.nuevoComprador = false;
-      this.ncNombre = ''; this.ncPrecio = null; this.ncDesde = this.hoy;
+      this.ncNombre = ''; this.ncPrecio = null; this.ncDesde = this.hoy; this.ncPlazo = null;
       await this.cargar();
       if (!this.entregas.length) this.prepararEntregas();
     } catch (e: any) {
@@ -310,7 +314,7 @@ export class MiLecheriaComponent implements OnInit {
     const p = this.panel();
     if (p && p.tipo === tipo && p.id === c.id) { this.panel.set(null); return; }
     this.panel.set({ tipo, id: c.id });
-    if (tipo === 'precio') { this.pPrecio = c.precio; this.pDesde = this.hoy; }
+    if (tipo === 'precio') { this.pPrecio = c.precio; this.pDesde = this.hoy; this.pPlazo = c.plazo_dias; }
     if (tipo === 'pago') {
       this.pgMonto = null; this.pgFecha = this.hoy; this.pgMetodo = 'transferencia'; this.pgReferencia = '';
       this.pgDetalles = false; this.pgBonificacion = null; this.pgNoPagados = null; this.pgDescuentos = [];
@@ -334,6 +338,24 @@ export class MiLecheriaComponent implements OnInit {
       avisar(e.message, 'error');
     }
   }
+
+  async guardarPlazo(c: Comprador): Promise<void> {
+    try {
+      await this.pedir(`/compradores/${c.id}`, 'PATCH', { plazo_dias: this.pPlazo || null });
+      avisar(this.pPlazo ? `${c.nombre} paga a ${this.pPlazo} días.` : `${c.nombre} quedó sin plazo de pago.`, 'exito');
+      await this.cargar();
+    } catch (e: any) {
+      avisar(e.message, 'error');
+    }
+  }
+
+  /** Días que faltan para una fecha (negativo si ya pasó). */
+  diasPara(iso: string | null): number {
+    if (!iso) return 0;
+    return Math.round((Date.parse(iso + 'T12:00:00') - Date.parse(this.hoy + 'T12:00:00')) / 86400000);
+  }
+
+  totalVencido = computed(() => this.activos().reduce((s, c) => s + (c.vencido || 0), 0));
 
   // ---------------------------------------------------------------------------
   // Me pagaron
