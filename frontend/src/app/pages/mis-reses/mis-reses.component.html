@@ -18,6 +18,9 @@
             title="Sacar de su terreno las reses de otro dueño y llevarlas a una finca de ese dueño">
       📦 <span>Entregar al dueño ({{ resesSeleccionadas().length }})</span>
     </button>
+    <button type="button" class="res-btn-sec" (click)="hatoReproAbierto.set(true)" title="Estado reproductivo de sus vacas, partos próximos e indicadores del hato">
+      🐄 <span>Reproducción</span>
+    </button>
     <button type="button" class="res-btn-sec" (click)="abrirVenta('lista')" title="Ventas y compras de reses registradas">
       🧾 <span>Ventas</span>
     </button>
@@ -300,6 +303,9 @@
         <button type="button" [class.active]="pestana() === 'traslados'" (click)="pestana.set('traslados')">
           Traslados <span class="res-count" *ngIf="traslados().length">{{ traslados().length }}</span>
         </button>
+        <button type="button" *ngIf="resEditando()?.sexo === 'H'" [class.active]="pestana() === 'reproduccion'" (click)="pestana.set('reproduccion')">
+          🐄 Reproducción
+        </button>
       </div>
 
       <div *ngIf="errorMsg()" class="alert danger">{{ errorMsg() }}</div>
@@ -575,6 +581,10 @@
         </div>
       </div>
 
+      <!-- REPRODUCCIÓN (solo hembras) -->
+      <app-reproduccion-res *ngIf="pestana() === 'reproduccion' && resEditando() as r" [idRes]="r.id_res"
+        [puedeEditar]="!!(r).soy_dueno && r.estado === 'activa'" (criasCreadas)="cargar()"></app-reproduccion-res>
+
       <!-- GASTOS -->
       <div *ngIf="pestana() === 'gastos'" class="res-gastos">
         <div *ngIf="gastoError()" class="alert danger">{{ gastoError() }}</div>
@@ -770,6 +780,8 @@
     (cerrar)="asignarPotreroAbierto.set(false)"
     (actualizado)="trasAsignarPotrero()"
   ></app-asignar-potrero>
+
+  <app-reproduccion-hato *ngIf="hatoReproAbierto()" (cerrar)="hatoReproAbierto.set(false)" (abrir)="abrirReproRes($event)"></app-reproduccion-hato>
 
   <app-mover-hato
     *ngIf="moverAbierto()"

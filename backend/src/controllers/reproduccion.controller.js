@@ -1,0 +1,375 @@
+import { query, withTransaction } from '../db.js';
+import { registrarAuditoria } from '../security/auditoria.service.js';
+import { resolverScope } from '../security/scope.helper.js';
+import { SELECT_RESES, condicionRes, resAccesible, tienePermiso } from './reses.controller.js';
+
+/**
+ * Reproducción de las hembras (lechería L6): celo, servicio (monta o inseminación),
+ * diagnóstico de preñez, aborto, secado y parto. Solo el dueño de la res anota;
+ * quien ve la res ve su historia. El parto crea las crías vivas en «Mis Reses».
+ * Gestación 283 días; secado sugerido 60 días antes del parto.
+ */
+export const TIPOS = ['celo', 'servicio', 'diagnostico', 'aborto', 'secado', 'parto'];
+export const GESTACION_DIAS = 283;
+export const SECADO_ANTES_DIAS = 60;
+const RECIEN_PARIDA_DIAS = 60;
+const DESTETE_DIAS = 240;
+
+/** Metas del hato (tabla del plan de lechería). */
+export const METAS = {
+  intervalo_partos: { min: 365, max: 400 },
+  dias_abiertos: { max: 120 },
+  servicios_prenez: { max: 2 },
+  tasa_prenez: { min: 50 },
+  edad_primer_parto: { min: 24, max: 30 },
+  dias_secas: { min: 45, max: 60 }
+};
+
+const auditar = (req, evento, descripcion) =>
+  registrarAuditoria({ idUsuario: req.userId, evento, descripcion, ip: req.ip, userAgent: req.headers?.['user-agent'] }).catch(() => {});
+
+const hoyISO = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const sumarDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const dias = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+const texto = (v, max) => { const s = String(v ?? '').trim(); return s ? s.slice(0, max) : null; };
+const entero = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
+
+export async function ensureReproduccion() {
+  try {
+    await query(`
+      CREATE TABLE IF NOT EXISTS public.res_reproduccion (
+        id serial PRIMARY KEY,
+        id_res integer NOT NULL REFERENCES public.reses(id_res) ON DELETE CASCADE,
+        tipo varchar(15) NOT NULL CHECK (tipo IN ('celo', 'servicio', 'diagnostico', 'aborto', 'secado', 'parto')),
+        fecha date NOT NULL,
+        metodo varchar(15),
+        resultado varchar(10),
+        id_toro integer REFERENCES public.reses(id_res) ON DELETE SET NULL,
+        toro_texto varchar(120),
+        crias jsonb,
+        notas varchar(500),
+        creado_por bigint,
+        creado_en timestamptz NOT NULL DEFAULT now()
+      )`);
+    await query('CREATE INDEX IF NOT EXISTS res_reproduccion_res_idx ON public.res_reproduccion (id_res, fecha)');
+  } catch (error) {
+    console.error('[DB Init] ❌ Error al asegurar la reproducción de las reses:', error.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Estado de una vaca a partir de sus eventos (orden por fecha y por id)
+// ---------------------------------------------------------------------------
+
+/**
+ * Recorre los eventos y devuelve el estado actual y los datos de su historia:
+ * estado (vacia, servida, prenada, seca, parida), fechas probables, ciclos
+ * (para los indicadores del hato).
+ */
+export function analizar(eventos, hoy = hoyISO()) {
+  const ev = [...eventos].sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id));
+  let estado = 'vacia';
+  let desde = null;
+  let ultimoServicio = null;   // { fecha, id_toro, toro_texto }
+  let concepcion = null;       // fecha del servicio que la preñó
+  let prenadaCiclo = false;    // ya se contó la preñez de este ciclo
+  let serviciosCiclo = 0;
+  let ultimoParto = null;
+  let ultimoSecado = null;
+  const partos = [];
+  const abiertos = [];         // días parto → concepción
+  const secas = [];            // días secado → parto
+  let servicios = 0, prenezes = 0;
+
+  const marcarPrenez = (fechaDiag) => {
+    if (!prenadaCiclo) { prenezes++; prenadaCiclo = true; }
+    concepcion = ultimoServicio?.fecha || concepcion;
+    if (ultimoParto && concepcion && concepcion > ultimoParto) abiertos.push(dias(ultimoParto, concepcion));
+    estado = 'prenada';
+    desde = fechaDiag;
+  };
+
+  for (const e of ev) {
+    switch (e.tipo) {
+      case 'celo':
+        if (estado === 'servida') { estado = 'vacia'; desde = e.fecha; } // repitió celo: el servicio no pegó
+        break;
+      case 'servicio':
+        servicios++; serviciosCiclo++;
+        ultimoServicio = { fecha: e.fecha, id_toro: e.id_toro, toro_texto: e.toro_texto };
+        if (estado !== 'prenada' && estado !== 'seca') { estado = 'servida'; desde = e.fecha; }
+        break;
+      case 'diagnostico':
+        if (e.resultado === 'prenada') marcarPrenez(e.fecha);
+        else if (estado === 'servida' || estado === 'prenada') { estado = 'vacia'; desde = e.fecha; concepcion = null; prenadaCiclo = false; }
+        break;
+      case 'aborto':
+        estado = 'vacia'; desde = e.fecha; concepcion = null; prenadaCiclo = false; serviciosCiclo = 0; ultimoSecado = null;
+        break;
+      case 'secado':
+        ultimoSecado = e.fecha;
+        estado = 'seca';
+        desde = e.fecha;
+        break;
+      case 'parto':
+        if (!prenadaCiclo) { prenezes++; if (ultimoServicio && ultimoParto && ultimoServicio.fecha > ultimoParto) abiertos.push(dias(ultimoParto, ultimoServicio.fecha)); }
+        if (ultimoSecado && (!ultimoParto || ultimoSecado > ultimoParto)) secas.push(dias(ultimoSecado, e.fecha));
+        partos.push(e.fecha);
+        ultimoParto = e.fecha;
+        estado = 'parida'; desde = e.fecha;
+        concepcion = null; prenadaCiclo = false; serviciosCiclo = 0; ultimoSecado = null;
+        break;
+    }
+  }
+  // Recién parida solo los primeros días; después, vacía (lista para servir)
+  if (estado === 'parida' && dias(desde, hoy) > RECIEN_PARIDA_DIAS) estado = 'vacia';
+
+  const base = concepcion || (estado === 'servida' ? ultimoServicio?.fecha : null);
+  const parto_probable = (estado === 'prenada' || estado === 'seca' || estado === 'servida') && base ? sumarDias(base, GESTACION_DIAS) : null;
+  const secar_el = parto_probable && estado !== 'seca' && estado !== 'servida' ? sumarDias(parto_probable, -SECADO_ANTES_DIAS) : null;
+  const intervalos = partos.slice(1).map((p, i) => dias(partos[i], p));
+  return {
+    estado, desde, parto_probable, secar_el,
+    ultimo_servicio: ultimoServicio, ultimo_parto: ultimoParto, partos: partos.length, primer_parto: partos[0] || null,
+    servicios_ciclo: serviciosCiclo,
+    dias_abiertos: ultimoParto && (estado === 'vacia' || estado === 'servida' || estado === 'parida') ? dias(ultimoParto, hoy) : null,
+    // Para los indicadores del hato
+    _intervalos: intervalos, _abiertos: abiertos, _secas: secas, _servicios: servicios, _prenezes: prenezes
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Validación de un evento
+// ---------------------------------------------------------------------------
+
+async function normalizarEvento(req, b, vaca) {
+  const tipo = String(b.tipo || '');
+  if (!TIPOS.includes(tipo)) return { error: 'Tipo de evento no válido.' };
+  const fecha = String(b.fecha || '').slice(0, 10);
+  if (!FECHA_RE.test(fecha) || Number.isNaN(Date.parse(fecha))) return { error: 'La fecha no es válida.' };
+  if (fecha > hoyISO()) return { error: 'La fecha no puede ser futura.' };
+  if (vaca.fecha_nacimiento && fecha < vaca.fecha_nacimiento) return { error: 'La fecha es anterior al nacimiento de la vaca.' };
+  const d = { tipo, fecha, metodo: null, resultado: null, id_toro: null, toro_texto: null, crias: null, notas: texto(b.notas, 500) };
+
+  if (tipo === 'servicio') {
+    d.metodo = b.metodo === 'inseminacion' ? 'inseminacion' : b.metodo === 'monta' ? 'monta' : null;
+    if (!d.metodo) return { error: 'Elija si fue monta o inseminación.' };
+    d.toro_texto = texto(b.toro_texto, 120);
+    if (d.metodo === 'monta') {
+      d.id_toro = entero(b.id_toro);
+      if (d.id_toro) {
+        const toro = await resAccesible(req, d.id_toro);
+        if (!toro || toro.sexo !== 'M') return { error: 'El toro elegido no existe o no es macho.' };
+        d.toro_texto = null;
+      } else if (!d.toro_texto) return { error: 'Elija el toro de sus reses o escriba su nombre.' };
+    } else if (!d.toro_texto) return { error: 'Escriba la raza y el código o nombre del toro de la pajilla.' };
+  }
+  if (tipo === 'diagnostico') {
+    d.metodo = ['palpacion', 'ecografia'].includes(b.metodo) ? b.metodo : 'palpacion';
+    d.resultado = b.resultado === 'prenada' ? 'prenada' : b.resultado === 'vacia' ? 'vacia' : null;
+    if (!d.resultado) return { error: 'Indique si quedó preñada o vacía.' };
+  }
+  if (tipo === 'parto') {
+    const crias = Array.isArray(b.crias) ? b.crias.slice(0, 3) : [];
+    if (!crias.length) return { error: 'Anote al menos una cría (sexo y si nació viva).' };
+    d.crias = [];
+    for (const c of crias) {
+      const sexo = String(c?.sexo || '').toUpperCase();
+      if (!['M', 'H'].includes(sexo)) return { error: 'Indique el sexo de cada cría.' };
+      const viva = c?.viva !== false;
+      const peso = c?.peso === '' || c?.peso == null ? null : Number(c.peso);
+      if (peso !== null && (!Number.isFinite(peso) || peso <= 0 || peso > 100)) return { error: 'El peso al nacer debe estar entre 1 y 100 kg.' };
+      d.crias.push({ sexo, viva, peso, arete: viva ? texto(c?.arete, 40) : null, nombre: viva ? texto(c?.nombre, 80) : null });
+    }
+  }
+  return { d };
+}
+
+/** Res hembra visible (ver) o del dueño (editar), con su historia. */
+async function vacaDe(req, res, modo) {
+  if (!(await tienePermiso(req, modo === 'ver' ? 'ver' : 'crear'))) {
+    res.status(403).json({ message: 'Su rol no tiene permiso para esta acción sobre reses.' });
+    return null;
+  }
+  const id = entero(req.params.id);
+  const r = id ? await resAccesible(req, id, modo === 'ver' ? 'ver' : 'editar') : null;
+  if (!r) {
+    res.status(404).json({ message: modo === 'ver' ? 'Res no encontrada.' : 'Res no encontrada o no es el dueño.' });
+    return null;
+  }
+  if (r.sexo !== 'H') {
+    res.status(400).json({ message: 'La reproducción se lleva solo en las hembras.' });
+    return null;
+  }
+  return r;
+}
+
+const SELECT_EVENTOS = `
+  SELECT e.id, e.id_res, e.tipo, to_char(e.fecha, 'YYYY-MM-DD') AS fecha, e.metodo, e.resultado, e.id_toro, e.toro_texto, e.crias, e.notas,
+         t.arete AS toro_arete, t.nombre AS toro_nombre
+  FROM public.res_reproduccion e LEFT JOIN public.reses t ON t.id_res = e.id_toro`;
+
+/** GET /api/reproduccion/res/:id — historia y estado de una hembra. */
+export const getReproduccionRes = async (req, res, next) => {
+  try {
+    const r = await vacaDe(req, res, 'ver');
+    if (!r) return;
+    const ev = (await query(`${SELECT_EVENTOS} WHERE e.id_res = $1 ORDER BY e.fecha DESC, e.id DESC`, [r.id_res])).rows;
+    const a = analizar(ev);
+    const { _intervalos, _abiertos, _secas, _servicios, _prenezes, ...estado } = a;
+    res.json({ estado, eventos: ev, gestacion_dias: GESTACION_DIAS, secado_antes_dias: SECADO_ANTES_DIAS });
+  } catch (e) { next(e); }
+};
+
+/** POST /api/reproduccion/res/:id/eventos — anota un evento (solo el dueño). El parto crea las crías vivas. */
+export const crearEvento = async (req, res, next) => {
+  try {
+    const r = await vacaDe(req, res, 'editar');
+    if (!r) return;
+    if (r.estado !== 'activa') return res.status(400).json({ message: 'La res no está activa.' });
+    const { d, error } = await normalizarEvento(req, req.body || {}, r);
+    if (error) return res.status(400).json({ message: error });
+
+    const creadas = [];
+    await withTransaction(async (tx) => {
+      if (d.tipo === 'parto') {
+        // Padre: el toro del último servicio (si es una res registrada)
+        const serv = (await tx(
+          `SELECT id_toro FROM public.res_reproduccion WHERE id_res = $1 AND tipo = 'servicio' AND fecha <= $2 ORDER BY fecha DESC, id DESC LIMIT 1`,
+          [r.id_res, d.fecha])).rows[0];
+        for (const c of d.crias) {
+          if (!c.viva) continue;
+          if (c.arete) {
+            const dup = await tx('SELECT 1 FROM public.reses WHERE lower(arete) = lower($1) AND id_propietario = $2 LIMIT 1', [c.arete, r.id_dueno]);
+            if (dup.rowCount) { const e = new Error(`Ya tiene una res con el arete «${c.arete}».`); e.status = 400; throw e; }
+          }
+          const ins = await tx(
+            `INSERT INTO public.reses (id_finca, id_potrero, arete, nombre, sexo, id_raza, fecha_nacimiento, categoria, proposito, id_madre, id_padre,
+                                       peso_actual, origen, fecha_ingreso, estado, creado_por, id_propietario)
+             VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, $11, 'nacida', $6, 'activa', $12, $13) RETURNING id_res`,
+            [r.id_finca, r.id_potrero, c.arete, c.nombre, c.sexo, d.fecha, c.sexo === 'H' ? 'ternera' : 'ternero', r.proposito,
+             r.id_res, serv?.id_toro || null, c.peso, req.userId, r.id_dueno]);
+          c.id_res = ins.rows[0].id_res;
+          creadas.push(c);
+        }
+        // La novilla que pare pasa a vaca
+        await tx(`UPDATE public.reses SET categoria = 'vaca', actualizado_en = now() WHERE id_res = $1 AND (categoria IS NULL OR categoria IN ('novilla', 'ternera'))`, [r.id_res]);
+      }
+      await tx(
+        `INSERT INTO public.res_reproduccion (id_res, tipo, fecha, metodo, resultado, id_toro, toro_texto, crias, notas, creado_por)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)`,
+        [r.id_res, d.tipo, d.fecha, d.metodo, d.resultado, d.id_toro, d.toro_texto, d.crias ? JSON.stringify(d.crias) : null, d.notas, req.userId]);
+    });
+    auditar(req, 'RES_REPRODUCCION', `Res #${r.id_res}: ${d.tipo} el ${d.fecha}${creadas.length ? ` (${creadas.length} cría(s) registradas)` : ''}`);
+    const nombres = { celo: 'Celo anotado.', servicio: 'Servicio anotado.', diagnostico: d.resultado === 'prenada' ? 'Diagnóstico anotado: preñada.' : 'Diagnóstico anotado: vacía.',
+      aborto: 'Aborto anotado.', secado: 'Secado anotado.', parto: `Parto anotado.${creadas.length ? ` ${creadas.length === 1 ? 'La cría quedó registrada' : 'Las crías quedaron registradas'} en Mis Reses.` : ''}` };
+    res.status(201).json({ message: nombres[d.tipo], crias: creadas.map(c => c.id_res) });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ message: e.message });
+    next(e);
+  }
+};
+
+/** DELETE /api/reproduccion/res/:id/eventos/:idEvento — solo el dueño. Un parto con crías vivas se borra después de borrar las crías. */
+export const eliminarEvento = async (req, res, next) => {
+  try {
+    const r = await vacaDe(req, res, 'editar');
+    if (!r) return;
+    const e = (await query('SELECT id, tipo, crias FROM public.res_reproduccion WHERE id = $1 AND id_res = $2', [entero(req.params.idEvento), r.id_res])).rows[0];
+    if (!e) return res.status(404).json({ message: 'Evento no encontrado.' });
+    const ids = (e.crias || []).map(c => c.id_res).filter(Boolean);
+    if (ids.length) {
+      const quedan = (await query('SELECT arete, nombre FROM public.reses WHERE id_res = ANY($1::int[])', [ids])).rows;
+      if (quedan.length) {
+        const q = quedan.map(x => x.arete || x.nombre || 'sin arete').join(', ');
+        return res.status(409).json({ message: `Este parto creó ${quedan.length === 1 ? 'una cría' : 'crías'} en Mis Reses (${q}). Bórrela${quedan.length === 1 ? '' : 's'} primero si el parto fue un error.` });
+      }
+    }
+    await query('DELETE FROM public.res_reproduccion WHERE id = $1', [e.id]);
+    auditar(req, 'RES_REPRODUCCION_BORRADA', `Res #${r.id_res}: ${e.tipo} borrado`);
+    res.json({ message: 'Evento borrado.' });
+  } catch (e) { next(e); }
+};
+
+// ---------------------------------------------------------------------------
+// Hato: estado de todas las hembras e indicadores
+// ---------------------------------------------------------------------------
+
+const prom = (l) => (l.length ? l.reduce((s, x) => s + x, 0) / l.length : null);
+const edadMeses = (nac, hoy) => (nac ? dias(nac, hoy) / 30.44 : null);
+
+/** GET /api/reproduccion/hato?finca= — hembras activas propias con su estado e indicadores del hato. */
+export const getHato = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver reses.' });
+    const params = [];
+    // «Mis …»: solo las reses de las que es dueño (superadmin: todas)
+    const cond = resolverScope(req).esGlobal ? 'TRUE' : condicionRes(req, params, 'editar');
+    const finca = entero(req.query.finca);
+    if (finca) params.push(finca);
+    const vacas = (await query(
+      `${SELECT_RESES} WHERE r.sexo = 'H' AND r.estado = 'activa' AND ${cond}${finca ? ` AND r.id_finca = $${params.length}` : ''}
+       ORDER BY f.nombre_finca, r.arete NULLS LAST, r.nombre LIMIT 3000`, params)).rows;
+    const ids = vacas.map(v => v.id_res);
+    const ev = ids.length ? (await query(`${SELECT_EVENTOS} WHERE e.id_res = ANY($1::int[])`, [ids])).rows : [];
+    const evDe = new Map();
+    for (const e of ev) { const l = evDe.get(e.id_res) || []; l.push(e); evDe.set(e.id_res, l); }
+
+    const hoy = hoyISO();
+    const intervalos = [], abiertos = [], secas = [], edadesPrimer = [];
+    let servicios = 0, prenezes = 0, aptas = 0, prenadas = 0;
+    const filas = vacas.map(v => {
+      const a = analizar(evDe.get(v.id_res) || [], hoy);
+      intervalos.push(...a._intervalos); abiertos.push(...a._abiertos); secas.push(...a._secas);
+      servicios += a._servicios; prenezes += a._prenezes;
+      if (a.primer_parto && v.fecha_nacimiento) edadesPrimer.push(edadMeses(v.fecha_nacimiento, a.primer_parto));
+      const edad = edadMeses(v.fecha_nacimiento, hoy);
+      const apta = a.partos > 0 || (edad !== null ? edad >= 15 : ['vaca', 'novilla'].includes(v.categoria));
+      if (apta) { aptas++; if (a.estado === 'prenada' || a.estado === 'seca') prenadas++; }
+      return {
+        id_res: v.id_res, arete: v.arete, nombre: v.nombre, nombre_finca: v.nombre_finca, id_finca: v.id_finca, categoria: v.categoria, proposito: v.proposito,
+        edad_meses: edad !== null ? Math.round(edad) : null, apta,
+        estado: a.estado, desde: a.desde, parto_probable: a.parto_probable, secar_el: a.secar_el, partos: a.partos,
+        ultimo_parto: a.ultimo_parto, servicios_ciclo: a.servicios_ciclo, dias_abiertos: a.dias_abiertos,
+        ultimo_servicio: a.ultimo_servicio?.fecha || null
+      };
+    });
+
+    // Crías: nacidas vivas (registradas) y muertas antes del destete; nacidas muertas, desde los partos
+    let nacidas = 0, nacidasMuertas = 0;
+    for (const e of ev) if (e.tipo === 'parto') for (const c of e.crias || []) { nacidas++; if (!c.viva) nacidasMuertas++; }
+    const crias = ids.length ? (await query(
+      `SELECT COUNT(*) FILTER (WHERE estado = 'muerta' AND fecha_baja IS NOT NULL AND fecha_nacimiento IS NOT NULL AND fecha_baja - fecha_nacimiento <= ${DESTETE_DIAS})::int AS muertas
+       FROM public.reses WHERE id_madre = ANY($1::int[]) AND origen = 'nacida'`, [ids])).rows[0] : { muertas: 0 };
+
+    const r1 = (n) => (n === null ? null : Math.round(n * 10) / 10);
+    const indicadores = {
+      intervalo_partos: r1(prom(intervalos)), n_intervalo: intervalos.length,
+      dias_abiertos: r1(prom(abiertos)), n_abiertos: abiertos.length,
+      servicios_prenez: prenezes ? r1(servicios / prenezes) : null, n_prenezes: prenezes,
+      tasa_prenez: aptas ? r1((prenadas / aptas) * 100) : null, aptas, prenadas,
+      edad_primer_parto: r1(prom(edadesPrimer)), n_primer_parto: edadesPrimer.length,
+      dias_secas: r1(prom(secas)), n_secas: secas.length,
+      nacidas, nacidas_muertas: nacidasMuertas, muertas_antes_destete: crias.muertas,
+      natalidad: nacidas ? r1(((nacidas - nacidasMuertas) / nacidas) * 100) : null,
+      mortalidad_crias: nacidas - nacidasMuertas > 0 ? r1((crias.muertas / (nacidas - nacidasMuertas)) * 100) : null
+    };
+    res.json({ filas, indicadores, metas: METAS, gestacion_dias: GESTACION_DIAS, secado_antes_dias: SECADO_ANTES_DIAS });
+  } catch (e) { next(e); }
+};
+
+/** GET /api/reproduccion/toros — machos propios activos para elegir en la monta. */
+export const getToros = async (req, res, next) => {
+  try {
+    if (!(await tienePermiso(req, 'ver'))) return res.status(403).json({ message: 'Su rol no tiene permiso para ver reses.' });
+    const params = [];
+    const cond = condicionRes(req, params, 'editar');
+    const t = await query(
+      `SELECT r.id_res, r.arete, r.nombre, cr.nombre AS raza FROM public.reses r JOIN public.fincas f ON f.id_finca = r.id_finca
+       LEFT JOIN public.cat_raza cr ON cr.id = r.id_raza
+       WHERE r.sexo = 'M' AND r.estado = 'activa' AND (r.categoria IS NULL OR r.categoria IN ('toro', 'novillo')) AND ${cond}
+       ORDER BY r.arete NULLS LAST, r.nombre LIMIT 500`, params);
+    res.json(t.rows);
+  } catch (e) { next(e); }
+};

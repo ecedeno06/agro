@@ -12,6 +12,8 @@ import { GastoCompartidoComponent } from '../gasto-compartido/gasto-compartido.c
 import { AsignarPotreroComponent } from '../gasto-compartido/asignar-potrero.component';
 import { VentaResesComponent } from '../venta-reses/venta-reses.component';
 import { EntregarResesComponent } from '../gasto-compartido/entregar-reses.component';
+import { ReproduccionResComponent } from './reproduccion-res.component';
+import { ReproduccionHatoComponent } from './reproduccion-hato.component';
 
 export interface Res {
   id_res: number;
@@ -131,7 +133,7 @@ interface FormRes {
   notas: string;
 }
 
-type Pestana = 'datos' | 'genealogia' | 'gastos' | 'enfermos' | 'traslados';
+type Pestana = 'datos' | 'genealogia' | 'gastos' | 'enfermos' | 'traslados' | 'reproduccion';
 
 interface TrasladoRes {
   id_movimiento: number;
@@ -157,7 +159,7 @@ interface TrasladoRes {
 @Component({
   selector: 'app-mis-reses',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective, GastoCompartidoComponent, AsignarPotreroComponent, VentaResesComponent, EntregarResesComponent, FotoCampoComponent],
+  imports: [CommonModule, FormsModule, MoverHatoComponent, MontoDirective, GastoCompartidoComponent, AsignarPotreroComponent, VentaResesComponent, EntregarResesComponent, FotoCampoComponent, ReproduccionResComponent, ReproduccionHatoComponent],
   templateUrl: './mis-reses.component.html',
   styleUrls: ['./mis-reses.component.scss']
 })
@@ -235,6 +237,16 @@ export class MisResesComponent implements OnInit {
   /** Las reses del hato deben estar en una misma finca de origen. */
   fincasEnSeleccion = computed(() => new Set(this.resesSeleccionadas().map(r => r.id_finca)).size);
   pestana = signal<Pestana>('datos');
+  /** Vista «🐄 Reproducción» del hato. */
+  hatoReproAbierto = signal(false);
+
+  /** Desde la vista del hato: abre la ficha de la vaca en la pestaña Reproducción. */
+  abrirReproRes(id: number): void {
+    const r = this.reses().find(x => x.id_res === id);
+    if (!r) return;
+    this.hatoReproAbierto.set(false);
+    this.abrirEditar(r, 'reproduccion');
+  }
   editandoId = signal<number | null>(null);
   form = signal<FormRes>(this.formVacio());
   crias = signal<Cria[]>([]);
