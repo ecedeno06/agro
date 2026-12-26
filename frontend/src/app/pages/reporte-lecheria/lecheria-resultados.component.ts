@@ -117,8 +117,11 @@ export class LecheriaResultadosComponent implements OnInit {
   vacasLista = computed(() => this.vacas().filter(v => !this.fFinca() || String(v.finca_id) === this.fFinca()));
   porVaca = computed(() => {
     const l = this.lista();
-    const ordeno = l.reduce((a, f) => a + (f.vacas_ordeno || 0), 0);
-    const secas = l.reduce((a, f) => a + (f.vacas_secas || 0), 0);
+    // Las vacas son de la finca: si la finca tiene varias leches, se cuentan una sola vez
+    const porFinca = new Map<number, FilaLeche>();
+    for (const f of l) if (!porFinca.has(f.finca_id)) porFinca.set(f.finca_id, f);
+    const ordeno = [...porFinca.values()].reduce((a, f) => a + (f.vacas_ordeno || 0), 0);
+    const secas = [...porFinca.values()].reduce((a, f) => a + (f.vacas_secas || 0), 0);
     const conControl = l.filter(f => f.vacas_control && f.litros_vaca_control != null);
     const pesos = conControl.reduce((a, f) => a + (f.vacas_control || 0), 0);
     const litrosControl = pesos ? conControl.reduce((a, f) => a + (f.litros_vaca_control || 0) * (f.vacas_control || 0), 0) / pesos : null;
