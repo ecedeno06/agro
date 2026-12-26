@@ -226,7 +226,7 @@
               </div>
             </div>
 
-            <p class="gc-sub" *ngIf="d.dias_retiro_leche">🚫 Retiro de la leche: {{ d.dias_retiro_leche }} días.</p>
+            <p class="gc-sub" *ngIf="d.dias_retiro_leche">🚫 Retiro de la leche: {{ d.dias_retiro_leche }} {{ d.dias_retiro_leche === 1 ? 'día' : 'días' }}.</p>
             <p class="gc-sub" *ngIf="d.notas">📝 {{ d.notas }}</p>
             <p class="gc-sub" *ngIf="d.estado === 'anulada'">Anulada{{ d.motivo_anulacion ? ': ' + d.motivo_anulacion : '' }}. Las reses ya no tienen este gasto.</p>
             <p class="gc-sub" *ngIf="d.nombre_creador">Registrada por {{ d.nombre_creador }}.</p>

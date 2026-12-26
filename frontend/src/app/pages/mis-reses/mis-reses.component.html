@@ -742,7 +742,7 @@
               <ng-container *ngIf="g.cantidad != null"> · {{ g.cantidad }} {{ g.unidad || '' }}</ng-container>
               <ng-container *ngIf="g.proveedor"> · {{ g.proveedor }}</ng-container>
               <ng-container *ngIf="g.enfermedad"> · para {{ g.enfermedad }}</ng-container>
-              <ng-container *ngIf="g.dias_retiro_leche"> · 🚫 retiro de la leche {{ g.dias_retiro_leche }} días</ng-container>
+              <ng-container *ngIf="g.dias_retiro_leche"> · 🚫 retiro de la leche {{ g.dias_retiro_leche }} {{ g.dias_retiro_leche === 1 ? 'día' : 'días' }}</ng-container>
             </div>
             <div class="res-sub gasto-notas" *ngIf="g.notas && !g.id_compra">{{ g.notas }}</div>
             <div class="res-sub gasto-compra" *ngIf="g.id_compra">
