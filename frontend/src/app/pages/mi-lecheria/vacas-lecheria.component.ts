@@ -94,37 +94,76 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
         </div>
       }
 
-      <div class="ui-table-wrap">
-        <table class="ui-table vl-tabla">
-          <thead>
-            <tr><th>Vaca</th><th>Estado</th><th class="num">Días en leche</th><th class="num">Último control</th><th class="num">Cambio</th>
-              <th class="num">Promedio</th><th class="num">Pico</th><th>Atención</th></tr>
-            <tr class="ui-filter-row">
-              <th><input class="ui-col-filter" type="text" placeholder="Arete o nombre" [ngModel]="fVaca()" (ngModelChange)="fVaca.set($event)" /></th>
-              <th><select class="ui-col-filter" [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)">
-                <option value="">Todas</option><option value="ordeno">En ordeño</option><option value="seca">Secas</option></select></th>
-              <th></th><th></th><th></th><th></th><th></th>
-              <th><select class="ui-col-filter" [ngModel]="fAtencion()" (ngModelChange)="fAtencion.set($event)">
-                <option value="">Todas</option><option value="retiro">En retiro</option><option value="poco">Rinde poco</option></select></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (v of filtradas(); track v.id_res) {
-              <tr class="vl-click" [class.vl-activa]="abierta() === v.id_res" (click)="abierta.set(abierta() === v.id_res ? null : v.id_res)">
-                <td>{{ nombreVaca(v) }}</td>
-                <td>{{ estadoTexto(v) }}</td>
-                <td class="num">{{ v.del ?? '—' }}</td>
-                <td class="num">@if (v.ultimo) { <strong>{{ v.ultimo.total | number:'1.0-1' }}</strong> <small class="vl-sub">{{ fechaCorta(v.ultimo.fecha) }}</small> } @else { — }</td>
-                <td class="num" [class.vl-baja]="(v.cambio ?? 0) < 0" [class.vl-sube]="(v.cambio ?? 0) > 0">{{ v.cambio == null ? '—' : (v.cambio > 0 ? '▲ ' : v.cambio < 0 ? '▼ ' : '') + (abs(v.cambio) | number:'1.0-1') }}</td>
-                <td class="num">{{ v.promedio != null ? (v.promedio | number:'1.0-1') : '—' }}</td>
-                <td class="num">{{ v.pico ? (v.pico.total | number:'1.0-1') : '—' }}</td>
-                <td>
-                  @if (v.retiro) { <span class="vl-tag vl-tag-rojo" [title]="'Por ' + v.retiro.producto">🚫 Retiro hasta el {{ fechaCorta(v.retiro.hasta) }}</span> }
-                  @if (v.rinde_poco) { <span class="vl-tag vl-tag-ambar" title="Menos del 70 % del promedio de sus vacas">⚠️ Rinde poco</span> }
-                </td>
-              </tr>
+      <div class="vl-dos">
+        <aside class="vl-lista">
+          <h4 class="vl-sub-titulo">📋 Controles anotados</h4>
+          <ul class="vl-controles">
+            <li><button type="button" [class.vl-activa]="fechaSel() === ''" (click)="elegir('')">
+              <span><strong>📍 Hoy</strong><small>estado actual de sus vacas</small></span></button></li>
+            @for (c of controles(); track c.fecha) {
+              <li><button type="button" [class.vl-activa]="fechaSel() === c.fecha" (click)="elegir(c.fecha)">
+                <span><strong>{{ fechaCorta(c.fecha) }}</strong><small>{{ fechaLetras(c.fecha) }}</small>
+                  <small>{{ c.vacas }} vaca{{ c.vacas === 1 ? '' : 's' }} · <b>{{ c.litros | number:'1.0-1' }} {{ unidad }}</b> · {{ c.promedio | number:'1.0-1' }} por vaca</small></span>
+              </button></li>
+            }
+          </ul>
+          @if (!controles().length) { <p class="vl-nota">Todavía no ha anotado ningún control. Use «📝 Anotar control».</p> }
+        </aside>
+
+        <div class="vl-der">
+          <div class="vl-der-head">
+            @if (controlSel(); as c) {
+              <div><strong>Control del {{ fechaLetras(c.fecha) }}</strong>
+                <small>{{ c.vacas }} vaca{{ c.vacas === 1 ? '' : 's' }} · {{ c.litros | number:'1.0-1' }} {{ unidad }} en total · {{ c.promedio | number:'1.0-1' }} {{ unidad }} por vaca</small></div>
+              <button type="button" class="vl-btn" (click)="abrirControlDe(c.fecha)">✏️ Corregir este control</button>
+            } @else {
+              <div><strong>Hoy</strong><small>Estado de sus vacas con su último control</small></div>
+            }
+          </div>
+          @if (cargandoSel()) { <p class="vl-nota">Cargando…</p> }
+          <div class="ui-table-wrap">
+            <table class="ui-table vl-tabla">
+              <thead>
+                <tr><th>Vaca</th><th>Estado</th><th class="num">Días en leche</th>
+                  @if (fechaSel()) { <th class="num">☀️ Mañana</th><th class="num">🌙 Tarde</th><th class="num">Total</th> }
+                  @else { <th class="num">Último control</th> }
+                  <th class="num">Cambio</th><th class="num">Promedio</th><th class="num">Pico</th><th>Atención</th></tr>
+                <tr class="ui-filter-row">
+                  <th><input class="ui-col-filter" type="text" placeholder="Arete o nombre" [ngModel]="fVaca()" (ngModelChange)="fVaca.set($event)" /></th>
+                  <th><select class="ui-col-filter" [ngModel]="fEstado()" (ngModelChange)="fEstado.set($event)">
+                    <option value="">Todas</option><option value="ordeno">En ordeño</option><option value="seca">Secas</option></select></th>
+                  <th></th>
+                  @if (fechaSel()) { <th></th><th></th><th></th> } @else { <th></th> }
+                  <th></th><th></th><th></th>
+                  <th><select class="ui-col-filter" [ngModel]="fAtencion()" (ngModelChange)="fAtencion.set($event)">
+                    <option value="">Todas</option><option value="retiro">En retiro</option><option value="poco">Rinde poco</option></select></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (v of filtradas(); track v.id_res) {
+                  <tr class="vl-click" [class.vl-activa]="abierta() === v.id_res" [class.vl-sin-control]="fechaSel() && !v.control_dia" (click)="abierta.set(abierta() === v.id_res ? null : v.id_res)">
+                    <td>{{ nombreVaca(v) }}</td>
+                    <td>{{ estadoTexto(v) }}</td>
+                    <td class="num">{{ v.del ?? '—' }}</td>
+                    @if (fechaSel()) {
+                      <td class="num">{{ v.control_dia?.manana != null ? (v.control_dia!.manana | number:'1.0-1') : '—' }}</td>
+                      <td class="num">{{ v.control_dia?.tarde != null ? (v.control_dia!.tarde | number:'1.0-1') : '—' }}</td>
+                      <td class="num">@if (v.control_dia) { <strong>{{ totalDia(v) | number:'1.0-1' }}</strong> } @else { <small class="vl-sub">sin control</small> }</td>
+                    } @else {
+                      <td class="num">@if (v.ultimo) { <strong>{{ v.ultimo.total | number:'1.0-1' }}</strong> <small class="vl-sub">{{ fechaCorta(v.ultimo.fecha) }}</small> } @else { — }</td>
+                    }
+                    @if (!fechaSel() || v.control_dia) {
+                      <td class="num" [class.vl-baja]="(v.cambio ?? 0) < 0" [class.vl-sube]="(v.cambio ?? 0) > 0">{{ v.cambio == null ? '—' : (v.cambio > 0 ? '▲ ' : v.cambio < 0 ? '▼ ' : '') + (abs(v.cambio) | number:'1.0-1') }}</td>
+                    } @else { <td class="num">—</td> }
+                    <td class="num">{{ v.promedio != null ? (v.promedio | number:'1.0-1') : '—' }}</td>
+                    <td class="num">{{ v.pico ? (v.pico.total | number:'1.0-1') : '—' }}</td>
+                    <td>
+                      @if (v.retiro) { <span class="vl-tag vl-tag-rojo" [title]="'Por ' + v.retiro.producto">🚫 Retiro hasta el {{ fechaCorta(v.retiro.hasta) }}</span> }
+                      @if (v.rinde_poco) { <span class="vl-tag vl-tag-ambar" title="Menos del 70 % del promedio de sus vacas">⚠️ Rinde poco</span> }
+                    </td>
+                  </tr>
               @if (abierta() === v.id_res) {
-                <tr class="vl-detalle"><td colspan="8">
+                <tr class="vl-detalle"><td colspan="10">
                   @if (v.controles.length) {
                     <p class="vl-sub">📈 Curva de la lactancia{{ v.lactancia ? ' ' + v.lactancia : '' }} ({{ unidad }} por día en cada control{{ v.ultimo_parto ? ', desde el parto del ' + fechaCorta(v.ultimo_parto) : '' }})</p>
                     <svg class="vl-curva" viewBox="0 0 320 130" role="img" [attr.aria-label]="'Curva de ' + nombreVaca(v)">
@@ -146,27 +185,13 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
                   @if (v.retiro) { <p class="vl-nota vl-txt-rojo">🚫 Por «{{ v.retiro.producto }}». Su leche no se vende: anótela como pérdida. Puede venderla otra vez desde el {{ fechaCorta(v.retiro.hasta) }}.</p> }
                 </td></tr>
               }
-            } @empty { <tr><td colspan="8" class="vl-nota">Ninguna vaca con ese filtro.</td></tr> }
-          </tbody>
-        </table>
+                } @empty { <tr><td colspan="10" class="vl-nota">Ninguna vaca con ese filtro.</td></tr> }
+              </tbody>
+            </table>
+          </div>
+          <p class="vl-nota">Pulse una vaca para ver su curva de la lactancia{{ fechaSel() ? ' hasta esa fecha' : '' }}.</p>
+        </div>
       </div>
-
-      <h4 class="vl-sub-titulo">📋 Controles anotados</h4>
-      @if (controles().length) {
-        <p class="vl-nota">Pulse un control para ver los litros de cada vaca o corregirlos.</p>
-        <ul class="vl-controles">
-          @for (c of controles(); track c.fecha) {
-            <li><button type="button" [class.vl-activa]="verControl() && fechaControl() === c.fecha" (click)="abrirControlDe(c.fecha)">
-              <span class="vl-c-fecha"><strong>{{ fechaCorta(c.fecha) }}</strong><small>{{ fechaLetras(c.fecha) }}</small></span>
-              <span>{{ c.vacas }} vaca{{ c.vacas === 1 ? '' : 's' }}</span>
-              <span class="num"><strong>{{ c.litros | number:'1.0-1' }} {{ unidad }}</strong><small>{{ c.promedio | number:'1.0-1' }} {{ unidad }} por vaca</small></span>
-              <span class="vl-c-ir">✏️</span>
-            </button></li>
-          }
-        </ul>
-      } @else {
-        <p class="vl-nota">Todavía no ha anotado ningún control. Use «📝 Anotar control».</p>
-      }
     }
   </section>
   `,
@@ -174,15 +199,22 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
     .vl-card { background: var(--color-surface, #fff); border: 1px solid var(--color-border, #e2e8f0); border-radius: 14px; padding: 16px; margin-top: 16px; }
     .vl-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .vl-head h3 { margin: 0; font-size: 1.05rem; }
-    .vl-sub-titulo { margin: 18px 0 4px; font-size: .95rem; }
-    .vl-controles { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
-    .vl-controles button { width: 100%; display: grid; grid-template-columns: 1.6fr .8fr 1fr 28px; gap: 10px; align-items: center; text-align: left;
-      background: transparent; border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; padding: 8px 12px; cursor: pointer; color: inherit; font: inherit; }
-    .vl-controles button:hover, .vl-controles button.vl-activa { border-color: #0f766e; background: rgba(15, 118, 110, .07); }
-    .vl-controles span { display: flex; flex-direction: column; }
-    .vl-controles .num { text-align: right; align-items: flex-end; }
-    .vl-controles small { font-size: .75rem; opacity: .7; }
-    .vl-c-ir { text-align: center; }
+    .vl-dos { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 10px; }
+    @media (max-width: 900px) { .vl-dos { grid-template-columns: 1fr; } }
+    .vl-lista { border: 1px solid var(--color-border, #e2e8f0); border-radius: 12px; padding: 10px; max-height: 560px; overflow-y: auto; }
+    .vl-sub-titulo { margin: 0 0 8px; font-size: .95rem; }
+    .vl-controles { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .vl-controles button { width: 100%; text-align: left; background: transparent; border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px;
+      padding: 8px 10px; cursor: pointer; color: inherit; font: inherit; }
+    .vl-controles button:hover { border-color: #0f766e; }
+    .vl-controles button.vl-activa { border-color: #0f766e; background: rgba(15, 118, 110, .09); box-shadow: inset 3px 0 0 #0f766e; }
+    .vl-controles span { display: flex; flex-direction: column; gap: 1px; }
+    .vl-controles small { font-size: .75rem; opacity: .75; }
+    .vl-der { min-width: 0; }
+    .vl-der-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .vl-der-head div { display: flex; flex-direction: column; }
+    .vl-der-head small { font-size: .8rem; opacity: .75; }
+    .vl-sin-control td { opacity: .6; }
     .vl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0 6px; }
     .vl-kpis article { border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
     .vl-kpis span { font-size: .78rem; color: var(--color-text-muted, #64748b); }
@@ -232,6 +264,11 @@ export class VacasLecheriaComponent implements OnChanges {
   vacas = signal<VacaLeche[]>([]);
   resumen = signal<Resumen | null>(null);
   controles = signal<ControlAnotado[]>([]);
+  /** Control elegido en la lista: '' = hoy (estado actual); null = aún sin elegir. */
+  fechaSel = signal<string | null>(null);
+  vacasSel = signal<VacaLeche[]>([]);
+  cargandoSel = signal(false);
+  controlSel = computed(() => this.controles().find(c => c.fecha === this.fechaSel()) || null);
   cargando = signal(true);
   guardando = signal(false);
   verControl = signal(false);
@@ -246,14 +283,14 @@ export class VacasLecheriaComponent implements OnChanges {
 
   filtradas = computed(() => {
     const t = this.fVaca().trim().toLowerCase();
-    return this.vacas().filter(v =>
+    return this.vacasSel().filter(v =>
       (!t || this.nombreVaca(v).toLowerCase().includes(t)) &&
       (!this.fEstado() || (this.fEstado() === 'seca' ? v.seca : v.en_ordeno)) &&
       (!this.fAtencion() || (this.fAtencion() === 'retiro' ? !!v.retiro : v.rinde_poco)));
   });
 
   ngOnChanges(ch: SimpleChanges): void {
-    if (ch['idLeche']) { this.verControl.set(false); this.abierta.set(null); }
+    if (ch['idLeche']) { this.verControl.set(false); this.abierta.set(null); this.fechaSel.set(null); }
     if (!this.verControl()) this.cargar();
   }
 
@@ -278,6 +315,12 @@ export class VacasLecheriaComponent implements OnChanges {
       this.turnoMax = r.turno_max || 60;
       if (fecha === this.hoy) { this.vacas.set(r.vacas); this.resumen.set(r.resumen); }
       this.controles.set(r.controles || []);
+      if (fecha === this.hoy) {
+        // Por defecto, el último control; si el elegido ya no existe, también
+        const sel = this.fechaSel();
+        if (sel === null || (sel !== '' && !this.controles().some(c => c.fecha === sel))) this.fechaSel.set(this.controles()[0]?.fecha ?? '');
+        await this.cargarSel(r.vacas);
+      }
       this.prepararFilas(r.vacas);
     } catch (e: any) {
       avisar(e.message, 'error');
@@ -298,6 +341,26 @@ export class VacasLecheriaComponent implements OnChanges {
     this.prepararFilas(this.vacas());
     this.verControl.set(true);
   }
+
+  /** Elige un control de la lista: a la derecha se ven las vacas en esa fecha. */
+  async elegir(f: string): Promise<void> {
+    this.fechaSel.set(f);
+    this.abierta.set(null);
+    await this.cargarSel();
+  }
+
+  private async cargarSel(deHoy?: VacaLeche[]): Promise<void> {
+    const f = this.fechaSel();
+    if (!f || f === this.hoy) { this.vacasSel.set(deHoy || this.vacas()); return; }
+    this.cargandoSel.set(true);
+    try {
+      const r = await this.pedir<{ vacas: VacaLeche[] }>(`?fecha=${f}`);
+      if (this.fechaSel() === f) this.vacasSel.set(r.vacas);
+    } catch (e: any) { avisar(e.message, 'error'); }
+    finally { this.cargandoSel.set(false); }
+  }
+
+  totalDia(v: VacaLeche): number { return (Number(v.control_dia?.manana) || 0) + (Number(v.control_dia?.tarde) || 0); }
 
   /** Abre un control ya anotado (de la lista) para verlo o corregirlo. */
   async abrirControlDe(f: string): Promise<void> {
@@ -330,6 +393,7 @@ export class VacasLecheriaComponent implements OnChanges {
       const r = await this.pedir<{ message: string }>('/control', 'POST', { fecha: this.fechaControl(), vacas });
       avisar(r.message, 'exito');
       this.verControl.set(false);
+      this.fechaSel.set(this.fechaControl());
       await this.cargar();
     } catch (e: any) {
       avisar(e.message, 'error');
