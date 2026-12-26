@@ -342,6 +342,16 @@ export const getReproduccionRes = async (req, res, next) => {
     const r = await vacaDe(req, res, 'ver');
     if (!r) return;
     const ev = (await query(`${SELECT_EVENTOS} WHERE e.id_res = $1 ORDER BY e.fecha DESC, e.id DESC`, [r.id_res])).rows;
+    // Crías: el arete y el nombre de hoy (pudo ponerse después en Mis Reses); «borrada» si ya no existe
+    const idsCrias = ev.flatMap(e => (e.crias || []).map(c => c.id_res).filter(Boolean));
+    if (idsCrias.length) {
+      const hoyCrias = new Map((await query('SELECT id_res, arete, nombre FROM public.reses WHERE id_res = ANY($1::bigint[])', [idsCrias])).rows.map(x => [Number(x.id_res), x]));
+      for (const e of ev) for (const c of e.crias || []) {
+        if (!c.id_res) continue;
+        const x = hoyCrias.get(Number(c.id_res));
+        if (x) { c.arete = x.arete; c.nombre = x.nombre; } else c.borrada = true;
+      }
+    }
     const refs = await referenciasRepro();
     const hoy = hoyISO();
     const a = analizar(ev, hoy, refs);

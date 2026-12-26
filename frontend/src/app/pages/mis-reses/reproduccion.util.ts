@@ -3,7 +3,7 @@ import { environment } from '../../../environments/environment';
 export type TipoEvento = 'celo' | 'servicio' | 'diagnostico' | 'aborto' | 'secado' | 'parto';
 export type EstadoRepro = 'vacia' | 'servida' | 'prenada' | 'seca' | 'parida';
 
-export interface CriaParto { sexo: 'M' | 'H'; viva: boolean; peso?: number | null; arete?: string | null; nombre?: string | null; }
+export interface CriaParto { sexo: 'M' | 'H'; viva: boolean; peso?: number | null; arete?: string | null; nombre?: string | null; id_res?: number; /** La cría ya no está en Mis Reses. */ borrada?: boolean; }
 
 export interface EventoRepro {
   id: number;
@@ -76,7 +76,7 @@ export function detalleEvento(e: EventoRepro): string {
   }
   if (e.tipo === 'diagnostico') return `${e.metodo === 'ecografia' ? 'Ecografía' : 'Palpación'} · ${e.resultado === 'prenada' ? 'preñada' : 'vacía'}`;
   if (e.tipo === 'parto') {
-    return (e.crias || []).map(c => `${c.sexo === 'H' ? 'hembra' : 'macho'}${c.viva ? '' : ' (nació muerta)'}${c.peso ? ` ${c.peso} kg` : ''}${c.arete ? ' · ' + c.arete : ''}`).join(', ');
+    return (e.crias || []).map(c => `${c.sexo === 'H' ? 'hembra' : 'macho'}${c.viva ? '' : ' (nació muerta)'}${c.peso ? ` ${c.peso} kg` : ''}${c.viva ? (c.borrada ? ' · cría borrada' : ' · ' + ([c.arete, c.nombre].filter(Boolean).join(' · ') || 'sin arete')) : ''}`).join(', ');
   }
   return '';
 }
