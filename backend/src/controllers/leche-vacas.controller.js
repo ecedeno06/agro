@@ -154,7 +154,15 @@ export const getVacasLeche = async (req, res, next) => {
     const resumen = resumir(vacas, fecha);
     resumen.ordeno_dia = o.dias ? r1(o.litros / o.dias) : null;
     resumen.litros_vaca_dia = o.dias && resumen.en_ordeno ? r1(o.litros / o.dias / resumen.en_ordeno) : null;
-    res.json({ fecha, turno_max: TURNO_MAX, resumen, vacas });
+    // «📋 Controles anotados»: un renglón por fecha (solo vacas propias de esta leche)
+    const controles = (await query(
+      `SELECT to_char(w.fecha, 'YYYY-MM-DD') AS fecha, COUNT(*)::int AS vacas,
+              SUM(COALESCE(w.manana, 0) + COALESCE(w.tarde, 0))::float AS litros
+       FROM public.res_pesajes_leche w JOIN public.reses r ON r.id_res = w.id_res
+       WHERE w.id_finca_producto = $1 AND r.id_propietario = $2
+       GROUP BY w.fecha ORDER BY w.fecha DESC LIMIT 36`, [p.id_finca_producto, req.userId])).rows
+      .map(c => ({ ...c, litros: r1(c.litros), promedio: c.vacas ? r1(c.litros / c.vacas) : null }));
+    res.json({ fecha, turno_max: TURNO_MAX, resumen, vacas, controles });
   } catch (e) { responder(e, res, next); }
 };
 

@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges, computed, signal } from '@angular/core';
+import { Component, ElementRef, Input, OnChanges, SimpleChanges, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -19,6 +19,7 @@ interface Resumen {
   ultimo_control: string | null; proximo_control: string | null; del_promedio: number | null; ordeno_dia: number | null; litros_vaca_dia: number | null;
 }
 interface Fila { id_res: number; manana: number | null; tarde: number | null; }
+interface ControlAnotado { fecha: string; vacas: number; litros: number; promedio: number | null; }
 
 const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
@@ -149,6 +150,23 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
           </tbody>
         </table>
       </div>
+
+      <h4 class="vl-sub-titulo">📋 Controles anotados</h4>
+      @if (controles().length) {
+        <p class="vl-nota">Pulse un control para ver los litros de cada vaca o corregirlos.</p>
+        <ul class="vl-controles">
+          @for (c of controles(); track c.fecha) {
+            <li><button type="button" [class.vl-activa]="verControl() && fechaControl() === c.fecha" (click)="abrirControlDe(c.fecha)">
+              <span class="vl-c-fecha"><strong>{{ fechaCorta(c.fecha) }}</strong><small>{{ fechaLetras(c.fecha) }}</small></span>
+              <span>{{ c.vacas }} vaca{{ c.vacas === 1 ? '' : 's' }}</span>
+              <span class="num"><strong>{{ c.litros | number:'1.0-1' }} {{ unidad }}</strong><small>{{ c.promedio | number:'1.0-1' }} {{ unidad }} por vaca</small></span>
+              <span class="vl-c-ir">✏️</span>
+            </button></li>
+          }
+        </ul>
+      } @else {
+        <p class="vl-nota">Todavía no ha anotado ningún control. Use «📝 Anotar control».</p>
+      }
     }
   </section>
   `,
@@ -156,6 +174,15 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
     .vl-card { background: var(--color-surface, #fff); border: 1px solid var(--color-border, #e2e8f0); border-radius: 14px; padding: 16px; margin-top: 16px; }
     .vl-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .vl-head h3 { margin: 0; font-size: 1.05rem; }
+    .vl-sub-titulo { margin: 18px 0 4px; font-size: .95rem; }
+    .vl-controles { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+    .vl-controles button { width: 100%; display: grid; grid-template-columns: 1.6fr .8fr 1fr 28px; gap: 10px; align-items: center; text-align: left;
+      background: transparent; border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; padding: 8px 12px; cursor: pointer; color: inherit; font: inherit; }
+    .vl-controles button:hover, .vl-controles button.vl-activa { border-color: #0f766e; background: rgba(15, 118, 110, .07); }
+    .vl-controles span { display: flex; flex-direction: column; }
+    .vl-controles .num { text-align: right; align-items: flex-end; }
+    .vl-controles small { font-size: .75rem; opacity: .7; }
+    .vl-c-ir { text-align: center; }
     .vl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0 6px; }
     .vl-kpis article { border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
     .vl-kpis span { font-size: .78rem; color: var(--color-text-muted, #64748b); }
@@ -198,11 +225,13 @@ export class VacasLecheriaComponent implements OnChanges {
   /** Cambia cada vez que Mi Lechería recarga (por ejemplo, al guardar el ordeño): se vuelve a calcular. */
   @Input() recarga: unknown = null;
 
+  private readonly el = inject(ElementRef);
   readonly hoy = hoyLocal();
   readonly fechaLetras = fechaLetras;
   turnoMax = 60;
   vacas = signal<VacaLeche[]>([]);
   resumen = signal<Resumen | null>(null);
+  controles = signal<ControlAnotado[]>([]);
   cargando = signal(true);
   guardando = signal(false);
   verControl = signal(false);
@@ -245,9 +274,10 @@ export class VacasLecheriaComponent implements OnChanges {
   async cargar(fecha = this.hoy): Promise<void> {
     this.cargando.set(true);
     try {
-      const r = await this.pedir<{ resumen: Resumen; vacas: VacaLeche[]; turno_max: number }>(`?fecha=${fecha}`);
+      const r = await this.pedir<{ resumen: Resumen; vacas: VacaLeche[]; turno_max: number; controles?: ControlAnotado[] }>(`?fecha=${fecha}`);
       this.turnoMax = r.turno_max || 60;
       if (fecha === this.hoy) { this.vacas.set(r.vacas); this.resumen.set(r.resumen); }
+      this.controles.set(r.controles || []);
       this.prepararFilas(r.vacas);
     } catch (e: any) {
       avisar(e.message, 'error');
@@ -267,6 +297,13 @@ export class VacasLecheriaComponent implements OnChanges {
     this.fechaControl.set(this.hoy);
     this.prepararFilas(this.vacas());
     this.verControl.set(true);
+  }
+
+  /** Abre un control ya anotado (de la lista) para verlo o corregirlo. */
+  async abrirControlDe(f: string): Promise<void> {
+    this.verControl.set(true);
+    await this.cambiarFechaControl(f);
+    setTimeout(() => this.el.nativeElement.querySelector('.vl-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
   async cambiarFechaControl(f: string): Promise<void> {
