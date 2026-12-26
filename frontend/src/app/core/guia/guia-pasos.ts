@@ -276,6 +276,7 @@ export const GUIA: SeccionGuia[] = [
           'Entre a «Mis Reses» y pulse «＋ Nueva Res» (necesita tener al menos una finca).',
           'Obligatorios: la finca y el sexo. Recomendados: arete o chapeta, nombre, raza, fecha de nacimiento, categoría, propósito y peso.',
           'En «Origen» indique si nació en la finca o fue comprada. Si fue comprada, anote el precio de compra: se usa para calcular la ganancia.',
+          'Anote también el peso con que entró: «Peso al nacer (kg)» o «Peso al comprarla (kg)». Si deja vacío el peso actual, se usa ese peso. Al anotar un parto, el peso de la cría se guarda solo.',
           'Puede indicar madre y padre para llevar la genealogía.',
           'Pulse «Registrar Res».',
           'Si una res muere, ábrala con ✏️, cambie el «Estado» a «Muerta» y anote la fecha. En «¿De qué enfermedad murió?» escoja la enfermedad de la lista o «No sé / no fue enfermedad».',

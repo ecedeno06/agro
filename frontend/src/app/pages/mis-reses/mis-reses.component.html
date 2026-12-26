@@ -413,6 +413,13 @@
         </label>
 
         <label class="res-field">
+          <span>{{ form().origen === 'comprada' ? 'Peso al comprarla (kg)' : 'Peso al nacer (kg)' }}</span>
+          <input type="number" name="peso_ingreso" min="0" max="5000" step="0.5" [placeholder]="form().origen === 'comprada' ? 'Ej. 250' : 'Ej. 30'"
+                 title="Peso con que entró al hato. Si deja vacío el peso actual, se usa este."
+                 [ngModel]="form().peso_ingreso" (ngModelChange)="actualizarCampo('peso_ingreso', $event)" [disabled]="guardando()" />
+        </label>
+
+        <label class="res-field">
           <span>Madre</span>
           <select name="madre" [ngModel]="form().id_madre" (ngModelChange)="actualizarCampo('id_madre', $event)" [disabled]="guardando()">
             <option [ngValue]="null">Desconocida / externa</option>

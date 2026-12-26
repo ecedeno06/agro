@@ -38,6 +38,7 @@ export interface Res {
   arete_padre?: string | null;
   nombre_padre?: string | null;
   peso_actual?: number | null;
+  peso_ingreso?: number | null;
   origen: string;
   fecha_ingreso?: string | null;
   estado: string;
@@ -127,6 +128,7 @@ interface FormRes {
   id_madre: number | null;
   id_padre: number | null;
   peso_actual: number | null;
+  peso_ingreso: number | null;
   origen: string;
   precio_compra: number | null;
   fecha_ingreso: string;
@@ -670,7 +672,7 @@ export class MisResesComponent implements OnInit {
       id_finca: this.filtroFinca?.() ?? (fincas.length === 1 ? fincas[0].id_finca : null),
       arete: '', nombre: '', sexo: '', id_raza: null, fecha_nacimiento: '',
       categoria: '', proposito: '', color: '', hierro: '',
-      id_madre: null, id_padre: null, peso_actual: null,
+      id_madre: null, id_padre: null, peso_actual: null, peso_ingreso: null,
       origen: 'nacida', precio_compra: null, fecha_ingreso: '', estado: 'activa', fecha_baja: '', motivo_baja: '', id_enfermedad: null, notas: ''
     };
   }
@@ -701,6 +703,7 @@ export class MisResesComponent implements OnInit {
         id_madre: r.id_madre != null ? Number(r.id_madre) : null,
         id_padre: r.id_padre != null ? Number(r.id_padre) : null,
         peso_actual: r.peso_actual != null ? Number(r.peso_actual) : null,
+        peso_ingreso: r.peso_ingreso != null ? Number(r.peso_ingreso) : null,
         total_crias: Number(r.total_crias || 0),
         total_gastos: Number(r.total_gastos || 0),
         monto_gastos: Number(r.monto_gastos || 0)
@@ -814,6 +817,7 @@ export class MisResesComponent implements OnInit {
       id_madre: r.id_madre ?? null,
       id_padre: r.id_padre ?? null,
       peso_actual: r.peso_actual ?? null,
+      peso_ingreso: r.peso_ingreso ?? null,
       origen: r.origen || 'nacida',
       precio_compra: r.precio_compra ?? null,
       fecha_ingreso: r.fecha_ingreso || '',

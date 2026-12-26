@@ -136,7 +136,7 @@ interface Toro { id_res: number; arete?: string | null; nombre?: string | null; 
                 <option [ngValue]="true">Nació viva</option>
                 <option [ngValue]="false">Nació muerta</option>
               </select>
-              <input type="number" [name]="'rp_cp' + i" min="1" max="100" step="0.5" placeholder="Peso (kg)" [(ngModel)]="c.peso" [disabled]="guardando()" />
+              <input type="number" [name]="'rp_cp' + i" min="1" max="100" step="0.5" placeholder="Peso al nacer (kg)" title="Peso al nacer en kg. Queda en la cría y en la historia del parto." [(ngModel)]="c.peso" [disabled]="guardando()" />
               <input type="text" [name]="'rp_ca' + i" maxlength="40" placeholder="Arete" *ngIf="c.viva" [(ngModel)]="c.arete" [disabled]="guardando()" />
               <button type="button" class="rp-quitar" *ngIf="crias().length > 1" (click)="quitarCria(i)" title="Quitar">✕</button>
             </div>

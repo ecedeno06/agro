@@ -1413,6 +1413,8 @@ export const ensureEstadosYFotos = async () => {
     await query("UPDATE public.fincas SET estado = 'Inutilizada' WHERE LOWER(TRIM(estado)) IN ('inactiva', 'inactivo')");
     await query('ALTER TABLE public.reses ADD COLUMN IF NOT EXISTS foto text');
     await query('ALTER TABLE public.reses ADD COLUMN IF NOT EXISTS foto_mini text');
+    // Peso al nacer o al comprarla (kg)
+    await query('ALTER TABLE public.reses ADD COLUMN IF NOT EXISTS peso_ingreso numeric(8,2) CHECK (peso_ingreso IS NULL OR peso_ingreso > 0)');
     // Finca: la miniatura va en fincas (las listas usan f.*); la foto completa, aparte
     await query('ALTER TABLE public.fincas ADD COLUMN IF NOT EXISTS foto_mini text');
     await query(`

@@ -342,14 +342,14 @@ export const getReproduccionRes = async (req, res, next) => {
     const r = await vacaDe(req, res, 'ver');
     if (!r) return;
     const ev = (await query(`${SELECT_EVENTOS} WHERE e.id_res = $1 ORDER BY e.fecha DESC, e.id DESC`, [r.id_res])).rows;
-    // Crías: el arete y el nombre de hoy (pudo ponerse después en Mis Reses); «borrada» si ya no existe
+    // Crías: el arete, el nombre y el peso al nacer de hoy (pudo ponerse después en Mis Reses); «borrada» si ya no existe
     const idsCrias = ev.flatMap(e => (e.crias || []).map(c => c.id_res).filter(Boolean));
     if (idsCrias.length) {
-      const hoyCrias = new Map((await query('SELECT id_res, arete, nombre FROM public.reses WHERE id_res = ANY($1::bigint[])', [idsCrias])).rows.map(x => [Number(x.id_res), x]));
+      const hoyCrias = new Map((await query('SELECT id_res, arete, nombre, peso_ingreso::float AS peso_ingreso FROM public.reses WHERE id_res = ANY($1::bigint[])', [idsCrias])).rows.map(x => [Number(x.id_res), x]));
       for (const e of ev) for (const c of e.crias || []) {
         if (!c.id_res) continue;
         const x = hoyCrias.get(Number(c.id_res));
-        if (x) { c.arete = x.arete; c.nombre = x.nombre; } else c.borrada = true;
+        if (x) { c.arete = x.arete; c.nombre = x.nombre; if (x.peso_ingreso != null) c.peso = x.peso_ingreso; } else c.borrada = true;
       }
     }
     const refs = await referenciasRepro();
@@ -386,8 +386,8 @@ export const crearEvento = async (req, res, next) => {
           }
           const ins = await tx(
             `INSERT INTO public.reses (id_finca, id_potrero, arete, nombre, sexo, id_raza, fecha_nacimiento, categoria, proposito, id_madre, id_padre,
-                                       peso_actual, origen, fecha_ingreso, estado, creado_por, id_propietario)
-             VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, $11, 'nacida', $6, 'activa', $12, $13) RETURNING id_res`,
+                                       peso_actual, peso_ingreso, origen, fecha_ingreso, estado, creado_por, id_propietario)
+             VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, $10, $11, $11, 'nacida', $6, 'activa', $12, $13) RETURNING id_res`,
             [r.id_finca, r.id_potrero, c.arete, c.nombre, c.sexo, d.fecha, c.sexo === 'H' ? 'ternera' : 'ternero', r.proposito,
              r.id_res, serv?.id_toro || null, c.peso, req.userId, r.id_dueno]);
           c.id_res = ins.rows[0].id_res;

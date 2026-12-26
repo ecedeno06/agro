@@ -34,7 +34,7 @@ export const SELECT_RESES = `
   SELECT r.id_res, r.id_finca, r.arete, r.nombre, r.sexo, r.id_raza,
          to_char(r.fecha_nacimiento, 'YYYY-MM-DD') AS fecha_nacimiento,
          r.categoria, r.proposito, r.color, r.hierro, r.id_madre, r.id_padre,
-         r.peso_actual::float AS peso_actual, r.origen, r.precio_compra::float AS precio_compra,
+         r.peso_actual::float AS peso_actual, r.peso_ingreso::float AS peso_ingreso, r.origen, r.precio_compra::float AS precio_compra,
          to_char(r.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso,
          r.estado,
          to_char(r.fecha_baja, 'YYYY-MM-DD') AS fecha_baja,
@@ -174,6 +174,7 @@ function normalizar(body) {
     id_madre: entero(body.id_madre),
     id_padre: entero(body.id_padre),
     peso_actual: body.peso_actual === '' || body.peso_actual == null ? null : Number(body.peso_actual),
+    peso_ingreso: body.peso_ingreso === '' || body.peso_ingreso == null ? null : Number(body.peso_ingreso),
     origen: texto(body.origen, 'origen') || 'nacida',
     precio_compra: body.precio_compra === '' || body.precio_compra == null ? null : Number(body.precio_compra),
     fecha_ingreso: fecha(body.fecha_ingreso),
@@ -203,6 +204,9 @@ function normalizar(body) {
   if (!ESTADOS.includes(datos.estado)) return { error: 'Estado inválido.' };
   if (datos.peso_actual !== null && (!Number.isFinite(datos.peso_actual) || datos.peso_actual < 0 || datos.peso_actual > 5000)) {
     return { error: 'El peso debe ser un número entre 0 y 5000 kg.' };
+  }
+  if (datos.peso_ingreso !== null && (!Number.isFinite(datos.peso_ingreso) || datos.peso_ingreso <= 0 || datos.peso_ingreso > 5000)) {
+    return { error: 'El peso de ingreso debe ser un número mayor que 0 y hasta 5000 kg.' };
   }
   if (datos.estado === 'activa') {
     datos.fecha_baja = null;
@@ -243,7 +247,7 @@ async function validarRelaciones(req, datos, idPropietario, idResActual = null) 
 
 const COLUMNAS = [
   'id_finca', 'arete', 'nombre', 'sexo', 'id_raza', 'fecha_nacimiento', 'categoria', 'proposito',
-  'color', 'hierro', 'id_madre', 'id_padre', 'peso_actual', 'origen', 'precio_compra', 'fecha_ingreso', 'estado',
+  'color', 'hierro', 'id_madre', 'id_padre', 'peso_actual', 'peso_ingreso', 'origen', 'precio_compra', 'fecha_ingreso', 'estado',
   'fecha_baja', 'motivo_baja', 'foto_url', 'notas'
 ];
 
@@ -320,6 +324,8 @@ export const crearRes = async (req, res, next) => {
     const errorRel = await validarRelaciones(req, datos, idDueno);
     if (errorRel) return res.status(400).json({ message: errorRel });
 
+    // Recién registrada: si no trae peso actual, pesa lo que pesó al ingresar
+    if (datos.peso_actual === null && datos.peso_ingreso !== null) datos.peso_actual = datos.peso_ingreso;
     const valores = COLUMNAS.map(c => datos[c]);
     valores.push(req.userId, idDueno);
     const placeholders = valores.map((_, i) => `$${i + 1}`).join(', ');
@@ -390,6 +396,16 @@ export const actualizarRes = async (req, res, next) => {
     );
     if (Number(datos.id_finca) !== Number(actual.id_finca)) {
       await query('UPDATE public.reses SET id_potrero = NULL WHERE id_res = $1', [id]);
+    }
+    // El peso al nacer también queda en el parto de la madre (para estadísticas de nacimientos)
+    if (datos.origen === 'nacida') {
+      await query(
+        `UPDATE public.res_reproduccion e SET crias = (
+           SELECT jsonb_agg(CASE WHEN (c->>'id_res')::bigint = $1 THEN c || jsonb_build_object('peso', $2::float) ELSE c END ORDER BY n)
+           FROM jsonb_array_elements(e.crias) WITH ORDINALITY AS t(c, n))
+         WHERE e.tipo = 'parto' AND jsonb_typeof(e.crias) = 'array'
+           AND EXISTS (SELECT 1 FROM jsonb_array_elements(e.crias) c WHERE (c->>'id_res')::bigint = $1)`,
+        [id, datos.peso_ingreso]);
     }
     await guardarEnfermedadMuerte(id, enf.idEnf, req);
     auditar(req, 'RES_ACTUALIZADA', `Res #${id} actualizada (estado=${datos.estado})`);
