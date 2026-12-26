@@ -2,6 +2,7 @@ import { query, withTransaction } from '../db.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { esRolGlobal, resolverScope } from '../security/scope.helper.js';
 import { SELECT_RESES, condicionRes, resAccesible, tienePermiso } from './reses.controller.js';
+import { retirosEn, retirosQueTerminan } from '../helpers/leche-retiro.js';
 import { REFERENCIAS_REPRO, REFS_INICIALES, leerReferenciasRepro, olvidarReferenciasRepro, referenciasRepro } from '../helpers/repro-referencias.js';
 
 /**
@@ -148,12 +149,14 @@ const fechaTexto = (iso) => { const [a, m, d] = iso.split('-').map(Number); retu
 /** Nombre corto de cada tipo de pendiente (para el resumen del aviso). */
 export const NOMBRES_TOCA = {
   celo: 'Vigilar celo', diagnostico: 'Confirmar preñez', secado: 'Secar', parto: 'Parto',
-  vacia: 'Vacía después del parto', novilla: 'Novilla para servir'
+  vacia: 'Vacía después del parto', novilla: 'Novilla para servir',
+  retiro: 'Leche en retiro', retiro_fin: 'Fin del retiro de la leche'
 };
 
 /**
  * Pendientes de una vaca: { tipo, titulo, detalle, fecha, atrasado, accion (evento a anotar), avisar (entra en el aviso de hoy) }.
  * Solo usa lo anotado: una vaca sin historia no genera pendientes (salvo la novilla en edad de servicio).
+ * L8: `v.retiro` (retiro vigente de la leche) y `v.retiro_fin` (el retiro terminó hoy) vienen del gasto de salud.
  */
 export function queLeToca(v, a, refs = REFS_INICIALES, hoy = hoyISO()) {
   const out = [];
@@ -201,7 +204,19 @@ export function queLeToca(v, a, refs = REFS_INICIALES, hoy = hoyISO()) {
       item('novilla', 'Novilla en edad de servicio', `Tiene ${Math.floor(dias(v.fecha_nacimiento, hoy) / 30.44)} meses y no tiene servicio anotado.`, fecha, hoy === fecha, false, 'servicio');
     }
   }
+  if (v.retiro) {
+    item('retiro', 'Leche en retiro', `Por «${v.retiro.producto}». Su leche no se vende: anótela como pérdida. Puede venderla otra vez desde el ${fechaTexto(v.retiro.hasta)}.`, v.retiro.hasta, false, false, null);
+  } else if (v.retiro_fin) {
+    item('retiro_fin', 'Terminó el retiro de la leche', `Retiro por «${v.retiro_fin.producto}». Desde hoy puede vender su leche otra vez.`, hoy, true, false, null);
+  }
   return out;
+}
+
+/** L8: retiro de la leche vigente y el que termina hoy, en cada vaca. */
+async function ponerRetiros(vacas, hoy) {
+  const ids = vacas.map(v => Number(v.id_res));
+  const [vig, fin] = await Promise.all([retirosEn(ids, hoy), retirosQueTerminan(ids, hoy)]);
+  for (const v of vacas) { v.retiro = vig.get(Number(v.id_res)) || null; v.retiro_fin = fin.get(Number(v.id_res)) || null; }
 }
 
 const ordenToca = (a, b) => (a.atrasado !== b.atrasado ? (a.atrasado ? -1 : 1) : a.fecha.localeCompare(b.fecha));
@@ -216,8 +231,11 @@ export async function tocaDeTodos(hoy = hoyISO()) {
     `SELECT r.id_res, r.id_propietario, r.arete, r.nombre, r.categoria, to_char(r.fecha_nacimiento, 'YYYY-MM-DD') AS fecha_nacimiento, f.nombre_finca
      FROM public.reses r JOIN public.fincas f ON f.id_finca = r.id_finca
      WHERE r.sexo = 'H' AND r.estado = 'activa' AND r.id_propietario IS NOT NULL
-       AND (r.categoria IN ('novilla', 'ternera') OR EXISTS (SELECT 1 FROM public.res_reproduccion e WHERE e.id_res = r.id_res))`)).rows;
+       AND (r.categoria IN ('novilla', 'ternera') OR EXISTS (SELECT 1 FROM public.res_reproduccion e WHERE e.id_res = r.id_res)
+            OR EXISTS (SELECT 1 FROM public.res_gastos g WHERE g.id_res = r.id_res AND g.dias_retiro_leche > 0
+                       AND g.fecha <= $1::date AND g.fecha + g.dias_retiro_leche >= $1::date))`, [hoy])).rows;
   const ids = vacas.map(v => v.id_res);
+  await ponerRetiros(vacas, hoy);
   const ev = ids.length ? (await query(`${SELECT_EVENTOS} WHERE e.id_res = ANY($1::int[])`, [ids])).rows : [];
   const evDe = new Map();
   for (const e of ev) { const k = Number(e.id_res); const l = evDe.get(k) || []; l.push(e); evDe.set(k, l); }
@@ -302,6 +320,22 @@ const SELECT_EVENTOS = `
          t.arete AS toro_arete, t.nombre AS toro_nombre
   FROM public.res_reproduccion e LEFT JOIN public.reses t ON t.id_res = e.id_toro`;
 
+/** L8: la leche de la vaca para su ficha: días en leche y los controles de la lactancia. */
+async function lecheDeVaca(r, a, hoy) {
+  const desde = a.ultimo_parto || sumarDias(hoy, -365);
+  const c = (await query(
+    `SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, (COALESCE(manana, 0) + COALESCE(tarde, 0))::float AS total
+     FROM public.res_pesajes_leche WHERE id_res = $1 AND fecha >= $2::date ORDER BY fecha`, [r.id_res, desde])).rows;
+  if (!c.length && !a.ultimo_parto) return null;
+  const seca = a.estado === 'seca';
+  return {
+    del: a.ultimo_parto && !seca ? dias(a.ultimo_parto, hoy) : null, seca, lactancia: a.partos,
+    controles: c.map(x => ({ ...x, del: a.ultimo_parto ? dias(a.ultimo_parto, x.fecha) : null })),
+    promedio: c.length ? Math.round((c.reduce((t, x) => t + x.total, 0) / c.length) * 10) / 10 : null,
+    pico: c.reduce((m, x) => (!m || x.total > m.total ? x : m), null)
+  };
+}
+
 /** GET /api/reproduccion/res/:id — historia y estado de una hembra. */
 export const getReproduccionRes = async (req, res, next) => {
   try {
@@ -311,8 +345,10 @@ export const getReproduccionRes = async (req, res, next) => {
     const refs = await referenciasRepro();
     const hoy = hoyISO();
     const a = analizar(ev, hoy, refs);
+    await ponerRetiros([r], hoy);
     const { _intervalos, _abiertos, _secas, _servicios, _prenezes, ...estado } = a;
-    res.json({ estado, eventos: ev, toca: queLeToca(r, a, refs, hoy).sort(ordenToca), gestacion_dias: refs.gestacion_dias, secado_antes_dias: refs.secado_antes_dias });
+    res.json({ estado, eventos: ev, toca: queLeToca(r, a, refs, hoy).sort(ordenToca), gestacion_dias: refs.gestacion_dias, secado_antes_dias: refs.secado_antes_dias,
+      retiro: r.retiro, leche: await lecheDeVaca(r, a, hoy) });
   } catch (e) { next(e); }
 };
 
@@ -410,6 +446,7 @@ async function calcularHato(req) {
     for (const e of ev) { const k = Number(e.id_res); const l = evDe.get(k) || []; l.push(e); evDe.set(k, l); }
 
     const hoy = hoyISO();
+    await ponerRetiros(vacas, hoy);
     const intervalos = [], abiertos = [], secas = [], edadesPrimer = [], toca = [];
     let servicios = 0, prenezes = 0, aptas = 0, prenadas = 0;
     const filas = vacas.map(v => {

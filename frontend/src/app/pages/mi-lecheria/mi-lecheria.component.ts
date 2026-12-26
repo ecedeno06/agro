@@ -7,6 +7,7 @@ import { avisar, confirmar } from '../../core/avisos/avisos';
 import { MontoDirective } from '../../core/directives/monto.directive';
 import { DatosVenta, verComprobanteVenta, numeroVenta } from '../../core/pdf/comprobante-venta-pdf';
 import { SessionService } from '../../core/services/session.service';
+import { VacasLecheriaComponent } from './vacas-lecheria.component';
 
 /** Calidad del recibo de la planta (L5). */
 export interface CalidadLeche { grasa?: number | null; solidos?: number | null; bacterias?: number | null; celulas?: number | null; temperatura?: number | null; }
@@ -29,6 +30,8 @@ interface Datos {
   fecha: string; ciclo_cerrado: boolean; compradores: Comprador[];
   dia: { registros: RegistroDia[]; salidas: SalidaDia[]; entregas: EntregaDia[] };
   dias: { fecha: string; ordeno: number; entregado: number; otros: number }[];
+  /** Vacas con la leche en retiro ese día (L8): `hasta` es el primer día en que se vende otra vez. */
+  retiros?: { id_res: number; arete: string | null; nombre: string | null; hasta: string; producto: string; litros: number | null }[];
 }
 interface Cuenta {
   pendientes: { id: number; fecha: string; cantidad: number; precio: number | null }[];
@@ -51,7 +54,7 @@ const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 @Component({
   selector: 'app-mi-lecheria',
   standalone: true,
-  imports: [CommonModule, FormsModule, MontoDirective],
+  imports: [CommonModule, FormsModule, MontoDirective, VacasLecheriaComponent],
   templateUrl: './mi-lecheria.component.html',
   styleUrls: ['./mi-lecheria.component.scss']
 })
@@ -132,6 +135,19 @@ export class MiLecheriaComponent implements OnInit {
   /** Lo ya anotado ese día, para mostrarlo y saber qué turnos faltan. */
   yaManana = computed(() => this.datos()?.dia.registros.find(r => r.turno === 'manana') || null);
   yaTarde = computed(() => this.datos()?.dia.registros.find(r => r.turno === 'tarde') || null);
+  /** Litros de las vacas en retiro según su último control (L8). */
+  litrosRetiro = computed(() => r2((this.datos()?.retiros || []).reduce((s, r) => s + (r.litros || 0), 0)));
+
+  /** Lleva a «Pérdida» la leche estimada de las vacas en retiro. */
+  ponerEnPerdida(): void {
+    this.perdida = this.litrosRetiro();
+    this.verUsos = true;
+    this.recalcularResto();
+  }
+
+  nombreVaca(v: { arete: string | null; nombre: string | null; id_res: number }): string {
+    return [v.arete, v.nombre].filter(Boolean).join(' · ') || `Res #${v.id_res}`;
+  }
 
   ngOnInit(): void {
     this.cargarLeches();

@@ -58,6 +58,19 @@
         @if (d.ciclo_cerrado) {
           <p class="ml-aviso">⚠️ Esa fecha es de un ciclo cerrado. Para anotar, reabra el ciclo en «💵 Gastos» de la finca.</p>
         }
+        @if (d.retiros?.length) {
+          <div class="ml-retiro">
+            <p>🚫 <strong>Leche en retiro por medicamento.</strong> Su leche no se vende: anótela en «🗑️ Pérdida».</p>
+            <ul>
+              @for (r of d.retiros; track r.id_res) {
+                <li>{{ nombreVaca(r) }} · por «{{ r.producto }}» · se vende desde el {{ fechaCorta(r.hasta) }}@if (r.litros) { · unos {{ l(r.litros) }} al día }</li>
+              }
+            </ul>
+            @if (litrosRetiro() > 0) {
+              <button type="button" class="ml-btn ml-btn-sm" (click)="ponerEnPerdida()">🗑️ Poner {{ l(litrosRetiro()) }} en pérdida</button>
+            }
+          </div>
+        }
 
         <div class="ml-fila">
           <label class="ml-campo"><span>☀️ Mañana ({{ unidad() }})</span>
@@ -303,6 +316,9 @@
         }
       </section>
     </div>
+
+    <!-- ================= PRODUCCIÓN POR VACA (L8) ================= -->
+    @if (idLeche(); as idL) { <app-vacas-lecheria [idLeche]="idL" [unidad]="unidad()" /> }
 
     <!-- ================= ÚLTIMOS DÍAS ================= -->
     <section class="ml-card">

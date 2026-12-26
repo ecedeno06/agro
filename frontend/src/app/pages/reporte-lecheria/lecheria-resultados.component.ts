@@ -19,6 +19,12 @@ interface FilaLeche {
   vendido: number; directo: number; bruto: number; descuentos: number; neto: number; no_pagado: number; sin_cobrar: number; ventas: number;
   animales: number; casa: number; perdida: number; otro: number;
   gasto: number; propio: number;
+  /** Producción por vaca (L8): controles del período y vacas en ordeño o secas hoy. */
+  controles?: number; vacas_control?: number; litros_vaca_control?: number | null; vacas_ordeno?: number | null; vacas_secas?: number | null;
+}
+interface VacaInforme {
+  id_res: number; arete: string | null; nombre: string | null; nombre_finca: string; finca_id: number;
+  controles: number; promedio: number; maximo: number; ultimo: number; ultima_fecha: string;
 }
 
 type Atajo = 'semana' | 'quincena' | 'mes' | 'anio' | '';
@@ -105,6 +111,26 @@ export class LecheriaResultadosComponent implements OnInit {
   }
 
   lista = computed(() => this.filas().filter(f => !this.fFinca() || String(f.finca_id) === this.fFinca()));
+
+  // ---------- Producción por vaca (L8) ----------
+  vacas = signal<VacaInforme[]>([]);
+  vacasLista = computed(() => this.vacas().filter(v => !this.fFinca() || String(v.finca_id) === this.fFinca()));
+  porVaca = computed(() => {
+    const l = this.lista();
+    const ordeno = l.reduce((a, f) => a + (f.vacas_ordeno || 0), 0);
+    const secas = l.reduce((a, f) => a + (f.vacas_secas || 0), 0);
+    const conControl = l.filter(f => f.vacas_control && f.litros_vaca_control != null);
+    const pesos = conControl.reduce((a, f) => a + (f.vacas_control || 0), 0);
+    const litrosControl = pesos ? conControl.reduce((a, f) => a + (f.litros_vaca_control || 0) * (f.vacas_control || 0), 0) / pesos : null;
+    const vacasControl = l.reduce((a, f) => a + (f.vacas_control || 0), 0);
+    const controles = l.reduce((a, f) => a + (f.controles || 0), 0);
+    const porDia = this.tot().porDia;
+    return { ordeno, secas, litrosControl, vacasControl, controles, litrosVacaDia: ordeno && porDia ? porDia / ordeno : null };
+  });
+  /** Promedio de las vacas del período, para marcar la que rinde menos del 70 %. */
+  promedioVacas = computed(() => { const l = this.vacasLista(); return l.length ? l.reduce((a, v) => a + v.promedio, 0) / l.length : 0; });
+  nombreVaca(v: VacaInforme): string { return [v.arete, v.nombre].filter(Boolean).join(' · ') || 'Res #' + v.id_res; }
+  rindePoco(v: VacaInforme): boolean { return this.vacasLista().length >= 3 && v.promedio < this.promedioVacas() * 0.7; }
 
   /** Período corto para títulos: «1–24 dic», «28 nov–5 dic» o «1 dic 2025–24 dic 2026». */
   periodoCorto = computed(() => {
@@ -224,10 +250,11 @@ export class LecheriaResultadosComponent implements OnInit {
       this.serie.set(d.serie || []);
       this.gastosTipo.set(d.gastos_tipo || []);
       this.calidad.set(d.calidad || []); this.camposCal.set(d.campos_calidad || []); this.refsCal.set(d.referencias_calidad || []);
+      this.vacas.set(d.vacas || []);
       if (this.fFinca() && !this.fincas().some(f => String(f.id) === this.fFinca())) this.fFinca.set('');
     } catch (e: any) {
       this.error.set(e.message);
-      this.filas.set([]); this.serie.set([]); this.gastosTipo.set([]); this.calidad.set([]);
+      this.filas.set([]); this.serie.set([]); this.gastosTipo.set([]); this.calidad.set([]); this.vacas.set([]);
     } finally {
       this.cargando.set(false);
     }
@@ -350,10 +377,24 @@ export class LecheriaResultadosComponent implements OnInit {
           }),
           promedio: ['Promedio', '', ...(propio ? [''] : []), ...this.camposCal().map(c => this.datoCal(c.clave, this.calidadProm()[c.clave])), '', '']
         } : null,
+        vacas: this.porVaca().ordeno || this.porVaca().vacasControl ? {
+          resumen: [
+            `Vacas hoy: ${this.porVaca().ordeno} en ordeño y ${this.porVaca().secas} seca(s).`,
+            ...(this.porVaca().litrosVacaDia ? [`Ordeño por vaca en ordeño: ${this.litros(this.porVaca().litrosVacaDia!)} al día (con las vacas en ordeño de hoy).`] : []),
+            ...(this.porVaca().litrosControl != null ? [`Controles lecheros: ${this.porVaca().controles} en el período, ${this.porVaca().vacasControl} vaca(s), ${this.litros(this.porVaca().litrosControl!)} por vaca al día en promedio.`]
+              : ['No hay controles lecheros por vaca en el período.'])
+          ],
+          columnas: ['Vaca', 'Finca', 'Controles', 'Promedio/día', 'Máximo', 'Último', 'Fecha'],
+          filas: propio ? this.vacasLista().map(v => {
+            const celdas = [this.nombreVaca(v), v.nombre_finca, String(v.controles), this.litros(v.promedio), this.litros(v.maximo), this.litros(v.ultimo), this.fecha(v.ultima_fecha)];
+            return { celdas, colores: celdas.map((_, j) => (j === 3 && this.rindePoco(v) ? rojo : null)) };
+          }) : []
+        } : null,
         notas: [
           'Ventas: los pagos de la planta y las ventas directas con fecha en el período, ya con descuentos.',
           'Merma: la leche anotada como pérdida más los litros entregados que la planta no pagó.',
           ...(this.calidadLista().length ? ['Calidad: los datos del recibo de la planta anotados en cada pago; en rojo, fuera de la referencia.'] : []),
+          ...(this.vacasLista().length ? ['Producción por vaca: los controles lecheros del período; en rojo, la vaca con menos del 70 % del promedio de sus vacas.'] : []),
           'Gastos: los gastos de la leche con fecha en el período (no por ciclo), sin el trabajo propio. Resultado: neto − gastos.',
           ...(propio ? [] : ['Se muestran solo totales por finca; nunca el detalle de un gasto.'])
         ]

@@ -20,6 +20,7 @@ interface FilaReparto { id_res: number; arete: string | null; nombre: string | n
 interface Compra {
   id_compra: number; fecha: string; tipo: string; descripcion: string | null; cantidad: number | null; unidad: string | null;
   monto_total: number; proveedor: string | null; notas: string | null; metodo: Metodo; total_reses: number; origen: string;
+  dias_retiro_leche?: number | null;
   estado: 'activa' | 'anulada'; motivo_anulacion: string | null; nombre_creador: string | null;
   partes?: { id_res: number; arete: string | null; nombre: string | null; nombre_finca: string | null; peso_actual: number | null; monto: number; cantidad: number | null; unidad: string | null }[];
 }
@@ -81,6 +82,9 @@ export class GastoCompartidoComponent implements OnInit {
   fecha = signal(this.hoy);
   notas = signal('');
   metodo = signal<Metodo>('peso');
+  /** Días en que la leche de las vacas no se vende (lechería L8; solo gastos de salud). */
+  diasRetiro = signal<number | null>(null);
+  esSalud(): boolean { return !!this.tipo() && this.catalogoGastos.tipo('res', this.tipo()).grupo === 'salud'; }
 
   // Vista previa
   reparto = signal<FilaReparto[]>([]);
@@ -225,7 +229,7 @@ export class GastoCompartidoComponent implements OnInit {
         body: JSON.stringify({
           reses: this.reses.map(r => r.id_res), fecha: this.fecha(), tipo: this.tipo(), descripcion: this.descripcion(),
           cantidad: this.cantidad(), unidad: this.unidad(), monto_total: this.monto(), proveedor: this.proveedor(),
-          notas: this.notas(), metodo: this.metodo()
+          notas: this.notas(), metodo: this.metodo(), dias_retiro_leche: this.esSalud() ? this.diasRetiro() : null
         })
       });
       const data = await res.json().catch(() => null);

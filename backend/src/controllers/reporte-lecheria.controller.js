@@ -3,6 +3,7 @@ import { resolverScope } from '../security/scope.helper.js';
 import { tienePermisoMenu } from '../security/permisos.helper.js';
 import { tiposGasto } from '../helpers/tipos-gasto.js';
 import { CAMPOS_CALIDAD, REFERENCIAS_CALIDAD, referenciasCalidad } from '../helpers/leche-calidad.js';
+import { vacasDeLeche } from './leche-vacas.controller.js';
 
 /** ¿El rol de la sesión tiene 'ver' sobre el menú "Lechería" en Roles y Permisos? */
 async function puedeVer(req) {
@@ -237,7 +238,7 @@ export const getResultadosLecheria = async (req, res, next) => {
 
     const lp = `
       lp AS (
-        SELECT fp.id, fp.finca_id, f.nombre_finca,
+        SELECT fp.id, fp.finca_id, f.nombre_finca, f.id_propietario,
                TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS propietario,
                COALESCE(NULLIF(TRIM(f.id_privincia::text), ''), 'Sin provincia') AS provincia,
                COALESCE(cp.nombre, c.nombre, 'Leche') AS producto, COALESCE(um.abrev, um.nombre, 'l') AS unidad,
@@ -251,7 +252,7 @@ export const getResultadosLecheria = async (req, res, next) => {
         WHERE ${ES_LECHE} AND ${alcance}
       )`;
 
-    const [filas, serie, gastos, capitulos, calidad, refsCalidad] = await Promise.all([
+    const [filas, serie, gastos, capitulos, calidad, refsCalidad, controles, porVaca] = await Promise.all([
       query(
         `WITH ${lp}
          SELECT lp.*,
@@ -328,7 +329,25 @@ export const getResultadosLecheria = async (req, res, next) => {
          WHERE v.estado = 'activa' AND v.liquidacion ? 'calidad' AND v.fecha BETWEEN $1 AND $2
          ORDER BY v.fecha, v.id_venta
          LIMIT 2000`, params),
-      referenciasCalidad()
+      referenciasCalidad(),
+      // Producción por vaca (L8): controles lecheros del período
+      query(
+        `WITH ${lp}
+         SELECT w.id_finca_producto AS id, COUNT(DISTINCT w.fecha)::int AS controles, COUNT(DISTINCT w.id_res)::int AS vacas_control,
+                AVG(COALESCE(w.manana, 0) + COALESCE(w.tarde, 0))::float AS litros_vaca_control
+         FROM public.res_pesajes_leche w JOIN lp ON lp.id = w.id_finca_producto
+         WHERE w.fecha BETWEEN $1 AND $2 GROUP BY w.id_finca_producto`, params),
+      // Cada vaca solo la ve su dueño
+      modo === 'propio' ? query(
+        `WITH ${lp}, w AS (
+           SELECT w.id_res, w.id_finca_producto, w.fecha, (COALESCE(w.manana, 0) + COALESCE(w.tarde, 0)) AS total
+           FROM public.res_pesajes_leche w JOIN lp ON lp.id = w.id_finca_producto WHERE w.fecha BETWEEN $1 AND $2)
+         SELECT w.id_res, r.arete, r.nombre, lp.nombre_finca, lp.finca_id, COUNT(*)::int AS controles,
+                AVG(w.total)::float AS promedio, MAX(w.total)::float AS maximo,
+                (array_agg(w.total ORDER BY w.fecha DESC))[1]::float AS ultimo, to_char(MAX(w.fecha), 'YYYY-MM-DD') AS ultima_fecha
+         FROM w JOIN public.reses r ON r.id_res = w.id_res JOIN lp ON lp.id = w.id_finca_producto
+         GROUP BY w.id_res, r.arete, r.nombre, lp.nombre_finca, lp.finca_id
+         ORDER BY AVG(w.total) DESC LIMIT 1000`, params) : Promise.resolve({ rows: [] })
     ]);
 
     const tipos = (await tiposGasto()).filter(t => t.ambito === 'produccion');
@@ -336,12 +355,30 @@ export const getResultadosLecheria = async (req, res, next) => {
       const t = tipos.find(x => x.codigo === g.tipo);
       return { tipo: g.tipo, nombre: t?.nombre || g.tipo || 'Otro', icono: t?.icono || '📦', monto: g.monto };
     });
-    const filasOk = filas.rows.map(x => ({ ...x, id: Number(x.id), finca_id: Number(x.finca_id) }));
+    const ctl = new Map(controles.rows.map(c => [Number(c.id), c]));
+    // Vacas en ordeño y secas hoy, por leche (de las vacas del dueño de la finca)
+    const hoyPa = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+    const hato = new Map();
+    if (filas.rows.length <= 300) {
+      for (const x of filas.rows) {
+        if (!x.id_propietario) continue;
+        const vs = await vacasDeLeche({ finca_id: x.finca_id }, x.id_propietario, hoyPa);
+        hato.set(Number(x.id), { vacas_ordeno: vs.filter(v => v.en_ordeno).length, vacas_secas: vs.filter(v => v.seca).length });
+      }
+    }
+    const filasOk = filas.rows.map(({ id_propietario, ...x }) => {
+      const c = ctl.get(Number(x.id));
+      const h = hato.get(Number(x.id));
+      return { ...x, id: Number(x.id), finca_id: Number(x.finca_id),
+        controles: c?.controles || 0, vacas_control: c?.vacas_control || 0, litros_vaca_control: c ? Math.round(c.litros_vaca_control * 10) / 10 : null,
+        vacas_ordeno: h ? h.vacas_ordeno : null, vacas_secas: h ? h.vacas_secas : null };
+    });
+    const vacas = porVaca.rows.map(v => ({ ...v, id_res: Number(v.id_res), finca_id: Number(v.finca_id), promedio: Math.round(v.promedio * 10) / 10 }));
     // El nombre del comprador solo lo ve el dueño de la leche
     const calidadOk = calidad.rows.map(x => ({ ...x, id: Number(x.id), comprador: modo === 'propio' ? x.comprador : null }));
     const referencias_calidad = REFERENCIAS_CALIDAD.map(r => ({ campo: r.campo, tipo: r.tipo, valor: refsCalidad[r.clave] }));
     return res.status(200).json({ desde, hasta, modo, capitulos: capitulos.rows, filas: filasOk, serie: serie.rows, gastos_tipo,
-      calidad: calidadOk, campos_calidad: CAMPOS_CALIDAD, referencias_calidad });
+      calidad: calidadOk, campos_calidad: CAMPOS_CALIDAD, referencias_calidad, vacas });
   } catch (error) {
     next(error);
   }

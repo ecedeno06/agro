@@ -25,6 +25,8 @@ export interface DatosInformeLecheria {
   totales: string[];
   /** Calidad de la leche por pago (L5); null si no hay. */
   calidad?: { columnas: string[]; filas: { celdas: string[]; colores?: (string | null)[] }[]; promedio: string[] } | null;
+  /** Producción por vaca (L8): resumen y, solo para el dueño, la tabla de cada vaca. */
+  vacas?: { resumen: string[]; columnas: string[]; filas: { celdas: string[]; colores?: (string | null)[] }[] } | null;
   notas: string[];
 }
 
@@ -151,6 +153,26 @@ export function documentoLecheria(d: DatosInformeLecheria): TDocumentDefinitions
       },
       layout: lineasPdf
     });
+  }
+  if (d.vacas && (d.vacas.resumen.length || d.vacas.filas.length)) {
+    const v = d.vacas;
+    c.push({ text: 'Producción por vaca', style: 'seccion', margin: [0, 12, 0, 4] } as any);
+    if (v.resumen.length) c.push({ ul: v.resumen.map(t => ({ text: t })), fontSize: 8, margin: [0, 0, 0, 4] } as any);
+    if (v.filas.length) {
+      c.push({
+        table: {
+          headerRows: 1,
+          widths: v.columnas.map((_, i) => (i === 0 ? '*' : 'auto')),
+          body: [
+            v.columnas.map(col => ({ text: col, style: 'th', fontSize: 7 } as TableCell)),
+            ...v.filas.map((f, i) => f.celdas.map((x, j) => ({
+              text: x, fontSize: 7, alignment: j >= 2 ? 'right' : 'left', margin: [2, 2, 2, 2], fillColor: i % 2 ? '#f8fafc' : null, color: f.colores?.[j] || undefined
+            } as TableCell)))
+          ]
+        },
+        layout: lineasPdf
+      });
+    }
   }
   c.push({ ul: d.notas.map(t => ({ text: t })), style: 'nota', margin: [0, 8, 0, 0] });
 

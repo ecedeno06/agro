@@ -687,6 +687,13 @@
             </select>
           </label>
 
+          <label class="res-field" *ngIf="esGastoSalud(formGasto().tipo) && resEditando()?.sexo === 'H'">
+            <span>Días de retiro de la leche</span>
+            <input type="number" name="g_retiro" min="0" max="90" step="1" placeholder="0"
+                   [ngModel]="formGasto().dias_retiro_leche" (ngModelChange)="actualizarGasto('dias_retiro_leche', $event)" [disabled]="guardandoGasto()" />
+            <small class="res-sub">Lo dice la etiqueta del medicamento. Esos días su leche no se vende y Mi Lechería le recuerda anotarla como pérdida.</small>
+          </label>
+
           <label class="res-field full">
             <span>Notas</span>
             <textarea name="g_notas" rows="2" maxlength="1000" placeholder="Lote, próxima dosis, observaciones..."
@@ -728,6 +735,7 @@
               <ng-container *ngIf="g.cantidad != null"> · {{ g.cantidad }} {{ g.unidad || '' }}</ng-container>
               <ng-container *ngIf="g.proveedor"> · {{ g.proveedor }}</ng-container>
               <ng-container *ngIf="g.enfermedad"> · para {{ g.enfermedad }}</ng-container>
+              <ng-container *ngIf="g.dias_retiro_leche"> · 🚫 retiro de la leche {{ g.dias_retiro_leche }} días</ng-container>
             </div>
             <div class="res-sub gasto-notas" *ngIf="g.notas && !g.id_compra">{{ g.notas }}</div>
             <div class="res-sub gasto-compra" *ngIf="g.id_compra">

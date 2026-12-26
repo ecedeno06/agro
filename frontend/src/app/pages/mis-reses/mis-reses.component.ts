@@ -91,6 +91,8 @@ export interface Gasto {
   /** Para qué enfermedad (gastos de salud). */
   id_enfermedad?: number | null;
   enfermedad?: string | null;
+  /** Días en que la leche de la vaca no se vende (lechería L8). */
+  dias_retiro_leche?: number | null;
 }
 interface Enfermedad { id_enfermedad: number; nombre: string; sintomas: string | null; notificable: boolean }
 interface CasoRes { id_caso: number; fecha: string; id_enfermedad: number | null; enfermedad: string | null; notificable: boolean | null; estado: 'sospecha' | 'confirmada'; veterinario: string | null; notas: string | null }
@@ -105,6 +107,7 @@ interface FormGasto {
   proveedor: string;
   notas: string;
   id_enfermedad: number | null;
+  dias_retiro_leche: number | null;
 }
 
 interface FincaOpcion { id_finca: number; nombre_finca: string; }
@@ -937,7 +940,7 @@ export class MisResesComponent implements OnInit {
   private formGastoVacio(): FormGasto {
     return {
       fecha: new Date().toISOString().slice(0, 10),
-      tipo: '', descripcion: '', cantidad: null, unidad: '', monto: null, proveedor: '', notas: '', id_enfermedad: null
+      tipo: '', descripcion: '', cantidad: null, unidad: '', monto: null, proveedor: '', notas: '', id_enfermedad: null, dias_retiro_leche: null
     };
   }
 
@@ -1017,7 +1020,8 @@ export class MisResesComponent implements OnInit {
       monto: g.monto,
       proveedor: g.proveedor || '',
       notas: g.notas || '',
-      id_enfermedad: g.id_enfermedad ?? null
+      id_enfermedad: g.id_enfermedad ?? null,
+      dias_retiro_leche: g.dias_retiro_leche ?? null
     });
     this.gastoError.set('');
     this.gastoFormAbierto.set(true);
@@ -1047,7 +1051,7 @@ export class MisResesComponent implements OnInit {
     try {
       const res = await fetch(
         idGasto == null ? `${this.apiUrl}/${idRes}/gastos` : `${this.apiUrl}/${idRes}/gastos/${idGasto}`,
-        { method: idGasto == null ? 'POST' : 'PUT', headers: this.headers(), body: JSON.stringify({ ...f, id_enfermedad: this.esGastoSalud(f.tipo) ? f.id_enfermedad : null }) }
+        { method: idGasto == null ? 'POST' : 'PUT', headers: this.headers(), body: JSON.stringify({ ...f, id_enfermedad: this.esGastoSalud(f.tipo) ? f.id_enfermedad : null, dias_retiro_leche: this.esGastoSalud(f.tipo) ? f.dias_retiro_leche : null }) }
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message || 'No se pudo guardar el gasto.');

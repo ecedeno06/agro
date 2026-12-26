@@ -4,6 +4,7 @@ import { cicloCerradoEn } from '../helpers/costo-produccion.helper.js';
 import { CAMPOS_CALIDAD, REFERENCIAS_CALIDAD, leerCalidad, olvidarReferenciasCalidad, referenciasCalidad, revisarCalidad } from '../helpers/leche-calidad.js';
 import { crearNotificaciones } from '../notificaciones/notificaciones.service.js';
 import { esRolGlobal } from '../security/scope.helper.js';
+import { retirosDelDia } from './leche-vacas.controller.js';
 import {
   MSG_CERRADO, cantidadOpcional, entero, esLeche, fallo, fechaValida, hoyISO, productoPropio, r2,
   registrarEntregaTx, registrarSalidaTx, textoCorto
@@ -187,7 +188,7 @@ export const getLecheria = async (req, res, next) => {
     const fecha = fechaValida(String(req.query.fecha || '')) ? String(req.query.fecha) : hoyISO();
     await vincularEntregasViejas(p.id_finca_producto, req.userId);
     const id = p.id_finca_producto;
-    const [compradores, registros, salidas, entregas, dias, cerrado] = await Promise.all([
+    const [compradores, registros, salidas, entregas, dias, cerrado, retiros] = await Promise.all([
       query(SQL_COMPRADORES, [id, hoyISO()]),
       query(`SELECT id, turno, cantidad::float AS cantidad FROM public.produccion_registros
              WHERE id_finca_producto = $1 AND fecha = $2 AND NOT demo ORDER BY id`, [id, fecha]),
@@ -202,13 +203,16 @@ export const getLecheria = async (req, res, next) => {
                 COALESCE((SELECT SUM(cantidad) FROM public.produccion_entregas e WHERE e.id_finca_producto = $1 AND e.fecha = d.fecha), 0)::float AS entregado,
                 COALESCE((SELECT SUM(cantidad) FROM public.produccion_salidas s WHERE s.id_finca_producto = $1 AND s.fecha = d.fecha), 0)::float AS otros
          FROM d ORDER BY d.fecha DESC`, [id, hoyISO()]),
-      cicloCerradoEn(id, fecha)
+      cicloCerradoEn(id, fecha),
+      // L8: vacas con la leche en retiro por medicamento ese día (su leche va a pérdida)
+      retirosDelDia(p, req.userId, fecha)
     ]);
     return res.status(200).json({
       producto: p, fecha, ciclo_cerrado: !!cerrado,
       compradores: compradores.rows,
       dia: { registros: registros.rows, salidas: salidas.rows, entregas: entregas.rows },
-      dias: dias.rows
+      dias: dias.rows,
+      retiros
     });
   } catch (error) {
     return responder(error, res, next);

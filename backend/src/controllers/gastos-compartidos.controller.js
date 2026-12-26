@@ -3,6 +3,7 @@ import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { tienePermiso, resAccesible, condicionRes } from './reses.controller.js';
 import { tipoGastoValido } from '../helpers/tipos-gasto.js';
+import { MSG_RETIRO, esTipoSalud, leerDiasRetiro } from '../helpers/leche-retiro.js';
 import { calcularReparto, METODOS_REPARTO } from '../helpers/reparto.helper.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
 import { avisarGastoCompartido } from '../notificaciones/eventos.js';
@@ -58,8 +59,11 @@ function normalizarCompra(body) {
     monto: Number(body.monto_total),
     proveedor: textoCorto(body.proveedor, 120),
     notas: textoCorto(body.notas, 1000),
-    metodo: String(body.metodo || 'iguales')
+    metodo: String(body.metodo || 'iguales'),
+    // Lechería L8: días en que la leche no se vende (solo gastos de salud)
+    dias_retiro_leche: leerDiasRetiro(body.dias_retiro_leche)
   };
+  if (Number.isNaN(datos.dias_retiro_leche)) return { error: MSG_RETIRO };
   if (!FECHA_RE.test(datos.fecha) || Number.isNaN(Date.parse(datos.fecha))) return { error: 'La fecha no es válida.' };
   if (datos.fecha > hoyISO()) return { error: 'La fecha no puede ser futura.' };
   if (!datos.tipo) return { error: 'Seleccione un tipo de gasto válido.' };
@@ -80,19 +84,19 @@ export async function crearCompraTx(tx, { reses, datos, origen = 'manual', idMov
   if (reparto.error) return { error: reparto.error };
   const ins = await tx(
     `INSERT INTO public.gastos_compartidos
-       (fecha, tipo, descripcion, cantidad, unidad, monto_total, proveedor, notas, metodo, total_reses, origen, id_movimiento, creado_por)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id_compra`,
+       (fecha, tipo, descripcion, cantidad, unidad, monto_total, proveedor, notas, metodo, total_reses, origen, id_movimiento, creado_por, dias_retiro_leche)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id_compra`,
     [datos.fecha, datos.tipo, datos.descripcion, datos.cantidad, datos.unidad, datos.monto, datos.proveedor, datos.notas,
-     datos.metodo, reses.length, origen, idMovimiento, idUsuario]
+     datos.metodo, reses.length, origen, idMovimiento, idUsuario, datos.dias_retiro_leche || null]
   );
   const idCompra = ins.rows[0].id_compra;
   const nota = `Parte de la compra #${idCompra} (${reses.length} reses, ${datos.metodo === 'iguales' ? 'partes iguales' : datos.metodo === 'peso' ? 'por peso' : 'por unidad animal'})`;
   for (const f of reparto.filas) {
     await tx(
-      `INSERT INTO public.res_gastos (id_res, fecha, tipo, descripcion, cantidad, unidad, monto, proveedor, notas, creado_por, id_compra)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      `INSERT INTO public.res_gastos (id_res, fecha, tipo, descripcion, cantidad, unidad, monto, proveedor, notas, creado_por, id_compra, dias_retiro_leche)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [f.id_res, datos.fecha, datos.tipo, datos.descripcion, f.cantidad, f.cantidad != null ? datos.unidad : null,
-       f.monto, datos.proveedor, nota, idUsuario, idCompra]
+       f.monto, datos.proveedor, nota, idUsuario, idCompra, datos.dias_retiro_leche || null]
     );
   }
   return { idCompra, filas: reparto.filas };
@@ -121,6 +125,7 @@ export const crearGastoCompartido = async (req, res, next) => {
     const { datos, error } = normalizarCompra(req.body || {});
     if (error) return res.status(400).json({ message: error });
     if (!(await tipoGastoValido('res', datos.tipo))) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
+    if (datos.dias_retiro_leche && !(await esTipoSalud(datos.tipo))) datos.dias_retiro_leche = null;
     const carga = await cargarReses(req, req.body?.reses);
     if (carga.error) return res.status(400).json({ message: carga.error });
     const r = await withTransaction(tx => crearCompraTx(tx, { reses: carga.reses, datos, idUsuario: req.userId }));
@@ -148,7 +153,7 @@ function condicionCompras(req, params) {
 const SELECT_COMPRA = `
   SELECT c.id_compra, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, c.tipo, c.descripcion, c.cantidad::float AS cantidad,
          c.unidad, c.monto_total::float AS monto_total, c.proveedor, c.notas, c.metodo, c.total_reses, c.origen,
-         c.id_movimiento, c.estado, c.motivo_anulacion, c.creado_por, c.creado_en, c.anulado_en,
+         c.id_movimiento, c.dias_retiro_leche, c.estado, c.motivo_anulacion, c.creado_por, c.creado_en, c.anulado_en,
          TRIM(CONCAT(u.nombre, ' ', COALESCE(u.apellidos, ''))) AS nombre_creador
   FROM public.gastos_compartidos c
   LEFT JOIN public.usuarios u ON u."idUsuario" = c.creado_por`;

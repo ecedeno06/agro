@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { confirmar } from '../../core/avisos/avisos';
 import {
-  API_REPRO, CriaParto, ESTADOS_REPRO, EstadoReproRes, EventoRepro, ICONOS_TOCA, TIPOS_EVENTO, TipoEvento, TocaItem,
+  API_REPRO, CriaParto, LecheVaca, ESTADOS_REPRO, EstadoReproRes, EventoRepro, ICONOS_TOCA, TIPOS_EVENTO, TipoEvento, TocaItem,
   detalleEvento, diasHasta, fechaCorta, headersRepro, hoyPanama, tipoEvento
 } from './reproduccion.util';
 
@@ -50,10 +50,24 @@ interface Toro { id_res: number; arete?: string | null; nombre?: string | null; 
         El parto probable se cuenta {{ gestacion() }} días después del servicio que la preñó. Conviene secarla unos {{ secadoAntes() }} días antes.
       </p>
 
+      <div class="rp-leche" *ngIf="leche() as lv">
+        <p class="rp-titulo">🥛 Leche{{ lv.lactancia ? ' · lactancia ' + lv.lactancia : '' }}</p>
+        <div class="rp-datos">
+          <div class="rp-dato" *ngIf="lv.del != null"><span>Días en leche</span><strong>{{ lv.del }}</strong><small>desde el último parto</small></div>
+          <div class="rp-dato" *ngIf="lv.seca"><span>Días en leche</span><strong>Seca</strong></div>
+          <div class="rp-dato" *ngIf="lv.controles.length"><span>Último control</span><strong>{{ lv.controles[lv.controles.length - 1].total | number:'1.0-1' }} l</strong>
+            <small>{{ fecha(lv.controles[lv.controles.length - 1].fecha) }}</small></div>
+          <div class="rp-dato" *ngIf="lv.promedio != null"><span>Promedio de la lactancia</span><strong>{{ lv.promedio | number:'1.0-1' }} l</strong>
+            <small>{{ lv.controles.length }} control(es)</small></div>
+          <div class="rp-dato" *ngIf="lv.pico"><span>Pico</span><strong>{{ lv.pico.total | number:'1.0-1' }} l</strong><small>{{ fecha(lv.pico.fecha) }}</small></div>
+        </div>
+        <p class="rp-sub" *ngIf="!lv.controles.length">Sin controles de leche en esta lactancia. Anótelos en «🥛 Mi Lechería» › «🐄 Producción por vaca».</p>
+      </div>
+
       <div class="rp-toca" *ngFor="let t of toca()" [class.rp-atrasado]="t.atrasado">
         <span class="rp-ev-icono">{{ iconoToca(t.tipo) }}</span>
         <div class="rp-ev-info"><strong>📌 {{ t.titulo }}</strong><div class="rp-sub">{{ t.detalle }}</div></div>
-        <button type="button" class="rp-link" *ngIf="puedeEditar" (click)="elegirTipo(t.accion)">Anotar {{ tipoTexto(t.accion).toLowerCase() }}</button>
+        <button type="button" class="rp-link" *ngIf="puedeEditar && t.accion" (click)="elegirTipo(t.accion!)">Anotar {{ tipoTexto(t.accion!).toLowerCase() }}</button>
       </div>
 
       <form class="rp-form" *ngIf="puedeEditar" (submit)="$event.preventDefault(); guardar()">
@@ -187,6 +201,7 @@ interface Toro { id_res: number; arete?: string | null; nombre?: string | null; 
     .rp-link { border: none; background: none; color: var(--brand-700); font-weight: 600; cursor: pointer; padding: 0.4rem 0; font-size: 0.8rem; }
     .rp-quitar { border: none; background: none; cursor: pointer; font-size: 0.95rem; padding: 0.25rem; opacity: 0.75;
       &:hover { opacity: 1; } &:disabled { opacity: 0.3; cursor: not-allowed; } }
+    .rp-leche { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; }
     .rp-toca { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.8rem; border-radius: 0.75rem;
       border: 1px solid #f59e0b; background: #fffbeb; color: #1f2937; .rp-sub { color: #4b5563; } }
     .rp-atrasado { border-color: #dc2626; background: #fef2f2; }
@@ -219,6 +234,7 @@ export class ReproduccionResComponent implements OnChanges {
   eventos = signal<EventoRepro[]>([]);
   /** «📌 Qué le toca» de esta vaca (L7). */
   toca = signal<TocaItem[]>([]);
+  leche = signal<LecheVaca | null>(null);
   gestacion = signal(283);
   secadoAntes = signal(60);
   iconoToca = (t: string) => ICONOS_TOCA[t] || '•';
@@ -297,6 +313,7 @@ export class ReproduccionResComponent implements OnChanges {
       this.estado.set(body.estado);
       this.eventos.set(body.eventos || []);
       this.toca.set(body.toca || []);
+      this.leche.set(body.leche || null);
       if (body.gestacion_dias) this.gestacion.set(body.gestacion_dias);
       if (body.secado_antes_dias) this.secadoAntes.set(body.secado_antes_dias);
     } catch {

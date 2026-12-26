@@ -5,6 +5,7 @@ import {
   getReferenciasCalidad, guardarReferenciasCalidad
 } from '../controllers/lecheria.controller.js';
 import { getRecordatorio, guardarRecordatorio } from '../notificaciones/recordatorio-ordeno.js';
+import { getVacasLeche, guardarControl } from '../controllers/leche-vacas.controller.js';
 
 /** /api/lecheria — «🥛 Mi Lechería». Solo la leche de las fincas propias (se valida en el controlador). */
 const router = Router();
@@ -23,5 +24,7 @@ router.post('/compradores/:id/pagos', registrarPago);
 router.get('/:id', getLecheria);
 router.post('/:id/dia', registrarDia);
 router.post('/:id/compradores', crearComprador);
+router.get('/:id/vacas', getVacasLeche);
+router.post('/:id/vacas/control', guardarControl);
 
 export default router;

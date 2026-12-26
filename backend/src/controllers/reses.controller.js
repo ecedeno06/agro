@@ -4,6 +4,7 @@ import { sincronizarPotreros } from '../helpers/ocupacion-potreros.helper.js';
 import { resolverScope } from '../security/scope.helper.js';
 import { registrarAuditoria } from '../security/auditoria.service.js';
 import { tipoGastoValido } from '../helpers/tipos-gasto.js';
+import { MSG_RETIRO, esTipoSalud, leerDiasRetiro } from '../helpers/leche-retiro.js';
 import { enfermedadValida, normalizarCasoComun } from './enfermedades.controller.js';
 import { avisarEnfermedad } from '../notificaciones/avisos-enfermedades.js';
 import { enSegundoPlano } from '../notificaciones/notificaciones.service.js';
@@ -442,12 +443,12 @@ export const eliminarRes = async (req, res, next) => {
 const SELECT_GASTOS = `
   SELECT g.id_gasto, g.id_res, to_char(g.fecha, 'YYYY-MM-DD') AS fecha, g.tipo, g.descripcion,
          g.cantidad::float AS cantidad, g.unidad, g.monto::float AS monto, g.proveedor, g.notas,
-         g.id_enfermedad, (SELECT e.nombre FROM public.enfermedades e WHERE e.id_enfermedad = g.id_enfermedad) AS enfermedad,
+         g.id_enfermedad, g.dias_retiro_leche, (SELECT e.nombre FROM public.enfermedades e WHERE e.id_enfermedad = g.id_enfermedad) AS enfermedad,
          g.creado_en, g.id_compra, gc.total_reses AS compra_total_reses, gc.monto_total::float AS compra_monto_total, gc.metodo AS compra_metodo
   FROM public.res_gastos g
   LEFT JOIN public.gastos_compartidos gc ON gc.id_compra = g.id_compra`;
 
-const COLUMNAS_GASTO = ['fecha', 'tipo', 'descripcion', 'cantidad', 'unidad', 'monto', 'proveedor', 'notas', 'id_enfermedad'];
+const COLUMNAS_GASTO = ['fecha', 'tipo', 'descripcion', 'cantidad', 'unidad', 'monto', 'proveedor', 'notas', 'id_enfermedad', 'dias_retiro_leche'];
 
 const textoCorto = (v, max) => {
   if (v === undefined || v === null) return null;
@@ -466,9 +467,12 @@ function normalizarGasto(body) {
     monto: body.monto === '' || body.monto == null ? 0 : Number(body.monto),
     proveedor: textoCorto(body.proveedor, 120),
     notas: textoCorto(body.notas, 1000),
-    id_enfermedad: entero(body.id_enfermedad) || null
+    id_enfermedad: entero(body.id_enfermedad) || null,
+    // Lechería L8: días en que la leche de la vaca no se vende (solo gastos de salud)
+    dias_retiro_leche: leerDiasRetiro(body.dias_retiro_leche)
   };
   if (!datos.fecha) return { error: 'La fecha del gasto no es válida.' };
+  if (Number.isNaN(datos.dias_retiro_leche)) return { error: MSG_RETIRO };
   if (datos.fecha > hoy) return { error: 'La fecha del gasto no puede ser futura.' };
   if (!datos.tipo) return { error: 'Seleccione un tipo de gasto válido.' };
   if (!Number.isFinite(datos.monto) || datos.monto < 0 || datos.monto > 9999999999) {
@@ -521,6 +525,7 @@ export const crearGasto = async (req, res, next) => {
     if (error) return res.status(400).json({ message: error });
     if (!(await tipoGastoValido('res', datos.tipo))) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
     if (datos.id_enfermedad && !(await enfermedadValida(datos.id_enfermedad, 'res'))) return res.status(400).json({ message: 'La enfermedad no está en el catálogo de reses.' });
+    if (datos.dias_retiro_leche && !(await esTipoSalud(datos.tipo))) datos.dias_retiro_leche = null;
 
     const valores = [r.id_res, ...COLUMNAS_GASTO.map(c => datos[c]), req.userId];
     const ins = await query(
@@ -551,6 +556,7 @@ export const actualizarGasto = async (req, res, next) => {
     if (error) return res.status(400).json({ message: error });
     if (!(await tipoGastoValido('res', datos.tipo, parte.rows[0]?.tipo))) return res.status(400).json({ message: 'Seleccione un tipo de gasto válido.' });
     if (datos.id_enfermedad && !(await enfermedadValida(datos.id_enfermedad, 'res'))) return res.status(400).json({ message: 'La enfermedad no está en el catálogo de reses.' });
+    if (datos.dias_retiro_leche && !(await esTipoSalud(datos.tipo))) datos.dias_retiro_leche = null;
 
     const n = COLUMNAS_GASTO.length;
     const up = await query(

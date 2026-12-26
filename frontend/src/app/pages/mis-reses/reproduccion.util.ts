@@ -50,11 +50,19 @@ export const ESTADOS_REPRO: Record<EstadoRepro, { t: string; i: string; c: strin
 /** Pendiente de «📌 Qué le toca» (L7). */
 export interface TocaItem {
   id_res: number; arete?: string | null; nombre?: string | null; nombre_finca?: string | null;
-  tipo: 'celo' | 'diagnostico' | 'secado' | 'parto' | 'vacia' | 'novilla';
-  titulo: string; detalle: string; fecha: string; atrasado: boolean; accion: TipoEvento; avisar: boolean;
+  tipo: 'celo' | 'diagnostico' | 'secado' | 'parto' | 'vacia' | 'novilla' | 'retiro' | 'retiro_fin';
+  /** Evento que conviene anotar; null en los avisos del retiro de la leche (L8). */
+  titulo: string; detalle: string; fecha: string; atrasado: boolean; accion: TipoEvento | null; avisar: boolean;
 }
 
-export const ICONOS_TOCA: Record<string, string> = { celo: '💗', diagnostico: '🩺', secado: '🥛', parto: '🐮', vacia: '⚪', novilla: '🐂' };
+/** La leche de la vaca en su ficha (L8): días en leche y controles de la lactancia. */
+export interface LecheVaca {
+  del: number | null; seca: boolean; lactancia: number;
+  controles: { fecha: string; total: number; del: number | null }[];
+  promedio: number | null; pico: { fecha: string; total: number } | null;
+}
+
+export const ICONOS_TOCA: Record<string, string> = { celo: '💗', diagnostico: '🩺', secado: '🥛', parto: '🐮', vacia: '⚪', novilla: '🐂', retiro: '🚫', retiro_fin: '✅' };
 
 export interface ReferenciaRepro { clave: string; nombre: string; unidad: string; valor: number; inicial: number; min: number; max: number; ayuda: string; }
 

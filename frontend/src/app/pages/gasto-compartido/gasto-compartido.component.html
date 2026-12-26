@@ -68,6 +68,11 @@
               <span>Notas</span>
               <input type="text" maxlength="1000" placeholder="Factura, lote, observaciones..." [ngModel]="notas()" (ngModelChange)="notas.set($event)" />
             </label>
+            <label class="gc-campo" *ngIf="esSalud()">
+              <span>Días de retiro de la leche</span>
+              <input type="number" min="0" max="90" step="1" placeholder="0" [ngModel]="diasRetiro()" (ngModelChange)="diasRetiro.set($event)" />
+              <small class="gc-sub">Lo dice la etiqueta. Esos días la leche de las vacas no se vende.</small>
+            </label>
           </div>
     
           <div class="gc-metodos">
@@ -221,6 +226,7 @@
               </div>
             </div>
 
+            <p class="gc-sub" *ngIf="d.dias_retiro_leche">🚫 Retiro de la leche: {{ d.dias_retiro_leche }} días.</p>
             <p class="gc-sub" *ngIf="d.notas">📝 {{ d.notas }}</p>
             <p class="gc-sub" *ngIf="d.estado === 'anulada'">Anulada{{ d.motivo_anulacion ? ': ' + d.motivo_anulacion : '' }}. Las reses ya no tienen este gasto.</p>
             <p class="gc-sub" *ngIf="d.nombre_creador">Registrada por {{ d.nombre_creador }}.</p>

@@ -174,6 +174,36 @@
     }
   </div>
 
+  <!-- Producción por vaca (L8) -->
+  <div class="glass-card rp-panel">
+    <div class="rp-titulo"><h2>🐄 Producción por vaca <small class="lr-sub">{{ periodoCorto() }}</small></h2>
+      <span class="rp-sub">{{ porVaca().ordeno }} en ordeño · {{ porVaca().secas }} seca(s) hoy</span></div>
+    <div class="rp-kpis">
+      <div class="rp-kpi"><span>Litros por vaca al día</span><strong>{{ porVaca().litrosControl != null ? litros(porVaca().litrosControl!) : '—' }}</strong>
+        <small>{{ porVaca().controles ? 'según ' + porVaca().controles + ' control(es) de ' + porVaca().vacasControl + ' vaca(s)' : 'sin controles en el período' }}</small></div>
+      <div class="rp-kpi"><span>Ordeño por vaca en ordeño</span><strong>{{ porVaca().litrosVacaDia ? litros(porVaca().litrosVacaDia!) : '—' }}</strong>
+        <small>ordeño por día ÷ vacas en ordeño de hoy</small></div>
+    </div>
+    @if (modo() === 'propio' && vacasLista().length) {
+      <div class="rp-tabla-caja">
+        <table class="rp-tabla">
+          <thead><tr><th>Vaca</th><th>Finca</th><th class="num">Controles</th><th class="num">Promedio/día</th><th class="num">Máximo</th><th class="num">Último</th></tr></thead>
+          <tbody>
+            @for (v of vacasLista(); track v.id_res) {
+              <tr>
+                <td>{{ nombreVaca(v) }}</td><td>{{ v.nombre_finca }}</td><td class="num">{{ v.controles }}</td>
+                <td class="num" [class.lr-rojo]="rindePoco(v)">{{ litros(v.promedio) }}</td>
+                <td class="num">{{ litros(v.maximo) }}</td>
+                <td class="num">{{ litros(v.ultimo) }}<div class="lr-sub">{{ fecha(v.ultima_fecha) }}</div></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    <p class="rp-nota">Los litros de cada vaca salen del control lechero que se anota una vez al mes en Mi Lechería › «🐄 Producción por vaca». En rojo, la vaca con menos del 70 % del promedio de sus vacas.@if (modo() !== 'propio') { Se muestran solo totales por finca. }</p>
+  </div>
+
   <!-- Tabla por finca y producto -->
   <div class="glass-card rp-panel">
     <div class="rp-titulo"><h2>Resultados por finca</h2><span class="rp-sub">{{ lista().length }} producto(s) de leche</span></div>
