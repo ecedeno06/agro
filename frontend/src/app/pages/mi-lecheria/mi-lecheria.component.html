@@ -318,7 +318,7 @@
     </div>
 
     <!-- ================= PRODUCCIÓN POR VACA (L8) ================= -->
-    @if (idLeche(); as idL) { <app-vacas-lecheria [idLeche]="idL" [unidad]="unidad()" /> }
+    @if (idLeche(); as idL) { <app-vacas-lecheria [idLeche]="idL" [unidad]="unidad()" [recarga]="datos()" /> }
 
     <!-- ================= ÚLTIMOS DÍAS ================= -->
     <section class="ml-card">

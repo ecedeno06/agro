@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, computed, signal } from '@angular/core';
+import { Component, Input, OnChanges, SimpleChanges, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
@@ -193,6 +193,8 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
 export class VacasLecheriaComponent implements OnChanges {
   @Input({ required: true }) idLeche!: number;
   @Input() unidad = 'l';
+  /** Cambia cada vez que Mi Lechería recarga (por ejemplo, al guardar el ordeño): se vuelve a calcular. */
+  @Input() recarga: unknown = null;
 
   readonly hoy = hoyLocal();
   turnoMax = 60;
@@ -218,10 +220,9 @@ export class VacasLecheriaComponent implements OnChanges {
       (!this.fAtencion() || (this.fAtencion() === 'retiro' ? !!v.retiro : v.rinde_poco)));
   });
 
-  ngOnChanges(): void {
-    this.verControl.set(false);
-    this.abierta.set(null);
-    this.cargar();
+  ngOnChanges(ch: SimpleChanges): void {
+    if (ch['idLeche']) { this.verControl.set(false); this.abierta.set(null); }
+    if (!this.verControl()) this.cargar();
   }
 
   private headers(): Record<string, string> {
