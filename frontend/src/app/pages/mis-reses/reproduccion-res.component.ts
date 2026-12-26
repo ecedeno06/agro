@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { confirmar } from '../../core/avisos/avisos';
 import {
-  API_REPRO, CriaParto, LecheVaca, ESTADOS_REPRO, EstadoReproRes, EventoRepro, ICONOS_TOCA, TIPOS_EVENTO, TipoEvento, TocaItem,
+  API_REPRO, CriaParto, LecheVaca, fechaLetras, ESTADOS_REPRO, EstadoReproRes, EventoRepro, ICONOS_TOCA, TIPOS_EVENTO, TipoEvento, TocaItem,
   detalleEvento, diasHasta, fechaCorta, headersRepro, hoyPanama, tipoEvento
 } from './reproduccion.util';
 
@@ -82,6 +82,7 @@ interface Toro { id_res: number; arete?: string | null; nombre?: string | null; 
           <label class="rp-campo">
             <span>Fecha</span>
             <input type="date" name="rp_fecha" [max]="hoy" [(ngModel)]="fechaEv" [disabled]="guardando()" />
+            <small class="rp-fecha-letras" *ngIf="fechaLetras(fechaEv) as fl">📅 {{ fl }}</small>
           </label>
 
           <ng-container *ngIf="tipo() === 'servicio'">
@@ -201,6 +202,7 @@ interface Toro { id_res: number; arete?: string | null; nombre?: string | null; 
     .rp-link { border: none; background: none; color: var(--brand-700); font-weight: 600; cursor: pointer; padding: 0.4rem 0; font-size: 0.8rem; }
     .rp-quitar { border: none; background: none; cursor: pointer; font-size: 0.95rem; padding: 0.25rem; opacity: 0.75;
       &:hover { opacity: 1; } &:disabled { opacity: 0.3; cursor: not-allowed; } }
+    .rp-fecha-letras { display: block; margin-top: 3px; font-size: .78rem; color: #0f766e; font-weight: 600; }
     .rp-leche { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; }
     .rp-toca { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.8rem; border-radius: 0.75rem;
       border: 1px solid #f59e0b; background: #fffbeb; color: #1f2937; .rp-sub { color: #4b5563; } }
@@ -238,6 +240,7 @@ export class ReproduccionResComponent implements OnChanges {
   gestacion = signal(283);
   secadoAntes = signal(60);
   iconoToca = (t: string) => ICONOS_TOCA[t] || '•';
+  readonly fechaLetras = fechaLetras;
   toros = signal<Toro[]>([]);
   eventosOrden = computed(() => [...this.eventos()].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id));
 

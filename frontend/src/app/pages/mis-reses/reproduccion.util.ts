@@ -81,6 +81,18 @@ export function detalleEvento(e: EventoRepro): string {
   return '';
 }
 
+/**
+ * Fecha en letras: «jueves 17 de septiembre de 2026». Va debajo de los campos de fecha,
+ * porque el navegador puede mostrarlos como mes/día/año y se cruzan el día y el mes.
+ */
+export function fechaLetras(iso?: string | null): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const [a, m, d] = iso.split('-').map(Number);
+  const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  return `${dias[new Date(Date.UTC(a, m - 1, d)).getUTCDay()]} ${d} de ${meses[m - 1]} de ${a}`;
+}
+
 /** Fecha corta: 20 oct 2026. */
 export function fechaCorta(iso?: string | null): string {
   if (!iso) return '—';

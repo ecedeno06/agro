@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { avisar } from '../../core/avisos/avisos';
-import { ESTADOS_REPRO } from '../mis-reses/reproduccion.util';
+import { ESTADOS_REPRO, fechaLetras } from '../mis-reses/reproduccion.util';
 
 interface Control { fecha: string; total: number; del: number | null; }
 export interface VacaLeche {
@@ -61,7 +61,8 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
         <div class="vl-panel">
           <div class="vl-fila">
             <label class="vl-campo"><span>Fecha del control</span>
-              <input type="date" [max]="hoy" [ngModel]="fechaControl()" (ngModelChange)="cambiarFechaControl($event)" /></label>
+              <input type="date" [max]="hoy" [ngModel]="fechaControl()" (ngModelChange)="cambiarFechaControl($event)" />
+              <small class="vl-fecha-letras">📅 {{ fechaLetras(fechaControl()) }}</small></label>
             <p class="vl-nota">Deje en blanco la vaca que no ordeñó. Si borra los litros de una vaca ya anotada, se quita del control.</p>
           </div>
           <div class="ui-table-wrap">
@@ -168,6 +169,7 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
     .vl-fila { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
     .vl-campo { display: flex; flex-direction: column; gap: 4px; font-size: .82rem; }
     .vl-campo input { padding: 6px 8px; border: 1px solid var(--color-border, #cbd5e1); border-radius: 8px; }
+    .vl-fecha-letras { font-size: .78rem; color: #0f766e; font-weight: 600; }
     .vl-tabla .num { text-align: right; }
     .vl-tabla input { width: 76px; padding: 4px 6px; border: 1px solid var(--color-border, #cbd5e1); border-radius: 6px; text-align: right; }
     .vl-tabla tfoot td { font-weight: 600; border-top: 2px solid var(--color-border, #e2e8f0); }
@@ -197,6 +199,7 @@ export class VacasLecheriaComponent implements OnChanges {
   @Input() recarga: unknown = null;
 
   readonly hoy = hoyLocal();
+  readonly fechaLetras = fechaLetras;
   turnoMax = 60;
   vacas = signal<VacaLeche[]>([]);
   resumen = signal<Resumen | null>(null);

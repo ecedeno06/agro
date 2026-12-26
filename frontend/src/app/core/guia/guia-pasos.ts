@@ -328,6 +328,7 @@ export const GUIA: SeccionGuia[] = [
           'El parto probable se cuenta unos 283 días después del servicio que la preñó. Conviene secarla unos 60 días antes del parto.',
           'Los avisos salen solo de lo que usted anota: una vaca sin servicios ni partos anotados no genera avisos.',
           'Solo el dueño de la res anota su reproducción.',
+          'Debajo de la fecha sale en letras, por ejemplo «jueves 17 de septiembre de 2026». Revísela antes de anotar: algunos navegadores muestran el mes primero.',
           'Si anotó un parto por error, borre primero la cría que se creó en Mis Reses y luego borre el parto.',
           'Mientras más anote (servicios, diagnósticos y partos), más exactos salen los indicadores del hato.',
         ],
