@@ -135,6 +135,11 @@ export class MiLecheriaComponent implements OnInit {
   /** Lo ya anotado ese día, para mostrarlo y saber qué turnos faltan. */
   yaManana = computed(() => this.datos()?.dia.registros.find(r => r.turno === 'manana') || null);
   yaTarde = computed(() => this.datos()?.dia.registros.find(r => r.turno === 'tarde') || null);
+  /** Terneros, casa y pérdida ya anotados ese día (uno por día cada uno). */
+  yaUso(destino: string): number | null {
+    const ss = (this.datos()?.dia.salidas || []).filter(s => s.destino === destino);
+    return ss.length ? r2(ss.reduce((t, s) => t + Number(s.cantidad), 0)) : null;
+  }
   /** Litros de las vacas en retiro según su último control (L8). */
   litrosRetiro = computed(() => r2((this.datos()?.retiros || []).reduce((s, r) => s + (r.litros || 0), 0)));
 
@@ -320,7 +325,7 @@ export class MiLecheriaComponent implements OnInit {
 
   async guardarDia(): Promise<void> {
     const cuerpo = {
-      fecha: this.fecha(), manana: this.manana, tarde: this.tarde, animales: this.animales, casa: this.casa, perdida: this.perdida,
+      fecha: this.fecha(), manana: this.manana, tarde: this.tarde, animales: this.yaUso('animales') ? null : this.animales, casa: this.yaUso('casa') ? null : this.casa, perdida: this.yaUso('perdida') ? null : this.perdida,
       entregas: this.entregas.filter(e => (Number(e.cantidad) || 0) > 0)
     };
     if (!cuerpo.manana && !cuerpo.tarde && !cuerpo.animales && !cuerpo.casa && !cuerpo.perdida && !cuerpo.entregas.length) {

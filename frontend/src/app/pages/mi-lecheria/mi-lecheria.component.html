@@ -67,7 +67,8 @@
               }
             </ul>
             @if (litrosRetiro() > 0) {
-              <button type="button" class="ml-btn ml-btn-sm" (click)="ponerEnPerdida()">🗑️ Poner {{ l(litrosRetiro()) }} en pérdida</button>
+              @if (yaUso('perdida'); as y) { <p class="ml-nota">✅ Ya anotó {{ l(y) }} de pérdida este día.</p> }
+              @else { <button type="button" class="ml-btn ml-btn-sm" (click)="ponerEnPerdida()">🗑️ Poner {{ l(litrosRetiro()) }} en pérdida</button> }
             }
           </div>
         }
@@ -86,10 +87,19 @@
         <button type="button" class="ml-link" (click)="verUsos = !verUsos">{{ verUsos ? '▾' : '▸' }} Terneros, casa o pérdida</button>
         @if (verUsos) {
           <div class="ml-fila">
-            <label class="ml-campo"><span>🐮 Terneros</span><input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="animales" (ngModelChange)="recalcularResto()" /></label>
-            <label class="ml-campo"><span>🏠 Casa</span><input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="casa" (ngModelChange)="recalcularResto()" /></label>
-            <label class="ml-campo"><span>🗑️ Pérdida</span><input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="perdida" (ngModelChange)="recalcularResto()" /></label>
+            <label class="ml-campo"><span>🐮 Terneros</span>
+              @if (yaUso('animales'); as y) { <em class="ml-ya">Anotado: {{ l(y) }}</em> }
+              @else { <input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="animales" (ngModelChange)="recalcularResto()" /> }</label>
+            <label class="ml-campo"><span>🏠 Casa</span>
+              @if (yaUso('casa'); as y) { <em class="ml-ya">Anotado: {{ l(y) }}</em> }
+              @else { <input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="casa" (ngModelChange)="recalcularResto()" /> }</label>
+            <label class="ml-campo"><span>🗑️ Pérdida</span>
+              @if (yaUso('perdida'); as y) { <em class="ml-ya">Anotado: {{ l(y) }}</em> }
+              @else { <input type="number" min="0" step="0.5" placeholder="0" [(ngModel)]="perdida" (ngModelChange)="recalcularResto()" /> }</label>
           </div>
+          @if (yaUso('animales') || yaUso('casa') || yaUso('perdida')) {
+            <p class="ml-nota">Lo anotado se cambia quitándolo con 🗑️ en la lista del día y anotándolo de nuevo con el total.</p>
+          }
         }
 
         <div class="ml-entregas">

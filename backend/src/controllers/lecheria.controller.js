@@ -298,6 +298,18 @@ export const registrarDia = async (req, res, next) => {
         }
         await tx('UPDATE public.finca_productos SET stock = stock + $2, actualizado_en = now() WHERE id = $1', [p.id_finca_producto, total]);
       }
+      // Terneros, casa y pérdida: una vez por día cada uno (como los turnos); para cambiarlo se quita y se anota de nuevo
+      if (salidas.length) {
+        const ya = await tx(
+          `SELECT destino, SUM(cantidad)::float AS cantidad FROM public.produccion_salidas
+           WHERE id_finca_producto = $1 AND fecha = $2 AND destino = ANY($3::text[]) GROUP BY destino`,
+          [p.id_finca_producto, fecha, salidas.map(s => s.destino)]);
+        if (ya.rows.length) {
+          const y = ya.rows[0];
+          const nombre = { animales: 'lo de los terneros', casa: 'lo de la casa', perdida: 'la pérdida' }[y.destino];
+          throw fallo(409, `Ya anotó ${nombre} de ese día (${numero(y.cantidad)} ${p.unidad || ''}). Para cambiarlo, quítelo de la lista del día y anótelo de nuevo con el total.`.replace(' )', ')'));
+        }
+      }
       for (const s of salidas) await registrarSalidaTx(tx, p, { fecha, ...s, notas: null }, req.userId);
       for (const e of aEntregar) {
         const pr = (await tx('SELECT precio FROM public.leche_precios WHERE id_comprador = $1 AND desde <= $2 ORDER BY desde DESC LIMIT 1', [e.idComprador, fecha])).rows[0];
