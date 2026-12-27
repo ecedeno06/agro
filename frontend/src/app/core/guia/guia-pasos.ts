@@ -579,7 +579,7 @@ export const GUIA: SeccionGuia[] = [
           'Debajo del ordeño, «⏰ Recordarme si no anoto el ordeño» le manda un aviso a la hora que elija (6:00 p. m. si no la cambia) si ese día no anotó el ordeño. Llega un solo aviso por día, aunque tenga varias fincas, y solo si anotó ordeño en las últimas dos semanas. Quite la marca para apagarlo.',
         ],
         consejos: [
-          'Cada pago queda en «Mis Ventas» como una venta de contado. Para anularlo, ábralo ahí: la leche vuelve a quedar por cobrar.',
+          'Cada pago queda en «Mis Ventas» como una venta de contado. Para anularlo, abra la finca en «Mis Fincas» con ✏️, entre a la pestaña «🚜 Producción» y, en «Ventas de productos de esta finca», pulse «Anular»: la leche vuelve a quedar por cobrar.',
           'Con «⭐ De siempre» elige a qué comprador se entrega la leche cada día sin tener que escribirlo.',
           'En el corral use la app del teléfono: en la pestaña «Leche» anota el ordeño aunque no haya señal; se envía solo cuando vuelve la conexión.',
           'Si el comprador tiene plazo, le llega un aviso al teléfono 3 días antes y el día que vence el pago de la leche más antigua sin pagar.',
