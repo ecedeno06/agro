@@ -202,11 +202,11 @@ interface Toro { id_res: number; arete?: string | null; nombre?: string | null; 
     .rp-link { border: none; background: none; color: var(--brand-700); font-weight: 600; cursor: pointer; padding: 0.4rem 0; font-size: 0.8rem; }
     .rp-quitar { border: none; background: none; cursor: pointer; font-size: 0.95rem; padding: 0.25rem; opacity: 0.75;
       &:hover { opacity: 1; } &:disabled { opacity: 0.3; cursor: not-allowed; } }
-    .rp-fecha-letras { display: block; margin-top: 3px; font-size: .78rem; color: #0f766e; font-weight: 600; }
-    .rp-leche { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; }
+    .rp-fecha-letras { display: block; margin-top: 3px; font-size: .78rem; color: var(--primary-color); font-weight: 600; }
+    .rp-leche { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 10px; }
     .rp-toca { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.8rem; border-radius: 0.75rem;
-      border: 1px solid #f59e0b; background: #fffbeb; color: #1f2937; .rp-sub { color: #4b5563; } }
-    .rp-atrasado { border-color: #dc2626; background: #fef2f2; }
+      border: 1px solid #f59e0b; background: rgba(245, 158, 11, .12); color: var(--text-main); .rp-sub { color: var(--text-muted); } }
+    .rp-atrasado { border-color: #dc2626; background: var(--danger-bg); }
     .rp-acciones { display: flex; justify-content: flex-end; }
     .rp-ev { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.6rem 0.8rem; border-radius: 0.75rem;
       border: 1px solid var(--border-color); background: var(--surface-color); }

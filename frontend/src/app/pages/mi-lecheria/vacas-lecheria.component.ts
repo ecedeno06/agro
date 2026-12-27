@@ -196,18 +196,18 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
   </section>
   `,
   styles: [`
-    .vl-card { background: var(--color-surface, #fff); border: 1px solid var(--color-border, #e2e8f0); border-radius: 14px; padding: 16px; margin-top: 16px; }
+    .vl-card { color: var(--text-main); background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 14px; padding: 16px; margin-top: 16px; }
     .vl-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .vl-head h3 { margin: 0; font-size: 1.05rem; }
     .vl-dos { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 10px; }
     @media (max-width: 900px) { .vl-dos { grid-template-columns: 1fr; } }
-    .vl-lista { border: 1px solid var(--color-border, #e2e8f0); border-radius: 12px; padding: 10px; max-height: 560px; overflow-y: auto; }
+    .vl-lista { border: 1px solid var(--border-color); border-radius: 12px; padding: 10px; max-height: 560px; overflow-y: auto; }
     .vl-sub-titulo { margin: 0 0 8px; font-size: .95rem; }
     .vl-controles { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-    .vl-controles button { width: 100%; text-align: left; background: transparent; border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px;
+    .vl-controles button { width: 100%; text-align: left; background: transparent; border: 1px solid var(--border-color); border-radius: 10px;
       padding: 8px 10px; cursor: pointer; color: inherit; font: inherit; }
-    .vl-controles button:hover { border-color: #0f766e; }
-    .vl-controles button.vl-activa { border-color: #0f766e; background: rgba(15, 118, 110, .09); box-shadow: inset 3px 0 0 #0f766e; }
+    .vl-controles button:hover { border-color: var(--primary-color); }
+    .vl-controles button.vl-activa { border-color: var(--primary-color); background: rgba(var(--primary-rgb), .12); box-shadow: inset 3px 0 0 var(--primary-color); }
     .vl-controles span { display: flex; flex-direction: column; gap: 1px; }
     .vl-controles small { font-size: .75rem; opacity: .75; }
     .vl-der { min-width: 0; }
@@ -216,39 +216,39 @@ const hoyLocal = () => { const d = new Date(); return new Date(d.getTime() - d.g
     .vl-der-head small { font-size: .8rem; opacity: .75; }
     .vl-sin-control td { opacity: .6; }
     .vl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0 6px; }
-    .vl-kpis article { border: 1px solid var(--color-border, #e2e8f0); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
-    .vl-kpis span { font-size: .78rem; color: var(--color-text-muted, #64748b); }
+    .vl-kpis article { border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
+    .vl-kpis span { font-size: .78rem; color: var(--text-muted); }
     .vl-kpis strong { font-size: 1.2rem; }
-    .vl-kpis small { font-size: .72rem; color: var(--color-text-muted, #64748b); }
-    .vl-kpis .vl-ambar { border-color: #f59e0b; background: #fffbeb; }
-    .vl-kpis .vl-rojo { border-color: #ef4444; background: #fef2f2; }
-    .vl-nota { font-size: .82rem; color: var(--color-text-muted, #64748b); margin: 6px 0; }
-    .vl-sub { font-size: .75rem; color: var(--color-text-muted, #64748b); display: block; }
-    .vl-panel { border: 1px dashed var(--color-border, #cbd5e1); border-radius: 12px; padding: 12px; margin: 10px 0; }
+    .vl-kpis small { font-size: .72rem; color: var(--text-muted); }
+    .vl-kpis .vl-ambar { border-color: #f59e0b; background: rgba(245, 158, 11, .12); }
+    .vl-kpis .vl-rojo { border-color: #ef4444; background: var(--danger-bg); }
+    .vl-nota { font-size: .82rem; color: var(--text-muted); margin: 6px 0; }
+    .vl-sub { font-size: .75rem; color: var(--text-muted); display: block; }
+    .vl-panel { border: 1px dashed var(--border-color); border-radius: 12px; padding: 12px; margin: 10px 0; }
     .vl-fila { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
     .vl-campo { display: flex; flex-direction: column; gap: 4px; font-size: .82rem; }
-    .vl-campo input { padding: 6px 8px; border: 1px solid var(--color-border, #cbd5e1); border-radius: 8px; }
-    .vl-fecha-letras { font-size: .78rem; color: #0f766e; font-weight: 600; }
+    .vl-campo input { padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--input-bg); color: var(--text-main); color-scheme: light dark; }
+    .vl-fecha-letras { font-size: .78rem; color: var(--primary-color); font-weight: 600; }
     .vl-tabla .num { text-align: right; }
-    .vl-tabla input { width: 76px; padding: 4px 6px; border: 1px solid var(--color-border, #cbd5e1); border-radius: 6px; text-align: right; }
-    .vl-tabla tfoot td { font-weight: 600; border-top: 2px solid var(--color-border, #e2e8f0); }
+    .vl-tabla input { width: 76px; padding: 4px 6px; border: 1px solid var(--border-color); border-radius: 6px; text-align: right; background: var(--input-bg); color: var(--text-main); }
+    .vl-tabla tfoot td { font-weight: 600; border-top: 2px solid var(--border-color); }
     .vl-botones { display: flex; gap: 8px; margin-top: 10px; }
-    .vl-btn { border: 1px solid var(--color-border, #cbd5e1); background: var(--color-surface, #fff); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: .85rem; }
-    .vl-btn-pri { background: var(--color-brand, #15803d); border-color: var(--color-brand, #15803d); color: #fff; }
+    .vl-btn { color: var(--text-main); border: 1px solid var(--border-color); background: var(--surface-raised); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: .85rem; }
+    .vl-btn-pri { background: var(--secondary-color); border-color: var(--secondary-color); color: #fff; }
     .vl-btn:disabled { opacity: .6; cursor: default; }
     .vl-click { cursor: pointer; }
-    .vl-activa td { background: var(--color-brand-soft, #f0fdf4); }
-    .vl-baja { color: #b91c1c; }
-    .vl-sube { color: #15803d; }
+    .vl-activa td { background: rgba(var(--primary-rgb), .1); }
+    .vl-baja { color: var(--danger-color); }
+    .vl-sube { color: var(--success-color); }
     .vl-tag { display: inline-block; font-size: .72rem; border-radius: 999px; padding: 1px 8px; margin: 1px 4px 1px 0; white-space: nowrap; }
-    .vl-tag-rojo { background: #fee2e2; color: #991b1b; }
-    .vl-tag-ambar { background: #fef3c7; color: #92400e; }
-    .vl-txt-rojo { color: #b91c1c; }
+    .vl-tag-rojo { background: rgba(239, 68, 68, .15); color: var(--danger-color); border: 1px solid var(--danger-border); }
+    .vl-tag-ambar { background: rgba(245, 158, 11, .15); color: #d97706; border: 1px solid rgba(245, 158, 11, .4); }
+    .vl-txt-rojo { color: var(--danger-color); }
     .vl-curva { width: 100%; max-width: 520px; height: auto; display: block; }
-    .vl-eje { stroke: #cbd5e1; stroke-width: 1; }
-    .vl-linea { fill: none; stroke: #15803d; stroke-width: 2; }
-    .vl-punto { fill: #15803d; }
-    .vl-txt { font-size: 8px; fill: #64748b; }
+    .vl-eje { stroke: var(--border-strong); stroke-width: 1; }
+    .vl-linea { fill: none; stroke: var(--primary-color); stroke-width: 2; }
+    .vl-punto { fill: var(--primary-color); }
+    .vl-txt { font-size: 8px; fill: var(--text-muted); }
   `]
 })
 export class VacasLecheriaComponent implements OnChanges {
